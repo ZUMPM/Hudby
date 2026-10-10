@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Copy, Check, Zap, ArrowRight, Wrench } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import BotAvatar from "@/components/bots/BotAvatar";
 import { base44 } from "@/api/base44Client";
 import AmbientLight from "@/components/hudby/AmbientLight";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
@@ -28,6 +29,9 @@ export default function Chat() {
   const [wallet, setWallet] = useState(null);
   const [showCreditsWarning, setShowCreditsWarning] = useState(false);
   const [pendingApproval, setPendingApproval] = useState(null);
+  const [botContext, setBotContext] = useState(null);
+  const location = useLocation();
+  const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
 
@@ -59,6 +63,16 @@ export default function Chat() {
     if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [activeMessages, streaming, busy]);
 
+  useEffect(() => {
+    if (!botParam) { setBotContext(null); return; }
+    base44.functions.invoke("botDirectory", { action: "get", bot_id: botParam })
+      .then((res) => {
+        const b = res.data?.bot;
+        if (b) setBotContext({ id: b.id, name: b.name, image: b.image_url, description: b.description });
+      })
+      .catch(() => setBotContext(null));
+  }, [botParam]);
+
   const selectConversation = async (conv) => {
     if (activeId === conv.id) return;
     setActiveId(conv.id);
@@ -66,6 +80,11 @@ export default function Chat() {
     try {
       const full = await base44.entities.Conversation.get(conv.id);
       setActiveMessages(full.messages || []);
+      if (full.bot_id) {
+        setBotContext({ id: full.bot_id, name: full.bot_name, image: full.bot_image, description: "" });
+      } else {
+        setBotContext(null);
+      }
     } catch { setActiveMessages([]); }
   };
 
@@ -81,6 +100,8 @@ export default function Chat() {
 
   const newChat = () => {
     setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput("");
+    setBotContext(null);
+    if (botParam) window.history.replaceState({}, "", "/chat");
   };
 
   const stop = () => { stopRef.current = true; };
@@ -98,8 +119,19 @@ export default function Chat() {
     const title = content.slice(0, 40) + (content.length > 40 ? "…" : "");
 
     try {
+      let convId = activeId;
+      if (botContext && !convId) {
+        const created = await base44.entities.Conversation.create({
+          title, messages: newMessages, preview: content.slice(0, 80),
+          message_count: newMessages.length, model: modelId,
+          bot_id: botContext.id, bot_name: botContext.name, bot_image: botContext.image,
+        });
+        convId = created.id;
+        setActiveId(convId);
+      }
+
       const apiMessages = [
-        { role: "system", content: SYSTEM_PROMPT },
+        ...(botContext ? [] : [{ role: "system", content: SYSTEM_PROMPT }]),
         ...newMessages.map((m) => {
           if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.text };
           if (m.tool_calls) return {
@@ -109,7 +141,12 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const res = await base44.functions.invoke("deepseekChat", { messages: apiMessages, model: modelId });
+      const chatBody = { messages: apiMessages, model: modelId };
+      if (botContext) {
+        chatBody.bot_id = botContext.id;
+        if (convId) chatBody.conversation_id = convId;
+      }
+      const res = await base44.functions.invoke("deepseekChat", chatBody);
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -147,10 +184,10 @@ export default function Chat() {
       setStreaming("");
 
       try {
-        if (activeId) {
-          await base44.entities.Conversation.update(activeId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length });
+        if (convId) {
+          await base44.entities.Conversation.update(convId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length });
         } else {
-          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: "deepseek-chat" });
+          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId });
           setActiveId(created.id);
         }
         loadConversations();
@@ -167,7 +204,12 @@ export default function Chat() {
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
-      const res = await base44.functions.invoke("deepseekChat", { messages: apiMessages, model: modelId });
+      const chatBody = { messages: apiMessages, model: modelId };
+      if (botContext) {
+        chatBody.bot_id = botContext.id;
+        if (activeId) chatBody.conversation_id = activeId;
+      }
+      const res = await base44.functions.invoke("deepseekChat", chatBody);
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -206,7 +248,7 @@ export default function Chat() {
           await base44.entities.Conversation.update(activeId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length });
         } else {
           const title = (currentMessages[0]?.text || "Conversation").slice(0, 40);
-          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: "deepseek-chat" });
+          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId });
           setActiveId(created.id);
         }
         loadConversations();
@@ -284,6 +326,15 @@ export default function Chat() {
           <AmbientLight intensity={busy ? 2 : input.length > 0 ? 1 : 0} />
         </div>
 
+        {botContext && (
+          <div className="hudby-border relative z-10 flex items-center gap-3 border-b px-5 py-3">
+            <BotAvatar image_url={botContext.image} name={botContext.name} size={36} />
+            <div className="min-w-0">
+              <div className="hudby-text-bright truncate text-[14px] font-semibold">{botContext.name}</div>
+              {botContext.description && <div className="hudby-muted truncate text-[11.5px]">{botContext.description}</div>}
+            </div>
+          </div>
+        )}
         <div ref={scrollRef} className="hudby-scroll relative z-10 flex-1 overflow-y-auto">
           <AnimatePresence mode="wait">
             {!hasChat ? (
@@ -351,7 +402,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} />
+                      <ChatMessage role={m.role} text={m.text} botImage={botContext?.image} botName={botContext?.name} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -362,8 +413,8 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} />}
-                {busy && !streaming && <ThinkingIndicator />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} />}
+                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} />}
               </motion.div>
             )}
           </AnimatePresence>

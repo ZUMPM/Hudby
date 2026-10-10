@@ -164,12 +164,11 @@ export default function BotBuilder() {
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => update({ visibility: "private" })}
-                  className="rounded-xl border p-3 text-left transition-all"
+                  className="hudby-border rounded-xl border p-3 text-left transition-all"
                   style={{
                     borderColor: config.visibility === "private" ? "rgba(var(--hudby-accent-rgb),0.4)" : undefined,
                     background: config.visibility === "private" ? "rgba(var(--hudby-accent-rgb),0.06)" : undefined,
                   }}
-                  className="hudby-border rounded-xl border p-3 text-left transition-all"
                 >
                   <Lock size={16} className="hudby-text-bright mb-1.5" />
                   <div className="hudby-text-bright text-[13px] font-semibold">Private</div>
@@ -177,12 +176,11 @@ export default function BotBuilder() {
                 </button>
                 <button
                   onClick={() => update({ visibility: "public" })}
-                  className="rounded-xl border p-3 text-left transition-all"
+                  className="hudby-border rounded-xl border p-3 text-left transition-all"
                   style={{
                     borderColor: config.visibility === "public" ? "rgba(var(--hudby-accent-rgb),0.4)" : undefined,
                     background: config.visibility === "public" ? "rgba(var(--hudby-accent-rgb),0.06)" : undefined,
                   }}
-                  className="hudby-border rounded-xl border p-3 text-left transition-all"
                 >
                   <Globe size={16} className="hudby-text-bright mb-1.5" />
                   <div className="hudby-text-bright text-[13px] font-semibold">Public</div>

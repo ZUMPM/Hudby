@@ -1,8 +1,9 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import HudbyLogo from "./HudbyLogo";
+import BotAvatar from "@/components/bots/BotAvatar";
 
-export default function ChatMessage({ role, text }) {
+export default function ChatMessage({ role, text, botImage, botName }) {
   const isUser = role === "user";
   return (
     <motion.div
@@ -17,6 +18,8 @@ export default function ChatMessage({ role, text }) {
             style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>
             U
           </div>
+        ) : botImage ? (
+          <BotAvatar image_url={botImage} name={botName} size={32} />
         ) : (
           <div className="flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline">
             <HudbyLogo size={18} />
@@ -44,11 +47,17 @@ export default function ChatMessage({ role, text }) {
   );
 }
 
-export function ThinkingIndicator() {
+export function ThinkingIndicator({ botImage, botName }) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3">
-      <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline">
-        <HudbyLogo size={18} animated />
+      <div className="mt-0.5 shrink-0">
+        {botImage ? (
+          <BotAvatar image_url={botImage} name={botName} size={32} />
+        ) : (
+          <div className="flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline">
+            <HudbyLogo size={18} animated />
+          </div>
+        )}
       </div>
       <div className="hudby-surface hudby-border flex items-center gap-1.5 rounded-2xl border px-4 py-3.5">
         {[0, 1, 2].map((i) => (
