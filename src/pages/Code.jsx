@@ -115,6 +115,8 @@ export default function Code() {
     let buildCommand = "";
     let outputDir = "";
     let framework = "";
+    let repoFullName = "";
+    let repoId = "";
 
     try {
       // ─── Step 1: Plan ───
@@ -164,6 +166,7 @@ export default function Code() {
         framework = activeProject.framework;
         owner = activeProject.repo_full_name?.split("/")[0] || "";
         branch = activeProject.branch || "main";
+        repoFullName = activeProject.repo_full_name || "";
       }
 
       await persistMessages(projectId);
@@ -191,7 +194,8 @@ export default function Code() {
 
         owner = repoRes.data.owner || "";
         const repoUrl = repoRes.data.repo_url || "";
-        const repoFullName = repoRes.data.repo_full_name || "";
+        repoFullName = repoRes.data.repo_full_name || "";
+        repoId = repoRes.data.repo_id || "";
 
         await base44.entities.CodeProject.update(projectId, {
           repo_url: repoUrl,
@@ -260,6 +264,8 @@ export default function Code() {
         build_command: buildCommand,
         output_dir: outputDir,
         owner,
+        repo_full_name: repoFullName,
+        repo_id: repoId,
       });
 
       if (stopRef.current) return;

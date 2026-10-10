@@ -222,11 +222,13 @@ Keep each file purpose concise (max 10 words).`;
         const repoUrl = result?.html_url || '';
         const repoFullName = result?.full_name || '';
 
+        const repoId = result?.id || '';
         return Response.json({
           success: true,
           owner,
           repo_url: repoUrl,
           repo_full_name: repoFullName,
+          repo_id: repoId,
           tool_name: tool.name,
         });
       }
@@ -328,82 +330,66 @@ Rules:
 
       // ─── Deploy to Netlify or AWS Amplify ───
       case 'deploy': {
-        const { hosting_provider, repo_name, branch, build_command, output_dir, owner } = body;
+        const { hosting_provider, repo_name, branch, build_command, output_dir, owner, repo_full_name, repo_id } = body;
         const provider = hosting_provider || 'netlify';
 
         if (provider === 'netlify') {
           const netlifyConn = await findConnection(base44, user.id, 'netlify');
           if (!netlifyConn) return Response.json({ error: 'Netlify connection not found. Connect Netlify in the Connectors page first.' }, { status: 404 });
 
-          // Create site
-          const createSiteTool = findToolByName(netlifyConn.tools || [], [
-            ['create', 'site'],
-            ['create_site'],
-          ]);
-          if (!createSiteTool) return Response.json({ error: 'Netlify MCP server does not expose a site creation tool. Available: ' + (netlifyConn.tools || []).map(t => t.name).join(', ') }, { status: 400 });
+          const cred = await getCredentials(base44, netlifyConn.id);
+          if (!cred) return Response.json({ error: 'Netlify credentials not found' }, { status: 404 });
+          const netlifyToken = cred.access_token || (cred.auth_header || '').replace(/^Bearer\s+/, '');
 
-          let siteResult;
+          // Create a Netlify site linked to the GitHub repo via Netlify REST API
+          // (the MCP server only exposes read tools, so we call the API directly)
+          const fullRepo = repo_full_name || (owner ? `${owner}/${repo_name}` : repo_name);
+          const siteBody: any = {
+            name: repo_name,
+            repo: {
+              provider: 'github',
+              repo: fullRepo,
+              branch: branch || 'main',
+              cmd: build_command,
+              dir: output_dir,
+              private: true,
+            },
+          };
+          if (repo_id) siteBody.repo.repo_id = Number(repo_id);
+
+          let siteData;
           try {
-            const siteArgs: any = {};
-            if (createSiteTool.inputSchema?.properties?.name) siteArgs.name = repo_name;
-            if (createSiteTool.inputSchema?.properties?.repo) siteArgs.repo = repo_name;
-            siteResult = await callMcpTool(base44, netlifyConn, createSiteTool.name, siteArgs);
+            const siteRes = await fetch('https://api.netlify.com/api/v1/sites', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${netlifyToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(siteBody),
+              signal: AbortSignal.timeout(30000),
+            });
+            siteData = await siteRes.json();
+            if (!siteRes.ok) {
+              const errMsg = siteData.message || siteData.error || `HTTP ${siteRes.status}`;
+              if (/not.*access|git_repo_not_found|repo.*not.*found|forbidden/i.test(errMsg) || siteData.code === 'git_repo_not_found') {
+                return Response.json({
+                  error: `Netlify could not access the GitHub repository "${fullRepo}". Install the Netlify GitHub App and grant access to this repo, then try again. (${errMsg})`,
+                }, { status: 400 });
+              }
+              return Response.json({ error: `Failed to create Netlify site: ${errMsg}` }, { status: 502 });
+            }
           } catch (e) {
-            return Response.json({ error: `Failed to create Netlify site: ${e.message}` }, { status: 502 });
+            return Response.json({ error: `Failed to reach Netlify API: ${e.message}` }, { status: 502 });
           }
 
-          const siteId = siteResult?.id || siteResult?.site_id || siteResult?.siteId || '';
-          let siteUrl = siteResult?.url || siteResult?.ssl_url || siteResult?.defaultDomain || '';
-
-          // Try to link repo and configure build settings
-          const updateTool = findToolByName(netlifyConn.tools || [], [
-            ['update', 'site'],
-            ['configure', 'site'],
-            ['link', 'repo'],
-            ['update_site'],
-            ['set', 'repo'],
-          ]);
-
-          if (updateTool && siteId) {
-            try {
-              const updateArgs: any = { site_id: siteId };
-              if (updateTool.inputSchema?.properties?.repo !== undefined) updateArgs.repo = repo_name;
-              if (updateTool.inputSchema?.properties?.repository !== undefined) updateArgs.repository = repo_name;
-              if (updateTool.inputSchema?.properties?.branch !== undefined) updateArgs.branch = branch || 'main';
-              if (updateTool.inputSchema?.properties?.build_command !== undefined) updateArgs.build_command = build_command;
-              if (updateTool.inputSchema?.properties?.publish_dir !== undefined) updateArgs.publish_dir = output_dir;
-              if (updateTool.inputSchema?.properties?.dir !== undefined) updateArgs.dir = output_dir;
-              await callMcpTool(base44, netlifyConn, updateTool.name, updateArgs);
-            } catch (e) {
-              console.warn('[codeBuilder] Failed to configure Netlify site:', e.message);
-            }
-          }
-
-          // Try to trigger a deploy
-          const deployTool = findToolByName(netlifyConn.tools || [], [
-            ['create', 'deploy'],
-            ['deploy', 'site'],
-            ['trigger', 'deploy'],
-            ['deploy'],
-          ]);
-
-          let deployId = '';
-          if (deployTool && siteId) {
-            try {
-              const deployArgs: any = { site_id: siteId };
-              const deployResult = await callMcpTool(base44, netlifyConn, deployTool.name, deployArgs);
-              deployId = deployResult?.id || deployResult?.deploy_id || '';
-              if (!siteUrl) siteUrl = deployResult?.ssl_url || deployResult?.url || '';
-            } catch (e) {
-              console.warn('[codeBuilder] Failed to trigger deploy:', e.message);
-            }
-          }
+          const siteId = siteData.id || '';
+          const siteUrl = siteData.ssl_url || siteData.url || '';
 
           return Response.json({
             success: true,
             site_id: siteId,
             site_url: siteUrl,
-            deploy_id: deployId,
+            deploy_id: '',
             provider: 'netlify',
             connection_id: netlifyConn.id,
           });
@@ -458,48 +444,37 @@ Rules:
         const conn = connPage.items?.[0];
         if (!conn) return Response.json({ error: 'Connection not found' }, { status: 404 });
 
-        const statusTool = findToolByName(conn.tools || [], [
-          ['list', 'deploy'],
-          ['get', 'deploy'],
-          ['get', 'site'],
-          ['list_deploys'],
-          ['get_site'],
-        ]);
-        if (!statusTool) return Response.json({ error: 'No deployment status tool available' }, { status: 400 });
+        const cred = await getCredentials(base44, conn.id);
+        if (!cred) return Response.json({ error: 'Credentials not found' }, { status: 404 });
+        const netlifyToken = cred.access_token || (cred.auth_header || '').replace(/^Bearer\s+/, '');
 
         try {
-          const args: any = { site_id: site_id };
-          const result = await callMcpTool(base44, conn, statusTool.name, args);
+          const deploysRes = await fetch(`https://api.netlify.com/api/v1/sites/${site_id}/deploys`, {
+            headers: { 'Authorization': `Bearer ${netlifyToken}` },
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!deploysRes.ok) {
+            return Response.json({ error: `Failed to check deploy status: HTTP ${deploysRes.status}` }, { status: 502 });
+          }
+          const deploys = await deploysRes.json();
+          const latest = Array.isArray(deploys) && deploys.length > 0 ? deploys[0] : null;
 
-          let status = 'unknown';
+          let status = 'building';
           let url = '';
 
-          if (Array.isArray(result?.deploys) && result.deploys.length > 0) {
-            const latest = result.deploys[0];
-            status = latest.state || latest.status || 'unknown';
+          if (latest) {
+            const state = (latest.state || latest.status || '').toLowerCase();
+            if (['ready', 'uploaded', 'succeeded', 'live', 'deployed'].includes(state)) {
+              status = 'published';
+            } else if (['building', 'processing', 'uploading', 'queued', 'pending', 'creating', 'initializing'].includes(state)) {
+              status = 'building';
+            } else if (['error', 'failed', 'rejected'].includes(state)) {
+              status = 'failed';
+            }
             url = latest.ssl_url || latest.url || '';
-          } else if (result?.state) {
-            status = result.state;
-            url = result.ssl_url || result.url || '';
-          } else if (result?.status) {
-            status = result.status;
-            url = result.url || '';
-          } else if (result?.site?.ssl_url) {
-            url = result.site.ssl_url;
-            status = 'published';
           }
 
-          // Normalize status
-          const statusLower = (status || '').toLowerCase();
-          if (['ready', 'published', 'succeeded', 'live', 'deployed'].includes(statusLower)) {
-            status = 'published';
-          } else if (['building', 'processing', 'uploading', 'queued', 'pending', 'creating'].includes(statusLower)) {
-            status = 'building';
-          } else if (['error', 'failed', 'rejected'].includes(statusLower)) {
-            status = 'failed';
-          }
-
-          return Response.json({ status, url, raw: result });
+          return Response.json({ status, url });
         } catch (e) {
           return Response.json({ error: e.message }, { status: 502 });
         }
