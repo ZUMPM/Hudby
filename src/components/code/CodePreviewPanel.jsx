@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ExternalLink, RefreshCw, Loader2, AlertCircle, Globe, Rocket, Code2,
-  FileCode, Check, Github, Cloud, Sparkles,
+  FileCode, Check, Github, Sparkles,
 } from "lucide-react";
+import CodeOnboarding from "./CodeOnboarding";
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -29,47 +30,18 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
     if (onRefresh) onRefresh();
   };
 
-  // Empty state — no project yet
+  // No project — show onboarding or ready state
   if (!project || status === "idle") {
-    return (
-      <div className="flex h-full flex-col items-center justify-center px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="max-w-md text-center"
-        >
-          <div className="hudby-surface-2 hudby-border mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl border">
-            <Code2 size={36} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-          </div>
-          <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Your app will appear here</h2>
-          <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
-            Describe what you want to build in the chat panel. Echo AI will create a GitHub repository,
-            generate your application, and deploy it to your connected hosting provider.
-          </p>
-          <div className="hudby-border mt-6 flex items-center justify-center gap-6 border-t pt-6">
-            <div className="flex items-center gap-2 text-[12px] hudby-muted">
-              <Github size={14} /> GitHub repo
-            </div>
-            <div className="flex items-center gap-2 text-[12px] hudby-muted">
-              <Cloud size={14} /> Auto-deploy
-            </div>
-            <div className="flex items-center gap-2 text-[12px] hudby-muted">
-              <Globe size={14} /> Live URL
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    );
+    return <CodeOnboarding connections={connections} />;
   }
 
   // Progress states
   if (status === "planning" || status === "repo_created" || status === "generating" || status === "deploying") {
     const steps = [
-      { key: "planning", label: "Planning", icon: Sparkles },
-      { key: "repo_created", label: "Repository", icon: Github },
+      { key: "planning", label: "Planning architecture", icon: Sparkles },
+      { key: "repo_created", label: "Creating repository", icon: Github },
       { key: "generating", label: "Generating files", icon: FileCode },
-      { key: "deploying", label: "Deploying", icon: Rocket },
+      { key: "deploying", label: "Deploying to hosting", icon: Rocket },
     ];
     const currentIdx = steps.findIndex(s => s.key === status);
 
@@ -80,25 +52,55 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           animate={{ opacity: 1, y: 0 }}
           className="w-full max-w-sm"
         >
+          {/* Animated build visual */}
           <div className="mb-8 flex flex-col items-center">
-            <Loader2 size={40} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-            <h2 className="hudby-text-bright mt-5 text-[18px] font-semibold">Building your app</h2>
+            <div className="relative">
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                className="flex h-16 w-16 items-center justify-center rounded-2xl"
+                style={{
+                  background: "linear-gradient(135deg, rgba(139,92,246,0.15), rgba(109,40,217,0.08))",
+                }}
+              >
+                <Loader2 size={28} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </motion.div>
+              <motion.div
+                animate={{ scale: [1, 1.4, 1], opacity: [0.4, 0, 0.4] }}
+                transition={{ duration: 2, repeat: Infinity }}
+                className="absolute inset-0 rounded-2xl"
+                style={{ border: "2px solid rgba(139,92,246,0.3)" }}
+              />
+            </div>
+            <h2 className="hudby-text-bright mt-5 text-[18px] font-semibold tracking-tight">Building your app</h2>
             <p className="hudby-muted mt-1 text-[13px]">{steps[currentIdx]?.label || "Working..."}...</p>
           </div>
-          <div className="space-y-2">
+
+          {/* Step tracker */}
+          <div className="space-y-1">
             {steps.map((s, i) => {
               const Icon = s.icon;
               const done = i < currentIdx;
               const active = i === currentIdx;
               return (
-                <div key={s.key} className="flex items-center gap-3">
+                <motion.div
+                  key={s.key}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.05 }}
+                  className="flex items-center gap-3 rounded-xl px-2 py-2"
+                  style={{
+                    background: active ? "rgba(var(--hudby-accent-rgb),0.06)" : "transparent",
+                  }}
+                >
                   <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${done ? "hudby-surface-2" : active ? "hudby-surface-2" : "hudby-surface"}`}
-                    style={done
-                      ? { background: "rgba(var(--hudby-success-rgb),0.1)" }
-                      : active
-                      ? { background: "rgba(var(--hudby-accent-rgb),0.1)" }
-                      : undefined
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all"
+                    style={
+                      done
+                        ? { background: "rgba(var(--hudby-success-rgb),0.12)" }
+                        : active
+                        ? { background: "rgba(var(--hudby-accent-rgb),0.12)" }
+                        : { background: "rgba(var(--hudby-border-rgb),0.2)" }
                     }
                   >
                     {done ? (
@@ -109,10 +111,15 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
                       <Icon size={15} className="hudby-muted" />
                     )}
                   </div>
-                  <span className={`text-[13px] ${done ? "hudby-text" : active ? "hudby-text-bright font-medium" : "hudby-muted"}`}>
+                  <span className={`text-[13px] transition-colors ${done ? "hudby-text" : active ? "hudby-text-bright font-medium" : "hudby-muted"}`}>
                     {s.label}
                   </span>
-                </div>
+                  {done && (
+                    <span className="ml-auto text-[11px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>
+                      Done
+                    </span>
+                  )}
+                </motion.div>
               );
             })}
           </div>
@@ -130,7 +137,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
             style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
             <AlertCircle size={30} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
           </div>
-          <h2 className="hudby-text-bright text-[18px] font-semibold">Deployment failed</h2>
+          <h2 className="hudby-text-bright text-[18px] font-semibold tracking-tight">Deployment failed</h2>
           <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
             {project?.error_message || "Something went wrong during the build or deployment. Check the chat panel for details."}
           </p>
@@ -151,8 +158,13 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
       {/* Top bar */}
       <div className="hudby-border flex items-center gap-3 border-b px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))" }} />
-          <span className="hudby-muted text-[12px] font-medium">Live</span>
+          <motion.span
+            animate={{ opacity: [1, 0.5, 1] }}
+            transition={{ duration: 2, repeat: Infinity }}
+            className="h-2 w-2 rounded-full"
+            style={{ background: "rgb(var(--hudby-success-rgb))" }}
+          />
+          <span className="text-[12px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>Live</span>
         </div>
         {url && (
           <a

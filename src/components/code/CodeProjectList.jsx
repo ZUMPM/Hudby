@@ -1,14 +1,14 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, GitBranch, Globe, AlertCircle, Loader2, Check } from "lucide-react";
+import { Plus, GitBranch, Globe, AlertCircle, Loader2, Check, Rocket } from "lucide-react";
 
 const STATUS_CONFIG = {
-  idle: { label: "Draft", color: "var(--hudby-muted-rgb)", icon: null },
-  planning: { label: "Planning", color: "var(--hudby-accent-rgb)", icon: Loader2 },
-  repo_created: { label: "Repo created", color: "var(--hudby-accent-rgb)", icon: GitBranch },
-  generating: { label: "Generating", color: "var(--hudby-accent-rgb)", icon: Loader2 },
-  deploying: { label: "Deploying", color: "var(--hudby-accent-rgb)", icon: Loader2 },
-  deployed: { label: "Live", color: "var(--hudby-success-rgb)", icon: Globe },
-  error: { label: "Error", color: "var(--hudby-danger-rgb)", icon: AlertCircle },
+  idle: { label: "Draft", color: "var(--hudby-muted-rgb)", icon: null, bg: "transparent" },
+  planning: { label: "Planning", color: "var(--hudby-accent-rgb)", icon: Loader2, bg: "rgba(139,92,246,0.08)" },
+  repo_created: { label: "Repo created", color: "var(--hudby-accent-rgb)", icon: GitBranch, bg: "rgba(139,92,246,0.08)" },
+  generating: { label: "Generating", color: "var(--hudby-accent-rgb)", icon: Loader2, bg: "rgba(139,92,246,0.08)" },
+  deploying: { label: "Deploying", color: "var(--hudby-accent-rgb)", icon: Loader2, bg: "rgba(139,92,246,0.08)" },
+  deployed: { label: "Live", color: "var(--hudby-success-rgb)", icon: Globe, bg: "rgba(52,211,153,0.08)" },
+  error: { label: "Error", color: "var(--hudby-danger-rgb)", icon: AlertCircle, bg: "rgba(248,113,113,0.08)" },
 };
 
 export default function CodeProjectList({ projects, activeId, onSelect, onNew, loading }) {
@@ -30,7 +30,10 @@ export default function CodeProjectList({ projects, activeId, onSelect, onNew, l
             <Loader2 size={16} className="animate-spin hudby-muted" />
           </div>
         ) : projects.length === 0 ? (
-          <p className="hudby-muted px-3 py-4 text-center text-[12px]">No projects yet</p>
+          <div className="px-3 py-5 text-center">
+            <Rocket size={20} className="hudby-muted mx-auto mb-2 opacity-40" />
+            <p className="hudby-muted text-[12px]">No projects yet</p>
+          </div>
         ) : (
           <AnimatePresence>
             {projects.map((p) => {
@@ -44,9 +47,12 @@ export default function CodeProjectList({ projects, activeId, onSelect, onNew, l
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   onClick={() => onSelect(p)}
-                  className={`group mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                    isActive ? "hudby-surface-2" : "hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+                  className={`group mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-all ${
+                    isActive
+                      ? "hudby-surface-2"
+                      : "hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
                   }`}
+                  style={isActive ? { boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.2)" } : undefined}
                 >
                   <div className="min-w-0 flex-1">
                     <div className={`truncate text-[12.5px] font-medium ${isActive ? "hudby-text-bright" : "hudby-text"}`}>
@@ -56,9 +62,12 @@ export default function CodeProjectList({ projects, activeId, onSelect, onNew, l
                       {p.framework || "—"}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {Icon && <Icon size={11} className={cfg.icon === Loader2 ? "animate-spin" : ""} style={{ color: `rgb(${cfg.color})` }} />}
-                    <span className="text-[10px] font-medium" style={{ color: `rgb(${cfg.color})` }}>
+                  <div
+                    className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5"
+                    style={{ background: cfg.bg }}
+                  >
+                    {Icon && <Icon size={10} className={cfg.icon === Loader2 ? "animate-spin" : ""} style={{ color: `rgb(${cfg.color})` }} />}
+                    <span className="text-[9.5px] font-semibold" style={{ color: `rgb(${cfg.color})` }}>
                       {cfg.label}
                     </span>
                   </div>

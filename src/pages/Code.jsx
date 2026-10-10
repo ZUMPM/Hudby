@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageSquare, Eye, Loader2 } from "lucide-react";
+import { MessageSquare, Eye } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
@@ -411,6 +411,7 @@ export default function Code() {
             onSelectProject={selectProject}
             onNewProject={newProject}
             loadingProjects={loadingProjects}
+            connections={connections}
           />
         </div>
 
@@ -428,6 +429,7 @@ export default function Code() {
             onSelectProject={selectProject}
             onNewProject={newProject}
             loadingProjects={loadingProjects}
+            connections={connections}
           />
         </div>
 
@@ -439,6 +441,7 @@ export default function Code() {
             deployStatus={deployStatus}
             previewUrl={previewUrl}
             onRefresh={loadConnections}
+            connections={connections}
           />
         </div>
       </div>
