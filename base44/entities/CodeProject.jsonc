@@ -1,0 +1,208 @@
+{
+  "name": "CodeProject",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Project title"
+    },
+    "description": {
+      "type": "string",
+      "description": "User's original request"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "planning",
+        "repo_created",
+        "generating",
+        "deploying",
+        "deployed",
+        "error"
+      ],
+      "default": "idle"
+    },
+    "repo_name": {
+      "type": "string",
+      "description": "GitHub repository name"
+    },
+    "repo_full_name": {
+      "type": "string",
+      "description": "owner/repo format from GitHub"
+    },
+    "repo_url": {
+      "type": "string",
+      "description": "GitHub repository URL"
+    },
+    "branch": {
+      "type": "string",
+      "default": "main"
+    },
+    "hosting_provider": {
+      "type": "string",
+      "enum": [
+        "netlify",
+        "aws_amplify"
+      ],
+      "default": "netlify"
+    },
+    "site_id": {
+      "type": "string",
+      "description": "Hosting provider site/app ID"
+    },
+    "deployment_url": {
+      "type": "string",
+      "description": "Actual deployed URL from hosting provider"
+    },
+    "framework": {
+      "type": "string",
+      "description": "Framework used (e.g. React + Vite + Tailwind)"
+    },
+    "build_command": {
+      "type": "string"
+    },
+    "output_dir": {
+      "type": "string"
+    },
+    "plan": {
+      "type": "object",
+      "description": "AI-generated project plan"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "generated",
+              "pushed",
+              "error"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant",
+              "progress",
+              "error"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Progress step: plan, repo, file, deploy, status"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "deploy_status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "building",
+        "published",
+        "failed",
+        "unknown"
+      ],
+      "default": "unknown"
+    },
+    "deploy_id": {
+      "type": "string"
+    },
+    "error_message": {
+      "type": "string"
+    },
+    "env_vars": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "github_connection_id": {
+      "type": "string"
+    },
+    "hosting_connection_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

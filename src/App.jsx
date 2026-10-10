@@ -16,6 +16,7 @@ import Billing from '@/pages/Billing';
 import Connectors from '@/pages/Connectors';
 import Bots from '@/pages/Bots';
 import BotBuilder from '@/pages/BotBuilder';
+import Code from '@/pages/Code';
 import AuthModal from '@/components/hudby/AuthModal';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -61,6 +62,7 @@ const AuthenticatedApp = () => {
         <Route path="/bots" element={<Bots />} />
         <Route path="/bots/new" element={<BotBuilder />} />
         <Route path="/bots/:id/edit" element={<BotBuilder />} />
+        <Route path="/code" element={<Code />} />
         <Route path="/" element={<Chat />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>
