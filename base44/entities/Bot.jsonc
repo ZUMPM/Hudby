@@ -1,0 +1,140 @@
+{
+  "name": "Bot",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "Owner user ID \u2014 set by backend since service role creates bots"
+    },
+    "name": {
+      "type": "string",
+      "description": "Bot display name",
+      "required": true
+    },
+    "description": {
+      "type": "string",
+      "description": "Short description (max 20 words)",
+      "required": true
+    },
+    "image_url": {
+      "type": "string",
+      "description": "Profile image URL"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": [
+        "public",
+        "private"
+      ],
+      "default": "private"
+    },
+    "identity_role": {
+      "type": "string"
+    },
+    "primary_purpose": {
+      "type": "string"
+    },
+    "key_responsibilities": {
+      "type": "string"
+    },
+    "preferred_workflow": {
+      "type": "string"
+    },
+    "response_style": {
+      "type": "string"
+    },
+    "output_format": {
+      "type": "string"
+    },
+    "rules_limitations": {
+      "type": "string"
+    },
+    "additional_instructions": {
+      "type": "string"
+    },
+    "good_examples": {
+      "type": "string"
+    },
+    "things_to_avoid": {
+      "type": "string"
+    },
+    "ambiguous_handling": {
+      "type": "string"
+    },
+    "follow_up_questions": {
+      "type": "string"
+    },
+    "main_instructions": {
+      "type": "string"
+    },
+    "knowledge_docs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "processing",
+              "error"
+            ],
+            "default": "ready"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "file"
+            ],
+            "default": "text"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "upvotes": {
+      "type": "number",
+      "default": 0
+    },
+    "downvotes": {
+      "type": "number",
+      "default": 0
+    },
+    "chat_count": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "required": [
+    "name",
+    "description",
+    "user_id"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

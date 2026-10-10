@@ -1,0 +1,203 @@
+import { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { ArrowLeft, Save, Globe, Lock, Loader2 } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import BotAvatar from "@/components/bots/BotAvatar";
+import BotPromptBuilder from "@/components/bots/BotPromptBuilder";
+import BotKnowledgeSection from "@/components/bots/BotKnowledgeSection";
+import BotPreview from "@/components/bots/BotPreview";
+
+const inputCls = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]";
+
+const EMPTY_CONFIG = {
+  name: "", description: "", image_url: "", visibility: "private",
+  identity_role: "", primary_purpose: "", key_responsibilities: "",
+  preferred_workflow: "", response_style: "", output_format: "",
+  rules_limitations: "", additional_instructions: "", good_examples: "",
+  things_to_avoid: "", ambiguous_handling: "", follow_up_questions: "",
+  main_instructions: "", knowledge_docs: [],
+};
+
+export default function BotBuilder() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [config, setConfig] = useState(EMPTY_CONFIG);
+  const [loading, setLoading] = useState(!!id);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [mobileTab, setMobileTab] = useState("config");
+
+  useEffect(() => {
+    if (!id) return;
+    base44.functions.invoke("botDirectory", { action: "get", bot_id: id })
+      .then(res => { setConfig({ ...EMPTY_CONFIG, ...res.data.bot }); setLoading(false); })
+      .catch(() => { setLoading(false); setError("Bot not found"); });
+  }, [id]);
+
+  const update = (patch) => setConfig(prev => ({ ...prev, ...patch }));
+  const wordCount = (config.description || "").trim().split(/\s+/).filter(Boolean).length;
+  const overLimit = wordCount > 20;
+
+  const handleSave = async () => {
+    if (!config.name.trim()) { setError("Bot name is required"); return; }
+    if (!config.description.trim()) { setError("Description is required"); return; }
+    if (overLimit) { setError(`Description must be 20 words or fewer (currently ${wordCount})`); return; }
+    setSaving(true); setError(null);
+    try {
+      const res = await base44.functions.invoke("botDirectory", { action: "save", ...config, bot_id: id });
+      if (res.data?.error) throw new Error(res.data.error);
+      navigate("/bots");
+    } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Failed to save");
+    } finally { setSaving(false); }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Loader2 size={24} className="animate-spin" style={{ color: "rgb(var(--hudby-muted-rgb))" }} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      {/* Header */}
+      <div className="hudby-border flex items-center justify-between border-b px-5 py-3">
+        <div className="flex items-center gap-3">
+          <button onClick={() => navigate("/bots")} className="hudby-muted hover:hudby-text flex items-center gap-1.5 text-[13px] font-medium">
+            <ArrowLeft size={16} /> Back
+          </button>
+          <span className="hudby-text-bright text-[14.5px] font-semibold">{id ? "Edit bot" : "Create bot"}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          {error && <span className="text-[12px] font-medium" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</span>}
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-all disabled:opacity-50"
+            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
+          >
+            {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile tab switcher */}
+      <div className="hudby-border flex border-b md:hidden">
+        {["config", "preview"].map(t => (
+          <button
+            key={t}
+            onClick={() => setMobileTab(t)}
+            className={`flex-1 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === t ? "hudby-text-bright" : "hudby-muted"}`}
+            style={mobileTab === t ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : {}}
+          >
+            {t === "config" ? "Configure" : "Preview"}
+          </button>
+        ))}
+      </div>
+
+      {/* Split screen */}
+      <div className="flex min-h-0 flex-1">
+        {/* Config panel */}
+        <div className={`hudby-scroll hudby-border min-h-0 flex-1 overflow-y-auto border-r ${mobileTab !== "config" ? "hidden md:block" : ""}`}>
+          <div className="mx-auto max-w-2xl space-y-5 p-5">
+            {/* Identity */}
+            <div className="hudby-border hudby-surface rounded-xl border p-4">
+              <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Identity</h3>
+              <div className="flex items-start gap-4">
+                <div className="shrink-0">
+                  <BotAvatar image_url={config.image_url} name={config.name} size={64} />
+                </div>
+                <div className="flex-1 space-y-3">
+                  <div>
+                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Name *</label>
+                    <input
+                      value={config.name}
+                      onChange={(e) => update({ name: e.target.value })}
+                      placeholder="e.g., Code Assistant"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="hudby-muted mb-1 flex items-center justify-between text-[11.5px] font-medium">
+                      <span>Description *</span>
+                      <span style={{ color: overLimit ? "rgb(var(--hudby-danger-rgb))" : wordCount > 15 ? "rgb(var(--hudby-warning-rgb))" : "rgb(var(--hudby-muted-rgb))" }}>
+                        {wordCount}/20 words
+                      </span>
+                    </label>
+                    <input
+                      value={config.description}
+                      onChange={(e) => update({ description: e.target.value })}
+                      placeholder="A short, one-sentence description of your bot"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Profile image URL (optional)</label>
+                    <input
+                      value={config.image_url}
+                      onChange={(e) => update({ image_url: e.target.value })}
+                      placeholder="https://..."
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Prompt builder */}
+            <BotPromptBuilder config={config} update={update} />
+
+            {/* Knowledge */}
+            <div className="hudby-border hudby-surface rounded-xl border p-4">
+              <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Knowledge & Documentation</h3>
+              <BotKnowledgeSection
+                docs={config.knowledge_docs || []}
+                onUpdate={(docs) => update({ knowledge_docs: docs })}
+              />
+            </div>
+
+            {/* Visibility */}
+            <div className="hudby-border hudby-surface rounded-xl border p-4">
+              <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Visibility</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => update({ visibility: "private" })}
+                  className="rounded-xl border p-3 text-left transition-all"
+                  style={{
+                    borderColor: config.visibility === "private" ? "rgba(var(--hudby-accent-rgb),0.4)" : undefined,
+                    background: config.visibility === "private" ? "rgba(var(--hudby-accent-rgb),0.06)" : undefined,
+                  }}
+                  className="hudby-border rounded-xl border p-3 text-left transition-all"
+                >
+                  <Lock size={16} className="hudby-text-bright mb-1.5" />
+                  <div className="hudby-text-bright text-[13px] font-semibold">Private</div>
+                  <div className="hudby-muted text-[11.5px]">Only you can use this bot</div>
+                </button>
+                <button
+                  onClick={() => update({ visibility: "public" })}
+                  className="rounded-xl border p-3 text-left transition-all"
+                  style={{
+                    borderColor: config.visibility === "public" ? "rgba(var(--hudby-accent-rgb),0.4)" : undefined,
+                    background: config.visibility === "public" ? "rgba(var(--hudby-accent-rgb),0.06)" : undefined,
+                  }}
+                  className="hudby-border rounded-xl border p-3 text-left transition-all"
+                >
+                  <Globe size={16} className="hudby-text-bright mb-1.5" />
+                  <div className="hudby-text-bright text-[13px] font-semibold">Public</div>
+                  <div className="hudby-muted text-[11.5px]">Anyone can discover and use this bot</div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Preview panel */}
+        <div className={`min-h-0 flex-1 ${mobileTab !== "preview" ? "hidden md:block" : ""}`}>
+          <BotPreview config={config} />
+        </div>
+      </div>
+    </div>
+  );
+}

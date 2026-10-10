@@ -4,6 +4,7 @@ import {
   Search, Plus, MessageCircle, Pin, Trash2, Circle, Edit3, Check, X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import BotAvatar from "@/components/bots/BotAvatar";
 
 function groupConversations(conversations) {
   const groups = { Pinned: [], Today: [], Yesterday: [], Earlier: [] };
@@ -111,7 +112,11 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename }) {
       style={active ? { background: "rgba(var(--hudby-accent-rgb),0.07)" } : undefined}
     >
       {active && <motion.span layoutId="convBar" className="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-full" style={{ background: "rgb(var(--hudby-accent-rgb))" }} />}
-      <Circle size={8} className="shrink-0" style={{ color: active ? "rgb(var(--hudby-accent-rgb))" : "rgba(var(--hudby-muted-rgb),0.4)" }} />
+      {conv.bot_image ? (
+        <BotAvatar image_url={conv.bot_image} name={conv.bot_name} size={20} />
+      ) : (
+        <Circle size={8} className="shrink-0" style={{ color: active ? "rgb(var(--hudby-accent-rgb))" : "rgba(var(--hudby-muted-rgb),0.4)" }} />
+      )}
       {renaming ? (
         <div className="flex flex-1 items-center gap-1">
           <input
@@ -124,7 +129,7 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename }) {
           <button onClick={(e) => { e.stopPropagation(); setRenaming(false); setName(conv.title); }} className="hudby-muted"><X size={13} /></button>
         </div>
       ) : (
-        <span className="flex-1 truncate">{conv.title || "New chat"}</span>
+        <span className="flex-1 truncate">{conv.bot_name || conv.title || "New chat"}</span>
       )}
       <AnimatePresence>
         {hover && !renaming && (

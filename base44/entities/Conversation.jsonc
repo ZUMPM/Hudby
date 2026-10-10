@@ -105,6 +105,18 @@
     "pinned": {
       "type": "boolean",
       "default": false
+    },
+    "bot_id": {
+      "type": "string",
+      "description": "Linked bot ID if this is a bot conversation"
+    },
+    "bot_name": {
+      "type": "string",
+      "description": "Bot display name (denormalized for sidebar)"
+    },
+    "bot_image": {
+      "type": "string",
+      "description": "Bot avatar URL (denormalized for sidebar)"
     }
   },
   "required": [

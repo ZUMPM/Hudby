@@ -4,6 +4,7 @@ import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd, calcCustomerChargeCents,
 } from '../../shared/billing.ts';
 import { mcpCallTool, refreshAccessToken } from '../../shared/mcpClient.ts';
+import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 async function getCredentials(base44, connectionId) {
   const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
@@ -38,6 +39,10 @@ export default async function(req) {
     const body = await req.json();
     let messages = body.messages;
     const modelKey = body.model || DEFAULT_MODEL;
+    const botId = body.bot_id || null;
+    const botConfig = body.bot_config || null;
+    const isPreview = !!body.is_preview;
+    const conversationId = body.conversation_id || null;
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return Response.json({ error: 'No messages provided' }, { status: 400 });
@@ -59,6 +64,28 @@ export default async function(req) {
         message: 'You need credits to chat. Visit the billing page to add credits.',
         balance_cents: wallet?.balance || 0,
       }, { status: 402 });
+    }
+
+    // --- Bot: compile system prompt + knowledge ---
+    let botRecord = null;
+    if (botId) {
+      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
+      botRecord = botPage.items?.[0];
+      if (!botRecord) return Response.json({ error: 'Bot not found' }, { status: 404 });
+      if (botRecord.visibility !== 'public' && botRecord.user_id !== user.id) {
+        return Response.json({ error: 'Bot not found' }, { status: 404 });
+      }
+    }
+    const effectiveBot = botRecord || botConfig;
+    if (effectiveBot) {
+      const compiledPrompt = compileBotPrompt(effectiveBot);
+      const knowledge = formatKnowledge(effectiveBot.knowledge_docs || []);
+      const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
+      if (messages.length > 0 && messages[0].role === 'system') {
+        messages[0] = { role: 'system', content: systemContent };
+      } else {
+        messages = [{ role: 'system', content: systemContent }, ...messages];
+      }
     }
 
     const apiKey = secrets.get('DEEPSEEK_API_KEY');
@@ -216,6 +243,24 @@ export default async function(req) {
 
     const reply = choice?.message?.content || '';
     const latencyMs = Date.now() - startTime;
+
+    // --- Bot: increment chat count (dedup by conversation_id) ---
+    if (botId && conversationId && !isPreview) {
+      try {
+        const existing = await base44.asServiceRole.entities.BotChat.filter(
+          { bot_id: botId, conversation_id: conversationId },
+          { limit: 1 }
+        );
+        if (!existing.items?.length) {
+          await base44.asServiceRole.entities.BotChat.create({ bot_id: botId, conversation_id: conversationId });
+          if (botRecord) {
+            await base44.asServiceRole.entities.Bot.update(botRecord.id, {
+              chat_count: (botRecord.chat_count || 0) + 1,
+            });
+          }
+        }
+      } catch { /* non-critical */ }
+    }
 
     // --- Calculate costs ---
     const providerCostUsd = calcProviderCostUsd(modelKey, totalInputTokens, totalOutputTokens);

@@ -1,0 +1,33 @@
+{
+  "name": "BotVote",
+  "type": "object",
+  "properties": {
+    "bot_id": {
+      "type": "string",
+      "required": true,
+      "description": "Reference to the Bot"
+    },
+    "vote": {
+      "type": "string",
+      "enum": [
+        "up",
+        "down"
+      ],
+      "required": true
+    }
+  },
+  "required": [
+    "bot_id",
+    "vote"
+  ],
+  "rls": {
+    "create": true,
+    "read": true,
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

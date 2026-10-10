@@ -1,0 +1,26 @@
+{
+  "name": "BotChat",
+  "type": "object",
+  "properties": {
+    "bot_id": {
+      "type": "string",
+      "required": true,
+      "description": "Reference to the Bot"
+    },
+    "conversation_id": {
+      "type": "string",
+      "required": true,
+      "description": "Reference to the Conversation (dedup key)"
+    }
+  },
+  "required": [
+    "bot_id",
+    "conversation_id"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

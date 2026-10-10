@@ -3,6 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   MessageSquare,
+  Bot,
   LayoutDashboard,
   Plug,
   KeyRound,
@@ -22,6 +23,7 @@ import { base44 } from "@/api/base44Client";
 
 const navItems = [
   { to: "/chat", label: "Chat", icon: MessageSquare },
+  { to: "/bots", label: "Bots", icon: Bot },
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/connectors", label: "Connectors", icon: Plug },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
