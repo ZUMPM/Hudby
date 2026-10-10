@@ -27,10 +27,13 @@ export default async function(req) {
     const instructions = provider?.setup_instructions || '';
 
     if (!serverUrl) {
+      const isOAuth = provider?.auth_type === 'oauth';
       return Response.json({
-        setup_required: true, needs_server_url: true, auth_type: 'api_key',
+        setup_required: true, needs_server_url: true, auth_type: isOAuth ? 'oauth' : 'api_key',
         provider_name: name, docs_url: docsUrl,
-        missing: `${name} has no official remote MCP server, so you need your own MCP server URL plus a key.`,
+        missing: isOAuth
+          ? `${name} needs your workspace or site URL. The sign-in will happen automatically via OAuth.`
+          : `${name} has no official remote MCP server, so you need your own MCP server URL plus a key.`,
         setup_instructions: instructions,
       });
     }

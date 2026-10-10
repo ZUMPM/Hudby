@@ -56,7 +56,7 @@ const VERIFIED_ENDPOINTS: Record<string, { url: string | null; token_ok?: boolea
   cloudinary: { url: 'https://asset-management.mcp.cloudinary.com/mcp' },
   contentful: { url: 'https://mcp.contentful.com/mcp' },
   square: { url: 'https://mcp.squareup.com/mcp' },
-  asana: { url: 'https://mcp.asana.com/mcp' },
+  asana: { url: 'https://mcp.asana.com/v2/mcp' },
   paypal: { url: 'https://mcp.paypal.com/mcp' },
   airtable: { url: 'https://mcp.airtable.com/mcp' },
   mixpanel: { url: 'https://mcp.mixpanel.com/mcp' },
@@ -78,6 +78,29 @@ const VERIFIED_ENDPOINTS: Record<string, { url: string | null; token_ok?: boolea
   railway: { url: 'https://mcp.railway.com/mcp' },
   tally: { url: 'https://api.tally.so/mcp' },
   coingecko: { url: 'https://mcp.api.coingecko.com/mcp' },
+  postman: { url: 'https://mcp.postman.com/mcp' },
+  bitly: { url: 'https://api-ssl.bitly.com/v4/mcp' },
+  outreach: { url: 'https://api.outreach.io/mcp' },
+  crossbeam: { url: 'https://mcp.crossbeam.com/mcp' },
+  datalayer: { url: 'https://api.datalayer.sh/mcp' },
+  'remote-com': { url: 'https://mcp.remote.com/mcp' },
+  datahub: { url: 'https://mcp.datahub.com/mcp' },
+  '1lookup': { url: 'https://app.1lookup.io/api/mcp' },
+  pulsapi: { url: 'https://www.pulsapi.com/api/mcp' },
+  revelica: { url: 'https://api.revelica.com/mcp' },
+  clevra: { url: 'https://app.clevra.ai/api/mcp' },
+  productboard: { url: 'https://mcp.productboard.com' },
+  youcan: { url: 'https://mcp.youcan.shop' },
+  'peak-pim': { url: 'https://api.peak-pim.com/mcp' },
+  hilead: { url: 'https://api.app.hilead.co/mcp' },
+  suresend: { url: 'https://suresend.ai/mcp' },
+  autopersonas: { url: 'https://mcp.autopersonas.com' },
+  youspot: { url: 'https://youspot.com/mcp' },
+  midlyr: { url: 'https://mcp.midlyr.com/mcp' },
+  stremai: { url: 'https://stremai.com/api/mcp' },
+  canonical: { url: 'https://trycanonical.ai/mcp/' },
+  kamai: { url: 'https://mcp.kamai.io/mcp' },
+  aws: { url: 'https://aws-mcp.us-east-1.api.aws/mcp' },
 };
 
 export function faviconUrl(domain: string): string {
@@ -314,6 +337,33 @@ const BASE_CATALOG: CatalogProvider[] = [
 
   // ─── Other ───
   { id: 'stack-overflow', name: 'Stack Overflow', description: 'Search questions and answers on Stack Overflow.', category: 'Other', domain: 'stackoverflow.com', mcp_url: null, auth_type: 'api_key', docs_url: 'https://stackoverflow.co/', setup_instructions: 'Get your Stack Exchange API key from the API portal. If you have a Stack Overflow MCP server URL, enter it below.' },
+
+  // ─── New verified OAuth + DCR providers ───
+  { id: 'postman', name: 'Postman', description: 'Test APIs, manage collections, and access Postman workspaces.', category: 'Developer Tools', domain: 'postman.com', mcp_url: 'https://mcp.postman.com/mcp', auth_type: 'oauth', docs_url: 'https://developers.postman.com/' },
+  { id: 'bitly', name: 'Bitly', description: 'Shorten links, manage campaigns, and access click analytics.', category: 'Marketing', domain: 'bitly.com', mcp_url: 'https://api-ssl.bitly.com/v4/mcp', auth_type: 'oauth', docs_url: 'https://dev.bitly.com/' },
+  { id: 'outreach', name: 'Outreach', description: 'Manage prospects, sequences, and sales workflows.', category: 'CRM', domain: 'outreach.io', mcp_url: 'https://api.outreach.io/mcp', auth_type: 'oauth', docs_url: 'https://developers.outreach.io/mcp-server' },
+  { id: 'crossbeam', name: 'Crossbeam', description: 'Analyze partner ecosystems and shared account data.', category: 'CRM', domain: 'crossbeam.com', mcp_url: 'https://mcp.crossbeam.com/mcp', auth_type: 'oauth', docs_url: 'https://docs.crossbeam.com/' },
+  { id: 'datalayer', name: 'DataLayer', description: 'Manage Jupyter notebooks and Dask clusters.', category: 'AI/ML', domain: 'datalayer.sh', mcp_url: 'https://api.datalayer.sh/mcp', auth_type: 'oauth', docs_url: 'https://docs.datalayer.sh/' },
+  { id: 'remote-com', name: 'Remote', description: 'Manage global payroll, benefits, and team operations.', category: 'HR', domain: 'remote.com', mcp_url: 'https://mcp.remote.com/mcp', auth_type: 'oauth', docs_url: 'https://docs.remote.com/' },
+  { id: 'datahub', name: 'DataHub', description: 'Search and manage metadata in your DataHub instance.', category: 'Data', domain: 'datahub.com', mcp_url: 'https://mcp.datahub.com/mcp', auth_type: 'oauth', docs_url: 'https://docs.datahub.com/' },
+  { id: '1lookup', name: '1Lookup', description: 'Search and access data through 1Lookup.', category: 'Other', domain: '1lookup.io', mcp_url: 'https://app.1lookup.io/api/mcp', auth_type: 'oauth', docs_url: 'https://docs.1lookup.io/' },
+  { id: 'pulsapi', name: 'PulsAPI', description: 'Access PulsAPI services and data.', category: 'Other', domain: 'pulsapi.com', mcp_url: 'https://www.pulsapi.com/api/mcp', auth_type: 'oauth', docs_url: 'https://docs.pulsapi.com/' },
+  { id: 'revelica', name: 'Revelica', description: 'Access Revelica services and data.', category: 'Other', domain: 'revelica.com', mcp_url: 'https://api.revelica.com/mcp', auth_type: 'oauth', docs_url: 'https://docs.revelica.com/' },
+  { id: 'clevra', name: 'Clevra', description: 'Access Clevra services and data.', category: 'Other', domain: 'clevra.ai', mcp_url: 'https://app.clevra.ai/api/mcp', auth_type: 'oauth', docs_url: 'https://docs.clevra.ai/' },
+  { id: 'productboard', name: 'Productboard', description: 'Manage features, products, and customer feedback.', category: 'Product Management', domain: 'productboard.com', mcp_url: 'https://mcp.productboard.com', auth_type: 'oauth', docs_url: 'https://developer.productboard.com/' },
+  { id: 'youcan', name: 'YouCan', description: 'Manage e-commerce store products and orders.', category: 'E-commerce', domain: 'youcan.shop', mcp_url: 'https://mcp.youcan.shop', auth_type: 'oauth', docs_url: 'https://docs.youcan.shop/' },
+  { id: 'peak-pim', name: 'Peak PIM', description: 'Manage product information and catalogs.', category: 'Productivity', domain: 'peak-pim.com', mcp_url: 'https://api.peak-pim.com/mcp', auth_type: 'oauth', docs_url: 'https://developers.peak-pim.com/mcp/authorization' },
+  { id: 'hilead', name: 'Hilead', description: 'Manage leads and CRM data in Hilead.', category: 'CRM', domain: 'hilead.co', mcp_url: 'https://api.app.hilead.co/mcp', auth_type: 'oauth', docs_url: 'https://hilead.co/mcp' },
+  { id: 'suresend', name: 'SureSend CRM', description: 'Manage CRM records and communications in SureSend.', category: 'CRM', domain: 'suresend.ai', mcp_url: 'https://suresend.ai/mcp', auth_type: 'oauth', docs_url: 'https://api.suresend.ai/mcp-help' },
+  { id: 'autopersonas', name: 'AutoPersonas', description: 'Generate and manage AI personas.', category: 'AI/ML', domain: 'autopersonas.com', mcp_url: 'https://mcp.autopersonas.com', auth_type: 'oauth', docs_url: 'https://autopersonas.com/docs/mcp' },
+  { id: 'youspot', name: 'YouSpot', description: 'Access YouSpot services and data.', category: 'Other', domain: 'youspot.com', mcp_url: 'https://youspot.com/mcp', auth_type: 'oauth', docs_url: 'https://connect.com/docs/authentication' },
+  { id: 'midlyr', name: 'MidLyr', description: 'Access MidLyr services and data.', category: 'Other', domain: 'midlyr.com', mcp_url: 'https://mcp.midlyr.com/mcp', auth_type: 'oauth', docs_url: 'https://developer.midlyr.com/mcp/configuration/' },
+  { id: 'stremai', name: 'StremAI', description: 'Access StremAI services and data.', category: 'AI/ML', domain: 'stremai.com', mcp_url: 'https://stremai.com/api/mcp', auth_type: 'oauth', docs_url: 'https://stremai.com/docs/oauth' },
+  { id: 'canonical', name: 'Canonical', description: 'Access Canonical AI services and data.', category: 'AI/ML', domain: 'trycanonical.ai', mcp_url: 'https://trycanonical.ai/mcp/', auth_type: 'oauth', docs_url: 'https://trycanonical.ai/documentation/mcp' },
+  { id: 'kamai', name: 'Kamai', description: 'Access Kamai services and data.', category: 'AI/ML', domain: 'kamai.io', mcp_url: 'https://mcp.kamai.io/mcp', auth_type: 'oauth', docs_url: 'https://kamai.io/developers/mcp' },
+  // ─── Custom URL + OAuth (user provides workspace/docs URL, sign-in is automatic) ───
+  { id: 'twenty', name: 'Twenty CRM', description: 'Manage contacts, companies, and deals in Twenty CRM.', category: 'CRM', domain: 'twenty.com', mcp_url: null, auth_type: 'oauth', docs_url: 'https://github.com/twentyhq/twenty/blob/main/packages/twenty-docs/user-guide/ai/capabilities/mcp.mdx', setup_instructions: 'Enter your Twenty CRM workspace MCP URL (e.g., https://your-workspace.twenty.com/mcp). The sign-in will happen automatically via OAuth.' },
+  { id: 'gitbook', name: 'GitBook', description: 'Search and read published documentation sites.', category: 'Content', domain: 'gitbook.io', mcp_url: null, auth_type: 'oauth', docs_url: 'https://github.com/GitBookIO/public-docs/blob/main/documentation/ai-for-your-readers/mcp-servers-for-published-docs.md', setup_instructions: 'Enter your GitBook docs site MCP URL (e.g., https://your-docs-site.gitbook.io/~gitbook/mcp). The sign-in will happen automatically via OAuth for authenticated documentation sites.' },
 ];
 
 export const CATALOG: CatalogProvider[] = BASE_CATALOG.map((p) => {

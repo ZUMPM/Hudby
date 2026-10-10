@@ -16,6 +16,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
   const [error, setError] = useState(null);
 
   const needsUrl = authInfo?.needs_server_url;
+  const urlOnly = needsUrl && authInfo?.auth_type === "oauth";
   const blocked = mode === "app" && !canRegisterApp;
 
   const handleSubmit = async () => {
@@ -32,8 +33,10 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
           if (!serverUrl.trim()) throw new Error("MCP server URL is required");
           params.provider_url = serverUrl.trim();
         }
-        if (!apiKey.trim()) throw new Error("API key is required");
-        params.api_key = apiKey.trim();
+        if (!urlOnly) {
+          if (!apiKey.trim()) throw new Error("API key is required");
+          params.api_key = apiKey.trim();
+        }
         await onConnect(params);
       }
     } catch (e) {
@@ -125,7 +128,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
               </div>
             )}
 
-            {mode === "key" && (
+            {mode === "key" && !urlOnly && (
               <div>
                 <label className="hudby-muted mb-1 block text-[11.5px] font-medium">API Key / Personal Access Token</label>
                 <textarea value={apiKey} onChange={(e) => setApiKey(e.target.value)}
