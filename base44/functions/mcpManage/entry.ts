@@ -138,7 +138,8 @@ export default async function(req) {
         const cred = await getCredentials(base44, connection_id);
         if (!cred) return Response.json({ error: 'Credentials not found' }, { status: 404 });
 
-        const authHeader = cred.auth_header || `Bearer ${cred.access_token}`;
+        const refreshedCred = await refreshIfNeeded(base44, cred);
+        const authHeader = cred.auth_header || `Bearer ${refreshedCred.access_token}`;
 
         try {
           await mcpPing(conn.provider_url, '', authHeader);

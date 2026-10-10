@@ -1,7 +1,8 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from 'base44:runtime';
 import {
   mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
-  generateState, buildAuthUrl, isUrlSafe, mcpListTools,
+  generateState, buildAuthUrl, isUrlSafe, mcpListTools, pickTokenAuthMethod,
 } from '../../shared/mcpClient.ts';
 import { getProviderById, REDIRECT_URI, faviconUrl } from '../../shared/connectorCatalog.ts';
 import { resolveClient, markVerified, recordFailure } from '../../shared/oauthApps.ts';
@@ -110,7 +111,28 @@ export default async function(req) {
 
     // ─── OAuth: find or create the app-level client ───
     const appKey = provider ? provider.id : `custom:${auth.issuer}`;
-    const { client } = await resolveClient(base44, appKey, auth.metadata);
+
+    // Check for pre-configured secrets (one-click OAuth) — e.g., GitHub
+    let client = null;
+    if (provider?.id === 'github') {
+      const ghClientId = secrets.get('GITHUB_CLIENT_ID');
+      const ghClientSecret = secrets.get('GITHUB_CLIENT_SECRET');
+      if (ghClientId && ghClientSecret) {
+        client = {
+          key: 'github',
+          client_id: ghClientId,
+          client_secret: ghClientSecret,
+          token_auth_method: pickTokenAuthMethod(auth.metadata, true),
+          source: 'manual',
+        };
+      }
+    }
+
+    if (!client) {
+      const resolved = await resolveClient(base44, appKey, auth.metadata);
+      client = resolved.client;
+    }
+
     if (!client) {
       const why = auth.metadata.registration_endpoint ? 'rejected automatic app registration' : "doesn't support automatic app registration";
       return Response.json({
