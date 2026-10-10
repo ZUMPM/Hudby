@@ -102,10 +102,13 @@ export default async function(req) {
 
     const planPayload = {
       product_id: productId,
+      currency: 'usd',
+      plan_type: freqConfig.billing_period ? 'renewal' : 'one_time',
       title: freqConfig.billing_period
-        ? `Echo AI Credits — ${freqConfig.label} $${amountDollars.toFixed(2)}`
-        : `Echo AI Credits — $${amountDollars.toFixed(2)}`,
+        ? `Echo AI ${freqConfig.label} $${amountDollars.toFixed(2)}`
+        : `Echo AI $${amountDollars.toFixed(2)}`,
       initial_price: amountDollars,
+      force_create_new_plan: true,
       ...(freqConfig.billing_period
         ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars }
         : {}),
@@ -127,7 +130,7 @@ export default async function(req) {
       }),
     });
 
-    const checkoutUrl = checkoutConfig.url || checkoutConfig.checkout_url || checkoutConfig.short_url;
+    const checkoutUrl = checkoutConfig.purchase_url || checkoutConfig.url || checkoutConfig.checkout_url;
     if (!checkoutUrl) {
       throw new Error('Whop did not return a checkout URL');
     }
