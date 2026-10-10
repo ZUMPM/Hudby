@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from 'base44:runtime';
 import {
   mcpInitialize, discoverOAuthMetadata, dynamicClientRegister,
   generateCodeVerifier, generateCodeChallenge, generateState,
@@ -155,28 +156,38 @@ export default async function(req) {
     let finalClientSecret = client_secret || '';
 
     if (!finalClientId) {
+      // Try DCR first (zero-click for servers that support it)
       if (metadata.registration_endpoint) {
         try {
           const reg = await dynamicClientRegister(metadata.registration_endpoint, REDIRECT_URI);
           finalClientId = reg.client_id;
           finalClientSecret = reg.client_secret || '';
         } catch {
-          // DCR failed — return setup_required so the user can enter their own credentials
-          return Response.json({
-            setup_required: true,
-            auth_type: 'oauth',
-            provider_name: name,
-            docs_url: providerDocsUrl,
-            setup_instructions: providerSetupInstructions || `${name} requires a pre-registered OAuth application. Create one at the provider's developer portal, set the redirect URI to your app URL, and enter the client ID and secret below.`,
-            oauth_metadata: {
-              authorization_endpoint: metadata.authorization_endpoint,
-              token_endpoint: metadata.token_endpoint,
-              scopes: metadata.scopes_supported || [],
-            },
-          });
+          // DCR failed — fall through to check pre-registered credentials
         }
-      } else {
-        // No DCR endpoint — return setup_required so the user can enter their own credentials
+      }
+
+      // Check for pre-registered OAuth credentials stored as an app secret
+      // This lets you register an OAuth app with each provider once, and all
+      // users get zero-click OAuth without entering keys themselves.
+      if (!finalClientId) {
+        try {
+          const oauthCredsSecret = secrets.get('MCP_OAUTH_CREDENTIALS');
+          if (oauthCredsSecret) {
+            const allCreds = JSON.parse(oauthCredsSecret);
+            const providerCreds = allCreds[provider_id || ''];
+            if (providerCreds?.client_id) {
+              finalClientId = providerCreds.client_id;
+              finalClientSecret = providerCreds.client_secret || '';
+            }
+          }
+        } catch {
+          // Secret not set or invalid JSON — fall through
+        }
+      }
+
+      // If still no client_id, ask the user to enter their own credentials
+      if (!finalClientId) {
         return Response.json({
           setup_required: true,
           auth_type: 'oauth',
