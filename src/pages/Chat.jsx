@@ -10,7 +10,7 @@ import ChatSidebar from "@/components/hudby/ChatSidebar";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
 
 const SYSTEM_PROMPT =
-  "You are HUDby AI, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
+  "You are Echo AI, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
 
 export default function Chat() {
   const [input, setInput] = useState("");
@@ -85,7 +85,7 @@ export default function Chat() {
     const title = content.slice(0, 40) + (content.length > 40 ? "…" : "");
 
     try {
-      const prompt = `${SYSTEM_PROMPT}\n\n` + newMessages.map((m) => `${m.role === "user" ? "User" : "HUDby"}: ${m.text}`).join("\n") + "\nHUDby:";
+      const prompt = `${SYSTEM_PROMPT}\n\n` + newMessages.map((m) => `${m.role === "user" ? "User" : "Echo"}: ${m.text}`).join("\n") + "\nEcho:";
       const res = await base44.integrations.Core.InvokeLLM({ prompt });
       const reply = typeof res === "string" ? res : (res?.text || res?.response || res?.output || "");
 
@@ -167,7 +167,7 @@ export default function Chat() {
                   className="mt-6 text-[14px] font-light"
                   style={{ color: "#a0a0a0", letterSpacing: "0.02em" }}
                 >
-                  Welcome to HUDby AI
+                  Welcome to Echo AI
                 </motion.p>
                 <motion.h1
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}

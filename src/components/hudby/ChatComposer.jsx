@@ -32,60 +32,77 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
   };
 
   const canSend = value.trim().length > 0;
-  const lit = focused || busy;
+  const lit = focused || busy || canSend;
 
   return (
     <div className="relative mx-auto w-full max-w-3xl">
-      {/* Glowing purple outline — the pill's signature edge */}
-      <div
-        className="pointer-events-none absolute -inset-[1.5px] rounded-[26px] transition-all duration-500"
+      {/* Soft-focus purple halo — the signature glow edge */}
+      <motion.div
+        className="pointer-events-none absolute -inset-[2px] rounded-[26px]"
+        animate={{ opacity: lit ? 1 : 0.55 }}
+        transition={{ duration: 0.5, ease: "easeOut" }}
         style={{
-          background: `linear-gradient(135deg, rgba(139,92,246,${lit ? 0.6 : 0.3}), rgba(112,80,160,${lit ? 0.45 : 0.2}) 55%, transparent 100%)`,
-          filter: `blur(${lit ? 9 : 6}px)`,
-          opacity: lit ? 0.95 : 0.6,
+          background:
+            "radial-gradient(120% 140% at 50% 0%, rgba(139,92,246,0.55) 0%, rgba(139,92,246,0.18) 40%, transparent 72%)",
+          filter: `blur(${lit ? 11 : 7}px)`,
         }}
       />
+      {/* Crisp inner hairline */}
       <div
         className="pointer-events-none absolute inset-0 rounded-[25px]"
-        style={{ boxShadow: `inset 0 0 0 1px rgba(112,80,160,${lit ? 0.55 : 0.3})` }}
+        style={{ boxShadow: `inset 0 0 0 1px rgba(139,92,246,${lit ? 0.4 : 0.16})` }}
       />
 
       <div
-        className="relative rounded-[25px]"
-        style={{ background: "rgba(26,26,28,0.82)", backdropFilter: "blur(24px) saturate(150%)" }}
+        className="relative rounded-[25px] transition-shadow"
+        style={{
+          background: "rgba(20,20,23,0.86)",
+          backdropFilter: "blur(28px) saturate(160%)",
+          boxShadow: lit ? "0 12px 40px -12px rgba(76,29,149,0.35)" : "0 8px 28px -16px rgba(0,0,0,0.5)",
+        }}
       >
-        <textarea
-          ref={ref}
-          rows={1}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={handleKey}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder={placeholder || "Ask AI anything or write your request..."}
-          className="block w-full resize-none bg-transparent px-5 pt-4 pb-2 text-[15px] leading-relaxed text-white placeholder:text-[rgba(160,160,160,0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        />
+        {/* Input row — sparkle icon + textarea */}
+        <div className="flex items-start gap-2.5 px-5 pt-4 pb-1">
+          <motion.div
+            animate={{ opacity: lit ? 1 : 0.55, scale: lit ? 1 : 0.94 }}
+            transition={{ duration: 0.4 }}
+            className="mt-[3px] shrink-0"
+          >
+            <Sparkles size={17} style={{ color: "#a78bfa" }} />
+          </motion.div>
+          <textarea
+            ref={ref}
+            rows={1}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={handleKey}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder={placeholder || "Ask AI anything or write your request..."}
+            className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-white placeholder:text-[rgba(150,150,160,0.65)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          />
+        </div>
 
         {/* toolbar */}
-        <div className="flex items-center gap-1.5 px-3 pb-3 pt-1">
+        <div className="flex items-center gap-1 px-3 pb-3 pt-1.5">
           <ToolBtn icon={MessageSquare} active label="Chat mode" />
           <ToolBtn icon={ImageIcon} label="Image" />
           <ToolBtn icon={Music2} label="Audio" />
 
-          {/* Model selector — dark pill, orange sparkle */}
+          {/* Model selector — dark pill, violet sparkle */}
           <div className="relative ml-1">
             <motion.button
               whileTap={{ scale: 0.96 }}
               onClick={() => setModelOpen((o) => !o)}
-              className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium text-white transition-colors"
+              className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium text-white/90 transition-colors"
               style={{
-                background: "rgba(42,42,44,0.85)",
-                borderColor: lit ? "rgba(139,92,246,0.35)" : "rgba(255,255,255,0.08)",
+                background: "rgba(38,38,42,0.85)",
+                borderColor: lit ? "rgba(139,92,246,0.3)" : "rgba(255,255,255,0.07)",
               }}
             >
-              <Sparkles size={13} style={{ color: "#f97316" }} />
+              <Sparkles size={12} style={{ color: "#c4b5fd" }} />
               {model.name}
-              <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} className="text-[#a0a0a0]">
+              <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} className="text-[#888]">
                 <ChevronDown size={13} />
               </motion.span>
             </motion.button>
@@ -100,9 +117,9 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
                     style={{
-                      background: "rgba(26,26,28,0.96)",
-                      backdropFilter: "blur(24px)",
-                      borderColor: "rgba(255,255,255,0.08)",
+                      background: "rgba(20,20,23,0.97)",
+                      backdropFilter: "blur(28px)",
+                      borderColor: "rgba(139,92,246,0.18)",
                     }}
                   >
                     {MODELS.map((m) => (
@@ -113,7 +130,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
                       >
                         <div className="flex-1">
                           <div className="text-[13px] font-medium text-white">{m.name}</div>
-                          <div className="text-[11.5px] text-[#a0a0a0]">{m.desc}</div>
+                          <div className="text-[11.5px] text-[#999]">{m.desc}</div>
                         </div>
                         {model.id === m.id && <Check size={15} className="mt-1" style={{ color: "#a78bfa" }} />}
                       </button>
@@ -128,15 +145,15 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
             <ToolBtn icon={Paperclip} label="Attach" />
             <ToolBtn icon={Mic} label="Voice" />
 
-            {/* Send / stop — violet rounded-square with waveform bars */}
+            {/* Send / stop — violet gradient with waveform bars */}
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={busy ? onStop : onSubmit}
               disabled={!busy && !canSend}
-              className="relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-opacity disabled:opacity-30"
+              className="relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-opacity disabled:opacity-25"
               style={{
                 background: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
-                boxShadow: canSend || busy ? "0 4px 16px -2px rgba(99,67,158,0.65)" : "none",
+                boxShadow: canSend || busy ? "0 4px 18px -2px rgba(109,40,217,0.7)" : "none",
               }}
               aria-label={busy ? "Stop" : "Send"}
             >
@@ -159,7 +176,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
                     exit={{ scale: 0.5, opacity: 0 }}
                     className="text-white"
                   >
-                    <ArrowUp size={17} />
+                    <ArrowUp size={17} strokeWidth={2.4} />
                   </motion.span>
                 ) : (
                   <motion.span
@@ -174,12 +191,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
                         key={i}
                         className="w-[2px] rounded-full bg-white"
                         animate={{ height: [h, h * 1.6, h * 0.7, h] }}
-                        transition={{
-                          duration: 0.9,
-                          ease: "easeInOut",
-                          repeat: Infinity,
-                          delay: i * 0.09,
-                        }}
+                        transition={{ duration: 0.9, ease: "easeInOut", repeat: Infinity, delay: i * 0.09 }}
                         style={{ height: h }}
                       />
                     ))}
@@ -192,7 +204,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
       </div>
 
       <p className="mt-2.5 text-center text-[11px] text-[#6b6b76]">
-        HUDby AI can make mistakes. Verify important information.
+        Echo AI can make mistakes. Verify important information.
       </p>
     </div>
   );
@@ -203,7 +215,7 @@ function ToolBtn({ icon: Icon, active, label }) {
     <motion.button
       whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
       title={label} aria-label={label}
-      className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(139,92,246,0.08)]"
+      className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(139,92,246,0.1)]"
       style={{ color: active ? "#a78bfa" : "#6b6b76" }}
     >
       <Icon size={16} />
