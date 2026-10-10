@@ -1,0 +1,59 @@
+{
+  "name": "OAuthApp",
+  "type": "object",
+  "properties": {
+    "provider_id": {
+      "type": "string",
+      "description": "Catalog provider ID, or custom:<issuer> for custom servers"
+    },
+    "client_id": {
+      "type": "string"
+    },
+    "client_secret": {
+      "type": "string",
+      "description": "Never returned to the frontend"
+    },
+    "token_auth_method": {
+      "type": "string",
+      "enum": [
+        "none",
+        "client_secret_post",
+        "client_secret_basic"
+      ]
+    },
+    "issuer": {
+      "type": "string",
+      "description": "Authorization server this client is registered with"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "dcr",
+        "manual"
+      ],
+      "description": "dcr = registered automatically; manual = entered by an admin"
+    },
+    "registered_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "provider_id",
+    "client_id"
+  ],
+  "rls": {
+    "read": false,
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": false
+  }
+}

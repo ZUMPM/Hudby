@@ -5,7 +5,10 @@
 //            'none' = no auth needed
 // mcp_url: null = no remote MCP server; user provides a custom URL
 
-export const REDIRECT_URI = 'https://echo-ai-copy-4a59f7b3.base44.app/connectors';
+export const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
+export const REDIRECT_URI = `${APP_URL}/connectors`;
+// Public Client ID Metadata Document (served by the mcpClientMetadata function) for servers that support CIMD.
+export const CLIENT_METADATA_URL = `${APP_URL}/functions/mcpClientMetadata`;
 
 export interface CatalogProvider {
   id: string;
@@ -17,13 +20,71 @@ export interface CatalogProvider {
   auth_type: 'oauth' | 'api_key' | 'none';
   docs_url: string;
   setup_instructions?: string;
+  token_ok?: boolean;
 }
+
+// Official remote MCP endpoints confirmed by live MCP auth discovery (2026-10-10).
+// Overrides the base entry's mcp_url; null = no usable official remote server.
+// The connect flow never trusts auth_type below — it detects the real method from the server.
+// token_ok = provider documents personal API keys / access tokens as an alternative to OAuth.
+const VERIFIED_ENDPOINTS: Record<string, { url: string | null; token_ok?: boolean }> = {
+  linear: { url: 'https://mcp.linear.app/mcp', token_ok: true },
+  huggingface: { url: 'https://huggingface.co/mcp?login', token_ok: true },
+  zapier: { url: 'https://mcp.zapier.com/api/mcp/mcp' },
+  egnyte: { url: null },
+  github: { url: 'https://api.githubcopilot.com/mcp/', token_ok: true },
+  netlify: { url: 'https://netlify-mcp.netlify.app/mcp', token_ok: true },
+  buildkite: { url: 'https://mcp.buildkite.com/mcp', token_ok: true },
+  fireflies: { url: 'https://api.fireflies.ai/mcp', token_ok: true },
+  render: { url: 'https://mcp.render.com/mcp', token_ok: true },
+  digitalocean: { url: 'https://apps.mcp.digitalocean.com/mcp', token_ok: true },
+  slack: { url: 'https://mcp.slack.com/mcp' },
+  hubspot: { url: 'https://mcp.hubspot.com/' },
+  docusign: { url: 'https://mcp.docusign.com/mcp' },
+  zendesk: { url: 'https://mcp.zendesk.com/mcp' },
+  'mongodb-atlas': { url: 'https://mcp.mongodb.com/mcp' },
+  box: { url: 'https://mcp.box.com' },
+  discord: { url: 'https://mcp.discord.com/mcp' },
+  grafana: { url: 'https://mcp.grafana.com/mcp' },
+  canva: { url: 'https://mcp.canva.com/mcp' },
+  datadog: { url: 'https://mcp.datadoghq.com/api/unstable/mcp-server/mcp' },
+  gitlab: { url: 'https://gitlab.com/api/v4/mcp' },
+  cal: { url: 'https://mcp.cal.com/mcp' },
+  webflow: { url: 'https://mcp.webflow.com/mcp' },
+  wix: { url: 'https://mcp.wix.com/mcp' },
+  klaviyo: { url: 'https://mcp.klaviyo.com/mcp' },
+  cloudinary: { url: 'https://asset-management.mcp.cloudinary.com/mcp' },
+  contentful: { url: 'https://mcp.contentful.com/mcp' },
+  square: { url: 'https://mcp.squareup.com/mcp' },
+  asana: { url: 'https://mcp.asana.com/mcp' },
+  paypal: { url: 'https://mcp.paypal.com/mcp' },
+  airtable: { url: 'https://mcp.airtable.com/mcp' },
+  mixpanel: { url: 'https://mcp.mixpanel.com/mcp' },
+  'customer-io': { url: 'https://mcp.customer.io/mcp' },
+  beehiiv: { url: 'https://mcp.beehiiv.com/mcp' },
+  mercury: { url: 'https://mcp.mercury.com/mcp' },
+  plaid: { url: 'https://api.dashboard.plaid.com/mcp/sse' },
+  todoist: { url: 'https://ai.todoist.net/mcp' },
+  wordpress: { url: 'https://public-api.wordpress.com/wpcom/v2/mcp/v1' },
+  posthog: { url: 'https://mcp.posthog.com/mcp' },
+  calendly: { url: 'https://mcp.calendly.com' },
+  resend: { url: 'https://mcp.resend.com/mcp' },
+  figma: { url: 'https://mcp.figma.com/mcp' },
+  dropbox: { url: 'https://mcp.dropbox.com/mcp' },
+  clickup: { url: 'https://mcp.clickup.com/mcp' },
+  sanity: { url: 'https://mcp.sanity.io' },
+  jotform: { url: 'https://mcp.jotform.com/' },
+  polar: { url: 'https://mcp.polar.sh/mcp/polar-mcp' },
+  railway: { url: 'https://mcp.railway.com/mcp' },
+  tally: { url: 'https://api.tally.so/mcp' },
+  coingecko: { url: 'https://mcp.api.coingecko.com/mcp' },
+};
 
 export function faviconUrl(domain: string): string {
   return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
 }
 
-export const CATALOG: CatalogProvider[] = [
+const BASE_CATALOG: CatalogProvider[] = [
   // ═══════════════════════════════════════════════════════════
   // Remote MCP servers — OAuth (try DCR, fallback to pre-registered app)
   // ═══════════════════════════════════════════════════════════
@@ -254,6 +315,11 @@ export const CATALOG: CatalogProvider[] = [
   // ─── Other ───
   { id: 'stack-overflow', name: 'Stack Overflow', description: 'Search questions and answers on Stack Overflow.', category: 'Other', domain: 'stackoverflow.com', mcp_url: null, auth_type: 'api_key', docs_url: 'https://stackoverflow.co/', setup_instructions: 'Get your Stack Exchange API key from the API portal. If you have a Stack Overflow MCP server URL, enter it below.' },
 ];
+
+export const CATALOG: CatalogProvider[] = BASE_CATALOG.map((p) => {
+  const v = VERIFIED_ENDPOINTS[p.id];
+  return v ? { ...p, mcp_url: v.url, token_ok: !!v.token_ok } : p;
+});
 
 export function getProviderById(id: string): CatalogProvider | undefined {
   return CATALOG.find((p) => p.id === id);

@@ -1,238 +1,158 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-import { secrets } from 'base44:runtime';
 import {
-  mcpInitialize, discoverOAuthMetadata, dynamicClientRegister,
-  generateCodeVerifier, generateCodeChallenge, generateState,
-  buildAuthUrl, isUrlSafe, mcpListTools,
+  mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
+  generateState, buildAuthUrl, isUrlSafe, mcpListTools,
 } from '../../shared/mcpClient.ts';
 import { getProviderById, REDIRECT_URI, faviconUrl } from '../../shared/connectorCatalog.ts';
+import { resolveClient, markVerified, recordFailure } from '../../shared/oauthApps.ts';
 
+// Connect flow — detects the real auth method from the live MCP server:
+//   public server → connect directly
+//   OAuth → stored app / automatic registration (DCR) / CIMD → redirect to the provider's sign-in
+//   OAuth without automatic registration → explain exactly what's missing (admin registers an app once)
+//   bearer without OAuth metadata, or user-supplied key → personal API key
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await req.json();
-    const { provider_id, provider_url, display_name, description, client_id, client_secret, api_key, scopes } = body;
+    const { provider_id, provider_url, display_name, description, api_key } = await req.json();
+    const provider = provider_id ? getProviderById(provider_id) : undefined;
+    if (provider_id && !provider) return Response.json({ error: 'Unknown provider' }, { status: 400 });
 
-    // Resolve provider from catalog
-    let serverUrl = provider_url;
-    let favicon = '';
-    let category = '';
-    let name = display_name || provider_id;
-    let desc = description || '';
-    let providerAuthType = 'oauth';
-    let providerDocsUrl = '';
-    let providerSetupInstructions = '';
+    const serverUrl = String(provider_url || provider?.mcp_url || '').trim();
+    const name = provider?.name || display_name || 'Custom connector';
+    const docsUrl = provider?.docs_url || '';
+    const instructions = provider?.setup_instructions || '';
 
-    if (provider_id && !provider_url) {
-      const provider = getProviderById(provider_id);
-      if (!provider) return Response.json({ error: 'Unknown provider' }, { status: 400 });
-      serverUrl = provider.mcp_url || '';
-      favicon = faviconUrl(provider.domain);
-      category = provider.category;
-      name = provider.name;
-      desc = provider.description;
-      providerAuthType = provider.auth_type;
-      providerDocsUrl = provider.docs_url;
-      providerSetupInstructions = provider.setup_instructions || '';
-    }
-
-    // If no server URL, the user needs to provide a custom MCP server URL
     if (!serverUrl) {
       return Response.json({
-        setup_required: true,
-        needs_server_url: true,
-        auth_type: 'api_key',
-        provider_name: name,
-        docs_url: providerDocsUrl,
-        setup_instructions: providerSetupInstructions || `${name} does not have a remote MCP server yet. If you have a custom MCP server URL, enter it below along with your API key.`,
+        setup_required: true, needs_server_url: true, auth_type: 'api_key',
+        provider_name: name, docs_url: docsUrl,
+        missing: `${name} has no official remote MCP server, so you need your own MCP server URL plus a key.`,
+        setup_instructions: instructions,
       });
     }
-
     if (!isUrlSafe(serverUrl)) return Response.json({ error: 'Invalid or unsafe server URL' }, { status: 400 });
 
-    // ─── API Key / Bearer auth ───
-    if (providerAuthType === 'api_key' || providerAuthType === 'bearer') {
-      if (!api_key) {
-        return Response.json({
-          setup_required: true,
-          auth_type: 'api_key',
-          provider_name: name,
-          docs_url: providerDocsUrl,
-          setup_instructions: providerSetupInstructions,
-        });
-      }
-
-      // Test the connection and discover tools
-      let tools = [];
-      try {
-        const initResult = await mcpInitialize(serverUrl, api_key);
-        if (initResult.needsAuth) {
-          return Response.json({ error: 'This server requires OAuth, not an API key. Use the OAuth flow instead.' }, { status: 400 });
-        }
-        tools = await mcpListTools(serverUrl, '', `Bearer ${api_key}`);
-      } catch (e) {
-        return Response.json({ error: `Connection test failed: ${e.message}` }, { status: 502 });
-      }
-
+    const saveConnection = async (authType, tools, cred) => {
       const connection = await base44.asServiceRole.entities.ConnectorConnection.create({
         user_id: user.id,
-        provider_id: provider_id || `custom_${Date.now()}`,
+        provider_id: provider?.id || `custom_${Date.now()}`,
         provider_name: name,
         provider_url: serverUrl,
-        description: desc,
-        favicon_url: favicon,
-        category,
+        description: provider?.description || description || '',
+        favicon_url: provider ? faviconUrl(provider.domain) : '',
+        category: provider?.category || '',
         status: 'connected',
-        auth_type: 'api_key',
+        auth_type: authType,
         tools,
         permission_mode: 'ask',
-        is_custom: !provider_id,
+        is_custom: !provider,
       });
-
-      await base44.asServiceRole.entities.ConnectorCredentials.create({
-        user_id: user.id,
-        connection_id: connection.id,
-        access_token: api_key,
-        auth_header: `Bearer ${api_key}`,
-      });
-
+      if (cred) {
+        await base44.asServiceRole.entities.ConnectorCredentials.create({ user_id: user.id, connection_id: connection.id, ...cred });
+      }
+      if (provider) await markVerified(base44, provider.id);
       return Response.json({ success: true, connection_id: connection.id, tools_discovered: tools.length });
-    }
+    };
 
-    // ─── OAuth flow ───
-    // Try to initialize the MCP server
-    let initResult;
-    try {
-      initResult = await mcpInitialize(serverUrl);
-    } catch (e) {
-      return Response.json({ error: `Failed to connect to MCP server: ${e.message}` }, { status: 502 });
-    }
-
-    // If no auth needed, create connection directly
-    if (!initResult.needsAuth) {
+    // ─── Personal API key / access token supplied by the user ───
+    if (api_key) {
+      const key = String(api_key).trim();
+      let tools;
       try {
-        const tools = await mcpListTools(serverUrl, '');
-        const connection = await base44.asServiceRole.entities.ConnectorConnection.create({
-          user_id: user.id,
-          provider_id: provider_id || `custom_${Date.now()}`,
-          provider_name: name,
-          provider_url: serverUrl,
-          description: desc,
-          favicon_url: favicon,
-          category,
-          status: 'connected',
-          auth_type: 'none',
-          tools,
-          permission_mode: 'ask',
-          is_custom: !provider_id,
-        });
-        return Response.json({ success: true, connection_id: connection.id, no_auth: true, tools: tools.length });
+        const init = await mcpInitialize(serverUrl, key);
+        if (init.needsAuth) {
+          if (provider) await recordFailure(base44, provider.id, 'A personal key was rejected by the server');
+          return Response.json({ error: `${name} rejected this key. Check that it's valid and has the permissions its MCP server needs.` }, { status: 400 });
+        }
+        tools = await mcpListTools(serverUrl, key);
       } catch (e) {
-        return Response.json({ error: `Connected but tool discovery failed: ${e.message}` }, { status: 502 });
+        return Response.json({ error: `Couldn't connect to ${name}: ${e.message}` }, { status: 502 });
       }
+      return await saveConnection('api_key', tools, { access_token: key, auth_header: `Bearer ${key}` });
     }
 
-    // Discover OAuth metadata
-    let metadata;
+    // ─── Probe the server ───
+    let init;
     try {
-      metadata = await discoverOAuthMetadata(serverUrl, initResult.metadataUrl);
+      init = await mcpInitialize(serverUrl);
     } catch (e) {
+      if (provider) await recordFailure(base44, provider.id, e.message);
+      return Response.json({ error: `${name}'s MCP server didn't respond correctly: ${e.message}` }, { status: 502 });
+    }
+
+    if (!init.needsAuth) {
+      let tools;
+      try {
+        tools = await mcpListTools(serverUrl, '');
+      } catch (e) {
+        return Response.json({ error: `Connected, but tool discovery failed: ${e.message}` }, { status: 502 });
+      }
+      return await saveConnection('none', tools, null);
+    }
+
+    let auth;
+    try {
+      auth = await discoverAuthServer(serverUrl, init.metadataUrl);
+    } catch {
       return Response.json({
-        error: 'OAuth metadata discovery failed. This server may need manual configuration.',
+        setup_required: true, auth_type: 'api_key', provider_name: name, docs_url: docsUrl,
+        missing: `${name}'s MCP server requires a key but doesn't publish an OAuth sign-in, so it needs your personal API key or access token.`,
+        setup_instructions: instructions,
+      });
+    }
+
+    // ─── OAuth: find or create the app-level client ───
+    const appKey = provider ? provider.id : `custom:${auth.issuer}`;
+    const { client } = await resolveClient(base44, appKey, auth.metadata);
+    if (!client) {
+      const why = auth.metadata.registration_endpoint ? 'rejected automatic app registration' : "doesn't support automatic app registration";
+      return Response.json({
         setup_required: true,
-        auth_type: 'oauth',
+        app_registration: !!provider,
+        is_admin: user.role === 'admin',
+        auth_type: provider?.token_ok ? 'api_key' : 'oauth_app',
         provider_name: name,
-        docs_url: providerDocsUrl,
-        setup_instructions: providerSetupInstructions,
-        details: e.message,
-      }, { status: 400 });
+        docs_url: docsUrl,
+        redirect_uri: REDIRECT_URI,
+        scopes: auth.scopes,
+        missing: `${name}'s sign-in server (${auth.issuer}) ${why}, so an OAuth app has to be registered once in ${name}'s developer portal${provider?.token_ok ? '. Until then you can connect with a personal access token' : ''}.`,
+        setup_instructions: provider?.token_ok ? instructions : '',
+      });
     }
 
-    // Determine client credentials — use provided ones, or try DCR
-    let finalClientId = client_id || '';
-    let finalClientSecret = client_secret || '';
-
-    if (!finalClientId) {
-      // Try DCR first (zero-click for servers that support it)
-      if (metadata.registration_endpoint) {
-        try {
-          const reg = await dynamicClientRegister(metadata.registration_endpoint, REDIRECT_URI);
-          finalClientId = reg.client_id;
-          finalClientSecret = reg.client_secret || '';
-        } catch {
-          // DCR failed — fall through to check pre-registered credentials
-        }
-      }
-
-      // Check for pre-registered OAuth credentials stored as an app secret
-      // This lets you register an OAuth app with each provider once, and all
-      // users get zero-click OAuth without entering keys themselves.
-      if (!finalClientId) {
-        try {
-          const oauthCredsSecret = secrets.get('MCP_OAUTH_CREDENTIALS');
-          if (oauthCredsSecret) {
-            const allCreds = JSON.parse(oauthCredsSecret);
-            const providerCreds = allCreds[provider_id || ''];
-            if (providerCreds?.client_id) {
-              finalClientId = providerCreds.client_id;
-              finalClientSecret = providerCreds.client_secret || '';
-            }
-          }
-        } catch {
-          // Secret not set or invalid JSON — fall through
-        }
-      }
-
-      // If still no client_id, ask the user to enter their own credentials
-      if (!finalClientId) {
-        return Response.json({
-          setup_required: true,
-          auth_type: 'oauth',
-          provider_name: name,
-          docs_url: providerDocsUrl,
-          setup_instructions: providerSetupInstructions || `${name} requires a pre-registered OAuth application. Create one at the provider's developer portal, set the redirect URI to your app URL, and enter the client ID and secret below.`,
-          oauth_metadata: {
-            authorization_endpoint: metadata.authorization_endpoint,
-            token_endpoint: metadata.token_endpoint,
-            scopes: metadata.scopes_supported || [],
-          },
-        });
-      }
-    }
-
-    // Generate PKCE and state
+    const metadata = {
+      ...auth.metadata,
+      _client: { token_endpoint_auth_method: client.token_auth_method, resource: auth.resource, app_key: client.key, source: client.source },
+    };
     const codeVerifier = generateCodeVerifier();
     const codeChallenge = await generateCodeChallenge(codeVerifier);
     const state = generateState();
 
-    // Store OAuth session
     await base44.asServiceRole.entities.OAuthSession.create({
       user_id: user.id,
-      provider_id: provider_id || `custom_${Date.now()}`,
+      provider_id: provider?.id || `custom_${Date.now()}`,
       provider_url: serverUrl,
       display_name: name,
-      description: desc,
-      favicon_url: favicon,
-      category,
+      description: provider?.description || description || '',
+      favicon_url: provider ? faviconUrl(provider.domain) : '',
+      category: provider?.category || '',
       state,
       code_verifier: codeVerifier,
       code_challenge: codeChallenge,
       auth_metadata: metadata,
-      client_id: finalClientId,
-      client_secret: finalClientSecret,
+      client_id: client.client_id,
+      client_secret: client.client_secret,
       redirect_uri: REDIRECT_URI,
       status: 'pending',
       expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     });
 
-    // Build authorization URL
-    const scopeParam = scopes || (metadata.scopes_supported ? metadata.scopes_supported.join(' ') : '');
-    const authUrl = buildAuthUrl(metadata, finalClientId, REDIRECT_URI, state, codeChallenge, scopeParam);
-
-    return Response.json({ authorization_url: authUrl });
+    const scope = init.scope || auth.scopes.join(' ');
+    return Response.json({ authorization_url: buildAuthUrl(metadata, client.client_id, REDIRECT_URI, state, codeChallenge, scope) });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

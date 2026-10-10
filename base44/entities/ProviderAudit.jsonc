@@ -1,0 +1,92 @@
+{
+  "name": "ProviderAudit",
+  "type": "object",
+  "properties": {
+    "provider_id": {
+      "type": "string",
+      "description": "Catalog provider ID"
+    },
+    "mcp_url": {
+      "type": "string",
+      "description": "MCP server URL that was checked"
+    },
+    "auth_mode": {
+      "type": "string",
+      "enum": [
+        "oauth_dcr",
+        "oauth_cimd",
+        "oauth_app",
+        "token",
+        "none",
+        "custom_url",
+        "unreachable"
+      ],
+      "description": "Authentication method detected from the provider's live MCP server"
+    },
+    "readiness": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "needs_app",
+        "needs_user_key",
+        "needs_server_url",
+        "unavailable"
+      ],
+      "description": "What a user needs to connect"
+    },
+    "issuer": {
+      "type": "string",
+      "description": "OAuth authorization server"
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Permissions the MCP server asks for"
+    },
+    "app_configured": {
+      "type": "boolean",
+      "default": false,
+      "description": "An admin registered an OAuth app for this provider"
+    },
+    "missing": {
+      "type": "string",
+      "description": "Plain explanation of what is missing before users can connect"
+    },
+    "last_error": {
+      "type": "string"
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "verified_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last time a real sign-in plus tool discovery succeeded"
+    }
+  },
+  "required": [
+    "provider_id"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

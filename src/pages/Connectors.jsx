@@ -8,6 +8,8 @@ import ConnectorCard from "@/components/connectors/ConnectorCard";
 import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
+import AuditSummary from "@/components/connectors/AuditSummary";
+import { readinessOf } from "@/lib/connectorStatus";
 
 export default function Connectors() {
   const [tab, setTab] = useState("discover");
@@ -19,6 +21,10 @@ export default function Connectors() {
   const [connectingId, setConnectingId] = useState(null);
   const [callbackState, setCallbackState] = useState(null);
   const [authModal, setAuthModal] = useState(null); // { provider, authInfo }
+  const [audits, setAudits] = useState({});
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [group, setGroup] = useState("all");
+  const [rechecking, setRechecking] = useState(false);
 
   const loadConnections = useCallback(async () => {
     setLoading(true);
@@ -33,6 +39,18 @@ export default function Connectors() {
   }, []);
 
   useEffect(() => { loadConnections(); }, [loadConnections]);
+
+  const loadAudits = useCallback(async () => {
+    const page = await base44.entities.ProviderAudit.filter({}, { limit: 300 });
+    const map = {};
+    (page.items || []).forEach((a) => { map[a.provider_id] = a; });
+    setAudits(map);
+  }, []);
+
+  useEffect(() => {
+    loadAudits();
+    base44.auth.me().then((u) => setIsAdmin(u?.role === "admin")).catch(() => {});
+  }, [loadAudits]);
 
   // Handle OAuth callback
   useEffect(() => {
@@ -49,8 +67,10 @@ export default function Connectors() {
           if (data.success) {
             setCallbackState({ status: "success", message: `${data.provider_name} connected with ${data.tools_discovered} tools` });
             loadConnections();
+            loadAudits();
           } else {
             setCallbackState({ status: "error", message: data.error || "Authorization failed" });
+            loadConnections();
           }
         } catch (e) {
           setCallbackState({ status: "error", message: e?.response?.data?.error || e?.message || "Authorization failed" });
@@ -63,6 +83,8 @@ export default function Connectors() {
   connections.forEach((c) => { connectionMap[c.provider_id] = c; });
 
   const filteredCatalog = CATALOG.filter((p) => {
+    if (group === "verified" && !audits[p.id]?.verified_at) return false;
+    if (group !== "all" && group !== "verified" && readinessOf(audits[p.id]) !== group) return false;
     const q = search.toLowerCase();
     if (!q) return true;
     return p.name.toLowerCase().includes(q) ||
@@ -87,6 +109,7 @@ export default function Connectors() {
         window.location.href = data.authorization_url;
       } else if (data.success) {
         loadConnections();
+        loadAudits();
       } else if (data.setup_required) {
         setAuthModal({ provider, authInfo: data });
       } else {
@@ -109,7 +132,9 @@ export default function Connectors() {
     if (data.authorization_url) {
       window.location.href = data.authorization_url;
     } else if (data.success) {
+      setAuthModal(null);
       loadConnections();
+      loadAudits();
     } else {
       throw new Error(data.error || "Connection failed");
     }
@@ -140,6 +165,22 @@ export default function Connectors() {
   const handleDisconnect = async (connectionId) => {
     await base44.functions.invoke("mcpManage", { action: "disconnect", connection_id: connectionId });
     loadConnections();
+  };
+
+  const handleSaveApp = async (params) => {
+    await base44.functions.invoke("mcpAdmin", { action: "save_app", ...params });
+    const provider = authModal?.provider;
+    setAuthModal(null);
+    await loadAudits();
+    if (provider) handleConnect(provider);
+  };
+
+  const runAudit = async () => {
+    setRechecking(true);
+    try {
+      await base44.functions.invoke("mcpAdmin", { action: "audit" });
+      await loadAudits();
+    } finally { setRechecking(false); }
   };
 
   return (
@@ -199,23 +240,37 @@ export default function Connectors() {
             <p className="hudby-muted mt-3 text-[13px]">Loading connectors...</p>
           </div>
         ) : tab === "discover" ? (
+          <>
+          <AuditSummary
+            providers={CATALOG}
+            audits={audits}
+            group={group}
+            onGroup={setGroup}
+            isAdmin={isAdmin}
+            onRecheck={runAudit}
+            rechecking={rechecking}
+          />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredCatalog.map((provider) => (
               <ConnectorCard
                 key={provider.id}
                 provider={provider}
                 connection={connectionMap[provider.id]}
+                audit={audits[provider.id]}
+                isAdmin={isAdmin}
                 onConnect={handleConnect}
                 onConfigure={setSelected}
+                onDisconnect={handleDisconnect}
                 busy={connectingId === provider.id}
               />
             ))}
             {filteredCatalog.length === 0 && (
               <div className="col-span-full py-12 text-center">
-                <p className="hudby-muted text-[13px]">No integrations found for "{search}"</p>
+                <p className="hudby-muted text-[13px]">No integrations match your filters</p>
               </div>
             )}
           </div>
+          </>
         ) : (
           <div>
             <button
@@ -235,8 +290,11 @@ export default function Connectors() {
                       key={conn.id}
                       provider={provider || { name: conn.provider_name, domain: "", description: conn.description, category: conn.category }}
                       connection={conn}
+                      audit={audits[conn.provider_id]}
+                      isAdmin={isAdmin}
                       onConnect={() => {}}
                       onConfigure={setSelected}
+                      onDisconnect={handleDisconnect}
                     />
                   );
                 })}
@@ -279,6 +337,7 @@ export default function Connectors() {
           authInfo={authModal.authInfo}
           onClose={() => setAuthModal(null)}
           onConnect={handleAuthConnect}
+          onSaveApp={handleSaveApp}
         />
       )}
     </div>

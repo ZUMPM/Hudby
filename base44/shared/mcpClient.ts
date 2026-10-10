@@ -1,15 +1,17 @@
-// MCP Client — implements the Model Context Protocol over Streamable HTTP
-// with OAuth 2.1 + PKCE + Dynamic Client Registration (DCR).
+// MCP Client — Model Context Protocol over Streamable HTTP with OAuth 2.1:
+// protected-resource discovery (RFC 9728), authorization-server metadata (RFC 8414 / OIDC),
+// Dynamic Client Registration (RFC 7591), PKCE, resource indicators (RFC 8707) and refresh.
+//
+// Per-client token settings travel inside the stored auth metadata as `_client`:
+//   { token_endpoint_auth_method: 'none' | 'client_secret_post' | 'client_secret_basic', resource: string }
 
 const MCP_PROTOCOL_VERSION = '2025-06-18';
+const CLIENT_INFO = { name: 'echo-ai', version: '1.0.0' };
 
 // ─── PKCE & State helpers ───
 
 function base64url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function generateCodeVerifier(): string {
@@ -19,16 +21,12 @@ export function generateCodeVerifier(): string {
 }
 
 export async function generateCodeChallenge(verifier: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(verifier);
-  const hash = await crypto.subtle.digest('SHA-256', data);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   return base64url(new Uint8Array(hash));
 }
 
 export function generateState(): string {
-  const array = new Uint8Array(32);
-  crypto.getRandomValues(array);
-  return base64url(array);
+  return generateCodeVerifier();
 }
 
 // ─── SSRF protection ───
@@ -48,297 +46,310 @@ export function isUrlSafe(url: string): boolean {
   }
 }
 
-// ─── MCP response parsing (handles JSON and SSE) ───
+// ─── MCP response parsing (JSON or SSE; returns the first JSON-RPC response) ───
 
 async function parseMcpResponse(response: Response): Promise<any> {
   const contentType = response.headers.get('content-type') || '';
-  if (contentType.includes('text/event-stream')) {
-    const text = await response.text();
-    const lines = text.split('\n');
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        try { return JSON.parse(line.slice(6)); } catch {}
+  if (!contentType.includes('text/event-stream')) return await response.json();
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (value) buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = done ? '' : lines.pop() || '';
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        try {
+          const msg = JSON.parse(line.slice(5).trim());
+          if (msg && ('result' in msg || 'error' in msg)) return msg;
+        } catch {}
       }
+      if (done) break;
     }
-    throw new Error('No JSON-RPC data in SSE response');
+  } finally {
+    reader.cancel().catch(() => {});
   }
-  return await response.json();
+  throw new Error('No JSON-RPC response in SSE stream');
 }
 
-// ─── MCP initialize ───
-
-export async function mcpInitialize(serverUrl: string, token?: string): Promise<any> {
+function baseHeaders(authHeader?: string): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Accept': 'application/json, text/event-stream',
   };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (authHeader) headers['Authorization'] = authHeader;
+  return headers;
+}
 
+function toAuthHeader(token?: string, authHeader?: string): string | undefined {
+  if (authHeader) return authHeader;
+  return token ? `Bearer ${token}` : undefined;
+}
+
+function parseWwwAuthenticate(value: string) {
+  return {
+    metadataUrl: (value.match(/resource_metadata="([^"]+)"/) || [])[1] || null,
+    scope: (value.match(/scope="([^"]+)"/) || [])[1] || '',
+  };
+}
+
+// ─── MCP initialize (also used as the auth probe) ───
+
+export async function mcpInitialize(serverUrl: string, token?: string, timeoutMs = 30000): Promise<any> {
   const response = await fetch(serverUrl, {
     method: 'POST',
-    headers,
+    headers: baseHeaders(toAuthHeader(token)),
     body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: {
-        protocolVersion: MCP_PROTOCOL_VERSION,
-        capabilities: {},
-        clientInfo: { name: 'echo-ai', version: '1.0.0' },
-      },
+      jsonrpc: '2.0', id: 1, method: 'initialize',
+      params: { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO },
     }),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
-  if (response.status === 401) {
-    const wwwAuth = response.headers.get('www-authenticate') || '';
-    const match = wwwAuth.match(/resource_metadata="([^"]+)"/);
-    return { needsAuth: true, metadataUrl: match?.[1] || null };
+  const wwwAuth = response.headers.get('www-authenticate') || '';
+  if (response.status === 401 || (response.status === 403 && /bearer/i.test(wwwAuth))) {
+    response.body?.cancel().catch(() => {});
+    return { needsAuth: true, ...parseWwwAuthenticate(wwwAuth) };
   }
-
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new Error(`MCP initialize failed: ${response.status} ${text.slice(0, 200)}`);
   }
-
   const data = await parseMcpResponse(response);
+  if (!data?.result) throw new Error('Server did not return an MCP initialize result');
   return { needsAuth: false, data };
 }
 
-// ─── OAuth metadata discovery ───
-
-export async function discoverOAuthMetadata(serverUrl: string, metadataUrl?: string): Promise<any> {
-  let url = metadataUrl;
-  if (!url) {
-    const origin = new URL(serverUrl).origin;
-    url = `${origin}/.well-known/oauth-authorization-server`;
-  }
-
-  const response = await fetch(url, {
-    headers: { 'Accept': 'application/json' },
-    signal: AbortSignal.timeout(15000),
+// Opens an MCP session (initialize → notifications/initialized) and returns headers for follow-up calls.
+async function openSession(serverUrl: string, authHeader?: string): Promise<Record<string, string>> {
+  const headers = baseHeaders(authHeader);
+  const response = await fetch(serverUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 0, method: 'initialize',
+      params: { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: CLIENT_INFO },
+    }),
+    signal: AbortSignal.timeout(20000),
   });
-
   if (!response.ok) {
-    throw new Error(`OAuth metadata discovery failed: ${response.status}`);
+    const text = await response.text().catch(() => '');
+    throw new Error(`initialize failed: ${response.status} ${text.slice(0, 200)}`);
   }
+  const sessionId = response.headers.get('mcp-session-id');
+  const init = await parseMcpResponse(response).catch(() => null);
+  if (sessionId) headers['Mcp-Session-Id'] = sessionId;
+  if (init?.result?.protocolVersion) headers['MCP-Protocol-Version'] = init.result.protocolVersion;
+  await fetch(serverUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    signal: AbortSignal.timeout(10000),
+  }).then((r) => r.body?.cancel()).catch(() => {});
+  return headers;
+}
 
-  return await response.json();
+async function rpc(serverUrl: string, headers: Record<string, string>, method: string, params: any, timeoutMs: number) {
+  const response = await fetch(serverUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(`${method} failed: ${response.status} ${text.slice(0, 200)}`);
+  }
+  const data = await parseMcpResponse(response);
+  if (data?.error) throw new Error(`MCP error: ${data.error.message || JSON.stringify(data.error)}`);
+  return data?.result;
+}
+
+// ─── OAuth discovery ───
+
+async function fetchJson(url: string, timeoutMs = 8000): Promise<any> {
+  try {
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  }
+}
+
+async function findAuthServerMetadata(issuer: string): Promise<any> {
+  const u = new URL(issuer);
+  const path = u.pathname.replace(/\/$/, '');
+  const candidates = path
+    ? [
+        `${u.origin}/.well-known/oauth-authorization-server${path}`,
+        `${u.origin}/.well-known/openid-configuration${path}`,
+        `${u.origin}${path}/.well-known/openid-configuration`,
+      ]
+    : [`${u.origin}/.well-known/oauth-authorization-server`, `${u.origin}/.well-known/openid-configuration`];
+  for (const url of candidates) {
+    const m = await fetchJson(url);
+    if (m?.authorization_endpoint && m?.token_endpoint) return m;
+  }
+  return null;
+}
+
+// Resolves the authorization server for an MCP server: protected-resource metadata → AS metadata.
+export async function discoverAuthServer(serverUrl: string, metadataUrl?: string | null) {
+  const u = new URL(serverUrl);
+  const path = u.pathname.replace(/\/$/, '');
+  let prm = metadataUrl ? await fetchJson(metadataUrl) : null;
+  if (!prm && path) prm = await fetchJson(`${u.origin}/.well-known/oauth-protected-resource${path}`);
+  if (!prm) prm = await fetchJson(`${u.origin}/.well-known/oauth-protected-resource`);
+  const issuer = prm?.authorization_servers?.[0] || u.origin;
+  const metadata = await findAuthServerMetadata(issuer);
+  if (!metadata) throw new Error(`No OAuth authorization server metadata found for ${issuer}`);
+  return {
+    metadata,
+    issuer: metadata.issuer || issuer,
+    resource: prm?.resource || '',
+    scopes: Array.isArray(prm?.scopes_supported) ? prm.scopes_supported : [],
+  };
+}
+
+// Classifies a server: 'none' (public), 'oauth' (with discovered auth), 'token' (bearer, no OAuth), 'unavailable'.
+export async function probeServer(serverUrl: string): Promise<any> {
+  let init;
+  try {
+    init = await mcpInitialize(serverUrl, undefined, 10000);
+  } catch (e) {
+    return { mode: 'unavailable', error: e.message };
+  }
+  if (!init.needsAuth) return { mode: 'none' };
+  try {
+    const auth = await discoverAuthServer(serverUrl, init.metadataUrl);
+    return { mode: 'oauth', auth, scope: init.scope };
+  } catch (e) {
+    return { mode: 'token', error: e.message };
+  }
 }
 
 // ─── Dynamic Client Registration ───
 
-export async function dynamicClientRegister(registrationEndpoint: string, redirectUri: string): Promise<any> {
-  const response = await fetch(registrationEndpoint, {
+export function pickTokenAuthMethod(metadata: any, hasSecret = true): string {
+  if (!hasSecret) return 'none';
+  const methods: string[] = metadata?.token_endpoint_auth_methods_supported || ['client_secret_basic'];
+  if (methods.includes('client_secret_post')) return 'client_secret_post';
+  if (methods.includes('client_secret_basic')) return 'client_secret_basic';
+  return 'none';
+}
+
+async function registerOnce(endpoint: string, redirectUri: string, method: string, clientUri: string) {
+  const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       client_name: 'Echo AI',
+      ...(clientUri ? { client_uri: clientUri } : {}),
       redirect_uris: [redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
-      token_endpoint_auth_method: 'client_secret_post',
+      response_types: ['code'],
+      token_endpoint_auth_method: method,
     }),
     signal: AbortSignal.timeout(15000),
   });
-
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    throw new Error(`DCR failed: ${response.status} ${text.slice(0, 200)}`);
+    throw new Error(`${response.status} ${text.slice(0, 200)}`);
   }
+  const reg = await response.json();
+  if (!reg.client_id) throw new Error('registration response had no client_id');
+  return { ...reg, token_endpoint_auth_method: reg.token_endpoint_auth_method || method };
+}
 
-  return await response.json();
+export async function dynamicClientRegister(endpoint: string, redirectUri: string, metadata: any = {}, clientUri = ''): Promise<any> {
+  const method = pickTokenAuthMethod(metadata);
+  try {
+    return await registerOnce(endpoint, redirectUri, method, clientUri);
+  } catch (e) {
+    const methods: string[] = metadata?.token_endpoint_auth_methods_supported || [];
+    if (method === 'none' || (methods.length && !methods.includes('none'))) throw e;
+    return await registerOnce(endpoint, redirectUri, 'none', clientUri);
+  }
 }
 
 // ─── Authorization URL builder ───
 
-export function buildAuthUrl(
-  metadata: any,
-  clientId: string,
-  redirectUri: string,
-  state: string,
-  codeChallenge: string,
-  scopes?: string
-): string {
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    state,
-    code_challenge: codeChallenge,
-    code_challenge_method: 'S256',
-  });
-  if (scopes) params.set('scope', scopes);
-  return `${metadata.authorization_endpoint}?${params}`;
+export function buildAuthUrl(metadata: any, clientId: string, redirectUri: string, state: string, codeChallenge: string, scopes?: string): string {
+  const url = new URL(metadata.authorization_endpoint);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('client_id', clientId);
+  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', codeChallenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  if (scopes) url.searchParams.set('scope', scopes);
+  if (metadata?._client?.resource) url.searchParams.set('resource', metadata._client.resource);
+  return url.toString();
 }
 
-// ─── Token exchange ───
+// ─── Token endpoint (exchange + refresh) ───
 
-export async function exchangeCodeForToken(
-  metadata: any,
-  code: string,
-  redirectUri: string,
-  codeVerifier: string,
-  clientId: string,
-  clientSecret?: string
-): Promise<any> {
-  const body: Record<string, string> = {
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: redirectUri,
-    code_verifier: codeVerifier,
-    client_id: clientId,
-  };
-  if (clientSecret) body.client_secret = clientSecret;
-
-  const response = await fetch(metadata.token_endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body),
-    signal: AbortSignal.timeout(15000),
-  });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`Token exchange failed: ${response.status} ${text.slice(0, 200)}`);
+async function tokenRequest(metadata: any, params: Record<string, string>, clientId: string, clientSecret?: string) {
+  const method = metadata?._client?.token_endpoint_auth_method || (clientSecret ? 'client_secret_post' : 'none');
+  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };
+  const body: Record<string, string> = { ...params };
+  if (metadata?._client?.resource) body.resource = metadata._client.resource;
+  if (method === 'client_secret_basic' && clientSecret) {
+    headers.Authorization = `Basic ${btoa(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`)}`;
+  } else {
+    body.client_id = clientId;
+    if (clientSecret && method !== 'none') body.client_secret = clientSecret;
   }
-
-  return await response.json();
-}
-
-// ─── Token refresh ───
-
-export async function refreshAccessToken(
-  metadata: any,
-  refreshToken: string,
-  clientId: string,
-  clientSecret?: string
-): Promise<any> {
-  const body: Record<string, string> = {
-    grant_type: 'refresh_token',
-    refresh_token: refreshToken,
-    client_id: clientId,
-  };
-  if (clientSecret) body.client_secret = clientSecret;
-
   const response = await fetch(metadata.token_endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body),
-    signal: AbortSignal.timeout(15000),
+    method: 'POST', headers, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000),
   });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`Token refresh failed: ${response.status} ${text.slice(0, 200)}`);
+  const text = await response.text();
+  let data: any = {};
+  try { data = JSON.parse(text); } catch { data = Object.fromEntries(new URLSearchParams(text)); }
+  if (!response.ok || data.error) {
+    throw new Error(`${data.error || response.status}${data.error_description ? `: ${data.error_description}` : ''}`);
   }
-
-  return await response.json();
+  return data;
 }
 
-// ─── MCP tools/list ───
+export async function exchangeCodeForToken(metadata: any, code: string, redirectUri: string, codeVerifier: string, clientId: string, clientSecret?: string): Promise<any> {
+  return await tokenRequest(metadata, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: codeVerifier }, clientId, clientSecret);
+}
+
+export async function refreshAccessToken(metadata: any, refreshToken: string, clientId: string, clientSecret?: string): Promise<any> {
+  return await tokenRequest(metadata, { grant_type: 'refresh_token', refresh_token: refreshToken }, clientId, clientSecret);
+}
+
+// ─── MCP operations ───
 
 export async function mcpListTools(serverUrl: string, token: string, authHeader?: string): Promise<any[]> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json, text/event-stream',
-  };
-  if (authHeader) {
-    headers['Authorization'] = authHeader;
-  } else if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
+  const tools: any[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const result = await rpc(serverUrl, headers, 'tools/list', cursor ? { cursor } : {}, 30000);
+    tools.push(...(result?.tools || []));
+    cursor = result?.nextCursor;
+    if (!cursor) break;
   }
-
-  const response = await fetch(serverUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 2,
-      method: 'tools/list',
-      params: {},
-    }),
-    signal: AbortSignal.timeout(30000),
-  });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`Tools list failed: ${response.status} ${text.slice(0, 200)}`);
-  }
-
-  const data = await parseMcpResponse(response);
-  return data?.result?.tools || [];
+  return tools;
 }
 
-// ─── MCP tools/call ───
-
-export async function mcpCallTool(
-  serverUrl: string,
-  token: string,
-  toolName: string,
-  args: any,
-  authHeader?: string
-): Promise<any> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json, text/event-stream',
-  };
-  if (authHeader) {
-    headers['Authorization'] = authHeader;
-  } else if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  const response = await fetch(serverUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 3,
-      method: 'tools/call',
-      params: {
-        name: toolName,
-        arguments: args || {},
-      },
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(`Tool call failed: ${response.status} ${text.slice(0, 200)}`);
-  }
-
-  const data = await parseMcpResponse(response);
-  if (data?.error) {
-    throw new Error(`MCP error: ${data.error.message || JSON.stringify(data.error)}`);
-  }
-  return data?.result;
+export async function mcpCallTool(serverUrl: string, token: string, toolName: string, args: any, authHeader?: string): Promise<any> {
+  const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
+  return await rpc(serverUrl, headers, 'tools/call', { name: toolName, arguments: args || {} }, 60000);
 }
-
-// ─── MCP ping (connection test) ───
 
 export async function mcpPing(serverUrl: string, token: string, authHeader?: string): Promise<boolean> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json, text/event-stream',
-  };
-  if (authHeader) {
-    headers['Authorization'] = authHeader;
-  } else if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  try {
+    const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
+    await rpc(serverUrl, headers, 'ping', {}, 15000);
+    return true;
+  } catch {
+    return false;
   }
-
-  const response = await fetch(serverUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 4,
-      method: 'ping',
-      params: {},
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-
-  return response.ok;
 }
