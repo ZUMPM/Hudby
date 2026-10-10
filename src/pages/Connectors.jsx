@@ -1,3 +1,4 @@
+// Connectors page — browse catalog, manage connections, handle OAuth callbacks
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Loader2, Check, AlertCircle, Plug } from "lucide-react";
