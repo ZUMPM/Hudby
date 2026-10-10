@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, Zap, ArrowRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import AmbientLight from "@/components/hudby/AmbientLight";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
@@ -23,6 +24,7 @@ export default function Chat() {
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("deepseek-chat");
+  const [wallet, setWallet] = useState(null);
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
 
@@ -43,6 +45,12 @@ export default function Chat() {
   }, [search]);
 
   useEffect(() => { loadConversations(); }, [loadConversations]);
+
+  useEffect(() => {
+    base44.entities.Wallet.filter({}, { limit: 1 })
+      .then((page) => setWallet(page.items?.[0] || null))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -77,6 +85,7 @@ export default function Chat() {
   const send = async (text) => {
     const content = (text ?? input).trim();
     if (!content || busy) return;
+    if (!wallet || (wallet.balance || 0) <= 0) return;
     setInput(""); setBusy(true); stopRef.current = false;
 
     const userMsg = { role: "user", text: content, created_at: new Date().toISOString() };
@@ -92,6 +101,9 @@ export default function Chat() {
       ];
       const res = await base44.functions.invoke("deepseekChat", { messages: apiMessages, model: modelId });
       const reply = res.data?.reply || "";
+      if (res.data?.balance_cents !== undefined) {
+        setWallet((w) => w ? { ...w, balance: res.data.balance_cents } : { balance: res.data.balance_cents });
+      }
 
       // Polished streaming/typing effect
       const words = reply.split(/(\s+)/);
@@ -210,6 +222,27 @@ export default function Chat() {
         </div>
 
         <div className="relative z-10 px-5 pb-5 pt-2">
+          <AnimatePresence>
+            {(!wallet || (wallet.balance || 0) <= 0) && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
+                className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-xl border p-3"
+                style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.3)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}
+              >
+                <div className="flex items-center gap-2">
+                  <Zap size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
+                  <span className="text-[13px] font-medium" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
+                    You're out of credits
+                  </span>
+                </div>
+                <Link to="/billing" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-white"
+                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
+                >
+                  Buy credits <ArrowRight size={13} />
+                </Link>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <ChatComposer
             value={input}
             onChange={setInput}
