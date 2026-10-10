@@ -13,6 +13,7 @@ import Chat from '@/pages/Chat';
 import Dashboard from '@/pages/Dashboard';
 import ApiKeys from '@/pages/ApiKeys';
 import Billing from '@/pages/Billing';
+import Connectors from '@/pages/Connectors';
 import AuthModal from '@/components/hudby/AuthModal';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -54,6 +55,7 @@ const AuthenticatedApp = () => {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/api-keys" element={<ApiKeys />} />
         <Route path="/billing" element={<Billing />} />
+        <Route path="/connectors" element={<Connectors />} />
         <Route path="/" element={<Chat />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>

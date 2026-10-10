@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   MessageSquare,
   LayoutDashboard,
+  Plug,
   KeyRound,
   Wallet,
   BookOpen,
@@ -22,6 +23,7 @@ import { base44 } from "@/api/base44Client";
 const navItems = [
   { to: "/chat", label: "Chat", icon: MessageSquare },
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/connectors", label: "Connectors", icon: Plug },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
   { to: "/billing", label: "Billing", icon: Wallet },
   { to: "/docs", label: "Docs", icon: BookOpen },
