@@ -80,16 +80,7 @@
   "rls": {
     "create": false,
     "read": {
-      "$or": [
-        {
-          "data.user_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
+      "data.user_id": "{{user.id}}"
     },
     "update": {
       "user_condition": {
