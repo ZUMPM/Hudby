@@ -1,0 +1,150 @@
+{
+  "name": "ConnectorConnection",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "Owner user ID \u2014 set explicitly since service role creates connections"
+    },
+    "provider_id": {
+      "type": "string",
+      "description": "Catalog provider ID or custom_xxx"
+    },
+    "provider_name": {
+      "type": "string",
+      "description": "Display name"
+    },
+    "provider_url": {
+      "type": "string",
+      "description": "MCP server URL"
+    },
+    "description": {
+      "type": "string"
+    },
+    "favicon_url": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "connected",
+        "error",
+        "expired"
+      ],
+      "default": "pending"
+    },
+    "auth_type": {
+      "type": "string",
+      "enum": [
+        "oauth",
+        "bearer",
+        "api_key",
+        "none"
+      ],
+      "default": "oauth"
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputSchema": {
+            "type": "object"
+          },
+          "annotations": {
+            "type": "object"
+          }
+        }
+      },
+      "default": []
+    },
+    "permission_mode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "approve_all",
+        "deny_all"
+      ],
+      "default": "ask"
+    },
+    "tool_overrides": {
+      "type": "object",
+      "description": "Per-tool permission overrides: { toolName: 'allow' | 'deny' }"
+    },
+    "is_custom": {
+      "type": "boolean",
+      "default": false
+    },
+    "error_message": {
+      "type": "string"
+    },
+    "last_tested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_test_result": {
+      "type": "string",
+      "enum": [
+        "success",
+        "failed",
+        "pending"
+      ]
+    }
+  },
+  "required": [
+    "user_id",
+    "provider_id",
+    "provider_name",
+    "provider_url",
+    "status"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "data.user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "data.user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

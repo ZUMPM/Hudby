@@ -37,7 +37,8 @@
             "enum": [
               "user",
               "assistant",
-              "system"
+              "system",
+              "tool"
             ]
           },
           "text": {
@@ -55,6 +56,43 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "tool_call_id": {
+            "type": "string"
+          },
+          "tool_name": {
+            "type": "string"
+          },
+          "connector_id": {
+            "type": "string"
+          },
+          "connector_name": {
+            "type": "string"
+          },
+          "approval_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied"
+            ]
           }
         },
         "required": [

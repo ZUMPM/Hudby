@@ -1,0 +1,77 @@
+{
+  "name": "OAuthSession",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "Owner user ID"
+    },
+    "provider_id": {
+      "type": "string"
+    },
+    "provider_url": {
+      "type": "string"
+    },
+    "display_name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "favicon_url": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string",
+      "description": "Random state for CSRF protection"
+    },
+    "code_verifier": {
+      "type": "string",
+      "description": "PKCE code verifier"
+    },
+    "code_challenge": {
+      "type": "string",
+      "description": "PKCE code challenge (S256)"
+    },
+    "auth_metadata": {
+      "type": "object",
+      "description": "OAuth server metadata"
+    },
+    "client_id": {
+      "type": "string"
+    },
+    "client_secret": {
+      "type": "string"
+    },
+    "redirect_uri": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "completed",
+        "failed",
+        "expired"
+      ],
+      "default": "pending"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "user_id",
+    "state"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
