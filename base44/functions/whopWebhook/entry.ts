@@ -1,0 +1,242 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from 'base44:runtime';
+
+// ============================================================================
+// Whop webhook handler
+// ============================================================================
+// Webhook URL (deployed): https://echo-ai-copy-4a59f7b3.base44.app/functions/whopWebhook
+//
+// Configure in Whop dashboard → Developers → Webhooks:
+//   URL: the deployed URL above
+//   Events: payment.succeeded, payment.failed, refund.created
+//
+// Until WHOP_WEBHOOK_SECRET is set, signature verification is skipped
+// (a warning is logged). Set the secret before going live.
+// ============================================================================
+
+// Verify Whop webhook signature using Web Crypto API.
+// Whop uses Svix: the signed content is `${webhook-id}.${webhook-timestamp}.${rawBody}`
+// and the signature is HMAC-SHA256, base64-encoded, in the `webhook-signature`
+// header after the `v1,` prefix.
+async function verifySignature(rawBody, headers, secret) {
+  const sigHeader = headers.get('webhook-signature');
+  const msgId = headers.get('webhook-id');
+  const timestamp = headers.get('webhook-timestamp');
+
+  if (!sigHeader || !msgId || !timestamp) return null;
+
+  // Extract the v1 signature
+  const sigVersions = sigHeader.split(' ');
+  let sig = null;
+  for (const sv of sigVersions) {
+    const [version, value] = sv.split(',');
+    if (version === 'v1' && value) { sig = value; break; }
+  }
+  if (!sig) return null;
+
+  // Reject timestamps older than 5 minutes to prevent replay attacks
+  const ageSeconds = Math.floor(Date.now() / 1000) - parseInt(timestamp, 10);
+  if (isNaN(ageSeconds) || ageSeconds > 300) return null;
+
+  // Compute HMAC-SHA256
+  const signedContent = `${msgId}.${timestamp}.${rawBody}`;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(signedContent));
+  const expectedSig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+
+  // Constant-time comparison
+  if (sig.length !== expectedSig.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i++) {
+    diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
+  }
+  if (diff !== 0) return null;
+
+  return JSON.parse(rawBody);
+}
+
+// Idempotency: check if we already processed this payment event
+async function isAlreadyProcessed(base44, paymentId) {
+  const page = await base44.asServiceRole.entities.Transaction.filter(
+    { reference: paymentId },
+    { limit: 1 }
+  );
+  return (page.items?.length || 0) > 0;
+}
+
+// Get or create the user's wallet
+async function getOrCreateWallet(base44, userId) {
+  const page = await base44.asServiceRole.entities.Wallet.filter(
+    { created_by_id: userId },
+    { limit: 1 }
+  );
+  if (page.items?.[0]) return page.items[0];
+
+  // Create wallet with 0 balance
+  const wallet = await base44.asServiceRole.entities.Wallet.create({
+    balance: 0,
+    reserved: 0,
+    currency: 'USD',
+    total_credits: 0,
+    total_spent: 0,
+  });
+  return wallet;
+}
+
+// Award credits to a user's wallet
+async function awardCredits(base44, userId, creditCents, paymentId, description) {
+  // Idempotency check
+  if (await isAlreadyProcessed(base44, paymentId)) {
+    return { already_processed: true };
+  }
+
+  const wallet = await getOrCreateWallet(base44, userId);
+  const newBalance = (wallet.balance || 0) + creditCents;
+
+  await base44.asServiceRole.entities.Wallet.update(wallet.id, {
+    balance: newBalance,
+    total_credits: (wallet.total_credits || 0) + creditCents,
+  });
+
+  await base44.asServiceRole.entities.Transaction.create({
+    amount: creditCents,
+    type: 'top_up',
+    status: 'completed',
+    description,
+    provider: 'whop',
+    reference: paymentId,
+    balance_after: newBalance,
+  });
+
+  // Update the Payment record if it exists
+  const payPage = await base44.asServiceRole.entities.Payment.filter(
+    { provider_order_id: paymentId },
+    { limit: 1 }
+  );
+  if (payPage.items?.[0]) {
+    await base44.asServiceRole.entities.Payment.update(payPage.items[0].id, {
+      status: 'succeeded',
+      provider_transaction_id: paymentId,
+      transaction_id: paymentId,
+    });
+  }
+
+  return { already_processed: false, new_balance: newBalance };
+}
+
+export default async function(req) {
+  try {
+    const rawBody = await req.text();
+    const base44 = createClientFromRequest(req);
+
+    // --- Verify signature ---
+    const webhookSecret = secrets.get('WHOP_WEBHOOK_SECRET');
+    let event;
+
+    if (!webhookSecret) {
+      // Development mode: skip verification (log warning)
+      console.warn('[whopWebhook] WHOP_WEBHOOK_SECRET not set — skipping verification');
+      try { event = JSON.parse(rawBody); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
+    } else {
+      event = await verifySignature(rawBody, req.headers, webhookSecret);
+      if (!event) {
+        return Response.json({ error: 'Invalid signature' }, { status: 401 });
+      }
+    }
+
+    const { type, data } = event;
+
+    switch (type) {
+      case 'payment.succeeded': {
+        const metadata = data.metadata || {};
+        const userId = metadata.user_id;
+        const creditCents = parseInt(metadata.credit_cents || '0', 10);
+        const email = metadata.email;
+        const paymentId = data.id;
+
+        if (!userId || !creditCents || !paymentId) {
+          console.error('[whopWebhook] Missing metadata for payment.succeeded', { paymentId, metadata });
+          return Response.json({ error: 'Missing metadata' }, { status: 400 });
+        }
+
+        const result = await awardCredits(
+          base44,
+          userId,
+          creditCents,
+          paymentId,
+          `Whop top-up — ${creditCents / 100} credits`
+        );
+
+        console.log('[whopWebhook] payment.succeeded processed', { paymentId, userId, creditCents, result });
+        return Response.json({ received: true, type, ...result });
+      }
+
+      case 'payment.failed': {
+        const metadata = data.metadata || {};
+        const paymentId = data.id;
+        const payPage = await base44.asServiceRole.entities.Payment.filter(
+          { provider_order_id: paymentId },
+          { limit: 1 }
+        );
+        if (payPage.items?.[0]) {
+          await base44.asServiceRole.entities.Payment.update(payPage.items[0].id, {
+            status: 'failed',
+            failure_reason: data.decline_code || 'Payment failed',
+          });
+        }
+        console.log('[whopWebhook] payment.failed', { paymentId });
+        return Response.json({ received: true, type });
+      }
+
+      case 'refund.created': {
+        const metadata = data.metadata || {};
+        const userId = metadata.user_id;
+        const paymentId = data.id;
+        const refundAmountCents = data.amount || 0;
+
+        if (userId && refundAmountCents > 0) {
+          // Deduct the refunded credits back (if user has enough balance)
+          if (await isAlreadyProcessed(base44, `refund_${paymentId}`)) {
+            return Response.json({ received: true, type, already_processed: true });
+          }
+          const walletPage = await base44.asServiceRole.entities.Wallet.filter(
+            { created_by_id: userId },
+            { limit: 1 }
+          );
+          const wallet = walletPage.items?.[0];
+          if (wallet) {
+            const deduct = Math.min(refundAmountCents, wallet.balance);
+            const newBalance = wallet.balance - deduct;
+            await base44.asServiceRole.entities.Wallet.update(wallet.id, { balance: newBalance });
+            await base44.asServiceRole.entities.Transaction.create({
+              amount: -deduct,
+              type: 'refund',
+              status: 'completed',
+              description: `Whop refund — ${paymentId}`,
+              provider: 'whop',
+              reference: `refund_${paymentId}`,
+              balance_after: newBalance,
+            });
+          }
+        }
+        console.log('[whopWebhook] refund.created', { paymentId, userId });
+        return Response.json({ received: true, type });
+      }
+
+      default:
+        // Acknowledge unhandled events so Whop doesn't retry
+        console.log('[whopWebhook] unhandled event', type);
+        return Response.json({ received: true, type });
+    }
+  } catch (error) {
+    console.error('[whopWebhook] error', error.message);
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+}

@@ -22,6 +22,7 @@ export default function Chat() {
   const [activeMessages, setActiveMessages] = useState([]);
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
+  const [modelId, setModelId] = useState("deepseek-chat");
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
 
@@ -85,9 +86,12 @@ export default function Chat() {
     const title = content.slice(0, 40) + (content.length > 40 ? "…" : "");
 
     try {
-      const prompt = `${SYSTEM_PROMPT}\n\n` + newMessages.map((m) => `${m.role === "user" ? "User" : "Echo"}: ${m.text}`).join("\n") + "\nEcho:";
-      const res = await base44.integrations.Core.InvokeLLM({ prompt });
-      const reply = typeof res === "string" ? res : (res?.text || res?.response || res?.output || "");
+      const apiMessages = [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...newMessages.map((m) => ({ role: m.role, content: m.text })),
+      ];
+      const res = await base44.functions.invoke("deepseekChat", { messages: apiMessages, model: modelId });
+      const reply = res.data?.reply || "";
 
       // Polished streaming/typing effect
       const words = reply.split(/(\s+)/);
@@ -113,9 +117,13 @@ export default function Chat() {
         }
         loadConversations();
       } catch { /* persistence failed — chat visible in session */ }
-    } catch {
+    } catch (err) {
       setStreaming("");
-      setActiveMessages((prev) => [...prev, { role: "assistant", text: "I couldn't reach the model. Please check your connection and try again.", created_at: new Date().toISOString() }]);
+      const isInsufficient = err?.response?.status === 402 || err?.response?.data?.error === "insufficient_credits";
+      const msg = isInsufficient
+        ? "You're out of credits. Visit the Billing page to add more."
+        : "I couldn't reach the model. Please check your connection and try again.";
+      setActiveMessages((prev) => [...prev, { role: "assistant", text: msg, created_at: new Date().toISOString() }]);
     } finally { setBusy(false); }
   };
 
@@ -208,7 +216,9 @@ export default function Chat() {
             onSubmit={() => send()}
             onStop={stop}
             busy={busy}
-            placeholder={hasChat ? "Reply to HUDby..." : "Ask AI anything or write your request..."}
+            modelId={modelId}
+            onModelChange={setModelId}
+            placeholder={hasChat ? "Reply to Echo..." : "Ask AI anything or write your request..."}
           />
         </div>
       </div>

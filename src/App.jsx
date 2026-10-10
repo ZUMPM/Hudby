@@ -12,6 +12,7 @@ import AppShell from '@/components/hudby/AppShell';
 import Chat from '@/pages/Chat';
 import Dashboard from '@/pages/Dashboard';
 import ApiKeys from '@/pages/ApiKeys';
+import Billing from '@/pages/Billing';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -35,6 +36,7 @@ const AuthenticatedApp = () => {
         <Route path="/chat" element={<Chat />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/api-keys" element={<ApiKeys />} />
+        <Route path="/billing" element={<Billing />} />
         <Route path="/" element={<Chat />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>

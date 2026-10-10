@@ -27,10 +27,10 @@ const C = {
   footer: "#55505e",
 };
 
-export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, placeholder }) {
+export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
-  const [model, setModel] = useState(MODELS[0]);
+  const model = MODELS.find((m) => m.id === modelId) || MODELS[0];
   const [modelOpen, setModelOpen] = useState(false);
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
                     {MODELS.map((m) => (
                       <button
                         key={m.id}
-                        onClick={() => { setModel(m); setModelOpen(false); }}
+                        onClick={() => { onModelChange?.(m.id); setModelOpen(false); }}
                         className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]"
                       >
                         <div className="flex-1">

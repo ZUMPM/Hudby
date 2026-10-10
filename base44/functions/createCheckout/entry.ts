@@ -1,0 +1,156 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from 'base44:runtime';
+import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
+
+const WHOP_API = 'https://api.whop.com/api/v1';
+const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
+const PRODUCT_TITLE = 'Echo AI Credits';
+
+async function whopFetch(path, options = {}) {
+  const apiKey = secrets.get('WHOP_API_KEY');
+  if (!apiKey) throw new Error('WHOP_API_KEY not configured');
+  const res = await fetch(`${WHOP_API}${path}`, {
+    ...options,
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  const text = await res.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  if (!res.ok) throw new Error(`Whop API ${res.status}: ${text.slice(0, 200)}`);
+  return data;
+}
+
+// Find or create the "Echo AI Credits" product
+async function getOrCreateProduct() {
+  // List existing products
+  const list = await whopFetch('/products?per_page=100');
+  const existing = (list.data || []).find(
+    (p) => p.title === PRODUCT_TITLE || p.name === PRODUCT_TITLE
+  );
+  if (existing) return existing;
+
+  // Create new product — needs company_id from first listed product or API
+  let companyId = list.data?.[0]?.company_id;
+  if (!companyId) {
+    // Try to get company info from the API key
+    const me = await whopFetch('/me').catch(() => null);
+    companyId = me?.company_id || me?.id;
+  }
+
+  const created = await whopFetch('/products', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: PRODUCT_TITLE,
+      description: 'Credit top-up for Echo AI — $1 = 1 credit',
+      company_id: companyId,
+    }),
+  });
+  return created;
+}
+
+export default async function(req) {
+  try {
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const body = await req.json();
+    const amountDollars = parseFloat(body.amount);
+    const frequency = body.frequency || 'one_time';
+
+    // --- Validate amount ($1 – $2,000) ---
+    if (isNaN(amountDollars) || amountDollars < 1 || amountDollars > 2000) {
+      return Response.json({ error: 'Amount must be between $1 and $2,000' }, { status: 400 });
+    }
+
+    const freqConfig = FREQUENCIES[frequency];
+    if (!freqConfig) {
+      return Response.json({ error: 'Invalid billing frequency' }, { status: 400 });
+    }
+
+    const amountCents = dollarsToCents(amountDollars);
+    const creditCents = amountCents; // $1 = 1 credit = 100 cents
+
+    // --- Check for an existing pending Payment with same amount + frequency ---
+    const existingPage = await base44.asServiceRole.entities.Payment.filter(
+      {
+        created_by_id: user.id,
+        amount_cents: amountCents,
+        status: 'pending',
+      },
+      { sort: '-created_date', limit: 1 }
+    );
+    const existing = existingPage.items?.[0];
+    if (existing?.checkout_url) {
+      return Response.json({
+        checkout_url: existing.checkout_url,
+        payment_id: existing.id,
+        amount_cents: amountCents,
+        credit_cents: creditCents,
+        frequency,
+      });
+    }
+
+    // --- Create Whop checkout configuration ---
+    const product = await getOrCreateProduct();
+    const productId = product.id;
+
+    const planPayload = {
+      product_id: productId,
+      title: freqConfig.billing_period
+        ? `Echo AI Credits — ${freqConfig.label} $${amountDollars.toFixed(2)}`
+        : `Echo AI Credits — $${amountDollars.toFixed(2)}`,
+      initial_price: amountDollars,
+      ...(freqConfig.billing_period
+        ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars }
+        : {}),
+    };
+
+    const checkoutConfig = await whopFetch('/checkout_configurations', {
+      method: 'POST',
+      body: JSON.stringify({
+        plan: planPayload,
+        mode: 'payment',
+        metadata: {
+          user_id: user.id,
+          email: user.email,
+          amount_cents: String(amountCents),
+          credit_cents: String(creditCents),
+          frequency,
+        },
+        redirect_url: `${APP_URL}/billing?status=success`,
+      }),
+    });
+
+    const checkoutUrl = checkoutConfig.url || checkoutConfig.checkout_url || checkoutConfig.short_url;
+    if (!checkoutUrl) {
+      throw new Error('Whop did not return a checkout URL');
+    }
+
+    // --- Create Payment record (service role — create is admin-only) ---
+    const payment = await base44.asServiceRole.entities.Payment.create({
+      amount_cents: amountCents,
+      credit_cents: creditCents,
+      status: 'pending',
+      provider: 'whop',
+      checkout_url: checkoutUrl,
+      provider_order_id: checkoutConfig.id || checkoutConfig.plan_id,
+      idempotency_key: `${user.id}-${amountCents}-${frequency}-${Date.now()}`,
+    });
+
+    return Response.json({
+      checkout_url: checkoutUrl,
+      payment_id: payment.id,
+      amount_cents: amountCents,
+      credit_cents: creditCents,
+      frequency,
+    });
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+}
