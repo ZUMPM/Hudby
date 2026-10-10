@@ -25,6 +25,7 @@ export default function Chat() {
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("deepseek-chat");
   const [wallet, setWallet] = useState(null);
+  const [showCreditsWarning, setShowCreditsWarning] = useState(false);
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
 
@@ -85,7 +86,7 @@ export default function Chat() {
   const send = async (text) => {
     const content = (text ?? input).trim();
     if (!content || busy) return;
-    if (!wallet || (wallet.balance || 0) <= 0) return;
+    if (!wallet || (wallet.balance || 0) <= 0) { setShowCreditsWarning(true); return; }
     setInput(""); setBusy(true); stopRef.current = false;
 
     const userMsg = { role: "user", text: content, created_at: new Date().toISOString() };
@@ -223,7 +224,7 @@ export default function Chat() {
 
         <div className="relative z-10 px-5 pb-5 pt-2">
           <AnimatePresence>
-            {(!wallet || (wallet.balance || 0) <= 0) && (
+            {((input.trim().length > 0 || showCreditsWarning) && (!wallet || (wallet.balance || 0) <= 0)) && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
                 className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-xl border p-3"
