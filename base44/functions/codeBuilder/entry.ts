@@ -119,34 +119,28 @@ The user wants to modify this existing project. Determine which files need to be
 USER REQUEST: "${prompt}"
 HOSTING PROVIDER: ${hosting_provider || 'netlify'}
 
-Create a complete project plan. Choose the most appropriate framework based on the requirements:
-- For a simple website or landing page: React + Vite + Tailwind CSS
-- For an app with API routes or SSR: Next.js
-- For an app with authentication/database: note that Supabase will be used (React + Vite + Tailwind + Supabase)
-- For an app with payments: note which payment provider (Stripe or PayPal) will be used
+Create a complete project plan for a STATIC website (no build step required).
+The site must be pure HTML, CSS, and vanilla JavaScript that runs directly in the browser — no npm, no bundler, no build command.
+Use Tailwind CSS via CDN (https://cdn.tailwindcss.com) for styling and vanilla JS for interactivity.
 
 Return a JSON object with:
 - project_name: Clean, human-readable project name
 - repo_name: GitHub-compatible repo name (lowercase, hyphens, no spaces, max 40 chars)
-- framework: The framework you chose
+- framework: "Static HTML/CSS/JS"
 - description: One-sentence description of what will be built
-- files: Array of {path, purpose} for EVERY file needed to build a working application
-- build_command: Build command (e.g., "npm run build" or "vite build")
-- output_dir: Build output directory (e.g., "dist" or "build")
+- files: Array of {path, purpose} for EVERY file needed
+- build_command: "" (empty — no build needed)
+- output_dir: "" (empty — files deployed as-is)
 - env_vars: Array of {name, description} for environment variables the app needs
 - summary: Brief explanation of your approach and key assumptions
 
 For the file list, include:
-- package.json with all needed dependencies
-- Build config files (vite.config.js, tailwind.config.js, postcss.config.js)
-- index.html
-- Source entry point (src/main.jsx)
-- Main app component (src/App.jsx)
-- Styles (src/index.css with Tailwind directives)
-- All page and component files
-- Any API route files if needed
+- index.html (main HTML with Tailwind CDN script, links to CSS/JS)
+- styles.css (custom styles if needed)
+- script.js (main JavaScript)
+- Any additional HTML pages or JS files as needed
 
-Do NOT include: node_modules, lock files, .git, dist, build
+Do NOT include: node_modules, package.json, lock files, .git, dist, build, config files
 Keep each file purpose concise (max 10 words).`;
 
         const res = await base44.integrations.Core.InvokeLLM({
@@ -275,14 +269,12 @@ Return a JSON object with:
 
 Rules:
 - Every file must be complete and functional, NEVER a stub or placeholder
-- Use modern, clean code following the framework's conventions
-- Include proper imports and exports
+- Use modern, clean HTML5, CSS3, and vanilla JavaScript
+- Include Tailwind CSS via CDN script tag in HTML files (https://cdn.tailwindcss.com)
 - All UI must be styled with Tailwind CSS classes
-- Ensure the app works when built with "${project.build_command}" and output to "${project.output_dir}"
 - Write real, production-quality code
-- For package.json, include all needed dependencies with correct versions
-- For config files, use standard configurations
-- For React components, use functional components with hooks
+- For JavaScript, use vanilla JS (no React, no npm packages, no bundler)
+- All files must work directly when opened in a browser — no build step
 - Make the application visually polished with good spacing, colors, and typography`;
 
         const res = await base44.integrations.Core.InvokeLLM({
@@ -330,66 +322,141 @@ Rules:
 
       // ─── Deploy to Netlify or AWS Amplify ───
       case 'deploy': {
-        const { hosting_provider, repo_name, branch, build_command, output_dir, owner, repo_full_name, repo_id } = body;
+        const { hosting_provider, repo_name, branch, build_command, output_dir, owner, repo_full_name, repo_id, site_id, project_id } = body;
         const provider = hosting_provider || 'netlify';
 
         if (provider === 'netlify') {
           const netlifyConn = await findConnection(base44, user.id, 'netlify');
           if (!netlifyConn) return Response.json({ error: 'Netlify connection not found. Connect Netlify in the Connectors page first.' }, { status: 404 });
+          const ncred = await getCredentials(base44, netlifyConn.id);
+          if (!ncred) return Response.json({ error: 'Netlify credentials not found' }, { status: 404 });
+          const netlifyToken = ncred.access_token || (ncred.auth_header || '').replace(/^Bearer\s+/, '');
 
-          const cred = await getCredentials(base44, netlifyConn.id);
-          if (!cred) return Response.json({ error: 'Netlify credentials not found' }, { status: 404 });
-          const netlifyToken = cred.access_token || (cred.auth_header || '').replace(/^Bearer\s+/, '');
+          // Get GitHub connection to fetch file contents
+          const githubConn = await findConnection(base44, user.id, 'github');
+          if (!githubConn) return Response.json({ error: 'GitHub connection not found' }, { status: 404 });
+          const gcred = await getCredentials(base44, githubConn.id);
+          if (!gcred) return Response.json({ error: 'GitHub credentials not found' }, { status: 404 });
+          const githubToken = gcred.access_token || (gcred.auth_header || '').replace(/^Bearer\s+/, '');
 
-          // Create a Netlify site linked to the GitHub repo via Netlify REST API
-          // (the MCP server only exposes read tools, so we call the API directly)
           const fullRepo = repo_full_name || (owner ? `${owner}/${repo_name}` : repo_name);
-          const siteBody: any = {
-            name: repo_name,
-            repo: {
-              provider: 'github',
-              repo: fullRepo,
-              branch: branch || 'main',
-              cmd: build_command,
-              dir: output_dir,
-              private: true,
-            },
-          };
-          if (repo_id) siteBody.repo.repo_id = Number(repo_id);
+          const ref = branch || 'main';
 
-          let siteData;
+          // Get project file list
+          const projPage = await base44.entities.CodeProject.filter({ id: project_id }, { limit: 1 });
+          const project = projPage.items?.[0];
+          if (!project) return Response.json({ error: 'Project not found' }, { status: 404 });
+          const filePaths = (project.files || []).map(f => f.path);
+          if (filePaths.length === 0) return Response.json({ error: 'No files found in project' }, { status: 400 });
+
+          // Fetch all file contents from GitHub via raw endpoint
+          const fileContents: Record<string, string> = {};
+          for (const fp of filePaths) {
+            try {
+              const rawRes = await fetch(`https://raw.githubusercontent.com/${fullRepo}/${ref}/${fp}`, {
+                headers: { 'Authorization': `Bearer ${githubToken}` },
+                signal: AbortSignal.timeout(30000),
+              });
+              if (rawRes.ok) fileContents[fp] = await rawRes.text();
+            } catch (e) {
+              console.warn(`[codeBuilder] Failed to fetch ${fp}: ${e.message}`);
+            }
+          }
+          if (Object.keys(fileContents).length === 0) {
+            return Response.json({ error: 'No files could be fetched from GitHub' }, { status: 502 });
+          }
+
+          // Compute SHA1 hashes for file digest
+          const fileDigests: Record<string, string> = {};
+          for (const [fp, content] of Object.entries(fileContents)) {
+            const hashBuf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(content));
+            const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+            fileDigests[`/${fp}`] = hashHex;
+          }
+
+          // Get or create site
+          let finalSiteId = site_id;
+          let siteUrl = '';
+          if (finalSiteId) {
+            try {
+              const siteRes = await fetch(`https://api.netlify.com/api/v1/sites/${finalSiteId}`, {
+                headers: { 'Authorization': `Bearer ${netlifyToken}` },
+              });
+              if (siteRes.ok) {
+                const sd = await siteRes.json();
+                siteUrl = sd.ssl_url || sd.url || '';
+              }
+            } catch {}
+          } else {
+            try {
+              const createRes = await fetch('https://api.netlify.com/api/v1/sites', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${netlifyToken}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: repo_name }),
+                signal: AbortSignal.timeout(30000),
+              });
+              const createData = await createRes.json();
+              if (!createRes.ok) {
+                const errMsg = createData.message || createData.error || `HTTP ${createRes.status}`;
+                return Response.json({ error: `Failed to create Netlify site: ${errMsg}` }, { status: 502 });
+              }
+              finalSiteId = createData.id;
+              siteUrl = createData.ssl_url || createData.url || '';
+            } catch (e) {
+              return Response.json({ error: `Failed to reach Netlify API: ${e.message}` }, { status: 502 });
+            }
+          }
+
+          // Create a deploy with file digests
+          let deployData;
           try {
-            const siteRes = await fetch('https://api.netlify.com/api/v1/sites', {
+            const deployRes = await fetch(`https://api.netlify.com/api/v1/sites/${finalSiteId}/deploys`, {
               method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${netlifyToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify(siteBody),
+              headers: { 'Authorization': `Bearer ${netlifyToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ files: fileDigests }),
               signal: AbortSignal.timeout(30000),
             });
-            siteData = await siteRes.json();
-            if (!siteRes.ok) {
-              const errMsg = siteData.message || siteData.error || `HTTP ${siteRes.status}`;
-              if (/not.*access|git_repo_not_found|repo.*not.*found|forbidden/i.test(errMsg) || siteData.code === 'git_repo_not_found') {
-                return Response.json({
-                  error: `Netlify could not access the GitHub repository "${fullRepo}". Install the Netlify GitHub App and grant access to this repo, then try again. (${errMsg})`,
-                }, { status: 400 });
-              }
-              return Response.json({ error: `Failed to create Netlify site: ${errMsg}` }, { status: 502 });
+            deployData = await deployRes.json();
+            if (!deployRes.ok) {
+              const errMsg = deployData.message || deployData.error || `HTTP ${deployRes.status}`;
+              return Response.json({ error: `Failed to create deploy: ${errMsg}` }, { status: 502 });
             }
           } catch (e) {
             return Response.json({ error: `Failed to reach Netlify API: ${e.message}` }, { status: 502 });
           }
 
-          const siteId = siteData.id || '';
-          const siteUrl = siteData.ssl_url || siteData.url || '';
+          const deployId = deployData.id;
+          const requiredHashes: string[] = deployData.required || [];
+
+          // Build hash → path map and upload required files
+          const hashToPath: Record<string, string> = {};
+          for (const [p, h] of Object.entries(fileDigests)) hashToPath[h] = p;
+
+          for (const hash of requiredHashes) {
+            const fullPath = hashToPath[hash];
+            if (!fullPath) continue;
+            const fp = fullPath.replace(/^\//, '');
+            const content = fileContents[fp];
+            if (!content) continue;
+            try {
+              const encodedPath = fp.split('/').map(encodeURIComponent).join('/');
+              const uploadRes = await fetch(`https://api.netlify.com/api/v1/deploys/${deployId}/files/${encodedPath}`, {
+                method: 'PUT',
+                headers: { 'Authorization': `Bearer ${netlifyToken}`, 'Content-Type': 'application/octet-stream' },
+                body: content,
+                signal: AbortSignal.timeout(60000),
+              });
+              if (!uploadRes.ok) console.warn(`[codeBuilder] Failed to upload ${fp}: ${uploadRes.status}`);
+            } catch (e) {
+              console.warn(`[codeBuilder] Failed to upload ${fp}: ${e.message}`);
+            }
+          }
 
           return Response.json({
             success: true,
-            site_id: siteId,
+            site_id: finalSiteId,
             site_url: siteUrl,
-            deploy_id: '',
+            deploy_id: deployId,
             provider: 'netlify',
             connection_id: netlifyConn.id,
           });
@@ -435,7 +502,7 @@ Rules:
 
       // ─── Check deployment status ───
       case 'deploy_status': {
-        const { site_id, connection_id } = body;
+        const { site_id, connection_id, deploy_id } = body;
 
         const connPage = await base44.entities.ConnectorConnection.filter(
           { id: connection_id, user_id: user.id, status: 'connected' },
@@ -449,15 +516,23 @@ Rules:
         const netlifyToken = cred.access_token || (cred.auth_header || '').replace(/^Bearer\s+/, '');
 
         try {
-          const deploysRes = await fetch(`https://api.netlify.com/api/v1/sites/${site_id}/deploys`, {
-            headers: { 'Authorization': `Bearer ${netlifyToken}` },
-            signal: AbortSignal.timeout(15000),
-          });
-          if (!deploysRes.ok) {
-            return Response.json({ error: `Failed to check deploy status: HTTP ${deploysRes.status}` }, { status: 502 });
+          let latest;
+          if (deploy_id) {
+            const dRes = await fetch(`https://api.netlify.com/api/v1/deploys/${deploy_id}`, {
+              headers: { 'Authorization': `Bearer ${netlifyToken}` },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!dRes.ok) return Response.json({ error: `Failed to check deploy status: HTTP ${dRes.status}` }, { status: 502 });
+            latest = await dRes.json();
+          } else {
+            const deploysRes = await fetch(`https://api.netlify.com/api/v1/sites/${site_id}/deploys`, {
+              headers: { 'Authorization': `Bearer ${netlifyToken}` },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!deploysRes.ok) return Response.json({ error: `Failed to check deploy status: HTTP ${deploysRes.status}` }, { status: 502 });
+            const deploys = await deploysRes.json();
+            latest = Array.isArray(deploys) && deploys.length > 0 ? deploys[0] : null;
           }
-          const deploys = await deploysRes.json();
-          const latest = Array.isArray(deploys) && deploys.length > 0 ? deploys[0] : null;
 
           let status = 'building';
           let url = '';
@@ -466,7 +541,7 @@ Rules:
             const state = (latest.state || latest.status || '').toLowerCase();
             if (['ready', 'uploaded', 'succeeded', 'live', 'deployed'].includes(state)) {
               status = 'published';
-            } else if (['building', 'processing', 'uploading', 'queued', 'pending', 'creating', 'initializing'].includes(state)) {
+            } else if (['building', 'processing', 'uploading', 'queued', 'pending', 'creating', 'initializing', 'new'].includes(state)) {
               status = 'building';
             } else if (['error', 'failed', 'rejected'].includes(state)) {
               status = 'failed';
@@ -491,8 +566,9 @@ Rules:
 
       // ─── Chat: plan changes for an existing project ───
       case 'chat': {
-        const { project_id, message } = body;
-        if (!message) return Response.json({ error: 'No message provided' }, { status: 400 });
+        const { project_id, prompt, message } = body;
+        const msg = message || prompt;
+        if (!msg) return Response.json({ error: 'No message provided' }, { status: 400 });
 
         const projPage = await base44.entities.CodeProject.filter({ id: project_id }, { limit: 1 });
         const project = projPage.items?.[0];
@@ -508,7 +584,7 @@ Repository: ${project.repo_name}
 Current deployment URL: ${project.deployment_url || 'not deployed yet'}
 Existing files: ${existingFiles.join(', ')}
 
-USER REQUEST: "${message}"
+USER REQUEST: "${msg}"
 
 Determine what files need to be created or modified to accomplish this request.
 Return ONLY files that need to be created or changed — do not include unchanged files.

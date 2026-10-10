@@ -266,6 +266,8 @@ export default function Code() {
         owner,
         repo_full_name: repoFullName,
         repo_id: repoId,
+        site_id: activeProject?.site_id || undefined,
+        project_id: projectId,
       });
 
       if (stopRef.current) return;
@@ -279,6 +281,7 @@ export default function Code() {
       await base44.entities.CodeProject.update(projectId, {
         site_id: siteId,
         hosting_connection_id: actualHostingConnId,
+        deploy_id: deployId,
       });
 
       if (siteUrl) {
@@ -302,6 +305,7 @@ export default function Code() {
             action: "deploy_status",
             site_id: siteId,
             connection_id: actualHostingConnId,
+            deploy_id: deployId,
           });
 
           if (statusRes.data?.error) {
