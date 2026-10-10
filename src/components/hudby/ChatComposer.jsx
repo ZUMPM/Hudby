@@ -6,9 +6,8 @@ import {
 } from "lucide-react";
 
 const MODELS = [
-  { id: "deepseek-chat", name: "3.5 Sonnet", desc: "Balanced speed & intelligence" },
-  { id: "deepseek-reasoner", name: "Opus", desc: "Most capable, deeper reasoning" },
-  { id: "deepseek-fast", name: "Haiku", desc: "Fastest for quick tasks" },
+  { id: "deepseek-flash", name: "Flash", desc: "Fast & balanced for everyday tasks" },
+  { id: "deepseek-v4-pro", name: "Pro", desc: "Most capable, deeper reasoning" },
 ];
 
 // Reference palette — muted dark purple-grey

@@ -1,0 +1,74 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+
+// ============================================================================
+// Admin-only: adjust a user's credit balance
+// ============================================================================
+// POST { user_id, amount_cents, description? }
+//   amount_cents > 0  → add credits
+//   amount_cents < 0  → remove credits (clamped at 0)
+// Returns { success, user_id, previous_balance, new_balance, adjusted_amount }
+// ============================================================================
+
+export default async function(req) {
+  try {
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
+
+    const body = await req.json();
+    const { user_id, amount_cents, description } = body;
+
+    if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
+    if (typeof amount_cents !== 'number' || amount_cents === 0) {
+      return Response.json({ error: 'amount_cents must be a non-zero number (cents)' }, { status: 400 });
+    }
+
+    // Find or create the target user's wallet
+    const walletPage = await base44.asServiceRole.entities.Wallet.filter(
+      { created_by_id: user_id },
+      { limit: 1 }
+    );
+    let wallet = walletPage.items?.[0];
+
+    if (!wallet) {
+      wallet = await base44.asServiceRole.entities.Wallet.create({
+        balance: 0,
+        reserved: 0,
+        currency: 'USD',
+        total_credits: 0,
+        total_spent: 0,
+      });
+    }
+
+    const previousBalance = wallet.balance || 0;
+    const newBalance = Math.max(0, previousBalance + amount_cents);
+    const actualAdjust = newBalance - previousBalance;
+
+    await base44.asServiceRole.entities.Wallet.update(wallet.id, {
+      balance: newBalance,
+      ...(amount_cents > 0
+        ? { total_credits: (wallet.total_credits || 0) + amount_cents }
+        : { total_spent: (wallet.total_spent || 0) + Math.abs(actualAdjust) }),
+    });
+
+    await base44.asServiceRole.entities.Transaction.create({
+      amount: actualAdjust,
+      type: 'manual_adjustment',
+      status: 'completed',
+      description: description || (amount_cents > 0 ? 'Admin credit adjustment' : 'Admin debit'),
+      balance_after: newBalance,
+      metadata: { adjusted_by: user.id, target_user: user_id },
+    });
+
+    return Response.json({
+      success: true,
+      user_id,
+      previous_balance: previousBalance,
+      new_balance: newBalance,
+      adjusted_amount: actualAdjust,
+    });
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+}

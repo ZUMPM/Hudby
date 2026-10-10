@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { secrets } from 'base44:runtime';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, calcProviderCostUsd, calcCustomerChargeCents,
+  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd, calcCustomerChargeCents,
 } from '../../shared/billing.ts';
 
 export default async function(req) {
@@ -19,6 +19,7 @@ export default async function(req) {
     }
 
     const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
+    const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet (service role — wallet writes are admin-only) ---
     const walletPage = await base44.asServiceRole.entities.Wallet.filter(
@@ -52,6 +53,7 @@ export default async function(req) {
         model: apiModel,
         messages,
         stream: false,
+        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
       }),
       signal: AbortSignal.timeout(120000),
     });

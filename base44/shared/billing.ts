@@ -14,27 +14,31 @@ export const MULTIPLIER = 25;
 // DeepSeek model pricing — USD per 1 million tokens.
 // Update these when DeepSeek changes their pricing.
 // Source: https://api-docs.deepseek.com/quick_start/pricing
+// DeepSeek model pricing — USD per 1 million tokens (off-peak, cache miss).
+// Source: https://api-docs.deepseek.com/quick_start/pricing
 export const DEEPSEEK_PRICING = {
-  "deepseek-chat": {
-    display_name: "3.5 Sonnet",
-    input_per_million: 0.27,
-    output_per_million: 1.10,
+  "deepseek-flash": {
+    display_name: "Flash",
+    input_per_million: 0.15,
+    output_per_million: 0.60,
     max_output_tokens: 8192,
+    thinking: { type: "disabled" },
   },
-  "deepseek-reasoner": {
-    display_name: "Opus",
-    input_per_million: 0.55,
-    output_per_million: 2.19,
+  "deepseek-v4-pro": {
+    display_name: "Pro",
+    input_per_million: 0.66,
+    output_per_million: 1.98,
     max_output_tokens: 8192,
+    thinking: { type: "enabled" },
   },
 };
 
-export const DEFAULT_MODEL = "deepseek-chat";
+export const DEFAULT_MODEL = "deepseek-flash";
 
 // Map our friendly model IDs to DeepSeek API model names
 export const MODEL_API_MAP = {
-  "deepseek-chat": "deepseek-chat",
-  "deepseek-reasoner": "deepseek-reasoner",
+  "deepseek-flash": "deepseek-flash",
+  "deepseek-v4-pro": "deepseek-v4-pro",
 };
 
 // --- Pure calculation functions ---

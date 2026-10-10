@@ -4,6 +4,7 @@ import {
   Wallet, Activity, KeyRound, TrendingUp, Clock, ArrowUpRight, Zap, AlertCircle,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import AdminCreditPanel from "@/components/hudby/AdminCreditPanel";
 
 export default function Dashboard() {
   const [loading, setLoading] = useState(true);
@@ -11,10 +12,12 @@ export default function Dashboard() {
   const [stats, setStats] = useState({ conversations: 0, apiKeys: 0, requests: 0, tokens: 0, spend: 0 });
   const [recentTxns, setRecentTxns] = useState([]);
   const [recentUsage, setRecentUsage] = useState([]);
+  const [user, setUser] = useState(null);
 
   useEffect(() => {
     (async () => {
       setLoading(true);
+      base44.auth.me().then(setUser).catch(() => {});
       try {
         const [walletPage, convPage, keysPage, usagePage, txnsPage] = await Promise.all([
           base44.entities.Wallet.filter({}, { limit: 1 }).catch(() => ({ items: [] })),
@@ -113,6 +116,9 @@ export default function Dashboard() {
             ) : <EmptyState label="No API activity yet" hint="Make your first API request to see usage here" />}
           </Panel>
         </div>
+
+        {/* Admin credit management */}
+        {user?.role === "admin" && <AdminCreditPanel />}
       </div>
     </div>
   );
