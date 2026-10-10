@@ -11,6 +11,22 @@ const MODELS = [
   { id: "deepseek-fast", name: "Haiku", desc: "Fastest for quick tasks" },
 ];
 
+// Reference palette — muted dark purple-grey
+const C = {
+  bg: "#16131c",
+  border: "#2c2738",
+  borderLit: "#3d3550",
+  placeholder: "#7b7585",
+  sparkle: "#a695c5",
+  icon: "#8b839b",
+  iconActive: "#a695c5",
+  pillBg: "#231f2b",
+  pillBorder: "#2c2738",
+  send: "#4a3875",
+  sendLit: "#5b4496",
+  footer: "#55505e",
+};
+
 export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, placeholder }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -32,43 +48,28 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
   };
 
   const canSend = value.trim().length > 0;
-  const lit = focused || busy || canSend;
+  const lit = focused || busy;
 
   return (
     <div className="relative mx-auto w-full max-w-3xl">
-      {/* Soft-focus purple halo — the signature glow edge */}
-      <motion.div
-        className="pointer-events-none absolute -inset-[2px] rounded-[26px]"
-        animate={{ opacity: lit ? 1 : 0.55 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        style={{
-          background:
-            "radial-gradient(120% 140% at 50% 0%, rgba(139,92,246,0.55) 0%, rgba(139,92,246,0.18) 40%, transparent 72%)",
-          filter: `blur(${lit ? 11 : 7}px)`,
-        }}
-      />
-      {/* Crisp inner hairline */}
       <div
-        className="pointer-events-none absolute inset-0 rounded-[25px]"
-        style={{ boxShadow: `inset 0 0 0 1px rgba(139,92,246,${lit ? 0.4 : 0.16})` }}
-      />
-
-      <div
-        className="relative rounded-[25px] transition-shadow"
+        className="relative rounded-[26px] transition-all duration-300"
         style={{
-          background: "rgba(20,20,23,0.86)",
-          backdropFilter: "blur(28px) saturate(160%)",
-          boxShadow: lit ? "0 12px 40px -12px rgba(76,29,149,0.35)" : "0 8px 28px -16px rgba(0,0,0,0.5)",
+          background: C.bg,
+          border: `1px solid ${lit ? C.borderLit : C.border}`,
+          boxShadow: lit
+            ? "0 10px 40px -16px rgba(74,56,117,0.5), 0 0 0 1px rgba(74,56,117,0.15)"
+            : "0 6px 24px -14px rgba(0,0,0,0.6)",
         }}
       >
         {/* Input row — sparkle icon + textarea */}
         <div className="flex items-start gap-2.5 px-5 pt-4 pb-1">
           <motion.div
-            animate={{ opacity: lit ? 1 : 0.55, scale: lit ? 1 : 0.94 }}
-            transition={{ duration: 0.4 }}
+            animate={{ opacity: lit ? 1 : 0.7 }}
+            transition={{ duration: 0.3 }}
             className="mt-[3px] shrink-0"
           >
-            <Sparkles size={17} style={{ color: "#a78bfa" }} />
+            <Sparkles size={17} style={{ color: C.sparkle }} />
           </motion.div>
           <textarea
             ref={ref}
@@ -79,7 +80,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder={placeholder || "Ask AI anything or write your request..."}
-            className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-white placeholder:text-[rgba(150,150,160,0.65)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#e0dce8] placeholder:text-[#7b7585] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
         </div>
 
@@ -89,20 +90,21 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
           <ToolBtn icon={ImageIcon} label="Image" />
           <ToolBtn icon={Music2} label="Audio" />
 
-          {/* Model selector — dark pill, violet sparkle */}
+          {/* Model selector */}
           <div className="relative ml-1">
             <motion.button
               whileTap={{ scale: 0.96 }}
               onClick={() => setModelOpen((o) => !o)}
-              className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium text-white/90 transition-colors"
+              className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
               style={{
-                background: "rgba(38,38,42,0.85)",
-                borderColor: lit ? "rgba(139,92,246,0.3)" : "rgba(255,255,255,0.07)",
+                background: C.pillBg,
+                borderColor: lit ? C.borderLit : C.pillBorder,
+                color: "#cfc9d8",
               }}
             >
-              <Sparkles size={12} style={{ color: "#c4b5fd" }} />
+              <Sparkles size={12} style={{ color: C.sparkle }} />
               {model.name}
-              <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} className="text-[#888]">
+              <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
                 <ChevronDown size={13} />
               </motion.span>
             </motion.button>
@@ -117,22 +119,21 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
                     style={{
-                      background: "rgba(20,20,23,0.97)",
-                      backdropFilter: "blur(28px)",
-                      borderColor: "rgba(139,92,246,0.18)",
+                      background: C.bg,
+                      borderColor: C.border,
                     }}
                   >
                     {MODELS.map((m) => (
                       <button
                         key={m.id}
                         onClick={() => { setModel(m); setModelOpen(false); }}
-                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(139,92,246,0.1)]"
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]"
                       >
                         <div className="flex-1">
                           <div className="text-[13px] font-medium text-white">{m.name}</div>
-                          <div className="text-[11.5px] text-[#999]">{m.desc}</div>
+                          <div className="text-[11.5px]" style={{ color: C.placeholder }}>{m.desc}</div>
                         </div>
-                        {model.id === m.id && <Check size={15} className="mt-1" style={{ color: "#a78bfa" }} />}
+                        {model.id === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}
                       </button>
                     ))}
                   </motion.div>
@@ -145,15 +146,15 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
             <ToolBtn icon={Paperclip} label="Attach" />
             <ToolBtn icon={Mic} label="Voice" />
 
-            {/* Send / stop — violet gradient with waveform bars */}
+            {/* Send / stop */}
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={busy ? onStop : onSubmit}
               disabled={!busy && !canSend}
-              className="relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-opacity disabled:opacity-25"
+              className="relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-all disabled:opacity-30"
               style={{
-                background: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
-                boxShadow: canSend || busy ? "0 4px 18px -2px rgba(109,40,217,0.7)" : "none",
+                background: canSend || busy ? C.sendLit : C.send,
+                boxShadow: canSend || busy ? "0 4px 16px -3px rgba(74,56,117,0.7)" : "none",
               }}
               aria-label={busy ? "Stop" : "Send"}
             >
@@ -203,7 +204,7 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
         </div>
       </div>
 
-      <p className="mt-2.5 text-center text-[11px] text-[#6b6b76]">
+      <p className="mt-2.5 text-center text-[11px]" style={{ color: C.footer }}>
         Echo AI can make mistakes. Verify important information.
       </p>
     </div>
@@ -215,8 +216,8 @@ function ToolBtn({ icon: Icon, active, label }) {
     <motion.button
       whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
       title={label} aria-label={label}
-      className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(139,92,246,0.1)]"
-      style={{ color: active ? "#a78bfa" : "#6b6b76" }}
+      className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(74,56,117,0.2)]"
+      style={{ color: active ? C.iconActive : C.icon }}
     >
       <Icon size={16} />
     </motion.button>
