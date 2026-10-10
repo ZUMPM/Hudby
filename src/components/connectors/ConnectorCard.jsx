@@ -4,7 +4,6 @@ import Favicon from "./Favicon";
 
 export default function ConnectorCard({ provider, connection, onConnect, onConfigure, busy }) {
   const isConnected = !!connection;
-  const isSetupRequired = provider?.setup_required;
   const status = connection?.status;
 
   return (
@@ -26,9 +25,9 @@ export default function ConnectorCard({ provider, connection, onConnect, onConfi
             {status === "connected" ? "Connected" : status}
           </div>
         )}
-        {isSetupRequired && !isConnected && (
+        {!isConnected && !provider?.mcp_url && (
           <div className="hudby-muted rounded-full bg-[rgba(var(--hudby-muted-rgb),0.1)] px-2 py-0.5 text-[10.5px] font-medium">
-            Setup required
+            Custom
           </div>
         )}
       </div>
@@ -62,15 +61,6 @@ export default function ConnectorCard({ provider, connection, onConnect, onConfi
           >
             <Settings size={13} /> Configure
           </button>
-        ) : isSetupRequired ? (
-          <a
-            href={provider?.docs_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hudby-muted hudby-border flex w-full items-center justify-center gap-1.5 rounded-lg border py-2 text-[12.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-muted-rgb),0.06)]"
-          >
-            View docs
-          </a>
         ) : (
           <button
             onClick={() => onConnect(provider)}

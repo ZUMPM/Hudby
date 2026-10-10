@@ -7,6 +7,7 @@ import { CATALOG } from "@/lib/connectorCatalog";
 import ConnectorCard from "@/components/connectors/ConnectorCard";
 import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
+import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 
 export default function Connectors() {
   const [tab, setTab] = useState("discover");
@@ -17,6 +18,7 @@ export default function Connectors() {
   const [showCustom, setShowCustom] = useState(false);
   const [connectingId, setConnectingId] = useState(null);
   const [callbackState, setCallbackState] = useState(null);
+  const [authModal, setAuthModal] = useState(null); // { provider, authInfo }
 
   const loadConnections = useCallback(async () => {
     setLoading(true);
@@ -85,12 +87,32 @@ export default function Connectors() {
         window.location.href = data.authorization_url;
       } else if (data.success) {
         loadConnections();
+      } else if (data.setup_required) {
+        setAuthModal({ provider, authInfo: data });
       } else {
-        alert(data.error || "Failed to connect");
+        setCallbackState({ status: "error", message: data.error || "Failed to connect" });
       }
     } catch (e) {
-      alert(e?.response?.data?.error || e?.message || "Failed to connect");
+      const errData = e?.response?.data || {};
+      if (errData.setup_required) {
+        setAuthModal({ provider, authInfo: errData });
+      } else {
+        setCallbackState({ status: "error", message: errData.error || e?.message || "Failed to connect" });
+      }
     } finally { setConnectingId(null); }
+  };
+
+  // Called by ConnectorAuthModal after user enters credentials
+  const handleAuthConnect = async (params) => {
+    const res = await base44.functions.invoke("mcpConnect", params);
+    const data = res.data || res;
+    if (data.authorization_url) {
+      window.location.href = data.authorization_url;
+    } else if (data.success) {
+      loadConnections();
+    } else {
+      throw new Error(data.error || "Connection failed");
+    }
   };
 
   const handleConnectOAuth = async (params) => {
@@ -248,6 +270,15 @@ export default function Connectors() {
           onClose={() => setShowCustom(false)}
           onConnectOAuth={handleConnectOAuth}
           onConnectToken={handleConnectToken}
+        />
+      )}
+
+      {authModal && (
+        <ConnectorAuthModal
+          provider={authModal.provider}
+          authInfo={authModal.authInfo}
+          onClose={() => setAuthModal(null)}
+          onConnect={handleAuthConnect}
         />
       )}
     </div>
