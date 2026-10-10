@@ -134,7 +134,7 @@ export default function Chat() {
         ...(botContext ? [] : [{ role: "system", content: SYSTEM_PROMPT }]),
         ...newMessages.map((m) => {
           if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.text };
-          if (m.tool_calls) return {
+          if (m.tool_calls && m.tool_calls.length > 0) return {
             role: "assistant", content: m.text || null,
             tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })),
           };
@@ -380,7 +380,7 @@ export default function Chat() {
                       </div>
                     );
                   }
-                  if (m.tool_calls) {
+                  if (m.tool_calls && m.tool_calls.length > 0) {
                     return (
                       <div key={i}>
                         <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
