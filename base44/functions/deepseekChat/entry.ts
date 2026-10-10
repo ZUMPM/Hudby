@@ -3,6 +3,31 @@ import { secrets } from 'base44:runtime';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd, calcCustomerChargeCents,
 } from '../../shared/billing.ts';
+import { mcpCallTool, refreshAccessToken } from '../../shared/mcpClient.ts';
+
+async function getCredentials(base44, connectionId) {
+  const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
+    { connection_id: connectionId },
+    { limit: 1 }
+  );
+  return page.items?.[0] || null;
+}
+
+async function refreshTokenIfNeeded(base44, cred) {
+  if (!cred.token_expires_at || !cred.refresh_token) return cred;
+  const expires = new Date(cred.token_expires_at);
+  if (expires.getTime() - Date.now() > 5 * 60 * 1000) return cred;
+  try {
+    const refreshed = await refreshAccessToken(cred.auth_metadata, cred.refresh_token, cred.client_id, cred.client_secret);
+    const newExpires = refreshed.expires_in ? new Date(Date.now() + refreshed.expires_in * 1000).toISOString() : null;
+    await base44.asServiceRole.entities.ConnectorCredentials.update(cred.id, {
+      access_token: refreshed.access_token,
+      refresh_token: refreshed.refresh_token || cred.refresh_token,
+      token_expires_at: newExpires,
+    });
+    return { ...cred, access_token: refreshed.access_token };
+  } catch { return cred; }
+}
 
 export default async function(req) {
   try {
@@ -11,7 +36,7 @@ export default async function(req) {
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
-    const messages = body.messages;
+    let messages = body.messages;
     const modelKey = body.model || DEFAULT_MODEL;
 
     if (!Array.isArray(messages) || messages.length === 0) {
@@ -21,7 +46,7 @@ export default async function(req) {
     const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
-    // --- Get user's wallet (service role — wallet writes are admin-only) ---
+    // --- Get user's wallet ---
     const walletPage = await base44.asServiceRole.entities.Wallet.filter(
       { user_id: user.id },
       { limit: 1 }
@@ -36,14 +61,50 @@ export default async function(req) {
       }, { status: 402 });
     }
 
-    // --- Call DeepSeek API ---
     const apiKey = secrets.get('DEEPSEEK_API_KEY');
-    if (!apiKey) {
-      return Response.json({ error: 'DeepSeek API key not configured' }, { status: 503 });
+    if (!apiKey) return Response.json({ error: 'DeepSeek API key not configured' }, { status: 503 });
+
+    // --- Fetch connected connectors and build tools array ---
+    const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
+      { user_id: user.id, status: 'connected' },
+      { limit: 50 }
+    );
+    const connections = connPage.items || [];
+
+    // Build tool map and DeepSeek tools array
+    const toolMap = {}; // prefixed_name → { connection_id, tool_name, server_url, permission_mode, provider_name }
+    const dsTools = [];
+
+    for (let i = 0; i < connections.length; i++) {
+      const conn = connections[i];
+      if (conn.permission_mode === 'deny_all') continue;
+      const tools = conn.tools || [];
+      for (const tool of tools) {
+        // Check per-tool override
+        const override = conn.tool_overrides?.[tool.name];
+        if (override === 'deny') continue;
+        const prefixedName = `mcp_${i}__${tool.name}`;
+        toolMap[prefixedName] = {
+          connection_id: conn.id,
+          tool_name: tool.name,
+          server_url: conn.provider_url,
+          permission_mode: override === 'allow' ? 'approve_all' : conn.permission_mode,
+          provider_name: conn.provider_name,
+        };
+        dsTools.push({
+          type: 'function',
+          function: {
+            name: prefixedName,
+            description: `[${conn.provider_name}] ${tool.description || tool.name}`,
+            parameters: tool.inputSchema || { type: 'object', properties: {} },
+          },
+        });
+      }
     }
 
+    // --- Call DeepSeek API ---
     const startTime = Date.now();
-    const dsRes = await fetch('https://api.deepseek.com/chat/completions', {
+    let dsRes = await fetch('https://api.deepseek.com/chat/completions', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -53,6 +114,7 @@ export default async function(req) {
         model: apiModel,
         messages,
         stream: false,
+        ...(dsTools.length > 0 ? { tools: dsTools } : {}),
         ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
       }),
       signal: AbortSignal.timeout(120000),
@@ -63,17 +125,102 @@ export default async function(req) {
       return Response.json({ error: 'DeepSeek API error', details: errText }, { status: 502 });
     }
 
-    const dsData = await dsRes.json();
-    const reply = dsData.choices?.[0]?.message?.content || '';
-    const inputTokens = dsData.usage?.prompt_tokens || 0;
-    const outputTokens = dsData.usage?.completion_tokens || 0;
+    let dsData = await dsRes.json();
+    let choice = dsData.choices?.[0];
+    let totalInputTokens = dsData.usage?.prompt_tokens || 0;
+    let totalOutputTokens = dsData.usage?.completion_tokens || 0;
+
+    // --- Handle tool calls (loop for approve_all; return for ask) ---
+    let toolCallDepth = 0;
+    while (choice?.message?.tool_calls?.length > 0 && toolCallDepth < 5) {
+      toolCallDepth++;
+      const toolCall = choice.message.tool_calls[0];
+      const toolInfo = toolMap[toolCall.function.name];
+
+      if (!toolInfo) {
+        // Unknown tool — tell the AI
+        messages = [...messages, choice.message, {
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: 'Error: Unknown tool.',
+        }];
+      } else if (toolInfo.permission_mode === 'approve_all') {
+        // Execute the tool automatically
+        let cred = await getCredentials(base44, toolInfo.connection_id);
+        if (!cred) {
+          messages = [...messages, choice.message, {
+            role: 'tool', tool_call_id: toolCall.id, content: 'Error: Credentials not found.',
+          }];
+        } else {
+          cred = await refreshTokenIfNeeded(base44, cred);
+          const authHeader = cred.auth_header || `Bearer ${cred.access_token}`;
+          let args = {};
+          try { args = JSON.parse(toolCall.function.arguments || '{}'); } catch {}
+          try {
+            const result = await mcpCallTool(toolInfo.server_url, '', toolInfo.tool_name, args, authHeader);
+            const resultStr = typeof result === 'string' ? result : JSON.stringify(result);
+            messages = [...messages, choice.message, {
+              role: 'tool', tool_call_id: toolCall.id, content: resultStr.slice(0, 8000),
+            }];
+          } catch (e) {
+            messages = [...messages, choice.message, {
+              role: 'tool', tool_call_id: toolCall.id, content: `Error: ${e.message}`,
+            }];
+          }
+        }
+      } else {
+        // Ask mode — return approval request to frontend
+        let args = {};
+        try { args = JSON.parse(toolCall.function.arguments || '{}'); } catch {}
+        return Response.json({
+          requires_approval: true,
+          tool_call: {
+            id: toolCall.id,
+            name: toolInfo.tool_name,
+            arguments: args,
+          },
+          connection_id: toolInfo.connection_id,
+          provider_name: toolInfo.provider_name,
+          assistant_message: choice.message,
+          balance_cents: wallet.balance,
+        });
+      }
+
+      // Call DeepSeek again with the tool result
+      dsRes = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: apiModel,
+          messages,
+          stream: false,
+          ...(dsTools.length > 0 ? { tools: dsTools } : {}),
+          ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+        }),
+        signal: AbortSignal.timeout(120000),
+      });
+
+      if (!dsRes.ok) {
+        const errText = await dsRes.text();
+        return Response.json({ error: 'DeepSeek API error', details: errText }, { status: 502 });
+      }
+
+      dsData = await dsRes.json();
+      choice = dsData.choices?.[0];
+      totalInputTokens += dsData.usage?.prompt_tokens || 0;
+      totalOutputTokens += dsData.usage?.completion_tokens || 0;
+    }
+
+    const reply = choice?.message?.content || '';
     const latencyMs = Date.now() - startTime;
 
     // --- Calculate costs ---
-    const providerCostUsd = calcProviderCostUsd(modelKey, inputTokens, outputTokens);
-    const customerChargeCents = calcCustomerChargeCents(modelKey, inputTokens, outputTokens);
+    const providerCostUsd = calcProviderCostUsd(modelKey, totalInputTokens, totalOutputTokens);
+    const customerChargeCents = calcCustomerChargeCents(modelKey, totalInputTokens, totalOutputTokens);
 
-    // --- Deduct credits (clamp at 0 to prevent negative balances) ---
     const deductAmount = Math.min(customerChargeCents, wallet.balance);
     const newBalance = wallet.balance - deductAmount;
 
@@ -82,27 +229,25 @@ export default async function(req) {
       total_spent: (wallet.total_spent || 0) + deductAmount,
     });
 
-    // --- Record transaction (service role — create is admin-only) ---
     await base44.asServiceRole.entities.Transaction.create({
       user_id: user.id,
       amount: -deductAmount,
       type: 'usage_deduction',
       status: 'completed',
-      description: `DeepSeek ${modelKey} — ${inputTokens} in / ${outputTokens} out tokens`,
+      description: `DeepSeek ${modelKey} — ${totalInputTokens} in / ${totalOutputTokens} out tokens`,
       provider: 'deepseek',
       balance_after: newBalance,
-      metadata: { model: modelKey, input_tokens: inputTokens, output_tokens: outputTokens },
+      metadata: { model: modelKey, input_tokens: totalInputTokens, output_tokens: totalOutputTokens },
     });
 
-    // --- Record usage (service role — create is admin-only) ---
     await base44.asServiceRole.entities.UsageRecord.create({
       user_id: user.id,
       source: 'chat',
       model: modelKey,
       provider: 'deepseek',
-      input_tokens: inputTokens,
-      output_tokens: outputTokens,
-      total_tokens: inputTokens + outputTokens,
+      input_tokens: totalInputTokens,
+      output_tokens: totalOutputTokens,
+      total_tokens: totalInputTokens + totalOutputTokens,
       provider_cost_cents: Math.round(providerCostUsd * 100),
       customer_charge_cents: deductAmount,
       status: 'success',
@@ -113,9 +258,9 @@ export default async function(req) {
       reply,
       usage: {
         model: modelKey,
-        input_tokens: inputTokens,
-        output_tokens: outputTokens,
-        total_tokens: inputTokens + outputTokens,
+        input_tokens: totalInputTokens,
+        output_tokens: totalOutputTokens,
+        total_tokens: totalInputTokens + totalOutputTokens,
       },
       cost: {
         provider_cost_usd: providerCostUsd,

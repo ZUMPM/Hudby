@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Copy, Check, Zap, ArrowRight } from "lucide-react";
+import { Copy, Check, Zap, ArrowRight, Wrench } from "lucide-react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import AmbientLight from "@/components/hudby/AmbientLight";
@@ -9,6 +9,7 @@ import ChatComposer from "@/components/hudby/ChatComposer";
 import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
+import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 
 const SYSTEM_PROMPT =
   "You are Echo AI, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
@@ -26,6 +27,7 @@ export default function Chat() {
   const [modelId, setModelId] = useState("deepseek-flash");
   const [wallet, setWallet] = useState(null);
   const [showCreditsWarning, setShowCreditsWarning] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(null);
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
 
@@ -98,12 +100,35 @@ export default function Chat() {
     try {
       const apiMessages = [
         { role: "system", content: SYSTEM_PROMPT },
-        ...newMessages.map((m) => ({ role: m.role, content: m.text })),
+        ...newMessages.map((m) => {
+          if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.text };
+          if (m.tool_calls) return {
+            role: "assistant", content: m.text || null,
+            tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })),
+          };
+          return { role: m.role, content: m.text };
+        }),
       ];
       const res = await base44.functions.invoke("deepseekChat", { messages: apiMessages, model: modelId });
-      const reply = res.data?.reply || "";
-      if (res.data?.balance_cents !== undefined) {
-        setWallet((w) => w ? { ...w, balance: res.data.balance_cents } : { balance: res.data.balance_cents });
+      const data = res.data;
+      if (data?.requires_approval) {
+        const toolCallMsg = {
+          role: "assistant", text: "",
+          tool_calls: [{ id: data.tool_call.id, name: data.tool_call.name, arguments: data.tool_call.arguments }],
+          connector_id: data.connection_id, connector_name: data.provider_name,
+          approval_status: "pending", created_at: new Date().toISOString(),
+        };
+        setActiveMessages((prev) => [...prev, toolCallMsg]);
+        setPendingApproval({
+          tool_call: data.tool_call, connection_id: data.connection_id,
+          provider_name: data.provider_name, assistant_message: data.assistant_message,
+          api_messages: [...apiMessages, data.assistant_message],
+        });
+        setBusy(false); return;
+      }
+      const reply = data?.reply || "";
+      if (data?.balance_cents !== undefined) {
+        setWallet((w) => w ? { ...w, balance: data.balance_cents } : { balance: data.balance_cents });
       }
 
       // Polished streaming/typing effect
@@ -138,6 +163,96 @@ export default function Chat() {
         : "I couldn't reach the model. Please check your connection and try again.";
       setActiveMessages((prev) => [...prev, { role: "assistant", text: msg, created_at: new Date().toISOString() }]);
     } finally { setBusy(false); }
+  };
+
+  const continueConversation = async (apiMessages, currentMessages) => {
+    try {
+      const res = await base44.functions.invoke("deepseekChat", { messages: apiMessages, model: modelId });
+      const data = res.data;
+      if (data?.requires_approval) {
+        const toolCallMsg = {
+          role: "assistant", text: "",
+          tool_calls: [{ id: data.tool_call.id, name: data.tool_call.name, arguments: data.tool_call.arguments }],
+          connector_id: data.connection_id, connector_name: data.provider_name,
+          approval_status: "pending", created_at: new Date().toISOString(),
+        };
+        setActiveMessages((prev) => [...prev, toolCallMsg]);
+        setPendingApproval({
+          tool_call: data.tool_call, connection_id: data.connection_id,
+          provider_name: data.provider_name, assistant_message: data.assistant_message,
+          api_messages: [...apiMessages, data.assistant_message],
+        });
+        return;
+      }
+      if (data?.balance_cents !== undefined) {
+        setWallet((w) => w ? { ...w, balance: data.balance_cents } : { balance: data.balance_cents });
+      }
+      const reply = data?.reply || "";
+      const words = reply.split(/(\s+)/);
+      let acc = "";
+      for (let i = 0; i < words.length; i++) {
+        if (stopRef.current) break;
+        acc += words[i];
+        setStreaming(acc);
+        await new Promise((r) => setTimeout(r, 12));
+      }
+      const finalText = stopRef.current ? acc + " ⏹" : acc;
+      const assistantMsg = { role: "assistant", text: finalText, created_at: new Date().toISOString() };
+      const allMessages = [...currentMessages, assistantMsg];
+      setActiveMessages(allMessages);
+      setStreaming("");
+      try {
+        if (activeId) {
+          await base44.entities.Conversation.update(activeId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length });
+        } else {
+          const title = (currentMessages[0]?.text || "Conversation").slice(0, 40);
+          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: "deepseek-chat" });
+          setActiveId(created.id);
+        }
+        loadConversations();
+      } catch {}
+    } catch {
+      setStreaming("");
+      setActiveMessages((prev) => [...prev, { role: "assistant", text: "I couldn't reach the model. Please try again.", created_at: new Date().toISOString() }]);
+    }
+  };
+
+  const handleApprove = async () => {
+    if (!pendingApproval) return;
+    const { tool_call, connection_id, provider_name, api_messages } = pendingApproval;
+    setPendingApproval(null);
+    setBusy(true); stopRef.current = false;
+    try {
+      const execRes = await base44.functions.invoke("mcpManage", {
+        action: "execute", connection_id, tool_name: tool_call.name,
+        arguments: tool_call.arguments, approved: true,
+      });
+      const execData = execRes.data || execRes;
+      const resultStr = typeof execData.result === "string" ? execData.result : JSON.stringify(execData.result);
+      const toolResultMsg = {
+        role: "tool", text: resultStr.slice(0, 500),
+        tool_call_id: tool_call.id, tool_name: tool_call.name,
+        connector_id: connection_id, connector_name: provider_name,
+        approval_status: "approved", created_at: new Date().toISOString(),
+      };
+      const newMsgs = [...activeMessages, toolResultMsg];
+      setActiveMessages(newMsgs);
+      const continueMessages = [...api_messages, { role: "tool", tool_call_id: tool_call.id, content: resultStr.slice(0, 8000) }];
+      await continueConversation(continueMessages, newMsgs);
+    } catch (e) {
+      setActiveMessages((prev) => [...prev, { role: "assistant", text: `Tool execution failed: ${e.message}`, created_at: new Date().toISOString() }]);
+    } finally { setBusy(false); }
+  };
+
+  const handleDeny = async () => {
+    if (!pendingApproval) return;
+    const { tool_call, api_messages } = pendingApproval;
+    setPendingApproval(null);
+    setActiveMessages((prev) => prev.map((m, i) => i === prev.length - 1 ? { ...m, approval_status: "denied" } : m));
+    setBusy(true);
+    const continueMessages = [...api_messages, { role: "tool", tool_call_id: tool_call.id, content: "The user denied this tool call. Please respond without using this tool." }];
+    await continueConversation(continueMessages, activeMessages);
+    setBusy(false);
   };
 
   const copyMessage = (text, idx) => {
@@ -203,18 +318,50 @@ export default function Chat() {
               </motion.div>
             ) : (
               <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-3xl space-y-5 px-5 py-8">
-                {activeMessages.map((m, i) => (
-                  <div key={i} className="group relative">
-                    <ChatMessage role={m.role} text={m.text} />
-                    {m.role === "assistant" && (
-                      <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                        <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
-                          {copiedIdx === i ? <><Check size={11} /> Copied</> : <><Copy size={11} /> Copy</>}
-                        </button>
+                {activeMessages.map((m, i) => {
+                  if (m.role === "tool") {
+                    return (
+                      <div key={i} className="rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-success-rgb),0.2)", background: "rgba(var(--hudby-success-rgb),0.04)" }}>
+                        <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
+                          <Wrench size={11} /> {m.tool_name} · {m.connector_name}
+                        </div>
+                        <pre className="hudby-text hudby-mono hudby-scroll overflow-x-auto whitespace-pre-wrap text-[11px] leading-relaxed max-h-40">{m.text}</pre>
                       </div>
-                    )}
-                  </div>
-                ))}
+                    );
+                  }
+                  if (m.tool_calls) {
+                    return (
+                      <div key={i}>
+                        <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
+                          <Wrench size={11} /> {m.tool_calls[0]?.name} · {m.connector_name}
+                          {m.approval_status === "pending" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>— needs approval</span>}
+                          {m.approval_status === "approved" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}>— approved</span>}
+                          {m.approval_status === "denied" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>— denied</span>}
+                        </div>
+                        {m.approval_status === "pending" && pendingApproval && (
+                          <ToolApprovalCard
+                            toolCall={pendingApproval.tool_call}
+                            connection={{ provider_name: pendingApproval.provider_name }}
+                            onApprove={handleApprove}
+                            onDeny={handleDeny}
+                          />
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={i} className="group relative">
+                      <ChatMessage role={m.role} text={m.text} />
+                      {m.role === "assistant" && (
+                        <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
+                            {copiedIdx === i ? <><Check size={11} /> Copied</> : <><Copy size={11} /> Copy</>}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
                 {busy && streaming && <ChatMessage role="assistant" text={streaming} />}
                 {busy && !streaming && <ThinkingIndicator />}
               </motion.div>
