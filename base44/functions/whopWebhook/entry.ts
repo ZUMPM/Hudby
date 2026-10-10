@@ -74,13 +74,14 @@ async function isAlreadyProcessed(base44, paymentId) {
 // Get or create the user's wallet
 async function getOrCreateWallet(base44, userId) {
   const page = await base44.asServiceRole.entities.Wallet.filter(
-    { created_by_id: userId },
+    { user_id: userId },
     { limit: 1 }
   );
   if (page.items?.[0]) return page.items[0];
 
   // Create wallet with 0 balance
   const wallet = await base44.asServiceRole.entities.Wallet.create({
+    user_id: userId,
     balance: 0,
     reserved: 0,
     currency: 'USD',
@@ -106,6 +107,7 @@ async function awardCredits(base44, userId, creditCents, paymentId, description)
   });
 
   await base44.asServiceRole.entities.Transaction.create({
+    user_id: userId,
     amount: creditCents,
     type: 'top_up',
     status: 'completed',
@@ -207,7 +209,7 @@ export default async function(req) {
             return Response.json({ received: true, type, already_processed: true });
           }
           const walletPage = await base44.asServiceRole.entities.Wallet.filter(
-            { created_by_id: userId },
+            { user_id: userId },
             { limit: 1 }
           );
           const wallet = walletPage.items?.[0];
@@ -216,6 +218,7 @@ export default async function(req) {
             const newBalance = wallet.balance - deduct;
             await base44.asServiceRole.entities.Wallet.update(wallet.id, { balance: newBalance });
             await base44.asServiceRole.entities.Transaction.create({
+              user_id: userId,
               amount: -deduct,
               type: 'refund',
               status: 'completed',

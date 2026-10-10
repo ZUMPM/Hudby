@@ -25,7 +25,7 @@ export default function AdminCreditPanel() {
         const userList = Array.isArray(usersRes) ? usersRes : (usersRes.items || []);
         setUsers(userList);
         const map = {};
-        (walletsPage.items || []).forEach((w) => { map[w.created_by_id] = w; });
+        (walletsPage.items || []).forEach((w) => { map[w.user_id] = w; });
         setWallets(map);
       } catch { setUsers([]); }
       finally { setLoading(false); }

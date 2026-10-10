@@ -79,7 +79,7 @@ export default async function(req) {
     // --- Check for an existing pending Payment with same amount + frequency ---
     const existingPage = await base44.asServiceRole.entities.Payment.filter(
       {
-        created_by_id: user.id,
+        user_id: user.id,
         amount_cents: amountCents,
         status: 'pending',
       },
@@ -137,6 +137,7 @@ export default async function(req) {
 
     // --- Create Payment record (service role — create is admin-only) ---
     const payment = await base44.asServiceRole.entities.Payment.create({
+      user_id: user.id,
       amount_cents: amountCents,
       credit_cents: creditCents,
       status: 'pending',

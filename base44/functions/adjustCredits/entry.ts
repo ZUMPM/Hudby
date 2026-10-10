@@ -26,13 +26,14 @@ export default async function(req) {
 
     // Find or create the target user's wallet
     const walletPage = await base44.asServiceRole.entities.Wallet.filter(
-      { created_by_id: user_id },
+      { user_id: user_id },
       { limit: 1 }
     );
     let wallet = walletPage.items?.[0];
 
     if (!wallet) {
       wallet = await base44.asServiceRole.entities.Wallet.create({
+        user_id: user_id,
         balance: 0,
         reserved: 0,
         currency: 'USD',
@@ -53,6 +54,7 @@ export default async function(req) {
     });
 
     await base44.asServiceRole.entities.Transaction.create({
+      user_id: user_id,
       amount: actualAdjust,
       type: 'manual_adjustment',
       status: 'completed',

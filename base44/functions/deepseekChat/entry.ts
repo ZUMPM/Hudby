@@ -23,7 +23,7 @@ export default async function(req) {
 
     // --- Get user's wallet (service role — wallet writes are admin-only) ---
     const walletPage = await base44.asServiceRole.entities.Wallet.filter(
-      { created_by_id: user.id },
+      { user_id: user.id },
       { limit: 1 }
     );
     const wallet = walletPage.items?.[0];
@@ -84,6 +84,7 @@ export default async function(req) {
 
     // --- Record transaction (service role — create is admin-only) ---
     await base44.asServiceRole.entities.Transaction.create({
+      user_id: user.id,
       amount: -deductAmount,
       type: 'usage_deduction',
       status: 'completed',
@@ -95,6 +96,7 @@ export default async function(req) {
 
     // --- Record usage (service role — create is admin-only) ---
     await base44.asServiceRole.entities.UsageRecord.create({
+      user_id: user.id,
       source: 'chat',
       model: modelKey,
       provider: 'deepseek',
