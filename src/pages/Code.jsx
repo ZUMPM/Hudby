@@ -4,7 +4,7 @@ import { MessageSquare, Eye } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
-import CodeConnectorBar from "@/components/code/CodeConnectorBar";
+import CodeConnectorsDropdown from "@/components/code/CodeConnectorsDropdown";
 
 export default function Code() {
   const [connections, setConnections] = useState(null);
@@ -31,10 +31,6 @@ export default function Code() {
     try {
       const res = await base44.functions.invoke("codeBuilder", { action: "get_state" });
       setConnections(res.data?.connections || {});
-      // Auto-select hosting provider based on what's connected
-      const conns = res.data?.connections || {};
-      if (conns.netlify) setSelectedHosting("netlify");
-      else if (conns.aws) setSelectedHosting("aws_amplify");
     } catch { setConnections({}); }
   };
 
@@ -98,11 +94,11 @@ export default function Code() {
 
     // Check required connections
     if (!connections?.github) {
-      addMessage("error", "Connect your GitHub account first (Connectors page) — Code needs it to create repositories.");
+      addMessage("error", "Connect your GitHub account first — Code needs it to create repositories.");
       return;
     }
-    if (!connections?.netlify && !connections?.aws) {
-      addMessage("error", "Connect a hosting provider (Netlify or AWS) first — Code needs it to deploy your app.");
+    if (!connections?.netlify) {
+      addMessage("error", "Connect Netlify first — Code needs it to deploy your app.");
       return;
     }
 
@@ -153,7 +149,7 @@ export default function Code() {
           files: (plan.files || []).map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
           github_connection_id: connections.github?.id,
-          hosting_connection_id: (selectedHosting === "netlify" ? connections.netlify?.id : connections.aws?.id),
+          hosting_connection_id: connections.netlify?.id,
         });
         projectId = created.id;
         repoName = created.repo_name;
@@ -252,9 +248,9 @@ export default function Code() {
       // ─── Step 5: Deploy ───
       if (stopRef.current) return;
       await base44.entities.CodeProject.update(projectId, { status: "deploying" });
-      addMessage("progress", "Deploying to " + (selectedHosting === "netlify" ? "Netlify" : "AWS Amplify") + "...", "deploy");
+      addMessage("progress", "Deploying to Netlify...", "deploy");
 
-      const hostingConnectionId = selectedHosting === "netlify" ? connections.netlify?.id : connections.aws?.id;
+      const hostingConnectionId = connections.netlify?.id;
 
       const deployRes = await base44.functions.invoke("codeBuilder", {
         action: "deploy",
@@ -374,8 +370,10 @@ export default function Code() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Connector bar */}
-      <CodeConnectorBar connections={connections} onRefresh={loadConnections} />
+      {/* Top bar — minimal, just the Connectors dropdown */}
+      <div className="hudby-border flex items-center justify-end border-b px-4 py-2">
+        <CodeConnectorsDropdown />
+      </div>
 
       {/* Mobile tab switcher */}
       <div className="hudby-border flex border-b md:hidden">

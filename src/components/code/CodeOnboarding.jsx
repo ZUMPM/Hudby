@@ -1,10 +1,11 @@
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
-import { Github, Cloud, Server, Check, ArrowRight, Sparkles, Zap } from "lucide-react";
+import { Github, Cloud, Check, Sparkles, Zap } from "lucide-react";
+import CodeConnectButton from "./CodeConnectButton";
 
-export default function CodeOnboarding({ connections }) {
+export default function CodeOnboarding({ connections, onConnected }) {
   const githubConnected = !!connections?.github;
-  const hostingConnected = !!connections?.netlify || !!connections?.aws;
+  const netlifyConnected = !!connections?.netlify;
+  const allDone = githubConnected && netlifyConnected;
 
   const steps = [
     {
@@ -13,22 +14,19 @@ export default function CodeOnboarding({ connections }) {
       description: "Echo AI creates a repository in your GitHub account to store your project's code.",
       icon: Github,
       done: githubConnected,
-      link: "/connectors",
-      linkLabel: "Connect GitHub",
+      providerId: "github",
     },
     {
-      id: "hosting",
-      label: "Connect a hosting provider",
-      description: "Connect Netlify or AWS Amplify so Echo AI can deploy your app to a live URL automatically.",
+      id: "netlify",
+      label: "Connect Netlify",
+      description: "Connect Netlify so Echo AI can deploy your app to a live URL automatically.",
       icon: Cloud,
-      done: hostingConnected,
-      link: "/connectors",
-      linkLabel: "Connect hosting",
+      done: netlifyConnected,
+      providerId: "netlify",
     },
   ];
 
-  const allDone = githubConnected && hostingConnected;
-
+  // ─── Ready state ───
   if (allDone) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-8">
@@ -62,7 +60,7 @@ export default function CodeOnboarding({ connections }) {
             </div>
             <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium"
               style={{ background: "rgba(var(--hudby-success-rgb),0.08)", color: "rgb(var(--hudby-success-rgb))" }}>
-              <Check size={14} /> {connections?.netlify ? "Netlify" : "AWS Amplify"}
+              <Check size={14} /> Netlify
             </div>
           </div>
           <div className="hudby-border mt-8 flex items-center justify-center gap-6 border-t pt-6">
@@ -81,6 +79,7 @@ export default function CodeOnboarding({ connections }) {
     );
   }
 
+  // ─── Setup state ───
   const currentStep = !githubConnected ? 0 : 1;
 
   return (
@@ -125,9 +124,7 @@ export default function CodeOnboarding({ connections }) {
                     animate={{ x: "100%" }}
                     transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
                     className="absolute inset-0 opacity-30"
-                    style={{
-                      background: "linear-gradient(90deg, transparent, rgba(139,92,246,0.08), transparent)",
-                    }}
+                    style={{ background: "linear-gradient(90deg, transparent, rgba(139,92,246,0.08), transparent)" }}
                   />
                 )}
                 <div className="relative flex items-start gap-3">
@@ -163,18 +160,14 @@ export default function CodeOnboarding({ connections }) {
                     </h3>
                     <p className="hudby-muted mt-1 text-[12px] leading-relaxed">{step.description}</p>
                     {!step.done && (
-                      <Link
-                        to={step.link}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90"
-                        style={{
-                          background: isCurrent
-                            ? "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))"
-                            : "rgba(var(--hudby-border-rgb),0.4)",
-                          color: isCurrent ? "white" : "rgb(var(--hudby-text-rgb))",
-                        }}
-                      >
-                        {step.linkLabel} <ArrowRight size={12} />
-                      </Link>
+                      <div className="mt-3">
+                        <CodeConnectButton
+                          providerId={step.providerId}
+                          connected={step.done}
+                          onConnected={onConnected}
+                          label={step.label}
+                        />
+                      </div>
                     )}
                   </div>
                 </div>
@@ -184,7 +177,7 @@ export default function CodeOnboarding({ connections }) {
         </div>
 
         <p className="hudby-muted mt-5 text-center text-[11.5px] leading-relaxed">
-          Tip: You can also connect AWS Amplify, Supabase, Stripe, and more from the Connectors page.
+          Need other services? Browse 200+ connectors from the Connectors menu above.
         </p>
       </motion.div>
     </div>

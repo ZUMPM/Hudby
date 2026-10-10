@@ -32,7 +32,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 
   // No project — show onboarding or ready state
   if (!project || status === "idle") {
-    return <CodeOnboarding connections={connections} />;
+    return <CodeOnboarding connections={connections} onConnected={onRefresh} />;
   }
 
   // Progress states

@@ -68,6 +68,11 @@ export default function Connectors() {
             setCallbackState({ status: "success", message: `${data.provider_name} connected with ${data.tools_discovered} tools` });
             loadConnections();
             loadAudits();
+            const returnTo = sessionStorage.getItem("oauth_return_to");
+            if (returnTo) {
+              sessionStorage.removeItem("oauth_return_to");
+              setTimeout(() => { window.location.href = returnTo; }, 900);
+            }
           } else {
             setCallbackState({ status: "error", message: data.error || "Authorization failed" });
             loadConnections();

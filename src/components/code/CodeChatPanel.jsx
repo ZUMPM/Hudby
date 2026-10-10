@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "react-router-dom";
-import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCircle, Lock } from "lucide-react";
+import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCircle } from "lucide-react";
 import CodeProjectList from "./CodeProjectList";
 import CodeSuggestions from "./CodeSuggestions";
 
@@ -14,7 +13,7 @@ export default function CodeChatPanel({
   const textareaRef = useRef(null);
 
   const githubConnected = !!connections?.github;
-  const hostingConnected = !!connections?.netlify || !!connections?.aws;
+  const hostingConnected = !!connections?.netlify;
   const canBuild = githubConnected && hostingConnected;
 
   useEffect(() => {
@@ -82,18 +81,10 @@ export default function CodeChatPanel({
                 ? "Describe a website or app and Echo AI will build, commit, and deploy it for you."
                 : "Connect GitHub and a hosting provider to start building apps."}
             </p>
-            {canBuild ? (
+            {canBuild && (
               <div className="mt-5 w-full max-w-[280px]">
                 <CodeSuggestions onPick={handlePick} />
               </div>
-            ) : (
-              <Link
-                to="/connectors"
-                className="mt-5 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
-                style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-              >
-                Connect services
-              </Link>
             )}
           </div>
         ) : (
@@ -109,20 +100,6 @@ export default function CodeChatPanel({
 
       {/* Input */}
       <div className="hudby-border border-t px-3 py-3">
-        {!canBuild && (
-          <div
-            className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2"
-            style={{ background: "rgba(var(--hudby-warning-rgb),0.06)", border: "1px solid rgba(var(--hudby-warning-rgb),0.2)" }}
-          >
-            <Lock size={12} style={{ color: "rgb(var(--hudby-warning-rgb))" }} className="shrink-0" />
-            <span className="text-[11.5px] font-medium" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
-              Connect GitHub and hosting to start building
-            </span>
-            <Link to="/connectors" className="ml-auto text-[11.5px] font-semibold" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
-              Connect →
-            </Link>
-          </div>
-        )}
         <div
           className="hudby-surface flex items-end gap-2 rounded-xl border p-2 transition-all"
           style={{
