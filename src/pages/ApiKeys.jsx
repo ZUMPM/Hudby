@@ -1,14 +1,21 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  KeyRound, Plus, Copy, Check, Trash2, AlertTriangle, X, Eye, EyeOff, Loader2,
+  KeyRound, Plus, Copy, Check, Trash2, AlertTriangle, Eye, EyeOff, Loader2,
+  Activity, Zap, Code, ArrowUpRight,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import BotPicker from "@/components/apikeys/BotPicker";
+import BotAvatar from "@/components/bots/BotAvatar";
 
-// Generates a random HUDby API key. The full key is shown ONCE on creation;
-// we store only a prefix + a simple hash (not cryptographically secure, but
-// the real hashing would happen in a backend function when Builder+ unlocks).
 const KEY_PREFIX = "hudby_live_";
+const APP_URL = "https://echo-ai-copy-4a59f7b3.base44.app";
+const API_ENDPOINT = `${APP_URL}/functions/apiChat`;
+
+const MODELS = [
+  { id: "deepseek-flash", name: "Flash", desc: "Fast & affordable" },
+  { id: "deepseek-v4-pro", name: "Pro", desc: "Smarter reasoning" },
+];
 
 function generateApiKey() {
   const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -28,18 +35,26 @@ export default function ApiKeys() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
+  const [newModel, setNewModel] = useState("deepseek-flash");
+  const [newBot, setNewBot] = useState(null);
   const [creating, setCreating] = useState(false);
   const [createdKey, setCreatedKey] = useState(null);
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [revoking, setRevoking] = useState(null);
+  const [apiRequestCount, setApiRequestCount] = useState(0);
+  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
-      const page = await base44.entities.ApiKey.filter({}, { sort: "-created_date", limit: 50 });
-      setKeys(page.items || []);
+      const [keysPage, reqCount] = await Promise.all([
+        base44.entities.ApiKey.filter({}, { sort: "-created_date", limit: 50 }),
+        base44.entities.ApiRequest.count({ source: "api" }).catch(() => 0),
+      ]);
+      setKeys(keysPage.items || []);
+      setApiRequestCount(typeof reqCount === "number" ? reqCount : 0);
     } catch { setKeys([]); }
     finally { setLoading(false); }
   };
@@ -51,10 +66,13 @@ export default function ApiKeys() {
     setCreating(true);
     try {
       const fullKey = generateApiKey();
-      const keyRecord = await base44.entities.ApiKey.create({
+      await base44.entities.ApiKey.create({
         name: newKeyName.trim(),
         key_prefix: fullKey.slice(0, 18) + "...",
         key_hash: simpleHash(fullKey),
+        model: newModel,
+        bot_id: newBot?.id || "",
+        bot_name: newBot?.name || "",
         scopes: ["api"],
         status: "active",
       });
@@ -62,10 +80,11 @@ export default function ApiKeys() {
       setRevealed(true);
       setShowCreate(false);
       setNewKeyName("");
+      setNewModel("deepseek-flash");
+      setNewBot(null);
       load();
-    } catch (e) {
-      // could not persist
-    } finally { setCreating(false); }
+    } catch { /* could not persist */ }
+    finally { setCreating(false); }
   };
 
   const revokeKey = async (key) => {
@@ -76,11 +95,10 @@ export default function ApiKeys() {
     } finally { setRevoking(null); setDeleteTarget(null); }
   };
 
-  const deleteKey = async (key) => {
-    try { await base44.entities.ApiKey.delete(key.id); } finally { setDeleteTarget(null); load(); }
-  };
-
   const copy = (text) => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); };
+  const copyEndpoint = () => { navigator.clipboard.writeText(API_ENDPOINT); setCopiedEndpoint(true); setTimeout(() => setCopiedEndpoint(false), 2000); };
+
+  const activeCount = keys.filter((k) => k.status === "active").length;
 
   return (
     <div className="hudby-scroll h-full overflow-y-auto">
@@ -88,7 +106,7 @@ export default function ApiKeys() {
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">API Keys</h1>
-            <p className="hudby-muted mt-1 text-[13.5px]">Manage credentials for accessing the HUDby API</p>
+            <p className="hudby-muted mt-1 text-[13.5px]">Create keys to use the Echo AI API in your applications</p>
           </div>
           <motion.button
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
@@ -100,29 +118,49 @@ export default function ApiKeys() {
           </motion.button>
         </div>
 
+        {/* Stats */}
+        <div className="mb-5 grid grid-cols-3 gap-3">
+          <StatMini icon={Activity} label="API Requests" value={apiRequestCount.toLocaleString()} />
+          <StatMini icon={KeyRound} label="Active Keys" value={activeCount} />
+          <StatMini icon={Zap} label="Total Keys" value={keys.length} />
+        </div>
+
         {/* Keys list */}
         {loading ? (
-          <div className="space-y-2">{[0,1,2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-[rgba(var(--hudby-accent-rgb),0.04)]" />)}</div>
+          <div className="space-y-2">{[0,1,2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-[rgba(var(--hudby-accent-rgb),0.04)]" />)}</div>
         ) : keys.length ? (
           <div className="hudby-surface hudby-border overflow-hidden rounded-xl border">
             <div className="hudby-border grid grid-cols-12 gap-2 border-b px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-wider hudby-muted">
               <div className="col-span-4">Name</div>
-              <div className="col-span-4 hidden sm:block">Key</div>
-              <div className="col-span-2 hidden sm:block">Created</div>
-              <div className="col-span-2 sm:col-span-2 text-right">Status</div>
+              <div className="col-span-2 hidden sm:block">Model</div>
+              <div className="col-span-3 hidden sm:block">Bot</div>
+              <div className="col-span-3 sm:col-span-2 text-right">Status</div>
+              <div className="col-span-1 hidden sm:block text-right">Reqs</div>
             </div>
             {keys.map((k) => (
               <motion.div
                 key={k.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                 className="hudby-border grid grid-cols-12 items-center gap-2 border-b px-4 py-3 last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.02)]"
               >
-                <div className="col-span-8 sm:col-span-4">
+                <div className="col-span-9 sm:col-span-4">
                   <div className="hudby-text-bright text-[13.5px] font-medium">{k.name}</div>
                   <div className="hudby-muted hudby-mono text-[11px] sm:hidden">{k.key_prefix}</div>
+                  <div className="hudby-muted hudby-mono mt-0.5 hidden text-[11px] sm:block">{k.key_prefix}</div>
                 </div>
-                <div className="hudby-muted hudby-mono col-span-4 hidden text-[12px] sm:block">{k.key_prefix}</div>
-                <div className="hudby-muted col-span-2 hidden text-[12px] sm:block">{new Date(k.created_date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</div>
-                <div className="col-span-4 flex items-center justify-end gap-2 sm:col-span-2">
+                <div className="col-span-2 hidden sm:block">
+                  <ModelBadge model={k.model} />
+                </div>
+                <div className="col-span-3 hidden items-center gap-1.5 sm:flex">
+                  {k.bot_id ? (
+                    <>
+                      <BotAvatar image_url={null} name={k.bot_name} size={18} />
+                      <span className="hudby-text truncate text-[12px]">{k.bot_name}</span>
+                    </>
+                  ) : (
+                    <span className="hudby-muted text-[12px]">—</span>
+                  )}
+                </div>
+                <div className="col-span-3 flex items-center justify-end gap-2 sm:col-span-2">
                   <StatusBadge status={k.status} />
                   {k.status === "active" && (
                     <button
@@ -135,6 +173,9 @@ export default function ApiKeys() {
                     </button>
                   )}
                 </div>
+                <div className="hudby-muted hudby-mono col-span-1 hidden text-right text-[12px] sm:block">
+                  {k.request_count || 0}
+                </div>
               </motion.div>
             ))}
           </div>
@@ -145,7 +186,7 @@ export default function ApiKeys() {
             </div>
             <h3 className="hudby-text-bright text-[15px] font-semibold">No API keys yet</h3>
             <p className="hudby-muted mt-1 max-w-sm text-[13px]">
-              Create your first API key to start integrating HUDby into your applications.
+              Create your first API key to start using the Echo AI API.
             </p>
             <motion.button
               whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
@@ -158,12 +199,42 @@ export default function ApiKeys() {
           </div>
         )}
 
+        {/* API usage info */}
+        {keys.length > 0 && (
+          <div className="hudby-surface hudby-border mt-5 rounded-xl border p-5">
+            <div className="flex items-center gap-2">
+              <Code size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              <h3 className="hudby-text-bright text-[14px] font-semibold">Using your API</h3>
+            </div>
+            <p className="hudby-muted mt-2 text-[12.5px] leading-relaxed">
+              Send a POST request with your API key in the Authorization header. The response is OpenAI-compatible.
+            </p>
+            <div className="hudby-surface-2 hudby-border mt-3 rounded-lg border p-3">
+              <div className="hudby-muted mb-1.5 text-[10.5px] font-medium uppercase tracking-wider">Endpoint</div>
+              <div className="flex items-center gap-2">
+                <code className="hudby-mono hudby-text flex-1 truncate text-[12px]">{API_ENDPOINT}</code>
+                <button onClick={copyEndpoint} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+                  {copiedEndpoint ? <Check size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={13} className="hudby-muted" />}
+                </button>
+              </div>
+            </div>
+            <pre className="hudby-surface-2 hudby-border hudby-mono hudby-scroll mt-2 overflow-x-auto rounded-lg border p-3 text-[11.5px] leading-relaxed hudby-text">
+{`curl ${API_ENDPOINT} \\
+  -H "Authorization: Bearer hudby_live_..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"messages":[{"role":"user","content":"Hello!"}]}'`}
+            </pre>
+          </div>
+        )}
+
         {/* Create dialog */}
         <AnimatePresence>
           {showCreate && (
-            <Dialog onClose={() => { setShowCreate(false); setNewKeyName(""); }}>
+            <Dialog onClose={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }}>
               <h3 className="hudby-text-bright text-[16px] font-semibold">Create new API key</h3>
-              <p className="hudby-muted mt-1 text-[13px]">Give your key a name to identify where it's used.</p>
+              <p className="hudby-muted mt-1 text-[13px]">Configure your key, then use it to call the Echo AI API.</p>
+
+              {/* Key name */}
               <div className="mt-5">
                 <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Key name</label>
                 <input
@@ -173,8 +244,41 @@ export default function ApiKeys() {
                   className="hudby-text hudby-border hudby-surface-2 w-full rounded-lg border px-3 py-2.5 text-[14px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
                 />
               </div>
+
+              {/* Model selector — mandatory */}
+              <div className="mt-4">
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Model <span className="text-[rgb(var(--hudby-danger-rgb))]">*</span></label>
+                <div className="grid grid-cols-2 gap-2">
+                  {MODELS.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => setNewModel(m.id)}
+                      className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                        newModel === m.id ? "text-white" : "hudby-muted hudby-border hover:hudby-text"
+                      }`}
+                      style={newModel === m.id ? {
+                        background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))",
+                        borderColor: "transparent",
+                      } : undefined}
+                    >
+                      <div className="text-[13.5px] font-semibold">{m.name}</div>
+                      <div className={`text-[11px] ${newModel === m.id ? "text-white/80" : "hudby-muted"}`}>{m.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Bot picker — optional */}
+              <div className="mt-4">
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Bot <span className="hudby-muted/60 font-normal">(optional)</span></label>
+                <BotPicker value={newBot?.id || null} onChange={(b) => setNewBot(b)} />
+                <p className="hudby-muted mt-1.5 text-[11.5px]">
+                  Attach a bot to give this key a custom personality and knowledge base.
+                </p>
+              </div>
+
               <div className="mt-6 flex justify-end gap-2">
-                <button onClick={() => { setShowCreate(false); setNewKeyName(""); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">Cancel</button>
+                <button onClick={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">Cancel</button>
                 <motion.button
                   whileTap={{ scale: 0.97 }} onClick={createKey} disabled={!newKeyName.trim() || creating}
                   className="flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50"
@@ -187,7 +291,7 @@ export default function ApiKeys() {
           )}
         </AnimatePresence>
 
-        {/* Created key reveal — shown ONCE */}
+        {/* Created key reveal */}
         <AnimatePresence>
           {createdKey && (
             <Dialog onClose={() => { setCreatedKey(null); setRevealed(false); }}>
@@ -250,6 +354,35 @@ export default function ApiKeys() {
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+function StatMini({ icon: Icon, label, value }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+      className="hudby-surface hudby-border rounded-xl border p-3.5"
+    >
+      <div className="hudby-muted flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider">
+        <Icon size={12} /> {label}
+      </div>
+      <div className="mt-1 text-[20px] font-semibold tracking-tight hudby-text-bright">{value}</div>
+    </motion.div>
+  );
+}
+
+function ModelBadge({ model }) {
+  const isPro = model === "deepseek-v4-pro";
+  return (
+    <span
+      className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+      style={{
+        color: isPro ? "rgb(var(--hudby-accent-rgb))" : "rgb(var(--hudby-muted-rgb))",
+        background: isPro ? "rgba(var(--hudby-accent-rgb),0.1)" : "rgba(var(--hudby-muted-rgb),0.1)",
+      }}
+    >
+      {isPro ? "Pro" : "Flash"}
+    </span>
   );
 }
 

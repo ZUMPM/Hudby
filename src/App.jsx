@@ -10,7 +10,7 @@ import { ThemeProvider } from '@/components/hudby/ThemeProvider';
 import AppShell from '@/components/hudby/AppShell';
 // Add page imports here
 import Chat from '@/pages/Chat';
-import Dashboard from '@/pages/Dashboard';
+import Settings from '@/pages/Settings';
 import ApiKeys from '@/pages/ApiKeys';
 import Billing from '@/pages/Billing';
 import Connectors from '@/pages/Connectors';
@@ -54,7 +54,7 @@ const AuthenticatedApp = () => {
     <AppShell>
       <Routes>
         <Route path="/chat" element={<Chat />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/api-keys" element={<ApiKeys />} />
         <Route path="/billing" element={<Billing />} />
         <Route path="/connectors" element={<Connectors />} />
