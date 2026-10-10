@@ -1,0 +1,85 @@
+{
+  "name": "ApiRequest",
+  "type": "object",
+  "properties": {
+    "api_key_id": {
+      "type": "string",
+      "description": "API key used (empty for chat app)"
+    },
+    "request_id": {
+      "type": "string",
+      "required": true,
+      "description": "Unique request ID"
+    },
+    "endpoint": {
+      "type": "string",
+      "required": true,
+      "description": "API endpoint called"
+    },
+    "method": {
+      "type": "string",
+      "default": "POST"
+    },
+    "model": {
+      "type": "string"
+    },
+    "status_code": {
+      "type": "number",
+      "required": true
+    },
+    "latency_ms": {
+      "type": "number",
+      "required": true
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "chat",
+        "api"
+      ],
+      "required": true
+    },
+    "usage_record_id": {
+      "type": "string",
+      "description": "Link to usage record"
+    },
+    "error_type": {
+      "type": "string"
+    },
+    "client_ip": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "endpoint",
+    "status_code",
+    "latency_ms",
+    "source"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

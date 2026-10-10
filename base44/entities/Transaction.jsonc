@@ -1,0 +1,88 @@
+{
+  "name": "Transaction",
+  "type": "object",
+  "properties": {
+    "amount": {
+      "type": "number",
+      "description": "Amount in cents (positive = credit, negative = debit)"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "top_up",
+        "usage_deduction",
+        "refund",
+        "promotional_credit",
+        "manual_adjustment",
+        "failed_payment",
+        "reversal",
+        "reservation",
+        "reservation_release"
+      ],
+      "required": true
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "completed",
+        "failed",
+        "reversed"
+      ],
+      "default": "completed"
+    },
+    "description": {
+      "type": "string"
+    },
+    "reference": {
+      "type": "string",
+      "description": "External reference (e.g. Whop order/transaction ID)"
+    },
+    "provider": {
+      "type": "string",
+      "description": "Payment provider name (e.g. whop)",
+      "default": "whop"
+    },
+    "usage_record_id": {
+      "type": "string",
+      "description": "Link to usage record for deductions"
+    },
+    "balance_after": {
+      "type": "number",
+      "description": "Balance after this transaction applied"
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Additional structured data"
+    }
+  },
+  "required": [
+    "amount",
+    "type"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

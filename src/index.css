@@ -1,0 +1,184 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* HUDby — Light */
+    --hudby-bg: 248 249 251;
+    --hudby-bg-rgb: 248 249 251;
+    --hudby-surface: 255 255 255;
+    --hudby-surface-rgb: 255 255 255;
+    --hudby-surface-2: 244 245 248;
+    --hudby-surface-2-rgb: 244 245 248;
+    --hudby-surface-3: 238 239 243;
+    --hudby-surface-3-rgb: 238 239 243;
+    --hudby-border: 0 0% 90%;
+    --hudby-border-rgb: 229 230 233;
+    --hudby-text: 30 30 40;
+    --hudby-text-rgb: 30 30 40;
+    --hudby-text-bright: 15 15 25;
+    --hudby-text-bright-rgb: 15 15 25;
+    --hudby-muted: 0 0% 45%;
+    --hudby-muted-rgb: 115 116 125;
+    --hudby-accent: 124 58 237;
+    --hudby-accent-rgb: 124 58 237;
+    --hudby-accent-bright: 167 139 250;
+    --hudby-accent-bright-rgb: 167 139 250;
+    --hudby-accent-deep: 109 40 217;
+    --hudby-accent-deep-rgb: 109 40 217;
+    --hudby-success: 34 197 94;
+    --hudby-success-rgb: 34 197 94;
+    --hudby-warning: 245 158 11;
+    --hudby-warning-rgb: 245 158 11;
+    --hudby-danger: 239 68 68;
+    --hudby-danger-rgb: 239 68 68;
+
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96.1%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+    --chart-1: 124 58 237;
+    --chart-2: 99 102 241;
+    --chart-3: 79 70 229;
+    --chart-4: 167 139 250;
+    --chart-5: 196 181 253;
+    --radius: 0.5rem;
+    --font-heading: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    /* HUDby — Dark */
+    --hudby-bg: 10 10 12;
+    --hudby-bg-rgb: 10 10 12;
+    --hudby-surface: 20 20 23;
+    --hudby-surface-rgb: 20 20 23;
+    --hudby-surface-2: 27 27 30;
+    --hudby-surface-2-rgb: 27 27 30;
+    --hudby-surface-3: 34 34 38;
+    --hudby-surface-3-rgb: 34 34 38;
+    --hudby-border: 255 255 255;
+    --hudby-border-rgb: 42 42 48;
+    --hudby-text: 0 0% 90%;
+    --hudby-text-rgb: 229 229 232;
+    --hudby-text-bright: 0 0% 97%;
+    --hudby-text-bright-rgb: 247 247 250;
+    --hudby-muted: 0 0% 55%;
+    --hudby-muted-rgb: 140 140 150;
+    --hudby-accent: 139 92 246;
+    --hudby-accent-rgb: 139 92 246;
+    --hudby-accent-bright: 167 139 250;
+    --hudby-accent-bright-rgb: 167 139 250;
+    --hudby-accent-deep: 109 40 217;
+    --hudby-accent-deep-rgb: 109 40 217;
+    --hudby-success: 52 211 153;
+    --hudby-success-rgb: 52 211 153;
+    --hudby-warning: 251 191 36;
+    --hudby-warning-rgb: 251 191 36;
+    --hudby-danger: 248 113 113;
+    --hudby-danger-rgb: 248 113 113;
+
+    --background: 0 0% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 0 0% 9%;
+    --secondary: 0 0% 14.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 63.9%;
+    --accent: 0 0% 14.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 14.9%;
+    --input: 0 0% 14.9%;
+    --ring: 0 0% 83.1%;
+    --chart-1: 139 92 246;
+    --chart-2: 99 102 241;
+    --chart-3: 79 70 229;
+    --chart-4: 167 139 250;
+    --chart-5: 196 181 253;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-body;
+  }
+}
+
+/* HUDby scroll — minimal, themed */
+.hudby-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.hudby-scroll::-webkit-scrollbar-track { background: transparent; }
+.hudby-scroll::-webkit-scrollbar-thumb {
+  background: rgba(var(--hudby-accent-rgb), 0.15);
+  border-radius: 999px;
+}
+.hudby-scroll::-webkit-scrollbar-thumb:hover { background: rgba(var(--hudby-accent-rgb), 0.3); }
+.hudby-scroll { scrollbar-width: thin; scrollbar-color: rgba(var(--hudby-accent-rgb), 0.15) transparent; }
+
+/* HUDby surfaces */
+.hudby-bg { background-color: rgb(var(--hudby-bg-rgb)); color: rgb(var(--hudby-text-rgb)); }
+.hudby-surface { background-color: rgb(var(--hudby-surface-rgb)); }
+.hudby-surface-2 { background-color: rgb(var(--hudby-surface-2-rgb)); }
+.hudby-surface-3 { background-color: rgb(var(--hudby-surface-3-rgb)); }
+.hudby-border { border-color: rgb(var(--hudby-border-rgb)); }
+.hudby-text { color: rgb(var(--hudby-text-rgb)); }
+.hudby-text-bright { color: rgb(var(--hudby-text-bright-rgb)); }
+.hudby-muted { color: rgb(var(--hudby-muted-rgb)); }
+
+.hudby-glass {
+  background-color: rgba(var(--hudby-surface-rgb), 0.72);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+.hudby-aside {
+  background-color: rgba(var(--hudby-surface-2-rgb), 0.82);
+  backdrop-filter: blur(28px) saturate(150%);
+}
+
+/* Refined hairline border for premium feel */
+.hudby-hairline { border: 1px solid rgba(var(--hudby-border-rgb), 0.6); }
+
+/* Monospace for code/keys */
+.hudby-mono { font-family: var(--font-mono); }

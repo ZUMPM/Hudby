@@ -1,0 +1,101 @@
+{
+  "name": "UsageRecord",
+  "type": "object",
+  "properties": {
+    "api_key_id": {
+      "type": "string",
+      "description": "API key used (empty for chat app requests)"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "chat",
+        "api"
+      ],
+      "required": true,
+      "description": "Whether usage came from the chat app or the public API"
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Unique internal request ID"
+    },
+    "model": {
+      "type": "string",
+      "required": true
+    },
+    "provider": {
+      "type": "string",
+      "default": "deepseek"
+    },
+    "input_tokens": {
+      "type": "number",
+      "default": 0
+    },
+    "output_tokens": {
+      "type": "number",
+      "default": 0
+    },
+    "total_tokens": {
+      "type": "number",
+      "default": 0
+    },
+    "provider_cost_cents": {
+      "type": "number",
+      "default": 0,
+      "description": "Internal cost from provider"
+    },
+    "customer_charge_cents": {
+      "type": "number",
+      "default": 0,
+      "description": "Amount charged to customer"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "success",
+        "error",
+        "partial"
+      ],
+      "default": "success"
+    },
+    "latency_ms": {
+      "type": "number"
+    },
+    "error_type": {
+      "type": "string"
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Link to conversation if from chat app"
+    }
+  },
+  "required": [
+    "source",
+    "model"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

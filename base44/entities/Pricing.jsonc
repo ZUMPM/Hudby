@@ -1,0 +1,87 @@
+{
+  "name": "Pricing",
+  "type": "object",
+  "properties": {
+    "model_id": {
+      "type": "string",
+      "required": true,
+      "description": "Internal model identifier"
+    },
+    "display_name": {
+      "type": "string",
+      "required": true
+    },
+    "provider": {
+      "type": "string",
+      "default": "deepseek"
+    },
+    "provider_model": {
+      "type": "string",
+      "required": true,
+      "description": "Model name as the provider knows it"
+    },
+    "input_price_per_million_cents": {
+      "type": "number",
+      "required": true,
+      "description": "Price per 1M input tokens in cents"
+    },
+    "output_price_per_million_cents": {
+      "type": "number",
+      "required": true,
+      "description": "Price per 1M output tokens in cents"
+    },
+    "provider_cost_per_million_cents": {
+      "type": "number",
+      "default": 0,
+      "description": "Internal cost per 1M tokens (for margin tracking)"
+    },
+    "min_charge_cents": {
+      "type": "number",
+      "default": 0
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "customer_visible": {
+      "type": "boolean",
+      "default": true
+    },
+    "max_output_tokens": {
+      "type": "number",
+      "description": "Max output tokens per request"
+    },
+    "description": {
+      "type": "string"
+    },
+    "sort_order": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "required": [
+    "model_id",
+    "display_name",
+    "provider_model",
+    "input_price_per_million_cents",
+    "output_price_per_million_cents"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": true,
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

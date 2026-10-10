@@ -1,0 +1,105 @@
+{
+  "name": "Message",
+  "type": "object",
+  "properties": {
+    "conversation_id": {
+      "type": "string",
+      "description": "Reference to the parent conversation"
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant",
+        "system"
+      ],
+      "required": true
+    },
+    "content": {
+      "type": "string",
+      "description": "Full message content"
+    },
+    "model": {
+      "type": "string",
+      "description": "Model used for this response (assistant messages)"
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Internal request ID for tracing"
+    },
+    "input_tokens": {
+      "type": "number",
+      "description": "Tokens consumed on input"
+    },
+    "output_tokens": {
+      "type": "number",
+      "description": "Tokens consumed on output"
+    },
+    "total_tokens": {
+      "type": "number",
+      "description": "Total tokens for this message"
+    },
+    "latency_ms": {
+      "type": "number",
+      "description": "Response latency in milliseconds"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "streaming",
+        "error",
+        "stopped"
+      ],
+      "default": "complete"
+    },
+    "error": {
+      "type": "string",
+      "description": "Error details if status is error"
+    }
+  },
+  "required": [
+    "conversation_id",
+    "role",
+    "content"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}
