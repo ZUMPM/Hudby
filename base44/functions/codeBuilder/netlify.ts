@@ -1,0 +1,68 @@
+// Netlify REST API helpers (https://open-api.netlify.com) — called with the user's own Netlify token.
+const NF = 'https://api.netlify.com/api/v1';
+
+export async function nf(token: string, method: string, path: string, body?: any) {
+  const res = await fetch(`${NF}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'User-Agent': 'echo-ai',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000),
+  });
+  const text = await res.text();
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const msg = res.status === 401
+      ? 'Netlify rejected the saved sign-in. Reconnect Netlify and try again.'
+      : `Netlify: ${data?.message || data?.error || `HTTP ${res.status}`}`;
+    const err: any = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+// true when the token works with the Netlify REST API
+export async function checkNetlifyToken(token: string) {
+  try { await nf(token, 'GET', '/user'); return true; }
+  catch (e) { return !(e.status === 401 || e.status === 403); }
+}
+
+// Site names are global on Netlify — fall back to a suffix, then to a Netlify-generated name.
+export async function createSite(token: string, name: string) {
+  const base = (name || 'echo-site').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'echo-site';
+  const rand = () => Math.random().toString(36).slice(2, 6);
+  for (const candidate of [base, `${base}-${rand()}`, `${base}-${rand()}`]) {
+    try { return await nf(token, 'POST', '/sites', { name: candidate }); }
+    catch (e) { if (e.status !== 422) throw e; }
+  }
+  return await nf(token, 'POST', '/sites', {});
+}
+
+export const getSite = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}`);
+export const createDeployKey = (token: string) => nf(token, 'POST', '/deploy_keys', {});
+export const triggerBuild = (token: string, siteId: string) => nf(token, 'POST', `/sites/${siteId}/builds`, {});
+export const listDeploys = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}/deploys?per_page=5`);
+export const getDeploy = (token: string, deployId: string) => nf(token, 'GET', `/deploys/${deployId}`);
+
+// Links the GitHub repo for continuous deployment — same payload the Netlify CLI sends.
+export function linkRepo(token: string, siteId: string, opts: { repo: any; deployKeyId: string; branch: string; cmd: string; dir: string }) {
+  const { repo, deployKeyId, branch, cmd, dir } = opts;
+  return nf(token, 'PATCH', `/sites/${siteId}`, {
+    repo: {
+      id: repo.id,
+      provider: 'github',
+      repo_path: repo.full_name,
+      repo_branch: branch,
+      allowed_branches: [branch],
+      deploy_key_id: deployKeyId,
+      base: '',
+      dir: dir || '',
+      ...(cmd ? { cmd } : {}),
+    },
+  });
+}

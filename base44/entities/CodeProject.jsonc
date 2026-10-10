@@ -39,6 +39,10 @@
       "type": "string",
       "default": "main"
     },
+    "last_commit_sha": {
+      "type": "string",
+      "description": "Latest commit pushed by Echo AI"
+    },
     "hosting_provider": {
       "type": "string",
       "enum": [
@@ -50,6 +54,15 @@
     "site_id": {
       "type": "string",
       "description": "Hosting provider site/app ID"
+    },
+    "site_name": {
+      "type": "string",
+      "description": "Netlify project name"
+    },
+    "netlify_linked": {
+      "type": "boolean",
+      "default": false,
+      "description": "The Netlify project is linked to the GitHub repo for continuous deployment"
     },
     "deployment_url": {
       "type": "string",
