@@ -100,24 +100,33 @@ async function hasNoCommits(token: string, fullName: string) {
 
 // Creates a private repo in the user's account. If the name is taken by an empty repo
 // (left over from an earlier failed attempt), that repo is reused; otherwise a suffix is added.
+// auto_init=false so empty repos stay truly empty (no commits) — hasNoCommits then detects them
+// reliably on the next attempt, instead of seeing the auto-init commit and treating them as "real".
 export async function createRepo(token: string, name: string, description: string) {
   const me = await gh(token, 'GET', '/user');
   let candidate = name;
+  let lastError = '';
   for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt > 0) await sleep(backoff(attempt)); // never burst content-creation requests
     try {
-      return await gh(token, 'POST', '/user/repos', { name: candidate, description, private: true, auto_init: true });
+      return await gh(token, 'POST', '/user/repos', { name: candidate, description, private: true, auto_init: false });
     } catch (e) {
       if (e.isRateLimit) throw e; // a cooldown means stop creating — never keep firing POST /user/repos
       if (e.status !== 422) throw e;
+      lastError = e.message;
       // Idempotency: a repo with this name may already exist from a prior timed-out attempt.
       const existing = await getRepo(token, `${me.login}/${candidate}`).catch(() => null);
-      if (existing?.permissions?.admin && await hasNoCommits(token, existing.full_name)) return existing;
+      if (existing?.permissions?.admin) {
+        // Reuse if empty (no commits) OR if it only has the auto-init commit from old attempts.
+        if (await hasNoCommits(token, existing.full_name)) return existing;
+        const commits = await gh(token, 'GET', `/repos/${existing.full_name}/commits?per_page=2`).catch(() => null);
+        if (Array.isArray(commits) && commits.length <= 1) return existing;
+      }
       // Name collides with a real repo — pick a fresh unique name and back off before the next create.
       candidate = `${name}-${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
     }
   }
-  throw new Error('Could not find a free repository name in your GitHub account.');
+  throw new Error(`Could not find a free repository name in your GitHub account. Last GitHub error: ${lastError}`);
 }
 
 // The Git Data API needs at least one commit — give empty repos an initial README.
