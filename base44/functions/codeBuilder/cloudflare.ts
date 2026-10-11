@@ -63,49 +63,42 @@ function randomSuffix() {
 
 // Creates a Pages project linked to a GitHub repo via the Cloudflare GitHub app.
 // Always uses a random suffix so the name is unique: `${base}-hudby-${random8}`.
+// The real API error is thrown directly — no swallowing, no generic "after N attempts".
 export async function createPagesProject(serverUrl: string, token: string, accountId: string, opts: {
   name: string; owner: string; repoName: string; branch: string; buildCommand?: string; outputDir?: string;
 }) {
-  // Reserve room for "-hudby-XXXXXXXX" (15 chars) within the 54-char limit.
   const base = cfProjectName(opts.name).slice(0, 39);
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const candidate = `${base}-hudby-${randomSuffix()}`;
-    try {
-      const body = {
-        name: candidate,
+  const candidate = `${base}-hudby-${randomSuffix()}`;
+  const body = {
+    name: candidate,
+    production_branch: opts.branch,
+    source: {
+      type: 'github',
+      config: {
+        owner: opts.owner,
+        repo_name: opts.repoName,
         production_branch: opts.branch,
-        source: {
-          type: 'github',
-          config: {
-            owner: opts.owner,
-            repo_name: opts.repoName,
-            production_branch: opts.branch,
-            pr_comments_enabled: true,
-          },
-        },
-        build_config: opts.buildCommand ? {
-          build_command: opts.buildCommand,
-          destination_dir: opts.outputDir || '',
-        } : {},
-      };
-      return await cfExecute(
-        serverUrl, token,
-        'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/" + accountId + "/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }',
-        accountId,
-      );
-    } catch (e) {
-      // 8000011 = project name already exists — try another random name
-      if (!/8000011|already exists/i.test(e.message)) throw e;
-    }
-  }
-  throw new Error('Could not create a Cloudflare Pages project after 5 attempts. Please try again.');
+        pr_comments_enabled: true,
+      },
+    },
+    build_config: opts.buildCommand ? {
+      build_command: opts.buildCommand,
+      destination_dir: opts.outputDir || '',
+    } : {},
+  };
+  // Account ID is interpolated directly into the path — no reliance on MCP variable injection.
+  const code = 'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/' + accountId + '/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }';
+  console.log('[cloudflare] Creating Pages project:', candidate, 'account:', accountId);
+  const result = await cfExecute(serverUrl, token, code, accountId);
+  console.log('[cloudflare] Project created:', candidate, 'subdomain:', result?.subdomain);
+  return result;
 }
 
 export async function listPagesDeployments(serverUrl: string, token: string, accountId: string, name: string) {
   const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
   return await cfExecute(
     serverUrl, token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/" + accountId + "/pages/projects/' + safeName + '/deployments?per_page=10&sort_by=created_on&sort_order=desc" });' + OK + ' }',
+    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects/' + safeName + '/deployments?per_page=10&sort_by=created_on&sort_order=desc" });' + OK + ' }',
     accountId,
   );
 }
