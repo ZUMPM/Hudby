@@ -4,11 +4,12 @@ import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCir
 import CodeProjectList from "./CodeProjectList";
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
+import CodeContinueButton from "./CodeContinueButton";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
-  connections, permissionRequest, onApprovePermission, onDenyPermission,
+  connections, permissionRequest, onApprovePermission, onDenyPermission, onContinue,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -95,6 +96,9 @@ export default function CodeChatPanel({
                 <Message key={i} message={m} />
               ))}
             </AnimatePresence>
+            {!busy && activeProject && onContinue && messages[messages.length - 1]?.type === "resume" && (
+              <CodeContinueButton onClick={onContinue} />
+            )}
             {permissionRequest && (
               <CodePermissionPopup
                 request={permissionRequest}

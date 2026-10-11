@@ -81,11 +81,23 @@ export async function buildAndDeploy({ projectId, files, instruction, log, stopp
   return null;
 }
 
-// ─── New orchestration flow ───
-// Full lifecycle: Inspect → Plan → Implement → Review → Deploy → Verify.
-// For new projects, skips inspection (repo is empty). For existing projects, inspects first.
+// One slow AI response shouldn't stop a whole build — retry the step once (never on auth/rate-limit errors).
+async function retryOnce(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (["github_rate_limit", "github_reconnect", "netlify_reconnect"].includes(e.code)) throw e;
+    await sleep(2000);
+    return fn();
+  }
+}
+
+// ─── Orchestration flow ───
+// Full lifecycle: Inspect → Plan → Implement (one file per request) → Review → Deploy → Verify.
+// Every finished file is committed immediately, so `resume: true` continues the project's current
+// task from the next unwritten file instead of starting over.
 // `onPermission` is a callback that receives a permission request and returns a Promise<boolean>.
-export async function orchestrate({ projectId, message, files, instruction, isNew, log, stopped, onProject, onPermission }) {
+export async function orchestrate({ projectId, message, isNew, resume, log, stopped, onProject, onPermission }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -102,127 +114,120 @@ export async function orchestrate({ projectId, message, files, instruction, isNe
   }
   if (stopped()) return null;
 
-  // Step 2: Inspect the repo (existing projects only — new repos have no code to inspect)
-  if (!isNew && project.repo_full_name) {
-    log("progress", "Inspecting your repository...", "inspect");
-    try {
-      const inspectResult = await codeBuilder("inspect", { project_id: projectId });
-      if (!inspectResult.skipped) {
-        log("progress", `✓ Analyzed ${inspectResult.fileCount || 0} files, understood architecture`, "inspect");
-      }
-      project = await refresh();
-    } catch (e) {
-      log("progress", "Inspection skipped — continuing", "inspect");
-    }
+  // Continuing: pick up the unfinished task. Otherwise inspect + plan a new one.
+  let task = null;
+  if (resume && project.current_task_id) {
+    const r = await codeBuilder("get_task", { task_id: project.current_task_id });
+    if (r.task?.plan?.impacted_files?.length) task = r.task;
   }
-  if (stopped()) return null;
 
-  // Step 3: Start a task (plan)
-  let taskId, plan, taskStatus;
-  if (isNew) {
-    // For new projects, the plan was already created by the `plan` action.
-    // Create a task from the existing plan's files.
-    const taskRes = await codeBuilder("start_task", { project_id: projectId, message: message || project.description });
-    taskId = taskRes.task_id;
-    plan = taskRes.plan;
-    taskStatus = taskRes.status;
+  if (task) {
+    log("progress", "Picking up where the build stopped...", "plan");
   } else {
-    log("progress", "Planning implementation...", "plan");
-    const taskRes = await codeBuilder("start_task", { project_id: projectId, message });
-    taskId = taskRes.task_id;
-    plan = taskRes.plan;
-    taskStatus = taskRes.status;
-  }
-
-  // Handle permission request
-  if (taskStatus === "awaiting_permission" && plan?.needs_permission) {
-    const approved = onPermission ? await onPermission(plan.permission_request) : true;
-    if (!approved) {
-      await codeBuilder("resolve_permission", { task_id: taskId, approved: false });
-      log("error", "Permission denied. The task cannot proceed without the required access.");
-      return null;
+    // Step 2: Inspect the repo (existing projects only — new repos have no code to inspect)
+    if (!isNew) {
+      log("progress", "Inspecting your repository...", "inspect");
+      try {
+        const inspectResult = await codeBuilder("inspect", { project_id: projectId });
+        if (!inspectResult.skipped) {
+          log("progress", `✓ Analyzed ${inspectResult.fileCount || 0} files, understood architecture`, "inspect");
+        }
+        project = await refresh();
+      } catch {
+        log("progress", "Inspection skipped — continuing", "inspect");
+      }
     }
-    await codeBuilder("resolve_permission", { task_id: taskId, approved: true });
-  }
+    if (stopped()) return null;
 
-  // If the AI just wants to answer (no code changes)
-  if (plan?.task_type === "answer" || !plan?.impacted_files?.length) {
-    return { reply: plan?.reply, noChanges: true };
-  }
+    // Step 3: Plan
+    if (!isNew) log("progress", "Planning implementation...", "plan");
+    const { task_id, plan, status } = await codeBuilder("start_task", { project_id: projectId, message: message || project.description });
 
-  log("progress", plan.summary || "Implementation planned", "plan");
-  if (plan.impacted_files?.length) {
+    if (status === "awaiting_permission" && plan?.needs_permission) {
+      const approved = onPermission ? await onPermission(plan.permission_request) : true;
+      await codeBuilder("resolve_permission", { task_id, approved });
+      if (!approved) {
+        log("error", "Permission denied. The task cannot proceed without the required access.");
+        return null;
+      }
+    }
+
+    // The AI just wants to answer (no code changes)
+    if (plan?.task_type === "answer" || !plan?.impacted_files?.length) {
+      return { reply: plan?.reply, noChanges: true };
+    }
+
+    log("progress", plan.summary || "Implementation planned", "plan");
     const fileList = plan.impacted_files.map((f) => `${f.action === "create" ? "+" : f.action === "delete" ? "-" : "~"}${f.path}`).join(", ");
     log("progress", `Changes: ${fileList}`, "plan");
+    task = (await codeBuilder("get_task", { task_id })).task;
   }
   if (stopped()) return null;
 
-  // Step 4: Implement (generate + commit)
-  log("progress", "Writing code...", "file");
-  let implResult = await codeBuilder("implement_task", { project_id: projectId, task_id: taskId, permission_granted: true });
+  // Step 4: Implement — one file per request, each committed as soon as it's written
+  const files = task.plan.impacted_files.filter((f) => f.action !== "delete");
+  const pushed = new Set((task.changes || []).filter((c) => c.status === "pushed").map((c) => c.path));
+  const todo = files.filter((f) => !pushed.has(f.path));
+  const doneCount = files.length - todo.length;
+  if (doneCount && todo.length) log("progress", `✓ ${doneCount} of ${files.length} files already written`, "file");
 
-  // Handle permission request for GitHub write
-  if (implResult.needs_permission) {
-    const approved = onPermission ? await onPermission(implResult.permission_request) : true;
-    if (!approved) {
-      await codeBuilder("resolve_permission", { task_id: taskId, approved: false });
-      log("error", "Permission denied for GitHub write.");
-      return null;
-    }
-    await codeBuilder("resolve_permission", { task_id: taskId, approved: true });
-    log("progress", "Writing code...", "file");
-    implResult = await codeBuilder("implement_task", { project_id: projectId, task_id: taskId, permission_granted: true });
-  }
-
-  if (implResult.files?.length) {
-    implResult.files.forEach((f) => log("progress", `✓ ${f.path}`, "file", f.path));
-  }
-  log("progress", `✓ Committed to ${project.repo_full_name}`, "file");
-  project = await refresh();
-  if (stopped()) return null;
-
-  // Step 5: Review + repair loop
-  log("progress", "Reviewing changes...", "review");
-  let review;
-  try {
-    review = await codeBuilder("review_task", { project_id: projectId, task_id: taskId });
-  } catch {
-    log("progress", "Review skipped", "review");
-    review = { verdict: "approve", issues: [] };
-  }
-
-  // Repair loop: if critical issues found, fix and re-review (max 2 attempts)
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let i = 0; i < todo.length; i++) {
     if (stopped()) return null;
-    if (review.verdict !== "needs_repair") break;
-    const critical = (review.issues || []).filter((i) => i.severity === "critical");
-    if (!critical.length) break;
-
-    log("progress", `Fixing ${critical.length} critical issue(s) from review (attempt ${attempt + 1}/2)...`, "review");
-    try {
-      const repairResult = await codeBuilder("repair_task", { project_id: projectId, task_id: taskId });
-      if (repairResult.skipped) break;
-      review = repairResult.review || review;
-      if (review.verdict === "approve") {
-        log("progress", "✓ Issues fixed, review passed", "review");
-      }
-    } catch (e) {
-      log("progress", "Repair failed — continuing to deploy", "review");
-      break;
-    }
+    const f = todo[i];
+    log("progress", `Writing ${f.path} (${doneCount + i + 1}/${files.length})...`, "file", f.path);
+    await retryOnce(() => codeBuilder("implement_file", { project_id: projectId, task_id: task.id, path: f.path, permission_granted: true }));
+    log("progress", `✓ ${f.path}`, "file", f.path);
   }
-
-  if (review.verdict === "approve") {
-    log("progress", "✓ Code review passed", "review");
-  } else {
-    const remaining = (review.issues || []).filter((i) => i.severity === "critical");
-    if (remaining.length) {
-      log("progress", `Review found ${remaining.length} unresolved issue(s) — deploying anyway`, "review");
-    } else {
-      log("progress", "✓ Code review passed (minor notes)", "review");
-    }
+  if (todo.length) {
+    log("progress", `✓ Committed to ${project.repo_full_name}`, "file");
+    project = await refresh();
   }
   if (stopped()) return null;
+
+  // Step 5: Review + repair loop (skipped when resuming a task that already passed review)
+  if (todo.length || task.status !== "completed") {
+    log("progress", "Reviewing changes...", "review");
+    let review;
+    try {
+      review = await codeBuilder("review_task", { project_id: projectId, task_id: task.id });
+    } catch {
+      log("progress", "Review skipped", "review");
+      review = { verdict: "approve", issues: [] };
+    }
+
+    // Repair loop: if critical issues found, fix and re-review (max 2 attempts)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (stopped()) return null;
+      if (review.verdict !== "needs_repair") break;
+      const critical = (review.issues || []).filter((i) => i.severity === "critical");
+      if (!critical.length) break;
+
+      log("progress", `Fixing ${critical.length} critical issue(s) from review (attempt ${attempt + 1}/2)...`, "review");
+      try {
+        const repairResult = await codeBuilder("repair_task", { project_id: projectId, task_id: task.id });
+        if (repairResult.skipped) break;
+        review = repairResult.review || review;
+        if (review.verdict === "approve") {
+          log("progress", "✓ Issues fixed, review passed", "review");
+        }
+      } catch {
+        log("progress", "Repair failed — continuing to deploy", "review");
+        break;
+      }
+    }
+
+    if (review.verdict === "approve") {
+      log("progress", "✓ Code review passed", "review");
+    } else {
+      const remaining = (review.issues || []).filter((i) => i.severity === "critical");
+      if (remaining.length) {
+        log("progress", `Review found ${remaining.length} unresolved issue(s) — deploying anyway`, "review");
+      } else {
+        log("progress", "✓ Code review passed (minor notes)", "review");
+      }
+    }
+    if (stopped()) return null;
+  }
 
   // Step 6: Deploy
   log("progress", project.netlify_linked ? "Starting a Netlify build..." : "Creating your Netlify project and linking the repository...", "deploy");

@@ -110,9 +110,67 @@ export default function Code() {
     } catch {}
   };
 
+  // ─── Run helpers ───
+  const startRun = () => {
+    const runId = ++runRef.current;
+    setBusy(true);
+    stopRef.current = false;
+    return () => runRef.current === runId;
+  };
+
+  // Runs the orchestration and shows its outcome. Errors bubble up to the caller.
+  const runOrchestration = async ({ projectId, message, isNew, resume, isCurrent }) => {
+    const result = await orchestrate({
+      projectId,
+      message,
+      isNew,
+      resume,
+      log: (...args) => isCurrent() && addMessage(...args),
+      stopped: () => stopRef.current || !isCurrent(),
+      onProject: (p) => isCurrent() && setActiveProject(p),
+      onPermission: requestPermission,
+    });
+    if (!isCurrent()) return;
+
+    // If the AI just answered without code changes
+    if (result?.noChanges) {
+      addMessage("assistant", result.reply);
+      return;
+    }
+
+    if (typeof result === "string") {
+      setPreviewUrl(result);
+      setDeployStatus("published");
+      addMessage("assistant", `Your site is live at ${result}. Ask for any change and I'll inspect the repo, update the code, and redeploy.`);
+      setMobileTab("preview");
+    } else if (stopRef.current) {
+      addMessage("progress", "Build paused. Click Continue to pick up where it left off.", "resume");
+    }
+  };
+
+  // Everything already committed is kept — the Continue button resumes from the next unfinished step.
+  const handleFailure = async (err, projectId, isCurrent) => {
+    if (!isCurrent()) return;
+    addMessage("error", err.message, projectId ? "resume" : undefined);
+    if (projectId) {
+      const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: err.message }).catch(() => null);
+      if (updated) setActiveProject(updated);
+    }
+    if (err.code === "netlify_reconnect" || err.code === "github_reconnect") loadConnections();
+  };
+
+  const finishRun = async (projectId, isCurrent) => {
+    if (isCurrent()) {
+      if (projectId) await persistMessages(projectId);
+      setBusy(false);
+      stopRef.current = false;
+    }
+    loadProjects();
+  };
+
   // ─── Main build flow ───
-  // New project: plan → create record → pipeline. Existing project: the AI decides whether to
-  // change code, resume a failed/unfinished run, or just answer — then the pipeline does the rest.
+  // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
+  // plans the task, writes the files one by one, reviews, and deploys.
   const handleSend = async () => {
     const prompt = input.trim();
     if (!prompt || busy) return;
@@ -123,19 +181,14 @@ export default function Code() {
       return;
     }
 
-    const runId = ++runRef.current;
-    const isCurrent = () => runRef.current === runId;
+    const isCurrent = startRun();
     setInput("");
-    setBusy(true);
-    stopRef.current = false;
     addMessage("user", prompt);
 
     let projectId = activeProject?.id;
-    let isNewProject = !projectId;
+    const isNew = !projectId;
     try {
-      let instruction = prompt;
-
-      if (isNewProject) {
+      if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
         const { plan } = await codeBuilder("plan", { prompt });
         if (!isCurrent()) return;
@@ -162,52 +215,28 @@ export default function Code() {
         });
         projectId = created.id;
         setActiveProject(created);
-      } else {
-        // For existing projects, the orchestration flow inspects the repo first,
-        // then plans the task based on the current codebase state.
       }
 
       await persistMessages(projectId);
-      const result = await orchestrate({
-        projectId,
-        message: prompt,
-        instruction,
-        isNew: isNewProject,
-        log: (...args) => isCurrent() && addMessage(...args),
-        stopped: () => stopRef.current || !isCurrent(),
-        onProject: (p) => isCurrent() && setActiveProject(p),
-        onPermission: requestPermission,
-      });
-
-      if (!isCurrent()) return;
-
-      // If the AI just answered without code changes
-      if (result?.noChanges) {
-        addMessage("assistant", result.reply);
-        return;
-      }
-
-      if (result && typeof result === "string") {
-        setPreviewUrl(result);
-        setDeployStatus("published");
-        addMessage("assistant", `Your site is live at ${result}. Ask for any change and I'll inspect the repo, update the code, and redeploy.`);
-        setMobileTab("preview");
-      }
+      await runOrchestration({ projectId, message: prompt, isNew, isCurrent });
     } catch (err) {
-      if (!isCurrent()) return;
-      addMessage("error", err.message);
-      if (projectId) {
-        const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: err.message }).catch(() => null);
-        if (updated) setActiveProject(updated);
-      }
-      if (err.code === "netlify_reconnect" || err.code === "github_reconnect") loadConnections();
+      await handleFailure(err, projectId, isCurrent);
     } finally {
-      if (isCurrent()) {
-        if (projectId) await persistMessages(projectId);
-        setBusy(false);
-        stopRef.current = false;
-      }
-      loadProjects();
+      await finishRun(projectId, isCurrent);
+    }
+  };
+
+  // Resumes the project's unfinished build from the next step that hasn't completed.
+  const handleContinue = async () => {
+    if (busy || !activeProject) return;
+    const isCurrent = startRun();
+    const projectId = activeProject.id;
+    try {
+      await runOrchestration({ projectId, isNew: !activeProject.current_task_id, resume: true, isCurrent });
+    } catch (err) {
+      await handleFailure(err, projectId, isCurrent);
+    } finally {
+      await finishRun(projectId, isCurrent);
     }
   };
 
@@ -258,6 +287,7 @@ export default function Code() {
             permissionRequest={permissionRequest}
             onApprovePermission={() => resolvePermission(true)}
             onDenyPermission={() => resolvePermission(false)}
+            onContinue={handleContinue}
           />
         </div>
 
@@ -279,6 +309,7 @@ export default function Code() {
             permissionRequest={permissionRequest}
             onApprovePermission={() => resolvePermission(true)}
             onDenyPermission={() => resolvePermission(false)}
+            onContinue={handleContinue}
           />
         </div>
 
