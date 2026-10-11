@@ -61,6 +61,12 @@ function randomSuffix() {
   return s;
 }
 
+// Cloudflare error 8000011: the "Cloudflare Workers and Pages" GitHub app isn't installed (or is broken) for this account.
+const CF_GIT_SETUP = 'Cloudflare is not connected to your GitHub account yet (one-time setup). '
+  + '1) On GitHub, open Settings → Applications: uninstall "Cloudflare Workers and Pages", then revoke it under Authorized OAuth Apps. '
+  + '2) In the Cloudflare dashboard, go to Workers & Pages → Create → Pages → Connect to Git, sign in with GitHub, and choose "All repositories". '
+  + 'Then click Continue.';
+
 // Creates a Pages project linked to a GitHub repo via the Cloudflare GitHub app.
 // Always uses a random suffix so the name is unique: `${base}-hudby-${random8}`.
 // The real API error is thrown directly — no swallowing, no generic "after N attempts".
@@ -89,7 +95,10 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   // Account ID is interpolated directly into the path — no reliance on MCP variable injection.
   const code = 'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/' + accountId + '/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }';
   console.log('[cloudflare] Creating Pages project:', candidate, 'account:', accountId);
-  const result = await cfExecute(serverUrl, token, code, accountId);
+  const result = await cfExecute(serverUrl, token, code, accountId).catch((e) => {
+    if (/8000011/.test(e.message)) throw new Error(CF_GIT_SETUP);
+    throw e;
+  });
   console.log('[cloudflare] Project created:', candidate, 'subdomain:', result?.subdomain);
   return result;
 }
