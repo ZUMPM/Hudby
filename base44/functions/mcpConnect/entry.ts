@@ -113,7 +113,10 @@ export default async function(req) {
           status: 'pending',
           expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
         });
-        return Response.json({ authorization_url: buildAuthUrl(nfMetadata, nfClientId, REDIRECT_URI, state, codeChallenge, '') });
+        // Netlify's authorization-code flow doesn't use PKCE — sending a challenge makes the token exchange fail.
+        const nfUrl = new URL(nfMetadata.authorization_endpoint);
+        nfUrl.search = new URLSearchParams({ response_type: 'code', client_id: nfClientId, redirect_uri: REDIRECT_URI, state }).toString();
+        return Response.json({ authorization_url: nfUrl.toString() });
       }
     }
 

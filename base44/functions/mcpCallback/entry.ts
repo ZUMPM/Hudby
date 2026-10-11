@@ -30,7 +30,7 @@ export default async function(req) {
     let tokenResponse;
     try {
       tokenResponse = await exchangeCodeForToken(
-        session.auth_metadata, code, session.redirect_uri, session.code_verifier, session.client_id, session.client_secret
+        session.auth_metadata, code, session.redirect_uri, clientInfo.direct_oauth ? '' : session.code_verifier, session.client_id, session.client_secret
       );
     } catch (e) {
       await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: 'failed' });

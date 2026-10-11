@@ -317,7 +317,9 @@ async function tokenRequest(metadata: any, params: Record<string, string>, clien
 }
 
 export async function exchangeCodeForToken(metadata: any, code: string, redirectUri: string, codeVerifier: string, clientId: string, clientSecret?: string): Promise<any> {
-  return await tokenRequest(metadata, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: codeVerifier }, clientId, clientSecret);
+  const params: Record<string, string> = { grant_type: 'authorization_code', code, redirect_uri: redirectUri };
+  if (codeVerifier) params.code_verifier = codeVerifier;
+  return await tokenRequest(metadata, params, clientId, clientSecret);
 }
 
 export async function refreshAccessToken(metadata: any, refreshToken: string, clientId: string, clientSecret?: string): Promise<any> {
