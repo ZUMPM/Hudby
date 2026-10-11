@@ -1,15 +1,14 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
-import { createRepo, ensureInitialized, commitFiles, readRepoFiles, getRepo, addDeployKey, addWebhook } from './github.ts';
-import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, triggerBuild, listDeploys, getDeploy } from './netlify.ts';
-import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt, CODE_MODE_SCHEMA, codeModePrompt } from './prompts.ts';
-import { inspectRepo, planTask, implementFile, reviewTask, repairTask, checkPermission } from './orchestrator.ts';
+import { createRepo, ensureInitialized, getRepo, addDeployKey, addWebhook, emptyCommit } from './github.ts';
+import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys } from './netlify.ts';
+import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
+import { planTask, implementFile } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 
-// Code builder: GitHub repo → AI-written files committed → Netlify project linked to the repo → build → live URL.
-// Every step reads/writes the CodeProject record, so a failed run can resume where it stopped.
+// Code builder: GitHub repo → Netlify project linked to the repo → AI writes files → one publish commit.
+// Netlify deploys by itself from that GitHub push; Hudby never starts Netlify builds.
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const fail = (error: string, status = 400, code?: string) => Response.json({ error, code }, { status });
 
 function slug(s: string) {
@@ -21,9 +20,6 @@ function cleanPath(p: string) {
   if (!s || s.includes('..') || s.startsWith('.git/')) return '';
   return s;
 }
-
-const cleanFiles = (files: any[]) =>
-  (files || []).map((f) => ({ path: cleanPath(f?.path), purpose: String(f?.purpose || '') })).filter((f) => f.path);
 
 // ─── Tokens (stored privately, never sent to the browser) ───
 
@@ -69,7 +65,7 @@ async function netlifyAuth(base44, userId: string) {
   return { conn: null, token: null };
 }
 
-const NETLIFY_RECONNECT = 'Netlify needs to be reconnected so Echo AI can create and link projects in your account.';
+const NETLIFY_RECONNECT = 'Netlify needs to be reconnected so Hudby can create and link projects in your account.';
 
 export default async function(req) {
   try {
@@ -83,6 +79,11 @@ export default async function(req) {
     const loadProject = async () => {
       if (!body.project_id) return null;
       const page = await base44.entities.CodeProject.filter({ id: body.project_id }, { limit: 1 });
+      return page.items?.[0] || null;
+    };
+    const loadTask = async () => {
+      if (!body.task_id) return null;
+      const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
       return page.items?.[0] || null;
     };
     const updateProject = (id: string, data: any) => base44.entities.CodeProject.update(id, data);
@@ -106,28 +107,18 @@ export default async function(req) {
         });
       }
 
+      // New project: what to build and which files to write.
       case 'plan': {
         if (!body.prompt) return fail('Type a message first');
-        const plan = await callDeepSeek(planPrompt(body.prompt), PLAN_SCHEMA);
+        const plan = await callDeepSeek(planPrompt(body.prompt), { json: true });
         if (plan.is_build_request) {
-          plan.files = cleanFiles(plan.files).slice(0, 8);
+          plan.files = (plan.files || [])
+            .map((f: any) => ({ path: cleanPath(f?.path), purpose: String(f?.purpose || '') }))
+            .filter((f: any) => f.path)
+            .slice(0, 10);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
         return Response.json({ plan });
-      }
-
-      case 'chat': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        const message = body.prompt || body.message;
-        if (!message) return fail('Type a message first');
-        const res = await callDeepSeek(routerPrompt(project, message), ROUTER_SCHEMA);
-        const routed = ['update_code', 'retry', 'answer'].includes(res.action) ? res.action : 'answer';
-        return Response.json({
-          action: routed,
-          reply: res.reply || (routed === 'retry' ? "Picking up where we left off." : "Got it."),
-          files: cleanFiles(res.files).slice(0, 6),
-        });
       }
 
       case 'create_repo': {
@@ -150,162 +141,50 @@ export default async function(req) {
         return Response.json({ repo_full_name: repo.full_name, repo_url: repo.html_url });
       }
 
-      case 'generate_and_push': {
+      // Creates the Netlify project and connects it to the GitHub repo (deploy key + push webhook),
+      // same as `netlify init`. No build is started — from now on every GitHub push deploys on its own.
+      case 'link_netlify': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
-        const targets = cleanFiles(body.files).slice(0, 8);
-        if (!targets.length) return fail('No files to write.');
-        const { token } = await githubAuth(base44, user.id);
-        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
-
-        const branch = project.branch || 'main';
-        await updateProject(project.id, { status: 'generating', error_message: '' });
-        const existing = await readRepoFiles(token, project.repo_full_name, branch);
-        const allPaths = [...new Set([...existing.map((f) => f.path), ...(project.files || []).map((f: any) => f.path), ...targets.map((t) => t.path)])];
-
-        const res = await callDeepSeek(
-          genPrompt(project, targets, allPaths, existing, body.instruction || project.description),
-          GEN_SCHEMA,
-          'deepseek-v4-pro',
-        );
-        const generated = (res.files || [])
-          .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
-          .filter((f: any) => f.path && f.content.trim());
-        if (!generated.length) return fail('The AI returned no file contents. Send "try again" and I will retry.', 502);
-
-        const message = generated.length === 1 ? `Update ${generated[0].path}` : `Update ${generated.length} files`;
-        const sha = await commitFiles(token, project.repo_full_name, branch, generated, message);
-
-        const merged = new Map((project.files || []).map((f: any) => [f.path, f]));
-        generated.forEach((f: any) => merged.set(f.path, { path: f.path, status: 'pushed' }));
-        await updateProject(project.id, { files: [...merged.values()], last_commit_sha: sha });
-
-        return Response.json({
-          files: generated.map((f: any) => ({ path: f.path, status: 'pushed' })),
-          missing: targets.filter((t) => !generated.some((g: any) => g.path === t.path)).map((t) => t.path),
-          commit_sha: sha,
-        });
-      }
-
-      case 'deploy': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
+        if (project.netlify_linked) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
         const nfAuth = await netlifyAuth(base44, user.id);
         if (!nfAuth.token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
         const { token: ghToken } = await githubAuth(base44, user.id);
         if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
 
-        const branch = project.branch || 'main';
-        const isStatic = /static/i.test(project.framework || '');
-        await updateProject(project.id, { status: 'deploying', deploy_status: 'queued', error_message: '' });
+        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title);
+        const siteUrl = site.ssl_url || site.url || '';
+        await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl });
 
-        let siteId = project.site_id;
-        let site: any = null;
-        let linked = false;
-
-        if (!siteId || !project.netlify_linked) {
-          site = siteId ? await getSite(nfAuth.token, siteId) : await createSite(nfAuth.token, project.repo_name || project.title);
-          siteId = site.id;
-          await updateProject(project.id, {
-            site_id: siteId,
-            site_name: site.name,
-            hosting_connection_id: nfAuth.conn.id,
-            deployment_url: site.ssl_url || site.url || '',
-          });
-          // Same flow as `netlify init` for GitHub: deploy key → link repo → push webhook
-          const repo = await getRepo(ghToken, project.repo_full_name);
-          const key = await createDeployKey(nfAuth.token);
-          await addDeployKey(ghToken, repo.full_name, key.public_key);
-          site = await linkRepo(nfAuth.token, siteId, {
-            repo,
-            deployKeyId: key.id,
-            branch,
-            cmd: isStatic ? '' : (project.build_command || ''),
-            dir: isStatic ? '' : (project.output_dir || ''),
-          });
-          if (site.deploy_hook) await addWebhook(ghToken, repo.full_name, site.deploy_hook);
-          await updateProject(project.id, { netlify_linked: true });
-          linked = true;
-        }
-
-        // An already-linked site builds from the push webhook — reuse that build when it shows up.
-        let deployId = '';
-        if (!linked && project.last_commit_sha) {
-          // The push webhook already triggers a build on a linked site — wait for it
-          // before manually triggering a duplicate (which wastes Netlify build minutes).
-          for (let i = 0; i < 8 && !deployId; i++) {
-            const deploys = await listDeploys(nfAuth.token, siteId).catch(() => []);
-            deployId = (deploys || []).find((d: any) => d.commit_ref === project.last_commit_sha)?.id || '';
-            if (!deployId) await sleep(4000);
-          }
-        }
-        if (!deployId) deployId = (await triggerBuild(nfAuth.token, siteId)).deploy_id;
-
-        if (!site) site = await getSite(nfAuth.token, siteId);
-        await updateProject(project.id, { deploy_id: deployId, deploy_status: 'building' });
-        return Response.json({
-          site_id: siteId,
-          site_name: site.name,
-          site_url: site.ssl_url || site.url || '',
-          deploy_id: deployId,
-          linked,
+        const isStatic = isStaticProject(project);
+        const repo = await getRepo(ghToken, project.repo_full_name);
+        const key = await createDeployKey(nfAuth.token);
+        await addDeployKey(ghToken, repo.full_name, key.public_key);
+        const linked = await linkRepo(nfAuth.token, site.id, {
+          repo,
+          deployKeyId: key.id,
+          branch: project.branch || 'main',
+          cmd: isStatic ? '' : (project.build_command || ''),
+          dir: isStatic ? '' : (project.output_dir || ''),
         });
-      }
-
-      case 'deploy_status': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        const deployId = body.deploy_id || project.deploy_id;
-        if (!deployId) return fail('No deploy to check.');
-        const { token } = await netlifyAuth(base44, user.id);
-        if (!token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
-
-        const d = await getDeploy(token, deployId);
-        const state = String(d.state || '').toLowerCase();
-        if (state === 'ready') {
-          const url = d.ssl_url || d.url || project.deployment_url;
-          await updateProject(project.id, { status: 'deployed', deploy_status: 'published', deployment_url: url, error_message: '' });
-          return Response.json({ status: 'published', url });
-        }
-        if (state === 'error' || state === 'rejected') {
-          const msg = `The Netlify build failed: ${d.error_message || 'no details from Netlify'}`;
-          await updateProject(project.id, { status: 'error', deploy_status: 'failed', error_message: msg });
-          return Response.json({ status: 'failed', error: msg });
-        }
-        if (state === 'skipped') {
-          const msg = `Netlify skipped the build. This usually means your Netlify account is out of build minutes — check your Netlify billing plan, then click Continue to retry. (Netlify: ${d.error_message || 'account credit usage exceeded'})`;
-          await updateProject(project.id, { status: 'error', deploy_status: 'failed', error_message: msg });
-          return Response.json({ status: 'failed', error: msg });
-        }
-        return Response.json({ status: 'building', state });
-      }
-
-      // ─── Orchestration actions ───
-
-      case 'inspect': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
-        const { token } = await githubAuth(base44, user.id);
-        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
-        const result = await inspectRepo(base44, project, token);
-        return Response.json(result);
+        if (linked.deploy_hook) await addWebhook(ghToken, repo.full_name, linked.deploy_hook);
+        await updateProject(project.id, { netlify_linked: true });
+        return Response.json({ site_name: site.name, site_url: siteUrl });
       }
 
       case 'start_task': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!body.message) return fail('Type a message first');
-        const { task, plan } = await planTask(base44, project, body.message);
-        return Response.json({ task_id: task.id, plan, status: task.status });
+        const planFiles = body.use_plan ? project.plan?.files : null;
+        const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
+        const { task, plan } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken });
+        return Response.json({ task_id: task?.id || null, plan });
       }
 
       case 'get_task': {
-        if (!body.task_id) return fail('Task ID required');
-        const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
-        const task = page.items?.[0];
+        const task = await loadTask();
         if (!task) return fail('Task not found', 404);
         return Response.json({ task });
       }
@@ -314,78 +193,71 @@ export default async function(req) {
       case 'implement_file': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
-        if (!body.task_id || !body.path) return fail('Task ID and file path required');
-        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
-        const task = taskPage.items?.[0];
+        if (!body.path) return fail('File path required');
+        const task = await loadTask();
         if (!task) return fail('Task not found', 404);
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        return Response.json(await implementFile(base44, task, project, token, body.path, body.model));
+      }
 
-        // Check permission for GitHub write
-        const [conn] = await userConnections(base44, user.id, 'github');
-        const perm = checkPermission(conn, 'github_write');
-        if (perm === 'ask' && !body.permission_granted) {
-          await base44.asServiceRole.entities.CodeTask.update(task.id, {
-            status: 'awaiting_permission',
-            permission_request: { connector: 'GitHub', action: 'Commit and push code', reason: 'Writing changes to your repository requires permission.', scope: 'repo:contents', status: 'pending' },
-          });
-          return Response.json({ needs_permission: true, permission_request: { connector: 'GitHub', action: 'Commit and push code', reason: 'Writing changes to your repository requires permission.', scope: 'repo:contents' } });
+      // One commit without [skip netlify] — this GitHub push is what Netlify deploys.
+      case 'publish': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        const task = await loadTask();
+        // Already published and still building: keep watching that deploy instead of starting another.
+        if (task?.status === 'deploying' && project.deploy_status === 'building' && project.last_commit_sha) {
+          return Response.json({ commit_sha: project.last_commit_sha });
         }
-
-        return Response.json(await implementFile(base44, task, project, token, body.path));
-      }
-
-      case 'review_task': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        if (!body.task_id) return fail('Task ID required');
-        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
-        const task = taskPage.items?.[0];
-        if (!task) return fail('Task not found', 404);
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
-        const review = await reviewTask(base44, task, project, token);
-        return Response.json(review);
+        const summary = String(task?.plan?.summary || task?.request || project.title).slice(0, 100);
+        const sha = await emptyCommit(token, project.repo_full_name, project.branch || 'main', `Publish: ${summary}`);
+        await updateProject(project.id, { status: 'deploying', deploy_status: 'building', last_commit_sha: sha, error_message: '' });
+        if (task) await base44.asServiceRole.entities.CodeTask.update(task.id, { status: 'deploying', commit_sha: sha });
+        return Response.json({ commit_sha: sha });
       }
 
-      case 'repair_task': {
+      // Read-only: finds the Netlify deploy for the published commit.
+      case 'deploy_status': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
-        if (!body.task_id) return fail('Task ID required');
-        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
-        const task = taskPage.items?.[0];
-        if (!task) return fail('Task not found', 404);
-        if (!task.review || task.review.verdict !== 'needs_repair') return fail('Task does not need repair');
-        const { token } = await githubAuth(base44, user.id);
-        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
-        const result = await repairTask(base44, task, project, token);
-        return Response.json(result);
-      }
+        const sha = body.commit_sha || project.last_commit_sha;
+        if (!project.site_id || !sha) return fail('Nothing has been published yet.');
+        const { token } = await netlifyAuth(base44, user.id);
+        if (!token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
 
-      case 'resolve_permission': {
-        if (!body.task_id) return fail('Task ID required');
-        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
-        const task = taskPage.items?.[0];
-        if (!task) return fail('Task not found', 404);
-        const approved = !!body.approved;
-        await base44.asServiceRole.entities.CodeTask.update(task.id, {
-          status: approved ? 'planning' : 'error',
-          permission_request: { ...(task.permission_request || {}), status: approved ? 'approved' : 'denied' },
-          error: approved ? '' : 'Permission denied by user.',
-        });
-        return Response.json({ approved });
+        const d = ((await listDeploys(token, project.site_id)) || []).find((x: any) => x.commit_ref === sha);
+        if (!d) return Response.json({ status: 'waiting' });
+        const state = String(d.state || '').toLowerCase();
+        if (state === 'ready') {
+          const url = d.ssl_url || d.url || project.deployment_url;
+          await updateProject(project.id, { status: 'deployed', deploy_status: 'published', deploy_id: d.id, deployment_url: url, error_message: '' });
+          if (project.current_task_id) {
+            await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'completed', deploy_status: 'published', deploy_url: url });
+          }
+          return Response.json({ status: 'published', url });
+        }
+        if (['error', 'rejected', 'skipped'].includes(state)) {
+          const msg = state === 'skipped'
+            ? `Netlify skipped the build, which usually means your Netlify account is out of build minutes. Check your Netlify plan, then click Continue. (Netlify: ${d.error_message || 'no details'})`
+            : `The Netlify build failed: ${d.error_message || 'no details from Netlify'}`;
+          await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: d.id, error_message: msg });
+          return Response.json({ status: 'failed', error: msg });
+        }
+        return Response.json({ status: 'building', state });
       }
 
       // ─── Code mode (pure code, no deploy) ───
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
         const files = Array.isArray(body.files) ? body.files : [];
-        // Fast model, no hidden thinking, and room for complete multi-file code.
-        const res = await callDeepSeek(codeModePrompt(body.prompt, files), CODE_MODE_SCHEMA, 'deepseek-flash', 32768);
-        const cleanFiles = (res.files || [])
+        const res = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: body.model, maxTokens: 32768 });
+        const out = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim());
-        return Response.json({ files: cleanFiles, reply: res.reply || 'Done.' });
+        return Response.json({ files: out, reply: res.reply || 'Done.' });
       }
 
       case 'list_projects': {

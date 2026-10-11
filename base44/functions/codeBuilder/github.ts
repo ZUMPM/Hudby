@@ -1,6 +1,5 @@
 // GitHub REST API helpers (https://docs.github.com/en/rest) — called with the user's own OAuth token.
 const GH = 'https://api.github.com';
-const TEXT_EXT = /\.(html?|css|js|jsx|ts|tsx|mjs|cjs|json|md|txt|svg|toml|ya?ml|xml)$/i;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -160,57 +159,13 @@ export async function commitFiles(token: string, fullName: string, branch: strin
   return commit.sha;
 }
 
-// Current text files in the repo, so the AI edits real code instead of guessing.
-export async function readRepoFiles(token: string, fullName: string, branch: string, maxChars = 60000) {
-  let tree: any;
-  try { tree = await gh(token, 'GET', `/repos/${fullName}/git/trees/${encodeURIComponent(branch)}?recursive=1`); }
-  catch { return []; }
-  const blobs = (tree?.tree || [])
-    .filter((t: any) => t.type === 'blob' && (t.size || 0) < 50000 && TEXT_EXT.test(t.path) && !/^readme\.md$/i.test(t.path))
-    .slice(0, 30);
-  const out: { path: string; content: string }[] = [];
-  for (let i = 0; i < blobs.length; i += 6) {
-    const batch = blobs.slice(i, i + 6);
-    const results = await Promise.allSettled(batch.map((b: any) => gh(token, 'GET', `/repos/${fullName}/git/blobs/${b.sha}`)));
-    results.forEach((r, j) => {
-      if (r.status === 'fulfilled') out.push({ path: batch[j].path, content: fromBase64(r.value.content) });
-    });
-  }
-  let total = 0;
-  return out.filter((f) => (total += f.content.length) <= maxChars);
-}
-
-// Get the current HEAD commit SHA for a branch.
-export async function getHeadSha(token: string, fullName: string, branch: string): Promise<string | null> {
-  try {
-    const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`);
-    return ref?.object?.sha || null;
-  } catch { return null; }
-}
-
-// Compare two commits — returns files changed between base and head.
-export async function compareCommits(token: string, fullName: string, base: string, head: string) {
-  try {
-    return await gh(token, 'GET', `/repos/${fullName}/compare/${base}...${head}`);
-  } catch { return null; }
-}
-
-// Get the diff/patch for a specific commit.
-export async function getCommitDiff(token: string, fullName: string, sha: string) {
-  try {
-    const res = await fetch(`${GH}/repos/${fullName}/commits/${sha}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'echo-ai',
-      },
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.files || [];
-  } catch { return null; }
+// A commit with no file changes. This single push is what makes Netlify deploy the whole change.
+export async function emptyCommit(token: string, fullName: string, branch: string, message: string) {
+  const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`);
+  const parent = await gh(token, 'GET', `/repos/${fullName}/git/commits/${ref.object.sha}`);
+  const commit = await gh(token, 'POST', `/repos/${fullName}/git/commits`, { message, tree: parent.tree.sha, parents: [ref.object.sha] });
+  await gh(token, 'PATCH', `/repos/${fullName}/git/refs/heads/${branch}`, { sha: commit.sha });
+  return commit.sha;
 }
 
 export async function addDeployKey(token: string, fullName: string, publicKey: string) {

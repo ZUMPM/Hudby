@@ -32,6 +32,7 @@ export default function Code() {
   const [codeBusy, setCodeBusy] = useState(false);
   const [codeView, setCodeView] = useState("code");
   const [activeFile, setActiveFile] = useState(null);
+  const [model, setModel] = useState("deepseek-flash");
   const stopRef = useRef(false);
   const runRef = useRef(0);
   const messagesRef = useRef([]);
@@ -136,6 +137,7 @@ export default function Code() {
       message,
       isNew,
       resume,
+      model,
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
@@ -264,6 +266,7 @@ export default function Code() {
       const res = await codeBuilder("code_chat", {
         prompt,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
+        model,
       });
       const newFiles = res.files || [];
       const map = new Map(codeFiles.map((f) => [f.path, f]));
@@ -333,6 +336,8 @@ export default function Code() {
             onSubmit={handleSend}
             onStop={stop}
             busy={busy}
+            model={model}
+            setModel={setModel}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -355,6 +360,8 @@ export default function Code() {
             onSubmit={handleSend}
             onStop={stop}
             busy={busy}
+            model={model}
+            setModel={setModel}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -411,6 +418,8 @@ export default function Code() {
                 onSubmit={handleCodeSend}
                 onStop={() => setCodeBusy(false)}
                 busy={codeBusy}
+                model={model}
+                setModel={setModel}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

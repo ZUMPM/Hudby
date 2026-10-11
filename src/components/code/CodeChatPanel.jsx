@@ -4,9 +4,10 @@ import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCir
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
+import CodeModelPicker from "./CodeModelPicker";
 
 export default function CodeChatPanel({
-  messages, input, setInput, onSubmit, onStop, busy,
+  messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, permissionRequest, onApprovePermission, onDenyPermission, onContinue,
 }) {
@@ -140,9 +141,12 @@ export default function CodeChatPanel({
             </button>
           )}
         </div>
-        <p className="hudby-muted mt-1.5 px-1 text-[10.5px]">
-          Hudby builds real apps in your GitHub, deployed to your hosting provider.
-        </p>
+        <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+          <p className="hudby-muted text-[10.5px]">
+            Hudby builds real apps in your GitHub, deployed to your hosting provider.
+          </p>
+          <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+        </div>
       </div>
     </div>
   );

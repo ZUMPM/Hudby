@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square, Sparkles, AlertCircle } from "lucide-react";
+import CodeModelPicker from "./CodeModelPicker";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, busy }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, busy, model, setModel }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -106,7 +107,10 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             </button>
           )}
         </div>
-        <p className="hudby-muted mt-1.5 px-1 text-[10.5px]">Pure code mode — no deployment, just write and preview.</p>
+        <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+          <p className="hudby-muted text-[10.5px]">Pure code mode — no deployment, just write and preview.</p>
+          <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+        </div>
       </div>
     </div>
   );
