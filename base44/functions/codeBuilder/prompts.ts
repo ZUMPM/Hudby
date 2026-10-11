@@ -670,6 +670,27 @@ Do not optimize for producing code quickly. Optimize for delivering the requeste
 
 `;
 
+// Condensed system prompt for internal engine calls (inspect, implement, review, repair, generate).
+// ~1.5KB vs the 38KB MASTER_PROMPT — keeps DeepSeek responses fast enough to avoid timeouts.
+const CODE_PROMPT = `# CODE — Engineering Rules
+
+You are Hudby's code engine. You write, review, and fix code for real web projects.
+
+## Core Rules
+1. Return the COMPLETE content of every requested file — never stubs, placeholders, or "rest unchanged" comments.
+2. When modifying an existing file, return the full updated file preserving everything that still applies.
+3. Keep references between files consistent (paths, ids, class names, function names, imports, exports).
+4. Follow the project's framework conventions. Match the existing code style, dependencies, and patterns.
+5. Build COMPLETE, FUNCTIONAL features — every button, form, link, and control must work. No fake success messages, placeholder actions, or simulated integrations.
+6. Implement the full flow: loading states, error handling, validation, success/failure.
+7. Production quality: responsive, accessible, polished spacing, colors, typography, realistic copy.
+8. Choose the right architecture for the product: static HTML for simple sites, React+Vite for interactive apps, full-stack frameworks for apps with auth/database.
+9. Connect the entire application: frontend to API to database. Don't use hardcoded arrays or fake responses for real functionality.
+10. Preserve existing content and functionality when modifying. Don't silently delete sections, routes, or features.
+11. Never expose secrets, API keys, or credentials in client-side code.
+12. Be accurate — only report what you can verify from the files shown. Don't guess.
+`;
+
 // Architecture map schema — what the inspection engine extracts from the repo.
 export const ARCHITECTURE_SCHEMA = {
   type: 'object',
@@ -856,7 +877,7 @@ export function genPrompt(project: any, targets: any[], allPaths: string[], exis
 - The project must build with "${project.build_command}" and output to "${project.output_dir}".
 - Use Tailwind CSS v3 (tailwindcss@3 with postcss and autoprefixer) when Tailwind is used.`;
   const current = existing.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
-  return `${MASTER_PROMPT}You are Hudby, an expert web developer writing files for a ${project.framework || 'static'} website.
+  return `${CODE_PROMPT}You are Hudby, an expert web developer writing files for a ${project.framework || 'static'} website.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
@@ -881,7 +902,7 @@ Return JSON {files: [{path, content}]} containing exactly the files listed above
 export function inspectPrompt(fileTree: { path: string; size: number }[], fileContents: { path: string; content: string }[]) {
   const tree = fileTree.map((f) => `${f.path} (${f.size}b)`).join('\n');
   const files = fileContents.map((f) => `=== ${f.path} ===\n${f.content.slice(0, 3000)}`).join('\n\n');
-  return `${MASTER_PROMPT}You are Hudby's repository intelligence engine. Analyze the repository below and produce a structured architecture map.
+  return `${CODE_PROMPT}You are Hudby's repository intelligence engine. Analyze the repository below and produce a structured architecture map.
 
 FILE TREE:
 ${tree}
@@ -990,7 +1011,7 @@ ARCHITECTURE CONTEXT:
 ` : '';
 
   const current = existing.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
-  return `${MASTER_PROMPT}You are Hudby's code generation engine. Implement the requested changes with production-quality code.
+  return `${CODE_PROMPT}You are Hudby's code generation engine. Implement the requested changes with production-quality code.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
@@ -1019,7 +1040,7 @@ Return JSON {files: [{path, content}]} containing exactly the files listed above
 export function reviewPrompt(project: any, changedFiles: { path: string; content: string }[], architecture: any) {
   const files = changedFiles.map((f) => `=== ${f.path} ===\n${f.content.slice(0, 4000)}`).join('\n\n');
   const arch = architecture ? `ARCHITECTURE: ${architecture.framework || 'unknown'}, packages: ${(architecture.packages || []).join(', ')}` : '';
-  return `${MASTER_PROMPT}You are Hudby's code review engine. Review the changes below before they are considered complete.
+  return `${CODE_PROMPT}You are Hudby's code review engine. Review the changes below before they are considered complete.
 
 PROJECT: ${project.title}
 FRAMEWORK: ${project.framework || 'Static HTML/CSS/JS'}
@@ -1047,7 +1068,7 @@ export function repairPrompt(project: any, issues: any[], fileContents: { path: 
   const files = fileContents.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
   const arch = architecture ? `ARCHITECTURE: ${architecture.framework || 'unknown'}, packages: ${(architecture.packages || []).join(', ')}` : '';
   const issueList = issues.map((i) => `- [${i.severity}] ${i.file}: ${i.description}`).join('\n');
-  return `${MASTER_PROMPT}You are Hudby's repair engine. The code review found critical issues that must be fixed before deployment.
+  return `${CODE_PROMPT}You are Hudby's repair engine. The code review found critical issues that must be fixed before deployment.
 
 PROJECT: ${project.title}
 FRAMEWORK: ${project.framework || 'Static HTML/CSS/JS'}
