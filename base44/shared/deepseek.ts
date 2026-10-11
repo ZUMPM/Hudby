@@ -19,16 +19,12 @@ export async function callDeepSeek(
   const apiKey = secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) throw new Error('DeepSeek API key not configured');
 
-  let content = prompt;
-  if (jsonSchema) {
-    // DeepSeek's response_format ensures valid JSON; the schema in the prompt
-    // guides the structure. Together they replace InvokeLLM's response_json_schema.
-    content = `${prompt}\n\nYou must respond with ONLY a valid JSON object (no markdown fences, no explanation, just JSON) matching this schema:\n${JSON.stringify(jsonSchema)}`;
-  }
-
+  // The prompts already describe the expected JSON structure in natural language.
+  // Do NOT append the raw schema to the prompt — the model echoes it back verbatim.
+  // Just use response_format to force valid JSON output when a schema is expected.
   const body: any = {
     model,
-    messages: [{ role: 'user', content }],
+    messages: [{ role: 'user', content: prompt }],
     stream: false,
     ...(jsonSchema ? { response_format: { type: 'json_object' } } : {}),
   };
