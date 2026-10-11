@@ -406,6 +406,29 @@ export default async function(req) {
         return Response.json({ files: out, reply: res.reply || 'Done.' });
       }
 
+      // Switch a project's hosting provider (e.g. from Netlify to Cloudflare or vice versa).
+      // Resets the linking state so the pipeline re-links to the new provider on the next run.
+      case 'switch_hosting': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!['netlify', 'cloudflare'].includes(body.provider)) return fail('Invalid hosting provider');
+        if (project.hosting_provider === body.provider && project.netlify_linked) {
+          return Response.json({ ok: true, unchanged: true });
+        }
+        await updateProject(project.id, {
+          hosting_provider: body.provider,
+          netlify_linked: false,
+          site_id: '',
+          site_name: '',
+          deployment_url: '',
+          deploy_id: '',
+          deploy_status: 'unknown',
+          status: project.repo_full_name ? 'repo_created' : 'idle',
+          error_message: '',
+        });
+        return Response.json({ ok: true });
+      }
+
       case 'list_projects': {
         const page = await base44.entities.CodeProject.filter(
           {},

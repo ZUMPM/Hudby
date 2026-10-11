@@ -5,6 +5,7 @@ import {
   FileCode, Check, Github, Sparkles,
 } from "lucide-react";
 import CodeOnboarding from "./CodeOnboarding";
+import HostingSwitcher from "./HostingSwitcher";
 
 export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected }) {
   const [iframeKey, setIframeKey] = useState(0);
@@ -123,6 +124,11 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               );
             })}
           </div>
+          {project?.repo_full_name && (
+            <div className="mt-6 flex justify-center">
+              <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
+            </div>
+          )}
         </motion.div>
       </div>
     );
@@ -146,6 +152,11 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               className="hudby-surface-2 hudby-border mt-5 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80">
               <Github size={14} /> View repository
             </a>
+          )}
+          {project?.repo_full_name && (
+            <div className="mt-4">
+              <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
+            </div>
           )}
         </motion.div>
       </div>
@@ -178,6 +189,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           </a>
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
           <button
             onClick={refresh}
             className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"

@@ -8,8 +8,9 @@ const PROVIDERS = [
   { id: "cloudflare", name: "Cloudflare Pages", domain: "cloudflare.com", description: "Global CDN with Git-integrated deploys" },
 ];
 
-// Hosting provider selection cards — shown before starting a new project.
-// Each card shows connection status; connected cards are selectable, others can be connected inline.
+// Hosting provider selection cards — always shows both providers.
+// Both cards are always selectable (even if not connected yet).
+// When the user tries to build with an unconnected provider, the validation catches it.
 export default function CodeHostingPicker({ connections, selected, onSelect, onConnected }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -18,16 +19,10 @@ export default function CodeHostingPicker({ connections, selected, onSelect, onC
         const isConnected = !!conn;
         const isSelected = selected === p.id;
         return (
-          <motion.div
-            key={p.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 + i * 0.08 }}
-          >
+          <motion.div key={p.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.08 }}>
             <button
-              onClick={isConnected ? () => onSelect(p.id) : undefined}
-              disabled={!isConnected}
-              className="relative w-full overflow-hidden rounded-2xl border p-4 text-left transition-all disabled:cursor-not-allowed"
+              onClick={() => onSelect(p.id)}
+              className="relative w-full overflow-hidden rounded-2xl border p-4 text-left transition-all"
               style={{
                 borderColor: isSelected
                   ? "rgba(var(--hudby-accent-rgb),0.4)"
@@ -64,7 +59,10 @@ export default function CodeHostingPicker({ connections, selected, onSelect, onC
                     Connected
                   </span>
                 ) : (
-                  <span className="hudby-muted text-[10.5px]">Not connected</span>
+                  <span className="flex items-center gap-1.5 text-[10.5px] font-medium" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-warning-rgb))" }} />
+                    Not connected
+                  </span>
                 )}
               </div>
             </button>

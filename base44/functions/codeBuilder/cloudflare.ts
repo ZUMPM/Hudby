@@ -7,7 +7,7 @@ export async function cf(token: string, method: string, path: string, body?: any
     method,
     headers: {
       Authorization: `Bearer ${token}`,
-      'User-Agent': 'echo-ai',
+      Accept: 'application/json',
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
