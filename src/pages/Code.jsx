@@ -5,7 +5,8 @@ import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeConnectorsDropdown from "@/components/code/CodeConnectorsDropdown";
-import { codeBuilder, buildAndDeploy, pendingFiles } from "@/lib/codePipeline";
+import { codeBuilder, orchestrate, pendingFiles } from "@/lib/codePipeline";
+import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 
 export default function Code() {
   const [connections, setConnections] = useState(null);
@@ -19,9 +20,26 @@ export default function Code() {
   const [deployStatus, setDeployStatus] = useState(null);
   const [mobileTab, setMobileTab] = useState("chat");
   const [selectedHosting, setSelectedHosting] = useState("netlify");
+  const [permissionRequest, setPermissionRequest] = useState(null);
   const stopRef = useRef(false);
   const runRef = useRef(0);
   const messagesRef = useRef([]);
+  const permissionResolver = useRef(null);
+
+  // Called by the orchestration flow when a connector permission is needed.
+  // Shows the popup and returns a Promise that resolves when the user decides.
+  const requestPermission = (req) => {
+    setPermissionRequest(req);
+    return new Promise((resolve) => { permissionResolver.current = resolve; });
+  };
+
+  const resolvePermission = (approved) => {
+    setPermissionRequest(null);
+    if (permissionResolver.current) {
+      permissionResolver.current(approved);
+      permissionResolver.current = null;
+    }
+  };
 
   // Load connections and projects on mount
   useEffect(() => {
@@ -113,11 +131,11 @@ export default function Code() {
     addMessage("user", prompt);
 
     let projectId = activeProject?.id;
+    let isNewProject = !projectId;
     try {
-      let files = [];
       let instruction = prompt;
 
-      if (!projectId) {
+      if (isNewProject) {
         addMessage("progress", "Planning your application...", "plan");
         const { plan } = await codeBuilder("plan", { prompt });
         if (!isCurrent()) return;
@@ -144,34 +162,35 @@ export default function Code() {
         });
         projectId = created.id;
         setActiveProject(created);
-        files = plan.files;
       } else {
-        const route = await codeBuilder("chat", { project_id: projectId, prompt });
-        if (!isCurrent()) return;
-        addMessage("assistant", route.reply);
-        if (route.action === "answer") return;
-        if (route.action === "update_code" && route.files?.length) {
-          files = route.files;
-        } else {
-          const current = await base44.entities.CodeProject.get(projectId);
-          files = pendingFiles(current);
-          instruction = current.description || prompt;
-        }
+        // For existing projects, the orchestration flow inspects the repo first,
+        // then plans the task based on the current codebase state.
       }
 
       await persistMessages(projectId);
-      const url = await buildAndDeploy({
+      const result = await orchestrate({
         projectId,
-        files,
+        message: prompt,
         instruction,
+        isNew: isNewProject,
         log: (...args) => isCurrent() && addMessage(...args),
         stopped: () => stopRef.current || !isCurrent(),
         onProject: (p) => isCurrent() && setActiveProject(p),
+        onPermission: requestPermission,
       });
-      if (url && isCurrent()) {
-        setPreviewUrl(url);
+
+      if (!isCurrent()) return;
+
+      // If the AI just answered without code changes
+      if (result?.noChanges) {
+        addMessage("assistant", result.reply);
+        return;
+      }
+
+      if (result && typeof result === "string") {
+        setPreviewUrl(result);
         setDeployStatus("published");
-        addMessage("assistant", `Your site is live at ${url}. Ask for any change and I'll update the code in your repo and redeploy.`);
+        addMessage("assistant", `Your site is live at ${result}. Ask for any change and I'll inspect the repo, update the code, and redeploy.`);
         setMobileTab("preview");
       }
     } catch (err) {
@@ -236,6 +255,9 @@ export default function Code() {
             onNewProject={newProject}
             loadingProjects={loadingProjects}
             connections={connections}
+            permissionRequest={permissionRequest}
+            onApprovePermission={() => resolvePermission(true)}
+            onDenyPermission={() => resolvePermission(false)}
           />
         </div>
 
@@ -254,6 +276,9 @@ export default function Code() {
             onNewProject={newProject}
             loadingProjects={loadingProjects}
             connections={connections}
+            permissionRequest={permissionRequest}
+            onApprovePermission={() => resolvePermission(true)}
+            onDenyPermission={() => resolvePermission(false)}
           />
         </div>
 

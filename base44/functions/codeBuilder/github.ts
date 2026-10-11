@@ -11,7 +11,7 @@ export function toBase64(text: string) {
   return btoa(bin);
 }
 
-function fromBase64(b64: string) {
+export function fromBase64(b64: string) {
   const bin = atob((b64 || '').replace(/\n/g, ''));
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
@@ -169,6 +169,39 @@ export async function readRepoFiles(token: string, fullName: string, branch: str
   }
   let total = 0;
   return out.filter((f) => (total += f.content.length) <= maxChars);
+}
+
+// Get the current HEAD commit SHA for a branch.
+export async function getHeadSha(token: string, fullName: string, branch: string): Promise<string | null> {
+  try {
+    const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`);
+    return ref?.object?.sha || null;
+  } catch { return null; }
+}
+
+// Compare two commits — returns files changed between base and head.
+export async function compareCommits(token: string, fullName: string, base: string, head: string) {
+  try {
+    return await gh(token, 'GET', `/repos/${fullName}/compare/${base}...${head}`);
+  } catch { return null; }
+}
+
+// Get the diff/patch for a specific commit.
+export async function getCommitDiff(token: string, fullName: string, sha: string) {
+  try {
+    const res = await fetch(`${GH}/repos/${fullName}/commits/${sha}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'echo-ai',
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.files || [];
+  } catch { return null; }
 }
 
 export async function addDeployKey(token: string, fullName: string, publicKey: string) {

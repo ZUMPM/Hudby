@@ -1,13 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCircle } from "lucide-react";
+import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCircle, Search, ShieldCheck } from "lucide-react";
 import CodeProjectList from "./CodeProjectList";
 import CodeSuggestions from "./CodeSuggestions";
+import CodePermissionPopup from "./CodePermissionPopup";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
-  connections,
+  connections, permissionRequest, onApprovePermission, onDenyPermission,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -94,6 +95,13 @@ export default function CodeChatPanel({
                 <Message key={i} message={m} />
               ))}
             </AnimatePresence>
+            {permissionRequest && (
+              <CodePermissionPopup
+                request={permissionRequest}
+                onApprove={() => onApprovePermission()}
+                onDeny={() => onDenyPermission()}
+              />
+            )}
           </div>
         )}
       </div>
@@ -207,6 +215,8 @@ function Message({ message }) {
     file: FileCode,
     deploy: Rocket,
     status: Check,
+    inspect: Search,
+    review: ShieldCheck,
   };
   const Icon = icons[type] || Sparkles;
   const isDone = text?.startsWith("✓");

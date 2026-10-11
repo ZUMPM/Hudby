@@ -598,6 +598,89 @@ Your standard is exceptional engineering, polished design, reliable tool usage, 
 
 `;
 
+// Architecture map schema — what the inspection engine extracts from the repo.
+export const ARCHITECTURE_SCHEMA = {
+  type: 'object',
+  properties: {
+    framework: { type: 'string', description: 'e.g. React+Vite, Next.js, Static HTML, Vue, Svelte' },
+    language: { type: 'string', description: 'e.g. TypeScript, JavaScript' },
+    package_manager: { type: 'string', description: 'e.g. npm, yarn, pnpm, none' },
+    packages: { type: 'array', items: { type: 'string' }, description: 'Key dependencies with versions' },
+    entry_points: { type: 'array', items: { type: 'string' } },
+    routes: { type: 'array', items: { type: 'string' }, description: 'Pages/routes discovered' },
+    components: { type: 'array', items: { type: 'string' }, description: 'Important shared/reusable components' },
+    apis: { type: 'array', items: { type: 'string' }, description: 'API endpoints or external integrations' },
+    data_models: { type: 'array', items: { type: 'string' }, description: 'Database tables, schemas, or data structures' },
+    build_config: { type: 'string', description: 'Build command, output dir, deploy settings' },
+    test_commands: { type: 'array', items: { type: 'string' } },
+    env_var_names: { type: 'array', items: { type: 'string' }, description: 'Environment variable names (never values)' },
+    summary: { type: 'string', description: '2-3 sentence architecture summary' },
+  },
+};
+
+// Task plan schema — structured implementation plan for a specific request.
+export const TASK_PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    task_type: { type: 'string', enum: ['build', 'modify', 'fix', 'feature', 'answer'] },
+    reply: { type: 'string', description: 'Message to the user explaining what will be done' },
+    summary: { type: 'string' },
+    acceptance_criteria: { type: 'array', items: { type: 'string' } },
+    steps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          description: { type: 'string' },
+          files: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+    impacted_files: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          path: { type: 'string' },
+          action: { type: 'string', enum: ['create', 'modify', 'delete'] },
+          summary: { type: 'string', description: 'What changes in this file and why' },
+        },
+      },
+    },
+    risks: { type: 'array', items: { type: 'string' } },
+    needs_permission: { type: 'boolean', description: 'True if a connector permission not yet granted is needed' },
+    permission_request: {
+      type: 'object',
+      properties: {
+        connector: { type: 'string' },
+        action: { type: 'string' },
+        reason: { type: 'string' },
+        scope: { type: 'string' },
+      },
+    },
+  },
+};
+
+// Code review schema — checks the diff before committing.
+export const REVIEW_SCHEMA = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['approve', 'needs_repair'] },
+    issues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          severity: { type: 'string', enum: ['critical', 'warning', 'info'] },
+          file: { type: 'string' },
+          description: { type: 'string' },
+        },
+      },
+    },
+    summary: { type: 'string' },
+  },
+};
+
 export const PLAN_SCHEMA = {
   type: 'object',
   properties: {
@@ -629,7 +712,7 @@ export const GEN_SCHEMA = {
 };
 
 export function planPrompt(message: string) {
-  return `${MASTER_PROMPT}You are Echo AI, a senior web engineer who builds websites and deploys them for the user.
+  return `${MASTER_PROMPT}You are Hudby, a senior web engineer who builds websites and deploys them for the user.
 
 USER MESSAGE: "${message}"
 
@@ -657,7 +740,7 @@ export function routerPrompt(project: any, message: string) {
     .map((m: any) => `${String(m.role).toUpperCase()}: ${String(m.text || '').slice(0, 400)}`)
     .join('\n');
   const files = (project.files || []).map((f: any) => `${f.path} (${f.status === 'pushed' ? 'in repo' : 'not written yet'})`).join(', ');
-  return `${MASTER_PROMPT}You are Echo AI, a friendly senior web engineer. You write websites, commit them to the user's GitHub, and deploy them on Netlify. You are chatting with the user about one of their projects.
+  return `${MASTER_PROMPT}You are Hudby, a friendly senior web engineer. You write websites, commit them to the user's GitHub, and deploy them on Netlify. You are chatting with the user about one of their projects.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
@@ -691,7 +774,7 @@ export function genPrompt(project: any, targets: any[], allPaths: string[], exis
 - The project must build with "${project.build_command}" and output to "${project.output_dir}".
 - Use Tailwind CSS v3 (tailwindcss@3 with postcss and autoprefixer) when Tailwind is used.`;
   const current = existing.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
-  return `${MASTER_PROMPT}You are an expert web developer writing files for a ${project.framework || 'static'} website.
+  return `${MASTER_PROMPT}You are Hudby, an expert web developer writing files for a ${project.framework || 'static'} website.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
@@ -709,4 +792,159 @@ ${rules}
 - Keep references between files consistent (file paths, element ids, class names, function names).
 - Production quality: responsive, accessible, polished spacing, colors and typography, realistic copy.
 Return JSON {files: [{path, content}]} containing exactly the files listed above, using the same paths.`;
+}
+
+// ─── Architecture inspection prompt ───
+// Given the file tree and key file contents, extract a structured architecture map.
+export function inspectPrompt(fileTree: { path: string; size: number }[], fileContents: { path: string; content: string }[]) {
+  const tree = fileTree.map((f) => `${f.path} (${f.size}b)`).join('\n');
+  const files = fileContents.map((f) => `=== ${f.path} ===\n${f.content.slice(0, 3000)}`).join('\n\n');
+  return `${MASTER_PROMPT}You are Hudby's repository intelligence engine. Analyze the repository below and produce a structured architecture map.
+
+FILE TREE:
+${tree}
+
+KEY FILE CONTENTS:
+${files || '(no key files found)'}
+
+Extract the project's architecture. Be accurate — only report what you can verify from the files shown. If something is unknown, omit it rather than guessing.
+Return JSON matching the architecture schema.`;
+}
+
+// ─── Task planning prompt ───
+// Given the user's request, the architecture map, and recent conversation, produce a structured plan.
+export function taskPlanPrompt(project: any, architecture: any, message: string, history: string) {
+  const arch = architecture ? `
+PROJECT ARCHITECTURE:
+- Framework: ${architecture.framework || 'unknown'}
+- Language: ${architecture.language || 'unknown'}
+- Packages: ${(architecture.packages || []).join(', ') || 'none'}
+- Routes: ${(architecture.routes || []).join(', ') || 'none'}
+- Components: ${(architecture.components || []).join(', ') || 'none'}
+- APIs: ${(architecture.apis || []).join(', ') || 'none'}
+- Data models: ${(architecture.data_models || []).join(', ') || 'none'}
+- Build: ${architecture.build_config || 'unknown'}
+- Test commands: ${(architecture.test_commands || []).join(', ') || 'none'}
+- Env vars: ${(architecture.env_var_names || []).join(', ') || 'none'}
+- Summary: ${architecture.summary || 'none'}
+` : '\nPROJECT ARCHITECTURE: (new project — no existing code)\n';
+
+  const fileStatus = (project.files || []).map((f: any) => `${f.path} (${f.status})`).join(', ') || 'none';
+
+  return `${MASTER_PROMPT}You are Hudby's planning engine. The user has sent a message about their project. Analyze the request and produce a structured implementation plan.
+
+PROJECT: ${project.title}
+ORIGINAL REQUEST: ${project.description || '-'}
+FRAMEWORK: ${project.framework || 'Static HTML/CSS/JS'}
+STATUS: ${project.status}${project.error_message ? ` (last error: ${project.error_message})` : ''}
+GITHUB: ${project.repo_full_name || 'not created yet'}
+LIVE: ${project.status === 'deployed' ? 'yes' : 'no'}
+FILES: ${fileStatus}
+${arch}
+
+RECENT CONVERSATION:
+${history || '(none)'}
+
+USER'S MESSAGE: "${message}"
+
+Decide the task type:
+- "build": new project from scratch (no repo yet or repo is empty)
+- "modify": changing existing code (restyling, adding features, updating content)
+- "fix": debugging or repairing something broken
+- "feature": adding new functionality to an existing project
+- "answer": the user is just asking a question or chatting — no code changes needed
+
+For "answer": set impacted_files=[], steps=[], and write a helpful reply.
+
+For all other types:
+- Create a practical plan with clear steps and impacted files.
+- For each impacted file, specify whether it's create/modify/delete and a summary of what changes.
+- Define observable acceptance criteria.
+- Identify risks (potential regressions, security concerns, missing dependencies).
+- If a connector permission not yet granted is needed, set needs_permission=true and describe the request.
+- Make sensible assumptions — don't ask the user unless there's a genuine ambiguity that can't be resolved from the request and repo state.
+
+"reply" is written directly to the user ("you", never "the user"): 1-3 short sentences explaining what you'll do.
+Return JSON matching the task plan schema.`;
+}
+
+// ─── Implementation prompt with architecture context ───
+// Like genPrompt but includes the architecture map and is targeted at specific impacted files.
+export function implementPrompt(
+  project: any,
+  architecture: any,
+  targets: { path: string; summary: string; action: string }[],
+  allPaths: string[],
+  existing: { path: string; content: string }[],
+  instruction: string,
+) {
+  const isStatic = /static/i.test(project.framework || '') || !project.build_command;
+  const rules = isStatic
+    ? `- Pure HTML5, CSS3 and vanilla JavaScript that works when opened directly in a browser: no npm packages, no imports from node_modules, no build step.
+- Every HTML page includes <script src="https://cdn.tailwindcss.com"></script> and is styled with Tailwind classes.
+- Link CSS/JS with relative paths that match the project's file paths exactly.`
+    : `- Follow ${project.framework} conventions. package.json lists every dependency with working versions.
+- The project must build with "${project.build_command}" and output to "${project.output_dir}".
+- Use Tailwind CSS v3 (tailwindcss@3 with postcss and autoprefixer) when Tailwind is used.`;
+
+  const arch = architecture ? `
+ARCHITECTURE CONTEXT:
+- Framework: ${architecture.framework || 'unknown'}
+- Language: ${architecture.language || 'unknown'}
+- Packages: ${(architecture.packages || []).join(', ') || 'none'}
+- Routes: ${(architecture.routes || []).join(', ') || 'none'}
+- Components: ${(architecture.components || []).join(', ') || 'none'}
+- Build config: ${architecture.build_config || 'unknown'}
+` : '';
+
+  const current = existing.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
+  return `${MASTER_PROMPT}You are Hudby's code generation engine. Implement the requested changes with production-quality code.
+
+PROJECT: ${project.title}
+ORIGINAL REQUEST: ${project.description || '-'}
+CURRENT INSTRUCTION: ${instruction || project.description || '-'}
+${arch}
+ALL FILES IN THE PROJECT: ${allPaths.join(', ')}
+
+${current ? `CURRENT CONTENTS OF FILES BEING MODIFIED:\n${current}\n` : ''}
+IMPLEMENT THESE CHANGES:
+${targets.map((t) => `- ${t.action.toUpperCase()} ${t.path}: ${t.summary}`).join('\n')}
+
+Rules:
+${rules}
+- Return the COMPLETE content of every listed file — never a stub, placeholder, or "rest unchanged" comment.
+- When modifying an existing file, return the full updated file preserving everything that still applies.
+- Keep references between files consistent (file paths, element ids, class names, function names, imports, exports).
+- Build COMPLETE, FUNCTIONAL features — not decorative mockups. Every button, form, link, and control must work.
+- Implement the full flow behind each feature: loading states, error handling, validation, success/failure.
+- Production quality: responsive, accessible, polished spacing, colors and typography, realistic copy.
+- Do not add placeholder actions, fake success notifications, or simulated integrations.
+Return JSON {files: [{path, content}]} containing exactly the files listed above, using the same paths.`;
+}
+
+// ─── Code review prompt ───
+// Given the committed diff, review it for issues before considering the task complete.
+export function reviewPrompt(project: any, changedFiles: { path: string; content: string }[], architecture: any) {
+  const files = changedFiles.map((f) => `=== ${f.path} ===\n${f.content.slice(0, 4000)}`).join('\n\n');
+  const arch = architecture ? `ARCHITECTURE: ${architecture.framework || 'unknown'}, packages: ${(architecture.packages || []).join(', ')}` : '';
+  return `${MASTER_PROMPT}You are Hudby's code review engine. Review the changes below before they are considered complete.
+
+PROJECT: ${project.title}
+FRAMEWORK: ${project.framework || 'Static HTML/CSS/JS'}
+${arch}
+
+CHANGED FILES:
+${files}
+
+Check for:
+- Broken imports, exports, or references between files
+- Missing dependencies or incorrect package versions
+- Incomplete functionality (buttons that don't work, forms without handlers, dead links)
+- Security issues (exposed secrets, unsafe operations, missing auth checks)
+- Regressions (features that may break due to these changes)
+- Type errors, syntax errors, or obvious runtime crashes
+- Missing loading/error/empty states for interactive features
+
+Return JSON with verdict (approve or needs_repair), issues array, and a summary.
+Only set verdict to "needs_repair" for critical issues that would break the build or core functionality.`;
 }

@@ -1,0 +1,272 @@
+{
+  "name": "CodeTask",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "description": "Reference to the parent CodeProject"
+    },
+    "user_id": {
+      "type": "string",
+      "description": "Owner user ID \u2014 set by backend since service role creates tasks"
+    },
+    "request": {
+      "type": "string",
+      "description": "User's original message for this task"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "build",
+        "modify",
+        "fix",
+        "feature",
+        "answer"
+      ],
+      "default": "build"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "understanding",
+        "inspecting",
+        "planning",
+        "implementing",
+        "testing",
+        "repairing",
+        "reviewing",
+        "awaiting_permission",
+        "pushing",
+        "deploying",
+        "verifying",
+        "completed",
+        "error"
+      ],
+      "default": "understanding"
+    },
+    "plan": {
+      "type": "object",
+      "description": "Structured implementation plan from the planning engine",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "acceptance_criteria": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "impacted_files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "create",
+                  "modify",
+                  "delete"
+                ]
+              },
+              "summary": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "description": "Files actually changed in this task",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "modify",
+              "delete"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "generated",
+              "pushed",
+              "error"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "checks": {
+      "type": "array",
+      "description": "Verification checks run during the task",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "skipped",
+              "pending"
+            ]
+          },
+          "output": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "review": {
+      "type": "object",
+      "description": "Code review results before commit",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "needs_repair"
+          ]
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "warning",
+                  "info"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "summary": {
+          "type": "string"
+        }
+      }
+    },
+    "permission_request": {
+      "type": "object",
+      "description": "Active permission request when status is awaiting_permission",
+      "properties": {
+        "connector": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "denied"
+          ]
+        }
+      }
+    },
+    "commit_sha": {
+      "type": "string",
+      "description": "GitHub commit SHA for this task's changes"
+    },
+    "deploy_status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "building",
+        "published",
+        "failed",
+        "unknown"
+      ],
+      "default": "unknown"
+    },
+    "deploy_url": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    },
+    "repair_attempts": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "required": [
+    "project_id",
+    "user_id",
+    "request"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "data.user_id": "{{user.id}}"
+    },
+    "update": {
+      "data.user_id": "{{user.id}}"
+    },
+    "delete": {
+      "data.user_id": "{{user.id}}"
+    }
+  }
+}

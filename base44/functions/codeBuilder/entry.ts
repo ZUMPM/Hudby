@@ -3,6 +3,7 @@ import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, commitFiles, readRepoFiles, getRepo, addDeployKey, addWebhook } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, triggerBuild, listDeploys, getDeploy } from './netlify.ts';
 import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt } from './prompts.ts';
+import { inspectRepo, planTask, implementTask, reviewTask, checkPermission } from './orchestrator.ts';
 
 // Code builder: GitHub repo → AI-written files committed → Netlify project linked to the repo → build → live URL.
 // Every step reads/writes the CodeProject record, so a failed run can resume where it stopped.
@@ -273,6 +274,86 @@ export default async function(req) {
           return Response.json({ status: 'failed', error: msg });
         }
         return Response.json({ status: 'building', state });
+      }
+
+      // ─── Orchestration actions ───
+
+      case 'inspect': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const result = await inspectRepo(base44, project, token);
+        return Response.json(result);
+      }
+
+      case 'start_task': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!body.message) return fail('Type a message first');
+        const { task, plan } = await planTask(base44, project, body.message);
+        return Response.json({ task_id: task.id, plan, status: task.status });
+      }
+
+      case 'get_task': {
+        if (!body.task_id) return fail('Task ID required');
+        const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        const task = page.items?.[0];
+        if (!task) return fail('Task not found', 404);
+        return Response.json({ task });
+      }
+
+      case 'implement_task': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!body.task_id) return fail('Task ID required');
+        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        const task = taskPage.items?.[0];
+        if (!task) return fail('Task not found', 404);
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+
+        // Check permission for GitHub write
+        const [conn] = await userConnections(base44, user.id, 'github');
+        const perm = checkPermission(conn, 'github_write');
+        if (perm === 'ask' && !body.permission_granted) {
+          await base44.asServiceRole.entities.CodeTask.update(task.id, {
+            status: 'awaiting_permission',
+            permission_request: { connector: 'GitHub', action: 'Commit and push code', reason: 'Writing changes to your repository requires permission.', scope: 'repo:contents', status: 'pending' },
+          });
+          return Response.json({ needs_permission: true, permission_request: { connector: 'GitHub', action: 'Commit and push code', reason: 'Writing changes to your repository requires permission.', scope: 'repo:contents' } });
+        }
+
+        const result = await implementTask(base44, task, project, token);
+        return Response.json(result);
+      }
+
+      case 'review_task': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!body.task_id) return fail('Task ID required');
+        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        const task = taskPage.items?.[0];
+        if (!task) return fail('Task not found', 404);
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const review = await reviewTask(base44, task, project, token);
+        return Response.json(review);
+      }
+
+      case 'resolve_permission': {
+        if (!body.task_id) return fail('Task ID required');
+        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        const task = taskPage.items?.[0];
+        if (!task) return fail('Task not found', 404);
+        const approved = !!body.approved;
+        await base44.asServiceRole.entities.CodeTask.update(task.id, {
+          status: approved ? 'planning' : 'error',
+          permission_request: { ...(task.permission_request || {}), status: approved ? 'approved' : 'denied' },
+          error: approved ? '' : 'Permission denied by user.',
+        });
+        return Response.json({ approved });
       }
 
       case 'list_projects': {
