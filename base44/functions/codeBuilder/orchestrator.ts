@@ -65,20 +65,29 @@ export async function planTask(base44: any, project: any, message: string) {
     return { description: String(s.description || ''), files: Array.isArray(s.files) ? s.files.map(String) : [] };
   });
 
+  // Normalize impacted_files — DeepSeek sometimes returns strings like "create index.html" instead of objects.
+  const rawFiles = (plan.impacted_files || []).map((f: any) => {
+    if (typeof f === 'string') {
+      const m = f.match(/^\s*(create|modify|delete)\s+(.+)$/i);
+      if (m) return { path: m[2].trim(), action: m[1].toLowerCase(), summary: '' };
+      return { path: f.trim(), action: 'modify', summary: '' };
+    }
+    return { path: String(f?.path || '').trim(), action: String(f?.action || 'modify').toLowerCase(), summary: String(f?.summary || '') };
+  }).filter((f: any) => f.path);
+
   const task = await base44.asServiceRole.entities.CodeTask.create({
     project_id: project.id,
     user_id: (await base44.auth.me()).id,
     request: message,
     type: plan.task_type || 'build',
-    status: 'planning',
     plan: {
       summary: plan.summary,
       acceptance_criteria: plan.acceptance_criteria || [],
       steps,
-      impacted_files: (plan.impacted_files || []).map((f: any) => ({ path: f.path, action: f.action, summary: f.summary })),
+      impacted_files: rawFiles,
       risks: plan.risks || [],
     },
-    changes: (plan.impacted_files || []).map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
+    changes: rawFiles.map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
     permission_request: plan.needs_permission ? { ...plan.permission_request, status: 'pending' } : null,
     status: plan.needs_permission ? 'awaiting_permission' : 'planning',
   });
