@@ -56,14 +56,15 @@ async function hasNoCommits(token: string, fullName: string) {
 export async function createRepo(token: string, name: string, description: string) {
   const me = await gh(token, 'GET', '/user');
   let candidate = name;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     try {
       return await gh(token, 'POST', '/user/repos', { name: candidate, description, private: true, auto_init: true });
     } catch (e) {
       if (e.status !== 422) throw e;
       const existing = await getRepo(token, `${me.login}/${candidate}`).catch(() => null);
       if (existing?.permissions?.admin && await hasNoCommits(token, existing.full_name)) return existing;
-      candidate = `${name}-${Math.random().toString(36).slice(2, 6)}`;
+      // timestamp + random keeps each new project's repo unique
+      candidate = `${name}-${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
     }
   }
   throw new Error('Could not find a free repository name in your GitHub account.');
