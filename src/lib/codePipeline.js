@@ -45,9 +45,10 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   if (stopped()) return null;
 
   if (!project.netlify_linked) {
-    log("progress", "Connecting a Netlify project to the repository...", "deploy");
-    const l = await codeBuilder("link_netlify", { project_id: projectId });
-    log("progress", `✓ Netlify project "${l.site_name}" deploys automatically from GitHub`, "deploy");
+    const provider = project.hosting_provider === 'cloudflare' ? 'Cloudflare Pages' : 'Netlify';
+    log("progress", `Connecting a ${provider} project to the repository...`, "deploy");
+    const l = await codeBuilder("link_hosting", { project_id: projectId });
+    log("progress", `✓ ${provider} project "${l.site_name}" deploys automatically from GitHub`, "deploy");
     project = await refresh();
   }
   if (stopped()) return null;

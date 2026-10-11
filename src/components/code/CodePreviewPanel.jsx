@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import CodeOnboarding from "./CodeOnboarding";
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -32,7 +32,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 
   // No project — show onboarding or ready state
   if (!project || status === "idle") {
-    return <CodeOnboarding connections={connections} onConnected={onRefresh} />;
+    return <CodeOnboarding connections={connections} onConnected={onConnected || onRefresh} selectedHosting={selectedHosting} onSelectHosting={onSelectHosting} />;
   }
 
   // Progress states

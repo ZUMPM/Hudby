@@ -47,22 +47,23 @@
       "type": "string",
       "enum": [
         "netlify",
+        "cloudflare",
         "aws_amplify"
       ],
       "default": "netlify"
     },
     "site_id": {
       "type": "string",
-      "description": "Hosting provider site/app ID"
+      "description": "Hosting provider site/app ID (Netlify site ID or Cloudflare account ID)"
     },
     "site_name": {
       "type": "string",
-      "description": "Netlify project name"
+      "description": "Hosting project name (Netlify site name or Cloudflare Pages project name)"
     },
     "netlify_linked": {
       "type": "boolean",
       "default": false,
-      "description": "The Netlify project is linked to the GitHub repo for continuous deployment"
+      "description": "The hosting project is linked to the GitHub repo for continuous deployment"
     },
     "deployment_url": {
       "type": "string",

@@ -85,6 +85,7 @@ export default function Code() {
       syncMessages(full.messages || []);
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
+      setSelectedHosting(full.hosting_provider || "netlify");
     } catch {
       setActiveProject(proj);
       syncMessages([]);
@@ -187,10 +188,13 @@ export default function Code() {
   const handleSend = async () => {
     const prompt = input.trim();
     if (!prompt || busy) return;
-    if (!connections?.github || !connections?.netlify) {
-      addMessage("error", !connections?.github
-        ? "Connect your GitHub account first — Code creates the repository there."
-        : "Connect Netlify first — Code creates and links your Netlify project there.");
+    if (!connections?.github) {
+      addMessage("error", "Connect your GitHub account first — Code creates the repository there.");
+      return;
+    }
+    const hostingConn = connections?.[selectedHosting];
+    if (!hostingConn) {
+      addMessage("error", `Connect ${selectedHosting === "netlify" ? "Netlify" : "Cloudflare"} first — Code creates and links your project there.`);
       return;
     }
 
@@ -219,12 +223,12 @@ export default function Code() {
           output_dir: plan.output_dir || "",
           repo_name: plan.repo_name,
           branch: "main",
-          hosting_provider: "netlify",
+          hosting_provider: selectedHosting,
           plan,
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
           github_connection_id: connections.github.id,
-          hosting_connection_id: connections.netlify.id,
+          hosting_connection_id: connections[selectedHosting].id,
         });
         projectId = created.id;
         setActiveProject(created);
@@ -344,6 +348,7 @@ export default function Code() {
             onNewProject={newProject}
             loadingProjects={loadingProjects}
             connections={connections}
+            selectedHosting={selectedHosting}
             permissionRequest={permissionRequest}
             onApprovePermission={() => resolvePermission(true)}
             onDenyPermission={() => resolvePermission(false)}
@@ -368,6 +373,7 @@ export default function Code() {
             onNewProject={newProject}
             loadingProjects={loadingProjects}
             connections={connections}
+            selectedHosting={selectedHosting}
             permissionRequest={permissionRequest}
             onApprovePermission={() => resolvePermission(true)}
             onDenyPermission={() => resolvePermission(false)}
@@ -384,6 +390,9 @@ export default function Code() {
             previewUrl={previewUrl}
             onRefresh={loadConnections}
             connections={connections}
+            selectedHosting={selectedHosting}
+            onSelectHosting={setSelectedHosting}
+            onConnected={loadConnections}
           />
         </div>
       </div>

@@ -1,33 +1,17 @@
 import { motion } from "framer-motion";
-import { Github, Cloud, Check, Sparkles, Zap } from "lucide-react";
+import { Github, Cloud, Check, Sparkles, Zap, Server } from "lucide-react";
 import CodeConnectButton from "./CodeConnectButton";
+import CodeHostingPicker from "./CodeHostingPicker";
 
-export default function CodeOnboarding({ connections, onConnected }) {
+export default function CodeOnboarding({ connections, onConnected, selectedHosting, onSelectHosting }) {
   const githubConnected = !!connections?.github;
-  const netlifyConnected = !!connections?.netlify;
-  const allDone = githubConnected && netlifyConnected;
-
-  const steps = [
-    {
-      id: "github",
-      label: "Connect GitHub",
-      description: "Hudby creates a repository in your GitHub account to store your project's code.",
-      icon: Github,
-      done: githubConnected,
-      providerId: "github",
-    },
-    {
-      id: "netlify",
-      label: "Connect Netlify",
-      description: "Connect Netlify so Hudby can deploy your app to a live URL automatically.",
-      icon: Cloud,
-      done: netlifyConnected,
-      providerId: "netlify",
-    },
-  ];
+  const hostingConn = connections?.[selectedHosting];
+  const hostingConnected = !!hostingConn;
+  const allDone = githubConnected && hostingConnected;
 
   // ─── Ready state ───
   if (allDone) {
+    const providerName = selectedHosting === "cloudflare" ? "Cloudflare Pages" : "Netlify";
     return (
       <div className="flex h-full flex-col items-center justify-center px-8">
         <motion.div
@@ -60,7 +44,7 @@ export default function CodeOnboarding({ connections, onConnected }) {
             </div>
             <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium"
               style={{ background: "rgba(var(--hudby-success-rgb),0.08)", color: "rgb(var(--hudby-success-rgb))" }}>
-              <Check size={14} /> Netlify
+              <Check size={14} /> {providerName}
             </div>
           </div>
           <div className="hudby-border mt-8 flex items-center justify-center gap-6 border-t pt-6">
@@ -80,101 +64,74 @@ export default function CodeOnboarding({ connections, onConnected }) {
   }
 
   // ─── Setup state ───
-  const currentStep = !githubConnected ? 0 : 1;
-
   return (
     <div className="flex h-full flex-col items-center justify-center px-8">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="w-full max-w-md"
+        className="w-full max-w-lg"
       >
         <div className="mb-6 text-center">
-          <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Complete setup to start building</h2>
+          <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">
+            {githubConnected ? "Choose your hosting provider" : "Complete setup to start building"}
+          </h2>
           <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
-            Connect these services so Hudby can create repositories and deploy your apps.
+            {githubConnected
+              ? "Select where you want your projects deployed. You can connect a provider if you haven't already."
+              : "Connect GitHub so Hudby can create repositories and deploy your apps."}
           </p>
         </div>
 
-        <div className="space-y-3">
-          {steps.map((step, i) => {
-            const Icon = step.icon;
-            const isCurrent = i === currentStep && !step.done;
-            return (
-              <motion.div
-                key={step.id}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 + i * 0.08 }}
-                className={`relative overflow-hidden rounded-2xl border p-4 transition-all ${
-                  step.done ? "hudby-surface" : isCurrent ? "hudby-surface-2" : "hudby-surface"
-                }`}
-                style={{
-                  borderColor: step.done
-                    ? "rgba(var(--hudby-success-rgb),0.25)"
-                    : isCurrent
-                    ? "rgba(var(--hudby-accent-rgb),0.3)"
-                    : "rgba(var(--hudby-border-rgb),0.5)",
-                }}
-              >
-                {isCurrent && (
-                  <motion.div
-                    initial={{ x: "-100%" }}
-                    animate={{ x: "100%" }}
-                    transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                    className="absolute inset-0 opacity-30"
-                    style={{ background: "linear-gradient(90deg, transparent, rgba(139,92,246,0.08), transparent)" }}
-                  />
-                )}
-                <div className="relative flex items-start gap-3">
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                    style={
-                      step.done
-                        ? { background: "rgba(var(--hudby-success-rgb),0.12)" }
-                        : isCurrent
-                        ? { background: "rgba(var(--hudby-accent-rgb),0.12)" }
-                        : { background: "rgba(var(--hudby-border-rgb),0.3)" }
-                    }
-                  >
-                    {step.done ? (
-                      <Check size={18} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-                    ) : (
-                      <Icon size={18} style={{ color: isCurrent ? "rgb(var(--hudby-accent-rgb))" : "rgb(var(--hudby-muted-rgb))" }} />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">
-                        Step {i + 1}
-                      </span>
-                      {step.done && (
-                        <span className="text-[10px] font-semibold" style={{ color: "rgb(var(--hudby-success-rgb))" }}>
-                          CONNECTED
-                        </span>
-                      )}
-                    </div>
-                    <h3 className={`mt-0.5 text-[14px] font-semibold ${step.done ? "hudby-text" : "hudby-text-bright"}`}>
-                      {step.label}
-                    </h3>
-                    <p className="hudby-muted mt-1 text-[12px] leading-relaxed">{step.description}</p>
-                    {!step.done && (
-                      <div className="mt-3">
-                        <CodeConnectButton
-                          providerId={step.providerId}
-                          connected={step.done}
-                          onConnected={onConnected}
-                          label={step.label}
-                        />
-                      </div>
-                    )}
-                  </div>
+        {/* GitHub step */}
+        {!githubConnected && (
+          <motion.div
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="relative overflow-hidden rounded-2xl border p-4 transition-all mb-4"
+            style={{
+              borderColor: "rgba(var(--hudby-accent-rgb),0.3)",
+              background: "rgba(var(--hudby-surface-2-rgb),0.5)",
+            }}
+          >
+            <motion.div
+              initial={{ x: "-100%" }}
+              animate={{ x: "100%" }}
+              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+              className="absolute inset-0 opacity-30"
+              style={{ background: "linear-gradient(90deg, transparent, rgba(139,92,246,0.08), transparent)" }}
+            />
+            <div className="relative flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
+                <Github size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">Step 1</span>
+                <h3 className="mt-0.5 text-[14px] font-semibold hudby-text-bright">Connect GitHub</h3>
+                <p className="hudby-muted mt-1 text-[12px] leading-relaxed">Hudby creates a repository in your GitHub account to store your project's code.</p>
+                <div className="mt-3">
+                  <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub" />
                 </div>
-              </motion.div>
-            );
-          })}
-        </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* Hosting picker step */}
+        {githubConnected && (
+          <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
+            <div className="mb-3 flex items-center gap-2">
+              <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">Step 2</span>
+              <span className="text-[10.5px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>GITHUB CONNECTED</span>
+            </div>
+            <CodeHostingPicker
+              connections={connections}
+              selected={selectedHosting}
+              onSelect={onSelectHosting}
+              onConnected={onConnected}
+            />
+          </motion.div>
+        )}
 
         <p className="hudby-muted mt-5 text-center text-[11.5px] leading-relaxed">
           Need other services? Browse 200+ connectors from the Connectors menu above.

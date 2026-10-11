@@ -72,44 +72,51 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
         )}
       </div>
 
+      {/* Input — matches the main chat composer style */}
       <div className="hudby-border border-t px-3 py-3">
         <div
-          className="hudby-surface flex items-end gap-2 rounded-xl border p-2 transition-all"
-          style={{ borderColor: input ? "rgba(var(--hudby-accent-rgb),0.3)" : "rgba(var(--hudby-border-rgb),0.6)" }}
+          className="rounded-2xl transition-all"
+          style={{
+            background: "rgb(var(--hudby-surface-rgb))",
+            border: `1px solid ${input ? "rgba(var(--hudby-accent-rgb),0.3)" : "rgba(var(--hudby-border-rgb),0.5)"}`,
+          }}
         >
-          <textarea
-            ref={textareaRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKey}
-            placeholder="Describe what you want to build..."
-            rows={1}
-            disabled={busy}
-            className="hudby-text hudby-scroll flex-1 resize-none bg-transparent py-1.5 text-[13.5px] outline-none placeholder:hudby-muted disabled:opacity-50"
-            style={{ maxHeight: "120px" }}
-          />
-          {busy ? (
-            <button
-              onClick={onStop}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-              style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}
-            >
-              <Square size={14} fill="currentColor" />
-            </button>
-          ) : (
-            <button
-              onClick={onSubmit}
-              disabled={!input.trim()}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-opacity disabled:opacity-30"
-              style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-            >
-              <ArrowUp size={15} />
-            </button>
-          )}
-        </div>
-        <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
-          <p className="hudby-muted text-[10.5px]">Pure code mode — no deployment, just write and preview.</p>
-          <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+          <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
+            <Sparkles size={15} className="mt-1 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))", opacity: 0.7 }} />
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKey}
+              placeholder="Describe what you want to build..."
+              rows={1}
+              disabled={busy}
+              className="hudby-text hudby-scroll flex-1 resize-none bg-transparent py-1 text-[13.5px] outline-none placeholder:hudby-muted disabled:opacity-50"
+              style={{ maxHeight: "120px" }}
+            />
+            {busy ? (
+              <button
+                onClick={onStop}
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}
+              >
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                onClick={onSubmit}
+                disabled={!input.trim()}
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-opacity disabled:opacity-30"
+                style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
+              >
+                <ArrowUp size={15} />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
+            <p className="hudby-muted text-[10.5px]">Pure code mode — no deployment, just write and preview.</p>
+            <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+          </div>
         </div>
       </div>
     </div>
