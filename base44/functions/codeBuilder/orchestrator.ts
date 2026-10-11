@@ -4,6 +4,7 @@
 import { getFileTree, selectFilesForInspection, readFiles, buildFileIndex, fileIndexChanged, getHeadSha } from './repoIntelligence.ts';
 import { commitFiles, readRepoFiles, getCommitDiff } from './github.ts';
 import { inspectPrompt, taskPlanPrompt, implementPrompt, reviewPrompt, repairPrompt, ARCHITECTURE_SCHEMA, TASK_PLAN_SCHEMA, GEN_SCHEMA, REVIEW_SCHEMA } from './prompts.ts';
+import { callDeepSeek } from '../../shared/deepseek.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,10 +35,7 @@ export async function inspectRepo(base44: any, project: any, ghToken: string) {
   const pathsToRead = selectFilesForInspection(tree);
   const fileContents = await readFiles(ghToken, project.repo_full_name, branch, pathsToRead);
 
-  const arch = await base44.integrations.Core.InvokeLLM({
-    prompt: inspectPrompt(fileIdx, fileContents),
-    response_json_schema: ARCHITECTURE_SCHEMA,
-  });
+  const arch = await callDeepSeek(inspectPrompt(fileIdx, fileContents), ARCHITECTURE_SCHEMA);
 
   await base44.entities.CodeProject.update(project.id, {
     architecture: arch,
@@ -57,10 +55,7 @@ export async function planTask(base44: any, project: any, message: string) {
     .map((m: any) => `${String(m.role).toUpperCase()}: ${String(m.text || '').slice(0, 400)}`)
     .join('\n');
 
-  const plan = await base44.integrations.Core.InvokeLLM({
-    prompt: taskPlanPrompt(project, project.architecture, message, history),
-    response_json_schema: TASK_PLAN_SCHEMA,
-  });
+  const plan = await callDeepSeek(taskPlanPrompt(project, project.architecture, message, history), TASK_PLAN_SCHEMA);
 
   const task = await base44.asServiceRole.entities.CodeTask.create({
     project_id: project.id,
@@ -109,8 +104,8 @@ export async function implementTask(base44: any, task: any, project: any, ghToke
     ...targets.map((t: any) => t.path),
   ])];
 
-  const res = await base44.integrations.Core.InvokeLLM({
-    prompt: implementPrompt(
+  const res = await callDeepSeek(
+    implementPrompt(
       project,
       project.architecture,
       targets.map((t: any) => ({ path: t.path, summary: t.summary, action: t.action })),
@@ -118,8 +113,8 @@ export async function implementTask(base44: any, task: any, project: any, ghToke
       existing.filter((f: any) => existingPaths.includes(f.path)),
       task.request,
     ),
-    response_json_schema: GEN_SCHEMA,
-  });
+    GEN_SCHEMA,
+  );
 
   const generated = (res.files || [])
     .map((f: any) => ({ path: String(f?.path || '').trim(), content: String(f?.content ?? '') }))
@@ -173,10 +168,7 @@ export async function reviewTask(base44: any, task: any, project: any, ghToken: 
     return { verdict: 'approve', issues: [], summary: 'No reviewable changes.' };
   }
 
-  const review = await base44.integrations.Core.InvokeLLM({
-    prompt: reviewPrompt(project, changedFiles, project.architecture),
-    response_json_schema: REVIEW_SCHEMA,
-  });
+  const review = await callDeepSeek(reviewPrompt(project, changedFiles, project.architecture), REVIEW_SCHEMA);
 
   await updateTask(base44, task.id, {
     review,
@@ -214,10 +206,7 @@ export async function repairTask(base44: any, task: any, project: any, ghToken: 
     return { skipped: true, reason: 'no files to repair', review: task.review };
   }
 
-  const res = await base44.integrations.Core.InvokeLLM({
-    prompt: repairPrompt(project, criticalIssues, affected, project.architecture),
-    response_json_schema: GEN_SCHEMA,
-  });
+  const res = await callDeepSeek(repairPrompt(project, criticalIssues, affected, project.architecture), GEN_SCHEMA);
 
   const generated = (res.files || [])
     .map((f: any) => ({ path: String(f?.path || '').trim(), content: String(f?.content ?? '') }))
@@ -248,10 +237,7 @@ export async function repairTask(base44: any, task: any, project: any, ghToken: 
 
   let review: any;
   if (changedFiles.length) {
-    review = await base44.integrations.Core.InvokeLLM({
-      prompt: reviewPrompt(project, changedFiles, project.architecture),
-      response_json_schema: REVIEW_SCHEMA,
-    });
+    review = await callDeepSeek(reviewPrompt(project, changedFiles, project.architecture), REVIEW_SCHEMA);
   } else {
     review = { verdict: 'approve', issues: [], summary: 'No reviewable changes.' };
   }

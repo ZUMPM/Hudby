@@ -4,6 +4,7 @@ import { createRepo, ensureInitialized, commitFiles, readRepoFiles, getRepo, add
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, triggerBuild, listDeploys, getDeploy } from './netlify.ts';
 import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt } from './prompts.ts';
 import { inspectRepo, planTask, implementTask, reviewTask, repairTask, checkPermission } from './orchestrator.ts';
+import { callDeepSeek } from '../../shared/deepseek.ts';
 
 // Code builder: GitHub repo → AI-written files committed → Netlify project linked to the repo → build → live URL.
 // Every step reads/writes the CodeProject record, so a failed run can resume where it stopped.
@@ -107,13 +108,10 @@ export default async function(req) {
 
       case 'plan': {
         if (!body.prompt) return fail('Type a message first');
-        const plan = await base44.integrations.Core.InvokeLLM({ prompt: planPrompt(body.prompt), response_json_schema: PLAN_SCHEMA });
+        const plan = await callDeepSeek(planPrompt(body.prompt), PLAN_SCHEMA);
         if (plan.is_build_request) {
           plan.files = cleanFiles(plan.files).slice(0, 8);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
-          plan.framework = 'Static HTML/CSS/JS';
-          plan.build_command = '';
-          plan.output_dir = '';
         }
         return Response.json({ plan });
       }
@@ -123,7 +121,7 @@ export default async function(req) {
         if (!project) return fail('Project not found', 404);
         const message = body.prompt || body.message;
         if (!message) return fail('Type a message first');
-        const res = await base44.integrations.Core.InvokeLLM({ prompt: routerPrompt(project, message), response_json_schema: ROUTER_SCHEMA });
+        const res = await callDeepSeek(routerPrompt(project, message), ROUTER_SCHEMA);
         const routed = ['update_code', 'retry', 'answer'].includes(res.action) ? res.action : 'answer';
         return Response.json({
           action: routed,
@@ -166,10 +164,10 @@ export default async function(req) {
         const existing = await readRepoFiles(token, project.repo_full_name, branch);
         const allPaths = [...new Set([...existing.map((f) => f.path), ...(project.files || []).map((f: any) => f.path), ...targets.map((t) => t.path)])];
 
-        const res = await base44.integrations.Core.InvokeLLM({
-          prompt: genPrompt(project, targets, allPaths, existing, body.instruction || project.description),
-          response_json_schema: GEN_SCHEMA,
-        });
+        const res = await callDeepSeek(
+          genPrompt(project, targets, allPaths, existing, body.instruction || project.description),
+          GEN_SCHEMA,
+        );
         const generated = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim());
