@@ -5,6 +5,7 @@ import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
+import CloudflareGitSetupCard from "./CloudflareGitSetupCard";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
@@ -85,7 +86,7 @@ export default function CodeChatPanel({
                 <Message key={i} message={m} />
               ))}
             </AnimatePresence>
-            {!busy && activeProject && onContinue && messages[messages.length - 1]?.type === "resume" && (
+            {!busy && activeProject && onContinue && ["resume", "cloudflare_setup"].includes(messages[messages.length - 1]?.type) && (
               <CodeContinueButton onClick={onContinue} />
             )}
             {permissionRequest && (
@@ -182,6 +183,14 @@ function Message({ message }) {
         <div className="hudby-surface hudby-border max-w-[90%] rounded-2xl rounded-bl-md border px-3.5 py-2.5">
           <p className="hudby-text text-[13px] leading-relaxed whitespace-pre-wrap">{text}</p>
         </div>
+      </motion.div>
+    );
+  }
+
+  if (role === "error" && type === "cloudflare_setup") {
+    return (
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+        <CloudflareGitSetupCard />
       </motion.div>
     );
   }

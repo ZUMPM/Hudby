@@ -165,7 +165,8 @@ export default function Code() {
   // Everything already committed is kept — the Continue button resumes from the next unfinished step.
   const handleFailure = async (err, projectId, isCurrent) => {
     if (!isCurrent()) return;
-    addMessage("error", err.message, projectId ? "resume" : undefined);
+    const type = err.code === "cloudflare_git_setup" ? "cloudflare_setup" : (projectId ? "resume" : undefined);
+    addMessage("error", err.message, type);
     if (projectId) {
       const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: err.message }).catch(() => null);
       if (updated) setActiveProject(updated);

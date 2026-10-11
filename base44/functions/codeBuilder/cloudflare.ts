@@ -96,7 +96,11 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   const code = 'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/' + accountId + '/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }';
   console.log('[cloudflare] Creating Pages project:', candidate, 'account:', accountId);
   const result = await cfExecute(serverUrl, token, code, accountId).catch((e) => {
-    if (/8000011/.test(e.message)) throw new Error(CF_GIT_SETUP);
+    if (/8000011/.test(e.message)) {
+      const err = new Error(CF_GIT_SETUP);
+      (err as any).code = 'cloudflare_git_setup';
+      throw err;
+    }
     throw e;
   });
   console.log('[cloudflare] Project created:', candidate, 'subdomain:', result?.subdomain);
