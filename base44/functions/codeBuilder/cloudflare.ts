@@ -1,42 +1,45 @@
-// Cloudflare Pages API helpers (https://developers.cloudflare.com/pages/configuration/api/)
-// Called with the user's own Cloudflare API token (obtained via the Cloudflare OAuth connector).
-const CF = 'https://api.cloudflare.com/client/v4';
+// Cloudflare Pages operations via the Cloudflare MCP server's execute() tool.
+// The MCP OAuth token doesn't work with the REST API directly (error 6003/6111),
+// so we route all Cloudflare API calls through the MCP server's Code Mode execute() tool.
+// The user grants permissions through Cloudflare's OAuth consent screen — no manual API token needed.
+import { mcpCallTool } from '../../shared/mcpClient.ts';
 
-export async function cf(token: string, method: string, path: string, body?: any) {
-  const res = await fetch(`${CF}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
-  const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok || (data && data.success === false)) {
-    const errors = data?.errors?.map((e: any) => e.message).filter(Boolean).join('; ') || '';
-    const msg = res.status === 401
-      ? 'Cloudflare rejected the saved sign-in. Reconnect Cloudflare and try again.'
-      : `Cloudflare: ${errors || data?.message || `HTTP ${res.status}`}`;
-    const err: any = new Error(msg);
-    err.status = res.status;
-    throw err;
+// Parse an MCP tool/call result: content[0].text holds the JSON response from the code.
+function parseToolResult(result: any): any {
+  if (result?.isError) {
+    const text = result?.content?.[0]?.text || 'Unknown error';
+    throw new Error(`Cloudflare: ${text}`);
   }
-  return data?.result ?? data;
+  if (result?.content?.[0]?.text) {
+    try { return JSON.parse(result.content[0].text); }
+    catch { return result.content[0].text; }
+  }
+  return result;
 }
 
-// true when the token works with the Cloudflare API
-export async function checkCloudflareToken(token: string) {
-  try { await cf(token, 'GET', '/user/tokens/verify'); return true; }
-  catch (e) { return !(e.status === 401 || e.status === 403); }
+// Call the MCP server's execute() tool with JavaScript code.
+// accountId is injected into the code's scope by the MCP server when account_id is passed.
+async function cfExecute(serverUrl: string, token: string, code: string, accountId?: string): Promise<any> {
+  const result = await mcpCallTool(serverUrl, token, 'execute', {
+    code,
+    ...(accountId ? { account_id: accountId } : {}),
+  });
+  return parseToolResult(result);
+}
+
+// true when the token works with the Cloudflare MCP server
+export async function checkCloudflareToken(serverUrl: string, token: string) {
+  try {
+    await mcpCallTool(serverUrl, token, 'whoami', {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Cloudflare Pages needs an account ID for all project operations.
-export async function getAccountId(token: string) {
-  const accounts = await cf(token, 'GET', '/accounts');
+export async function getAccountId(serverUrl: string, token: string) {
+  const accounts = await cfExecute(serverUrl, token, 'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts" }); return r.result; }');
   if (!accounts?.length) throw new Error('No Cloudflare accounts found for this token.');
   return accounts[0].id;
 }
@@ -48,14 +51,14 @@ function cfProjectName(name: string) {
 
 // Creates a Pages project linked to a GitHub repo via the Cloudflare GitHub app.
 // The GitHub app must be installed on the user's GitHub account first (one-time setup in Cloudflare dashboard).
-export async function createPagesProject(token: string, accountId: string, opts: {
+export async function createPagesProject(serverUrl: string, token: string, accountId: string, opts: {
   name: string; owner: string; repoName: string; branch: string; buildCommand?: string; outputDir?: string;
 }) {
   const base = cfProjectName(opts.name);
   const rand = () => Math.random().toString(36).slice(2, 6);
   for (const candidate of [base, `${base}-${rand()}`, `${base}-${rand()}`]) {
     try {
-      return await cf(token, 'POST', `/accounts/${accountId}/pages/projects`, {
+      const body = {
         name: candidate,
         production_branch: opts.branch,
         source: {
@@ -71,7 +74,12 @@ export async function createPagesProject(token: string, accountId: string, opts:
           build_command: opts.buildCommand,
           destination_dir: opts.outputDir || '',
         } : {},
-      });
+      };
+      return await cfExecute(
+        serverUrl, token,
+        'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/" + accountId + "/pages/projects", body: ' + JSON.stringify(body) + ' }); return r.result; }',
+        accountId,
+      );
     } catch (e) {
       // 8000011 = project name already exists — try another name
       if (!/8000011|already exists/i.test(e.message)) throw e;
@@ -80,8 +88,10 @@ export async function createPagesProject(token: string, accountId: string, opts:
   throw new Error('Could not create a Cloudflare Pages project — the name may already be taken.');
 }
 
-export const getPagesProject = (token: string, accountId: string, name: string) =>
-  cf(token, 'GET', `/accounts/${accountId}/pages/projects/${name}`);
-
-export const listPagesDeployments = (token: string, accountId: string, name: string) =>
-  cf(token, 'GET', `/accounts/${accountId}/pages/projects/${name}/deployments?per_page=10&sort_by=created_on&sort_order=desc`);
+export async function listPagesDeployments(serverUrl: string, token: string, accountId: string, name: string) {
+  return await cfExecute(
+    serverUrl, token,
+    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/" + accountId + "/pages/projects/' + name + '/deployments?per_page=10&sort_by=created_on&sort_order=desc" }); return r.result; }',
+    accountId,
+  );
+}

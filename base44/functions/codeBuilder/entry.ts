@@ -70,7 +70,7 @@ async function netlifyAuth(base44, userId: string) {
 async function cloudflareAuth(base44, userId: string) {
   for (const conn of await userConnections(base44, userId, 'cloudflare')) {
     const token = await tokenFor(base44, conn);
-    if (token && await checkCloudflareToken(token)) return { conn, token };
+    if (token && await checkCloudflareToken(conn.provider_url, token)) return { conn, token };
   }
   return { conn: null, token: null };
 }
@@ -201,11 +201,11 @@ export default async function(req) {
         const { token: ghToken } = await githubAuth(base44, user.id);
         if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
 
-        const accountId = await getAccountId(cfAuth.token);
+        const accountId = await getAccountId(cfAuth.conn.provider_url, cfAuth.token);
         const repo = await getRepo(ghToken, project.repo_full_name);
         const [owner, repoName] = repo.full_name.split('/');
         const isStatic = isStaticProject(project);
-        const pagesProject = await createPagesProject(cfAuth.token, accountId, {
+        const pagesProject = await createPagesProject(cfAuth.conn.provider_url, cfAuth.token, accountId, {
           name: project.repo_name || project.title,
           owner,
           repoName,
@@ -238,11 +238,11 @@ export default async function(req) {
           if (project.netlify_linked) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
           if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
 
-          const accountId = await getAccountId(cfAuth.token);
+          const accountId = await getAccountId(cfAuth.conn.provider_url, cfAuth.token);
           const repo = await getRepo(ghToken, project.repo_full_name);
           const [owner, repoName] = repo.full_name.split('/');
           const isStatic = isStaticProject(project);
-          const pagesProject = await createPagesProject(cfAuth.token, accountId, {
+          const pagesProject = await createPagesProject(cfAuth.conn.provider_url, cfAuth.token, accountId, {
             name: project.repo_name || project.title,
             owner,
             repoName,
@@ -259,9 +259,9 @@ export default async function(req) {
             netlify_linked: true,
           });
           return Response.json({ site_name: pagesProject.name, site_url: subdomain });
-        }
+          }
 
-        // Netlify (default)
+          // Netlify (default)
         if (project.netlify_linked) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
         const nfAuth = await netlifyAuth(base44, user.id);
         if (!nfAuth.token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
@@ -345,9 +345,9 @@ export default async function(req) {
         // ─── Cloudflare ───
         if (project.hosting_provider === 'cloudflare') {
           if (!project.site_id || !project.site_name) return fail('Cloudflare project not linked yet.');
-          const { token } = await cloudflareAuth(base44, user.id);
-          if (!token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
-          const deploys = await listPagesDeployments(token, project.site_id, project.site_name);
+          const cfAuth = await cloudflareAuth(base44, user.id);
+          if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
+          const deploys = await listPagesDeployments(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name);
           const d = (deploys || []).find((x: any) => {
             const hash = String(x.deployment_trigger?.metadata?.commit_hash || '');
             return hash === sha || (hash.length >= 7 && sha.startsWith(hash.slice(0, 7)));
