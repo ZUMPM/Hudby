@@ -288,6 +288,6 @@ export default async function(req) {
     }
   } catch (error) {
     console.error('[codeBuilder]', error.message);
-    return Response.json({ error: error.message }, { status: error.status && error.status < 500 ? 400 : 500 });
+    return Response.json({ error: error.message, code: error.isRateLimit ? 'github_rate_limit' : error.code }, { status: error.status && error.status < 500 ? 400 : 500 });
   }
 }

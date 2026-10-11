@@ -16,6 +16,52 @@ function fromBase64(b64: string) {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
 
+// Exponential backoff with full jitter — used between retried GitHub writes so we never burst.
+function backoff(attempt: number, base = 1500, cap = 20000) {
+  const exp = Math.min(cap, base * 2 ** attempt);
+  return Math.round(exp + Math.random() * exp * 0.3);
+}
+
+// GitHub's secondary rate limit is separate from primary quota and targets content-creation bursts.
+// It surfaces as HTTP 403 with a "secondary rate limit" message or HTTP 429. We must NOT keep firing
+// writes when it trips — we throw a typed error so callers stop and surface a cooldown to the user.
+export class GitHubRateLimitError extends Error {
+  retryAfter: number;
+  isRateLimit = true;
+  constructor(retryAfter: number) {
+    super(retryAfter > 0
+      ? `GitHub is temporarily limiting requests. Your work has been saved — please retry in about ${retryAfter}s.`
+      : 'GitHub is temporarily limiting requests. Your work has been saved — please try again shortly.');
+    this.retryAfter = retryAfter;
+    this.name = 'GitHubRateLimitError';
+  }
+}
+
+function parseRetryAfter(res: Response): number {
+  const ra = res.headers.get('retry-after');
+  if (ra) {
+    const n = parseInt(ra, 10);
+    if (!isNaN(n)) return n;
+    const d = new Date(ra);
+    if (!isNaN(d.getTime())) return Math.max(1, Math.ceil((d.getTime() - Date.now()) / 1000));
+  }
+  const reset = res.headers.get('x-ratelimit-reset');
+  if (reset) {
+    const t = parseInt(reset, 10);
+    if (!isNaN(t)) return Math.max(1, t - Math.ceil(Date.now() / 1000));
+  }
+  return 0;
+}
+
+function isSecondaryRateLimit(status: number, data: any): boolean {
+  if (status === 429) return true;
+  if (status === 403) {
+    const msg = String(data?.message || '').toLowerCase();
+    return /secondary rate limit|abuse|temporarily blocked|too many requests/i.test(msg);
+  }
+  return false;
+}
+
 export async function gh(token: string, method: string, path: string, body?: any) {
   const res = await fetch(`${GH}${path}`, {
     method,
@@ -33,6 +79,7 @@ export async function gh(token: string, method: string, path: string, body?: any
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
+    if (isSecondaryRateLimit(res.status, data)) throw new GitHubRateLimitError(parseRetryAfter(res));
     const details = Array.isArray(data?.errors) ? data.errors.map((e: any) => e.message || e.code).filter(Boolean).join('; ') : '';
     const msg = res.status === 401
       ? 'GitHub rejected the saved sign-in. Reconnect GitHub and try again.'
@@ -56,14 +103,17 @@ async function hasNoCommits(token: string, fullName: string) {
 export async function createRepo(token: string, name: string, description: string) {
   const me = await gh(token, 'GET', '/user');
   let candidate = name;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt > 0) await sleep(backoff(attempt)); // never burst content-creation requests
     try {
       return await gh(token, 'POST', '/user/repos', { name: candidate, description, private: true, auto_init: true });
     } catch (e) {
+      if (e.isRateLimit) throw e; // a cooldown means stop creating — never keep firing POST /user/repos
       if (e.status !== 422) throw e;
+      // Idempotency: a repo with this name may already exist from a prior timed-out attempt.
       const existing = await getRepo(token, `${me.login}/${candidate}`).catch(() => null);
       if (existing?.permissions?.admin && await hasNoCommits(token, existing.full_name)) return existing;
-      // timestamp + random keeps each new project's repo unique
+      // Name collides with a real repo — pick a fresh unique name and back off before the next create.
       candidate = `${name}-${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
     }
   }
@@ -85,8 +135,9 @@ export async function commitFiles(token: string, fullName: string, branch: strin
   for (let i = 0; i < 5; i++) {
     try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`); break; }
     catch (e) {
+      if (e.isRateLimit) throw e;
       if (i === 4 || (e.status !== 404 && e.status !== 409)) throw e;
-      await sleep(1500);
+      await sleep(backoff(i));
     }
   }
   const parentSha = ref.object.sha;
