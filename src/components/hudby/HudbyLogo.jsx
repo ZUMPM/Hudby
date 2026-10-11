@@ -2,7 +2,7 @@
 // GIFs animate and loop natively, so the `animated` prop is accepted for
 // backward compatibility but no longer drives a motion wrapper.
 const LOGO_URL =
-  "https://media.base44.com/images/public/6ac983b7d5e7ed224a59f7b3/80074802a_hudbyai.gif?v=2";
+  "https://base44.app/api/apps/6ac983b7d5e7ed224a59f7b3/files/mp/public/6ac983b7d5e7ed224a59f7b3/a203cc5b0_hudby-logo-loop.gif";
 
 export default function HudbyLogo({ size = 28, animated = false, glow = true }) {
   return (
