@@ -354,7 +354,7 @@ export default function Chat() {
                   className="mt-6 text-[14px] font-light"
                   style={{ color: "#a0a0a0", letterSpacing: "0.02em" }}
                 >
-                  Welcome to Hudby
+                  Welcome! I'm Hudby
                 </motion.p>
                 <motion.h1
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
