@@ -11,6 +11,7 @@ import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
+import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 const SYSTEM_PROMPT =
   "You are Hudby, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
@@ -106,14 +107,15 @@ export default function Chat() {
 
   const stop = () => { stopRef.current = true; };
 
-  const send = async (text) => {
+  // base: the history to send from (retry passes the history before the failed message). Error cards are never sent or saved.
+  const send = async (text, base = activeMessages) => {
     const content = (text ?? input).trim();
     if (!content || busy) return;
     if (!wallet || (wallet.balance || 0) <= 0) { setShowCreditsWarning(true); return; }
     setInput(""); setBusy(true); stopRef.current = false;
 
     const userMsg = { role: "user", text: content, created_at: new Date().toISOString() };
-    const newMessages = [...activeMessages, userMsg];
+    const newMessages = [...base.filter((m) => m.role !== "error"), userMsg];
     setActiveMessages(newMessages);
     setStreaming("");
     const title = content.slice(0, 40) + (content.length > 40 ? "…" : "");
@@ -195,10 +197,9 @@ export default function Chat() {
     } catch (err) {
       setStreaming("");
       const isInsufficient = err?.response?.status === 402 || err?.response?.data?.error === "insufficient_credits";
-      const msg = isInsufficient
-        ? "You're out of credits. Visit the Billing page to add more."
-        : "I couldn't reach the model. Please check your connection and try again.";
-      setActiveMessages((prev) => [...prev, { role: "assistant", text: msg, created_at: new Date().toISOString() }]);
+      const code = isInsufficient ? "insufficient_credits" : err?.response ? "ai_unavailable" : "network";
+      const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || "";
+      setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
     } finally { setBusy(false); }
   };
 
@@ -253,10 +254,15 @@ export default function Chat() {
         }
         loadConversations();
       } catch {}
-    } catch {
+    } catch (err) {
       setStreaming("");
-      setActiveMessages((prev) => [...prev, { role: "assistant", text: "I couldn't reach the model. Please try again.", created_at: new Date().toISOString() }]);
+      setActiveMessages((prev) => [...prev, { role: "error", code: err?.response ? "ai_unavailable" : "network", text: err?.response?.data?.error || err?.message || "", created_at: new Date().toISOString() }]);
     }
+  };
+
+  const retryLast = () => {
+    const idx = activeMessages.map((m) => m.role).lastIndexOf("user");
+    if (idx >= 0) send(activeMessages[idx].text, activeMessages.slice(0, idx));
   };
 
   const handleApprove = async () => {
@@ -282,7 +288,7 @@ export default function Chat() {
       const continueMessages = [...api_messages, { role: "tool", tool_call_id: tool_call.id, content: resultStr.slice(0, 8000) }];
       await continueConversation(continueMessages, newMsgs);
     } catch (e) {
-      setActiveMessages((prev) => [...prev, { role: "assistant", text: `Tool execution failed: ${e.message}`, created_at: new Date().toISOString() }]);
+      setActiveMessages((prev) => [...prev, { role: "error", code: "tool_failed", text: e?.response?.data?.error || e.message, created_at: new Date().toISOString() }]);
     } finally { setBusy(false); }
   };
 
@@ -370,6 +376,13 @@ export default function Chat() {
             ) : (
               <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-3xl space-y-5 px-5 py-8">
                 {activeMessages.map((m, i) => {
+                  if (m.role === "error") {
+                    return (
+                      <div key={i} className="ml-11 max-w-[80%]">
+                        <ErrorGuideCard code={m.code} message={m.text} onRetry={!busy && i === activeMessages.length - 1 ? retryLast : undefined} retryLabel="Try again" />
+                      </div>
+                    );
+                  }
                   if (m.role === "tool") {
                     return (
                       <div key={i} className="rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-success-rgb),0.2)", background: "rgba(var(--hudby-success-rgb),0.04)" }}>

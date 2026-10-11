@@ -5,7 +5,7 @@ import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
-import CloudflareGitSetupCard from "./CloudflareGitSetupCard";
+import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
@@ -83,10 +83,10 @@ export default function CodeChatPanel({
           <div className="space-y-3">
             <AnimatePresence>
               {messages.map((m, i) => (
-                <Message key={i} message={m} />
+                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? onContinue : undefined} />
               ))}
             </AnimatePresence>
-            {!busy && activeProject && onContinue && ["resume", "cloudflare_setup"].includes(messages[messages.length - 1]?.type) && (
+            {!busy && activeProject && onContinue && messages[messages.length - 1]?.role === "progress" && messages[messages.length - 1]?.type === "resume" && (
               <CodeContinueButton onClick={onContinue} />
             )}
             {permissionRequest && (
@@ -153,7 +153,7 @@ export default function CodeChatPanel({
   );
 }
 
-function Message({ message }) {
+function Message({ message, onRetry }) {
   const { role, text, type, file_path } = message;
 
   if (role === "user") {
@@ -187,30 +187,8 @@ function Message({ message }) {
     );
   }
 
-  if (role === "error" && type === "cloudflare_setup") {
-    return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <CloudflareGitSetupCard />
-      </motion.div>
-    );
-  }
-
   if (role === "error") {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex justify-start"
-      >
-        <div
-          className="flex items-start gap-2 rounded-2xl px-3.5 py-2.5"
-          style={{ background: "rgba(var(--hudby-danger-rgb),0.06)", border: "1px solid rgba(var(--hudby-danger-rgb),0.2)" }}
-        >
-          <AlertCircle size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
-          <p className="text-[13px] leading-relaxed" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{text}</p>
-        </div>
-      </motion.div>
-    );
+    return <ErrorGuideCard code={type} message={text} onRetry={onRetry} retryLabel="Continue" />;
   }
 
   // Progress message

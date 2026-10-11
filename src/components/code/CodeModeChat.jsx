@@ -2,10 +2,11 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square, Sparkles, AlertCircle } from "lucide-react";
 import CodeModelPicker from "./CodeModelPicker";
+import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, busy, model, setModel }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -57,7 +58,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
           <div className="space-y-3">
             <AnimatePresence>
               {messages.map((m, i) => (
-                <ChatMessage key={i} message={m} />
+                <ChatMessage key={i} message={m} onRetry={!busy && i === messages.length - 1 ? onRetry : undefined} />
               ))}
             </AnimatePresence>
             {busy && (
@@ -123,8 +124,8 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   );
 }
 
-function ChatMessage({ message }) {
-  const { role, text } = message;
+function ChatMessage({ message, onRetry }) {
+  const { role, text, code } = message;
 
   if (role === "user") {
     return (
@@ -140,17 +141,7 @@ function ChatMessage({ message }) {
   }
 
   if (role === "error") {
-    return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
-        <div
-          className="flex items-start gap-2 rounded-2xl px-3.5 py-2.5"
-          style={{ background: "rgba(var(--hudby-danger-rgb),0.06)", border: "1px solid rgba(var(--hudby-danger-rgb),0.2)" }}
-        >
-          <AlertCircle size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
-          <p className="text-[13px] leading-relaxed" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{text}</p>
-        </div>
-      </motion.div>
-    );
+    return <ErrorGuideCard code={code} message={text} onRetry={onRetry} retryLabel="Try again" />;
   }
 
   return (

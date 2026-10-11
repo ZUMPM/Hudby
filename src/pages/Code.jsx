@@ -165,13 +165,12 @@ export default function Code() {
   // Everything already committed is kept — the Continue button resumes from the next unfinished step.
   const handleFailure = async (err, projectId, isCurrent) => {
     if (!isCurrent()) return;
-    const type = err.code === "cloudflare_git_setup" ? "cloudflare_setup" : (projectId ? "resume" : undefined);
-    addMessage("error", err.message, type);
+    addMessage("error", err.message, err.code);
     if (projectId) {
       const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: err.message }).catch(() => null);
       if (updated) setActiveProject(updated);
     }
-    if (err.code === "netlify_reconnect" || err.code === "github_reconnect") loadConnections();
+    if (["netlify_reconnect", "github_reconnect", "cloudflare_reconnect"].includes(err.code)) loadConnections();
   };
 
   const finishRun = async (projectId, isCurrent) => {
@@ -190,12 +189,12 @@ export default function Code() {
     const prompt = input.trim();
     if (!prompt || busy) return;
     if (!connections?.github) {
-      addMessage("error", "Connect your GitHub account first — Code creates the repository there.");
+      addMessage("error", "Connect your GitHub account first — Code creates the repository there.", "needs_github");
       return;
     }
     const hostingConn = connections?.[selectedHosting];
     if (!hostingConn) {
-      addMessage("error", `Connect ${selectedHosting === "netlify" ? "Netlify" : "Cloudflare"} first — Code creates and links your project there.`);
+      addMessage("error", `Connect ${selectedHosting === "netlify" ? "Netlify" : "Cloudflare"} first — Code creates and links your project there.`, "needs_hosting");
       return;
     }
 
@@ -261,12 +260,16 @@ export default function Code() {
   const stop = () => { stopRef.current = true; };
 
   // ─── Code mode (pure code, no deploy) ───
-  const handleCodeSend = async () => {
-    const prompt = codeInput.trim();
+  // retry: re-runs the last prompt in place of the error instead of adding it again.
+  const sendCode = async (prompt, retry = false) => {
     if (!prompt || codeBusy) return;
     setCodeBusy(true);
-    setCodeInput("");
-    setCodeMessages((prev) => [...prev, { role: "user", text: prompt, timestamp: new Date().toISOString() }]);
+    if (retry) {
+      setCodeMessages((prev) => (prev[prev.length - 1]?.role === "error" ? prev.slice(0, -1) : prev));
+    } else {
+      setCodeInput("");
+      setCodeMessages((prev) => [...prev, { role: "user", text: prompt, timestamp: new Date().toISOString() }]);
+    }
     try {
       const res = await codeBuilder("code_chat", {
         prompt,
@@ -282,10 +285,16 @@ export default function Code() {
       setCodeView("code");
       setCodeMessages((prev) => [...prev, { role: "assistant", text: res.reply || "Done.", timestamp: new Date().toISOString() }]);
     } catch (e) {
-      setCodeMessages((prev) => [...prev, { role: "error", text: e?.message || "Something went wrong.", timestamp: new Date().toISOString() }]);
+      setCodeMessages((prev) => [...prev, { role: "error", text: e?.message || "Something went wrong.", code: e?.code, timestamp: new Date().toISOString() }]);
     } finally {
       setCodeBusy(false);
     }
+  };
+
+  const handleCodeSend = () => sendCode(codeInput.trim());
+  const retryCode = () => {
+    const last = [...codeMessages].reverse().find((m) => m.role === "user");
+    if (last) sendCode(last.text, true);
   };
 
   const handleEditFile = (path, content) => {
@@ -427,6 +436,7 @@ export default function Code() {
                 setInput={setCodeInput}
                 onSubmit={handleCodeSend}
                 onStop={() => setCodeBusy(false)}
+                onRetry={retryCode}
                 busy={codeBusy}
                 model={model}
                 setModel={setModel}

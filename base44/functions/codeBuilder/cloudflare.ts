@@ -61,11 +61,16 @@ function randomSuffix() {
   return s;
 }
 
-// Cloudflare error 8000011: the "Cloudflare Workers and Pages" GitHub app isn't installed (or is broken) for this account.
-const CF_GIT_SETUP = 'Cloudflare is not connected to your GitHub account yet (one-time setup). '
-  + '1) On GitHub, open Settings → Applications: uninstall "Cloudflare Workers and Pages", then revoke it under Authorized OAuth Apps. '
-  + '2) In the Cloudflare dashboard, go to Workers & Pages → Create → Pages → Connect to Git, sign in with GitHub, and choose "All repositories". '
-  + 'Then click Continue.';
+// Cloudflare error 8000011 has two causes, told apart by the Git accounts Cloudflare has on file:
+// none → GitHub was never linked from the Cloudflare side (installing the app on GitHub alone doesn't register it);
+// some → a link exists but is broken and needs a clean reinstall.
+const CF_GIT_SETUP = 'Cloudflare can\'t see your GitHub account yet. Installing the app on GitHub isn\'t enough: connect GitHub from the Cloudflare dashboard (Workers & Pages → Create → Pages → Import an existing Git repository), then click Continue.';
+const CF_GIT_REINSTALL = 'Cloudflare has a GitHub link on file, but it is broken (Cloudflare error 8000011). Uninstall and revoke the Cloudflare app on GitHub, reconnect it from the Cloudflare dashboard, then click Continue.';
+
+// Git accounts (GitHub/GitLab) linked to this Cloudflare account — what the dashboard shows under "Connect to Git".
+async function listGitConnections(serverUrl: string, token: string, accountId: string) {
+  return await cfExecute(serverUrl, token, 'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/connections" });' + OK + ' }', accountId);
+}
 
 // Creates a Pages project linked to a GitHub repo via the Cloudflare GitHub app.
 // Always uses a random suffix so the name is unique: `${base}-hudby-${random8}`.
@@ -95,13 +100,15 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   // Account ID is interpolated directly into the path — no reliance on MCP variable injection.
   const code = 'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/' + accountId + '/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }';
   console.log('[cloudflare] Creating Pages project:', candidate, 'account:', accountId);
-  const result = await cfExecute(serverUrl, token, code, accountId).catch((e) => {
-    if (/8000011/.test(e.message)) {
-      const err = new Error(CF_GIT_SETUP);
-      (err as any).code = 'cloudflare_git_setup';
-      throw err;
-    }
-    throw e;
+  const result = await cfExecute(serverUrl, token, code, accountId).catch(async (e) => {
+    if (!/8000011/.test(e.message)) throw e;
+    const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
+    const broken = Array.isArray(linked) && linked.length > 0;
+    console.log('[cloudflare] 8000011 — Git accounts on file:', Array.isArray(linked) ? linked.length : 'unknown');
+    const err: any = new Error(broken ? CF_GIT_REINSTALL : CF_GIT_SETUP);
+    err.code = broken ? 'cloudflare_git_reinstall' : 'cloudflare_git_setup';
+    err.status = 400;
+    throw err;
   });
   console.log('[cloudflare] Project created:', candidate, 'subdomain:', result?.subdomain);
   return result;
