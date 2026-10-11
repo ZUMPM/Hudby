@@ -380,7 +380,8 @@ export default async function(req) {
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
         const files = Array.isArray(body.files) ? body.files : [];
-        const res = await callDeepSeek(codeModePrompt(body.prompt, files), CODE_MODE_SCHEMA, 'deepseek-v4-pro');
+        // Fast model, no hidden thinking, and room for complete multi-file code.
+        const res = await callDeepSeek(codeModePrompt(body.prompt, files), CODE_MODE_SCHEMA, 'deepseek-flash', 32768);
         const cleanFiles = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim());

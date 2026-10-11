@@ -16,6 +16,7 @@ export async function callDeepSeek(
   prompt: string,
   jsonSchema?: Record<string, any>,
   model: string = 'deepseek-flash',
+  maxTokens?: number,
 ): Promise<any> {
   const apiKey = secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) throw new Error('DeepSeek API key not configured');
@@ -29,7 +30,7 @@ export async function callDeepSeek(
     model,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
-    max_tokens: cfg.max_output_tokens,
+    max_tokens: maxTokens || cfg.max_output_tokens,
     // Same setting as the chat page. With thinking left on, DeepSeek writes long hidden
     // reasoning before every answer, which is what pushed Code requests past the time limit.
     thinking: cfg.thinking,
