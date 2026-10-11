@@ -57,6 +57,14 @@ export async function planTask(base44: any, project: any, message: string) {
 
   const plan = await callDeepSeek(taskPlanPrompt(project, project.architecture, message, history), TASK_PLAN_SCHEMA);
 
+  // Normalize steps — DeepSeek sometimes returns strings instead of {description, files} objects.
+  const rawSteps = plan.steps || [];
+  const steps = rawSteps.map((s: any, i: number) => {
+    if (typeof s === 'string') return { description: s, files: [] };
+    if (!s || typeof s !== 'object') return { description: String(s || ''), files: [] };
+    return { description: String(s.description || ''), files: Array.isArray(s.files) ? s.files.map(String) : [] };
+  });
+
   const task = await base44.asServiceRole.entities.CodeTask.create({
     project_id: project.id,
     user_id: (await base44.auth.me()).id,
@@ -66,7 +74,7 @@ export async function planTask(base44: any, project: any, message: string) {
     plan: {
       summary: plan.summary,
       acceptance_criteria: plan.acceptance_criteria || [],
-      steps: plan.steps || [],
+      steps,
       impacted_files: (plan.impacted_files || []).map((f: any) => ({ path: f.path, action: f.action, summary: f.summary })),
       risks: plan.risks || [],
     },

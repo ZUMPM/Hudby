@@ -947,7 +947,17 @@ For all other types:
 - Make sensible assumptions — don't ask the user unless there's a genuine ambiguity that can't be resolved from the request and repo state.
 
 "reply" is written directly to the user ("you", never "the user"): 1-3 short sentences explaining what you'll do.
-Return JSON matching the task plan schema.`;
+
+Return JSON with:
+- task_type: one of "build", "modify", "fix", "feature", "answer"
+- reply: message to the user
+- summary: short description of the plan
+- acceptance_criteria: array of strings (observable criteria for success)
+- steps: array of objects, each with "description" (string) and "files" (array of file path strings). Example: [{"description": "Create hero section", "files": ["index.html"]}]
+- impacted_files: array of objects, each with "path" (string), "action" ("create"|"modify"|"delete"), and "summary" (string)
+- risks: array of strings
+- needs_permission: boolean (true if a connector permission is needed)
+- permission_request: object with "connector", "action", "reason", "scope" (only when needs_permission is true)`;
 }
 
 // ─── Implementation prompt with architecture context ───
