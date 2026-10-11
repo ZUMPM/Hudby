@@ -167,6 +167,7 @@ export default async function(req) {
         const res = await callDeepSeek(
           genPrompt(project, targets, allPaths, existing, body.instruction || project.description),
           GEN_SCHEMA,
+          'deepseek-v4-pro',
         );
         const generated = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
@@ -232,10 +233,12 @@ export default async function(req) {
         // An already-linked site builds from the push webhook — reuse that build when it shows up.
         let deployId = '';
         if (!linked && project.last_commit_sha) {
-          for (let i = 0; i < 3 && !deployId; i++) {
+          // The push webhook already triggers a build on a linked site — wait for it
+          // before manually triggering a duplicate (which wastes Netlify build minutes).
+          for (let i = 0; i < 8 && !deployId; i++) {
             const deploys = await listDeploys(nfAuth.token, siteId).catch(() => []);
             deployId = (deploys || []).find((d: any) => d.commit_ref === project.last_commit_sha)?.id || '';
-            if (!deployId) await sleep(3000);
+            if (!deployId) await sleep(4000);
           }
         }
         if (!deployId) deployId = (await triggerBuild(nfAuth.token, siteId)).deploy_id;
@@ -268,6 +271,11 @@ export default async function(req) {
         }
         if (state === 'error' || state === 'rejected') {
           const msg = `The Netlify build failed: ${d.error_message || 'no details from Netlify'}`;
+          await updateProject(project.id, { status: 'error', deploy_status: 'failed', error_message: msg });
+          return Response.json({ status: 'failed', error: msg });
+        }
+        if (state === 'skipped') {
+          const msg = `Netlify skipped the build. This usually means your Netlify account is out of build minutes — check your Netlify billing plan, then click Continue to retry. (Netlify: ${d.error_message || 'account credit usage exceeded'})`;
           await updateProject(project.id, { status: 'error', deploy_status: 'failed', error_message: msg });
           return Response.json({ status: 'failed', error: msg });
         }

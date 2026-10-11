@@ -35,7 +35,7 @@ export async function inspectRepo(base44: any, project: any, ghToken: string) {
   const pathsToRead = selectFilesForInspection(tree);
   const fileContents = await readFiles(ghToken, project.repo_full_name, branch, pathsToRead);
 
-  const arch = await callDeepSeek(inspectPrompt(fileIdx, fileContents), ARCHITECTURE_SCHEMA);
+  const arch = await callDeepSeek(inspectPrompt(fileIdx, fileContents), ARCHITECTURE_SCHEMA, 'deepseek-v4-pro');
 
   await base44.entities.CodeProject.update(project.id, {
     architecture: arch,
@@ -134,7 +134,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
     current,
     written,
     instruction: task.request,
-  }));
+  }), undefined, 'deepseek-v4-pro');
   const content = stripFences(String(raw || ''));
   if (!content.trim()) throw new Error(`The AI returned an empty ${path}.`);
 
@@ -218,7 +218,7 @@ export async function repairTask(base44: any, task: any, project: any, ghToken: 
     return { skipped: true, reason: 'no files to repair', review: task.review };
   }
 
-  const res = await callDeepSeek(repairPrompt(project, criticalIssues, affected, project.architecture), GEN_SCHEMA);
+  const res = await callDeepSeek(repairPrompt(project, criticalIssues, affected, project.architecture), GEN_SCHEMA, 'deepseek-v4-pro');
 
   const generated = (res.files || [])
     .map((f: any) => ({ path: String(f?.path || '').trim(), content: String(f?.content ?? '') }))

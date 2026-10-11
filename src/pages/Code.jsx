@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeConnectorsDropdown from "@/components/code/CodeConnectorsDropdown";
+import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 
@@ -244,8 +245,15 @@ export default function Code() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Top bar — minimal, just the Connectors dropdown */}
-      <div className="hudby-border flex items-center justify-end border-b px-4 py-2">
+      {/* Top bar — Projects + Connectors dropdowns */}
+      <div className="hudby-border flex items-center justify-end gap-1 border-b px-4 py-2">
+        <CodeProjectsDropdown
+          projects={projects}
+          activeProject={activeProject}
+          onSelect={selectProject}
+          onNew={newProject}
+          loading={loadingProjects}
+        />
         <CodeConnectorsDropdown />
       </div>
 

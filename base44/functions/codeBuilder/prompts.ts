@@ -807,7 +807,7 @@ export const GEN_SCHEMA = {
 };
 
 export function planPrompt(message: string) {
-  return `${MASTER_PROMPT}You are Hudby, a senior web engineer who builds websites and web apps and deploys them for the user.
+  return `${CODE_PROMPT}You are Hudby, a senior web engineer who builds websites and web apps and deploys them for the user.
 
 USER MESSAGE: "${message}"
 
@@ -843,7 +843,7 @@ export function routerPrompt(project: any, message: string) {
     .map((m: any) => `${String(m.role).toUpperCase()}: ${String(m.text || '').slice(0, 400)}`)
     .join('\n');
   const files = (project.files || []).map((f: any) => `${f.path} (${f.status === 'pushed' ? 'in repo' : 'not written yet'})`).join(', ');
-  return `${MASTER_PROMPT}You are Hudby, a friendly senior web engineer. You write websites, commit them to the user's GitHub, and deploy them on Netlify. You are chatting with the user about one of their projects.
+  return `${CODE_PROMPT}You are Hudby, a friendly senior web engineer. You write websites, commit them to the user's GitHub, and deploy them on Netlify. You are chatting with the user about one of their projects.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
@@ -934,7 +934,7 @@ PROJECT ARCHITECTURE:
 
   const fileStatus = (project.files || []).map((f: any) => `${f.path} (${f.status})`).join(', ') || 'none';
 
-  return `${MASTER_PROMPT}You are Hudby's planning engine. The user has sent a message about their project. Analyze the request and produce a structured implementation plan.
+  return `${CODE_PROMPT}You are Hudby's planning engine. The user has sent a message about their project. Analyze the request and produce a structured implementation plan.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
