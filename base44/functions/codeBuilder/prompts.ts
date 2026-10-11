@@ -966,6 +966,7 @@ For all other types:
 - Identify risks (potential regressions, security concerns, missing dependencies).
 - If a connector permission not yet granted is needed, set needs_permission=true and describe the request.
 - Make sensible assumptions — don't ask the user unless there's a genuine ambiguity that can't be resolved from the request and repo state.
+- Each impacted file is written by a separate AI call, so keep every file focused and under ~400 lines: split big features into several smaller files (components, modules, styles). At most 12 impacted files.
 
 "reply" is written directly to the user ("you", never "the user"): 1-3 short sentences explaining what you'll do.
 
@@ -981,16 +982,19 @@ Return JSON with:
 - permission_request: object with "connector", "action", "reason", "scope" (only when needs_permission is true)`;
 }
 
-// ─── Implementation prompt with architecture context ───
-// Like genPrompt but includes the architecture map and is targeted at specific impacted files.
-export function implementPrompt(
-  project: any,
-  architecture: any,
-  targets: { path: string; summary: string; action: string }[],
-  allPaths: string[],
-  existing: { path: string; content: string }[],
-  instruction: string,
-) {
+// ─── Single-file implementation prompt ───
+// Each impacted file is written by its own AI call, so every request stays fast and inside the time limit.
+// Files already written in this change are included so imports, names, and paths stay consistent.
+export function implementFilePrompt({ project, architecture, target, plan, allPaths, current, written, instruction }: {
+  project: any;
+  architecture: any;
+  target: { path: string; summary?: string; action?: string };
+  plan: any;
+  allPaths: string[];
+  current: string | null;
+  written: { path: string; content: string }[];
+  instruction: string;
+}) {
   const isStatic = /static/i.test(project.framework || '') || !project.build_command;
   const rules = isStatic
     ? `- Pure HTML5, CSS3 and vanilla JavaScript that works when opened directly in a browser: no npm packages, no imports from node_modules, no build step.
@@ -1010,29 +1014,47 @@ ARCHITECTURE CONTEXT:
 - Build config: ${architecture.build_config || 'unknown'}
 ` : '';
 
-  const current = existing.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
-  return `${CODE_PROMPT}You are Hudby's code generation engine. Implement the requested changes with production-quality code.
+  const others = (plan?.impacted_files || [])
+    .filter((f: any) => f.path !== target.path)
+    .map((f: any) => `- ${String(f.action || 'modify').toUpperCase()} ${f.path}: ${f.summary || ''}`)
+    .join('\n');
+
+  let budget = 36000;
+  const writtenCtx = written
+    .map((f) => {
+      const text = f.content.length > 6000 ? `${f.content.slice(0, 6000)}\n...(truncated)` : f.content;
+      budget -= text.length;
+      return budget >= 0 ? `=== ${f.path} ===\n${text}` : '';
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  const currentBlock = current !== null
+    ? `CURRENT CONTENT OF ${target.path}:\n${current}\n\n`
+    : `${target.path} is a new file.\n\n`;
+
+  return `${CODE_PROMPT}You are Hudby's code generation engine. This change is written one file at a time. Write ONLY ${target.path} now.
 
 PROJECT: ${project.title}
 ORIGINAL REQUEST: ${project.description || '-'}
 CURRENT INSTRUCTION: ${instruction || project.description || '-'}
+PLAN: ${plan?.summary || '-'}
 ${arch}
 ALL FILES IN THE PROJECT: ${allPaths.join(', ')}
 
-${current ? `CURRENT CONTENTS OF FILES BEING MODIFIED:\n${current}\n` : ''}
-IMPLEMENT THESE CHANGES:
-${targets.map((t) => `- ${t.action.toUpperCase()} ${t.path}: ${t.summary}`).join('\n')}
+OTHER FILES IN THIS CHANGE (written in separate steps; match their paths, imports, exports, ids and class names):
+${others || '(none)'}
+
+${writtenCtx ? `FILES ALREADY WRITTEN IN THIS CHANGE:\n${writtenCtx}\n\n` : ''}${currentBlock}WRITE THIS FILE: ${String(target.action || 'modify').toUpperCase()} ${target.path}: ${target.summary || ''}
 
 Rules:
 ${rules}
-- Return the COMPLETE content of every listed file — never a stub, placeholder, or "rest unchanged" comment.
-- When modifying an existing file, return the full updated file preserving everything that still applies.
-- Keep references between files consistent (file paths, element ids, class names, function names, imports, exports).
-- Build COMPLETE, FUNCTIONAL features — not decorative mockups. Every button, form, link, and control must work.
-- Implement the full flow behind each feature: loading states, error handling, validation, success/failure.
-- Production quality: responsive, accessible, polished spacing, colors and typography, realistic copy.
-- Do not add placeholder actions, fake success notifications, or simulated integrations.
-Return JSON {files: [{path, content}]} containing exactly the files listed above, using the same paths.`;
+- Return the COMPLETE file, never a stub, placeholder, or "rest unchanged" comment.
+- When the file already exists, keep everything that still applies.
+- Build complete, working features: real handlers, loading/error states, validation. No fake success messages or simulated integrations.
+- Keep the file focused (under ~400 lines).
+
+Output ONLY the raw content of ${target.path}: no JSON, no markdown code fences, no explanation before or after.`;
 }
 
 // ─── Code review prompt ───

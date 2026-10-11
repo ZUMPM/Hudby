@@ -4,6 +4,7 @@
 // DeepSeek API key (DEEPSEEK_API_KEY secret).
 // ============================================================================
 import { secrets } from 'base44:runtime';
+import { DEEPSEEK_PRICING } from './billing.ts';
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 
@@ -19,6 +20,8 @@ export async function callDeepSeek(
   const apiKey = secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) throw new Error('DeepSeek API key not configured');
 
+  const cfg = (DEEPSEEK_PRICING as any)[model] || (DEEPSEEK_PRICING as any)['deepseek-flash'];
+
   // The prompts already describe the expected JSON structure in natural language.
   // Do NOT append the raw schema to the prompt — the model echoes it back verbatim.
   // Just use response_format to force valid JSON output when a schema is expected.
@@ -26,6 +29,10 @@ export async function callDeepSeek(
     model,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
+    max_tokens: cfg.max_output_tokens,
+    // Same setting as the chat page. With thinking left on, DeepSeek writes long hidden
+    // reasoning before every answer, which is what pushed Code requests past the time limit.
+    thinking: cfg.thinking,
     ...(jsonSchema ? { response_format: { type: 'json_object' } } : {}),
   };
 
@@ -36,7 +43,7 @@ export async function callDeepSeek(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(180000),
+    signal: AbortSignal.timeout(240000),
   });
 
   if (!res.ok) {
@@ -45,7 +52,11 @@ export async function callDeepSeek(
   }
 
   const data = await res.json();
-  const text = data.choices?.[0]?.message?.content || '';
+  const choice = data.choices?.[0];
+  const text = choice?.message?.content || '';
+  if (choice?.finish_reason === 'length') {
+    throw new Error('The AI response was too long and got cut off.');
+  }
 
   if (!jsonSchema) return text;
 

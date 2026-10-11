@@ -1,9 +1,9 @@
 // Orchestrator — the permanent workflow engine for the Code builder.
 // Manages task state, execution order, retries, blockers, and completion.
 // Each function is one step in the lifecycle: Understand → Inspect → Plan → Implement → Review → Commit → Deploy → Verify.
-import { getFileTree, selectFilesForInspection, readFiles, buildFileIndex, fileIndexChanged, getHeadSha } from './repoIntelligence.ts';
+import { getFileTree, selectFilesForInspection, readFile, readFiles, buildFileIndex, fileIndexChanged, getHeadSha } from './repoIntelligence.ts';
 import { commitFiles, readRepoFiles, getCommitDiff } from './github.ts';
-import { inspectPrompt, taskPlanPrompt, implementPrompt, reviewPrompt, repairPrompt, ARCHITECTURE_SCHEMA, TASK_PLAN_SCHEMA, GEN_SCHEMA, REVIEW_SCHEMA } from './prompts.ts';
+import { inspectPrompt, taskPlanPrompt, implementFilePrompt, reviewPrompt, repairPrompt, ARCHITECTURE_SCHEMA, TASK_PLAN_SCHEMA, GEN_SCHEMA, REVIEW_SCHEMA } from './prompts.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -88,88 +88,82 @@ export async function planTask(base44: any, project: any, message: string) {
   return { task, plan };
 }
 
-// ─── Step 3: Implement the task ───
-// Reads existing files, generates new/modified content via DeepSeek, commits to GitHub.
-export async function implementTask(base44: any, task: any, project: any, ghToken: string) {
+// ─── Step 3: Implement ONE file of the task ───
+// The pipeline calls this once per impacted file, so each request stays well inside the time limit and
+// every finished file is committed right away — an interrupted build resumes from the next unwritten file.
+export async function implementFile(base44: any, task: any, project: any, ghToken: string, path: string) {
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
 
   const branch = project.branch || 'main';
   const targets = (task.plan?.impacted_files || []).filter((f: any) => f.action !== 'delete');
-  if (!targets.length) return { files: [], commit_sha: null };
+  const target = targets.find((t: any) => t.path === path);
+  if (!target) throw new Error(`${path} is not part of this task's plan.`);
 
   await updateTask(base44, task.id, { status: 'implementing' });
 
-  // Read existing files that will be modified
-  const existingPaths = targets.filter((t: any) => t.action === 'modify').map((t: any) => t.path);
-  const existing = existingPaths.length
-    ? await readRepoFiles(ghToken, project.repo_full_name, branch)
-    : [];
+  // The file's current version plus the files already written in this task, for consistency.
+  const writtenPaths = (task.changes || [])
+    .filter((c: any) => c.status === 'pushed' && c.path !== path)
+    .map((c: any) => c.path);
+  const [current, written] = await Promise.all([
+    readFile(ghToken, project.repo_full_name, branch, path),
+    readFiles(ghToken, project.repo_full_name, branch, writtenPaths.slice(0, 12)),
+  ]);
 
-  // All paths in the project for context
   const allPaths = [...new Set([
     ...(project.file_index || []).map((f: any) => f.path),
     ...(project.files || []).map((f: any) => f.path),
     ...targets.map((t: any) => t.path),
   ])];
 
-  const res = await callDeepSeek(
-    implementPrompt(
-      project,
-      project.architecture,
-      targets.map((t: any) => ({ path: t.path, summary: t.summary, action: t.action })),
-      allPaths,
-      existing.filter((f: any) => existingPaths.includes(f.path)),
-      task.request,
-    ),
-    GEN_SCHEMA,
-  );
-
-  const generated = (res.files || [])
-    .map((f: any) => ({ path: String(f?.path || '').trim(), content: String(f?.content ?? '') }))
-    .filter((f: any) => f.path && f.content.trim());
-
-  if (!generated.length) throw new Error('The AI returned no file contents. Retrying may help.');
-
-  const message = generated.length === 1
-    ? `Update ${generated[0].path}`
-    : `Update ${generated.length} files: ${generated.map((f: any) => f.path).join(', ')}`;
-  const sha = await commitFiles(ghToken, project.repo_full_name, branch, generated, message);
-
-  // Update task changes
-  const changes = generated.map((f: any) => ({
-    path: f.path,
-    action: targets.find((t: any) => t.path === f.path)?.action || 'modify',
-    status: 'pushed',
-    summary: targets.find((t: any) => t.path === f.path)?.summary || '',
+  const raw = await callDeepSeek(implementFilePrompt({
+    project,
+    architecture: project.architecture,
+    target,
+    plan: task.plan,
+    allPaths,
+    current,
+    written,
+    instruction: task.request,
   }));
+  const content = stripFences(String(raw || ''));
+  if (!content.trim()) throw new Error(`The AI returned an empty ${path}.`);
 
-  // Merge with project files
+  const sha = await commitFiles(ghToken, project.repo_full_name, branch, [{ path, content }], `${current === null ? 'Add' : 'Update'} ${path}`);
+
+  const changes = (task.changes || []).some((c: any) => c.path === path)
+    ? task.changes.map((c: any) => (c.path === path ? { ...c, status: 'pushed' } : c))
+    : [...(task.changes || []), { path, action: target.action, status: 'pushed', summary: target.summary || '' }];
+  const remaining = targets.filter((t: any) => !changes.some((c: any) => c.path === t.path && c.status === 'pushed')).length;
+
   const merged = new Map((project.files || []).map((f: any) => [f.path, f]));
-  generated.forEach((f: any) => merged.set(f.path, { path: f.path, status: 'pushed' }));
-
+  merged.set(path, { path, status: 'pushed' });
   await base44.entities.CodeProject.update(project.id, {
     files: [...merged.values()],
     last_commit_sha: sha,
     status: 'generating',
   });
 
-  await updateTask(base44, task.id, { changes, commit_sha: sha, status: 'reviewing' });
+  await updateTask(base44, task.id, { changes, commit_sha: sha, status: remaining ? 'implementing' : 'reviewing' });
 
-  return { files: generated, commit_sha: sha };
+  return { path, commit_sha: sha, remaining };
+}
+
+// The model sometimes wraps a file in ```lang fences despite instructions.
+function stripFences(text: string) {
+  const m = text.trim().match(/^```[\w.+-]*\s*\n([\s\S]*?)\n?```$/);
+  return m ? m[1] : text;
 }
 
 // ─── Step 4: Review the changes ───
-// Reads the committed diff and uses DeepSeek to check for issues.
+// Reads every file this task wrote (each was its own commit) and uses DeepSeek to check for issues.
 export async function reviewTask(base44: any, task: any, project: any, ghToken: string) {
-  if (!task.commit_sha) return { verdict: 'approve', issues: [], summary: 'No changes to review.' };
+  const paths = (task.changes || []).filter((c: any) => c.status === 'pushed').map((c: any) => c.path);
+  if (!paths.length) return { verdict: 'approve', issues: [], summary: 'No changes to review.' };
 
   await updateTask(base44, task.id, { status: 'reviewing' });
 
-  // Get the diff from GitHub
-  const diffFiles = await getCommitDiff(ghToken, project.repo_full_name, task.commit_sha);
-  const changedFiles = (diffFiles || [])
-    .filter((f: any) => f.status !== 'removed')
-    .map((f: any) => ({ path: f.filename, content: f.patch || '' }));
+  const changedFiles = await readFiles(ghToken, project.repo_full_name, project.branch || 'main', paths.slice(0, 12));
 
   if (!changedFiles.length) {
     await updateTask(base44, task.id, { review: { verdict: 'approve', issues: [], summary: 'No reviewable changes.' } });
@@ -207,7 +201,8 @@ export async function repairTask(base44: any, task: any, project: any, ghToken: 
 
   // Read the current state of the files that have issues
   const allFiles = await readRepoFiles(ghToken, project.repo_full_name, branch);
-  const affected = allFiles.filter((f: any) => issuePaths.includes(f.path) || issuePaths.length === 0);
+  // Only the files the review flagged, a couple at a time, so the fix fits in one AI response.
+  const affected = allFiles.filter((f: any) => issuePaths.includes(f.path)).slice(0, 2);
 
   if (!affected.length) {
     await updateTask(base44, task.id, { status: 'completed' });

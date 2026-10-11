@@ -3,7 +3,7 @@ import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, commitFiles, readRepoFiles, getRepo, addDeployKey, addWebhook } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, triggerBuild, listDeploys, getDeploy } from './netlify.ts';
 import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt } from './prompts.ts';
-import { inspectRepo, planTask, implementTask, reviewTask, repairTask, checkPermission } from './orchestrator.ts';
+import { inspectRepo, planTask, implementFile, reviewTask, repairTask, checkPermission } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 
 // Code builder: GitHub repo → AI-written files committed → Netlify project linked to the repo → build → live URL.
@@ -296,17 +296,18 @@ export default async function(req) {
 
       case 'get_task': {
         if (!body.task_id) return fail('Task ID required');
-        const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
         const task = page.items?.[0];
         if (!task) return fail('Task not found', 404);
         return Response.json({ task });
       }
 
-      case 'implement_task': {
+      // Writes and commits ONE file of the task — the pipeline calls this per file.
+      case 'implement_file': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
-        if (!body.task_id) return fail('Task ID required');
-        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        if (!body.task_id || !body.path) return fail('Task ID and file path required');
+        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
         const task = taskPage.items?.[0];
         if (!task) return fail('Task not found', 404);
         const { token } = await githubAuth(base44, user.id);
@@ -323,8 +324,7 @@ export default async function(req) {
           return Response.json({ needs_permission: true, permission_request: { connector: 'GitHub', action: 'Commit and push code', reason: 'Writing changes to your repository requires permission.', scope: 'repo:contents' } });
         }
 
-        const result = await implementTask(base44, task, project, token);
-        return Response.json(result);
+        return Response.json(await implementFile(base44, task, project, token, body.path));
       }
 
       case 'review_task': {
