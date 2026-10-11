@@ -47,12 +47,17 @@ export default async function(req) {
       return Response.json({ error: 'No access token received from provider' }, { status: 400 });
     }
 
+    // Direct-OAuth providers (e.g. Netlify) use the token with their REST API, not MCP tools,
+    // so tool discovery is skipped and the connection is marked connected regardless.
+    const directOAuth = !!clientInfo.direct_oauth;
     let tools = [];
     let toolError = '';
-    try {
-      tools = await mcpListTools(session.provider_url, tokenResponse.access_token);
-    } catch (e) {
-      toolError = e.message;
+    if (!directOAuth) {
+      try {
+        tools = await mcpListTools(session.provider_url, tokenResponse.access_token);
+      } catch (e) {
+        toolError = e.message;
+      }
     }
 
     const connection = await base44.asServiceRole.entities.ConnectorConnection.create({
@@ -63,8 +68,8 @@ export default async function(req) {
       description: session.description,
       favicon_url: session.favicon_url,
       category: session.category,
-      status: toolError ? 'error' : 'connected',
-      error_message: toolError ? `Signed in, but the server rejected tool discovery: ${toolError}` : '',
+      status: (!directOAuth && toolError) ? 'error' : 'connected',
+      error_message: (!directOAuth && toolError) ? `Signed in, but the server rejected tool discovery: ${toolError}` : '',
       auth_type: 'oauth',
       tools,
       permission_mode: 'ask',
@@ -88,7 +93,7 @@ export default async function(req) {
 
     await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: 'completed' });
 
-    if (toolError) {
+    if (!directOAuth && toolError) {
       if (catalogId) await recordFailure(base44, catalogId, toolError);
       return Response.json({ success: false, connection_id: connection.id, error: `Signed in to ${session.display_name}, but its server rejected tool discovery: ${toolError}` });
     }
