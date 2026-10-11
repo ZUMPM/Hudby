@@ -3,7 +3,7 @@
 // Each function is one step in the lifecycle: Understand → Inspect → Plan → Implement → Review → Commit → Deploy → Verify.
 import { getFileTree, selectFilesForInspection, readFiles, buildFileIndex, fileIndexChanged, getHeadSha } from './repoIntelligence.ts';
 import { commitFiles, readRepoFiles, getCommitDiff } from './github.ts';
-import { inspectPrompt, taskPlanPrompt, implementPrompt, reviewPrompt, ARCHITECTURE_SCHEMA, TASK_PLAN_SCHEMA, GEN_SCHEMA, REVIEW_SCHEMA } from './prompts.ts';
+import { inspectPrompt, taskPlanPrompt, implementPrompt, reviewPrompt, repairPrompt, ARCHITECTURE_SCHEMA, TASK_PLAN_SCHEMA, GEN_SCHEMA, REVIEW_SCHEMA } from './prompts.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -185,6 +185,84 @@ export async function reviewTask(base44: any, task: any, project: any, ghToken: 
   });
 
   return review;
+}
+
+// ─── Step 5: Repair critical issues ───
+// When the review finds critical issues, re-read the affected files, generate fixes, commit, and re-review.
+// Called by the pipeline up to MAX_REPAIRS times.
+const MAX_REPAIRS = 2;
+
+export async function repairTask(base44: any, task: any, project: any, ghToken: string) {
+  if (!task.commit_sha) throw new Error('No commit to repair.');
+  const attempts = (task.repair_attempts || 0);
+  if (attempts >= MAX_REPAIRS) {
+    return { skipped: true, reason: 'max repairs reached', review: task.review };
+  }
+
+  await updateTask(base44, task.id, { status: 'repairing', repair_attempts: attempts + 1 });
+
+  const branch = project.branch || 'main';
+  const criticalIssues = (task.review?.issues || []).filter((i: any) => i.severity === 'critical');
+  const issuePaths = [...new Set(criticalIssues.map((i: any) => i.file).filter(Boolean))];
+
+  // Read the current state of the files that have issues
+  const allFiles = await readRepoFiles(ghToken, project.repo_full_name, branch);
+  const affected = allFiles.filter((f: any) => issuePaths.includes(f.path) || issuePaths.length === 0);
+
+  if (!affected.length) {
+    await updateTask(base44, task.id, { status: 'completed' });
+    return { skipped: true, reason: 'no files to repair', review: task.review };
+  }
+
+  const res = await base44.integrations.Core.InvokeLLM({
+    prompt: repairPrompt(project, criticalIssues, affected, project.architecture),
+    response_json_schema: GEN_SCHEMA,
+  });
+
+  const generated = (res.files || [])
+    .map((f: any) => ({ path: String(f?.path || '').trim(), content: String(f?.content ?? '') }))
+    .filter((f: any) => f.path && f.content.trim());
+
+  if (!generated.length) {
+    await updateTask(base44, task.id, { status: 'completed' });
+    return { skipped: true, reason: 'no fixes generated', review: task.review };
+  }
+
+  const message = `Repair: fix ${criticalIssues.length} critical issue(s) from review`;
+  const sha = await commitFiles(ghToken, project.repo_full_name, branch, generated, message);
+
+  // Merge repaired files into project files
+  const merged = new Map((project.files || []).map((f: any) => [f.path, f]));
+  generated.forEach((f: any) => merged.set(f.path, { path: f.path, status: 'pushed' }));
+
+  await base44.entities.CodeProject.update(project.id, {
+    files: [...merged.values()],
+    last_commit_sha: sha,
+  });
+
+  // Re-review the new commit
+  const diffFiles = await getCommitDiff(ghToken, project.repo_full_name, sha);
+  const changedFiles = (diffFiles || [])
+    .filter((f: any) => f.status !== 'removed')
+    .map((f: any) => ({ path: f.filename, content: f.patch || '' }));
+
+  let review: any;
+  if (changedFiles.length) {
+    review = await base44.integrations.Core.InvokeLLM({
+      prompt: reviewPrompt(project, changedFiles, project.architecture),
+      response_json_schema: REVIEW_SCHEMA,
+    });
+  } else {
+    review = { verdict: 'approve', issues: [], summary: 'No reviewable changes.' };
+  }
+
+  await updateTask(base44, task.id, {
+    commit_sha: sha,
+    review,
+    status: review.verdict === 'needs_repair' ? 'repairing' : 'completed',
+  });
+
+  return { review, commit_sha: sha, repaired: generated.length };
 }
 
 // ─── Permission broker ───

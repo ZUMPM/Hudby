@@ -948,3 +948,30 @@ Check for:
 Return JSON with verdict (approve or needs_repair), issues array, and a summary.
 Only set verdict to "needs_repair" for critical issues that would break the build or core functionality.`;
 }
+
+// ─── Repair prompt ───
+// Given the review issues and the current file contents, fix the critical issues.
+export function repairPrompt(project: any, issues: any[], fileContents: { path: string; content: string }[], architecture: any) {
+  const files = fileContents.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
+  const arch = architecture ? `ARCHITECTURE: ${architecture.framework || 'unknown'}, packages: ${(architecture.packages || []).join(', ')}` : '';
+  const issueList = issues.map((i) => `- [${i.severity}] ${i.file}: ${i.description}`).join('\n');
+  return `${MASTER_PROMPT}You are Hudby's repair engine. The code review found critical issues that must be fixed before deployment.
+
+PROJECT: ${project.title}
+FRAMEWORK: ${project.framework || 'Static HTML/CSS/JS'}
+${arch}
+
+REVIEW ISSUES:
+${issueList}
+
+CURRENT FILE CONTENTS:
+${files}
+
+Fix every critical issue listed above. Return the COMPLETE updated content of each file that needs changes.
+Rules:
+- Return the full file content — never a stub, placeholder, or "rest unchanged" comment.
+- Fix only the issues identified — do not rewrite working code unnecessarily.
+- Keep all references between files consistent (imports, exports, ids, class names, function names).
+- Ensure the build will succeed: no broken imports, no syntax errors, no missing dependencies.
+Return JSON {files: [{path, content}]} with every file that was modified.`;
+}

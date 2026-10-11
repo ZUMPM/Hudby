@@ -3,7 +3,7 @@ import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, commitFiles, readRepoFiles, getRepo, addDeployKey, addWebhook } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, triggerBuild, listDeploys, getDeploy } from './netlify.ts';
 import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt } from './prompts.ts';
-import { inspectRepo, planTask, implementTask, reviewTask, checkPermission } from './orchestrator.ts';
+import { inspectRepo, planTask, implementTask, reviewTask, repairTask, checkPermission } from './orchestrator.ts';
 
 // Code builder: GitHub repo → AI-written files committed → Netlify project linked to the repo → build → live URL.
 // Every step reads/writes the CodeProject record, so a failed run can resume where it stopped.
@@ -340,6 +340,20 @@ export default async function(req) {
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
         const review = await reviewTask(base44, task, project, token);
         return Response.json(review);
+      }
+
+      case 'repair_task': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!body.task_id) return fail('Task ID required');
+        const taskPage = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id }, { limit: 1 });
+        const task = taskPage.items?.[0];
+        if (!task) return fail('Task not found', 404);
+        if (!task.review || task.review.verdict !== 'needs_repair') return fail('Task does not need repair');
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const result = await repairTask(base44, task, project, token);
+        return Response.json(result);
       }
 
       case 'resolve_permission': {

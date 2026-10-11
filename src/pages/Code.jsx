@@ -5,7 +5,7 @@ import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeConnectorsDropdown from "@/components/code/CodeConnectorsDropdown";
-import { codeBuilder, orchestrate, pendingFiles } from "@/lib/codePipeline";
+import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 
 export default function Code() {

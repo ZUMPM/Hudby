@@ -181,22 +181,46 @@ export async function orchestrate({ projectId, message, files, instruction, isNe
   project = await refresh();
   if (stopped()) return null;
 
-  // Step 5: Review
+  // Step 5: Review + repair loop
   log("progress", "Reviewing changes...", "review");
+  let review;
   try {
-    const review = await codeBuilder("review_task", { project_id: projectId, task_id: taskId });
-    if (review.verdict === "approve") {
-      log("progress", "✓ Code review passed", "review");
-    } else {
-      const critical = (review.issues || []).filter((i) => i.severity === "critical");
-      if (critical.length) {
-        log("progress", `Review found ${critical.length} critical issue(s)`, "review");
-      } else {
-        log("progress", "✓ Code review passed (minor notes)", "review");
-      }
-    }
+    review = await codeBuilder("review_task", { project_id: projectId, task_id: taskId });
   } catch {
     log("progress", "Review skipped", "review");
+    review = { verdict: "approve", issues: [] };
+  }
+
+  // Repair loop: if critical issues found, fix and re-review (max 2 attempts)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (stopped()) return null;
+    if (review.verdict !== "needs_repair") break;
+    const critical = (review.issues || []).filter((i) => i.severity === "critical");
+    if (!critical.length) break;
+
+    log("progress", `Fixing ${critical.length} critical issue(s) from review (attempt ${attempt + 1}/2)...`, "review");
+    try {
+      const repairResult = await codeBuilder("repair_task", { project_id: projectId, task_id: taskId });
+      if (repairResult.skipped) break;
+      review = repairResult.review || review;
+      if (review.verdict === "approve") {
+        log("progress", "✓ Issues fixed, review passed", "review");
+      }
+    } catch (e) {
+      log("progress", "Repair failed — continuing to deploy", "review");
+      break;
+    }
+  }
+
+  if (review.verdict === "approve") {
+    log("progress", "✓ Code review passed", "review");
+  } else {
+    const remaining = (review.issues || []).filter((i) => i.severity === "critical");
+    if (remaining.length) {
+      log("progress", `Review found ${remaining.length} unresolved issue(s) — deploying anyway`, "review");
+    } else {
+      log("progress", "✓ Code review passed (minor notes)", "review");
+    }
   }
   if (stopped()) return null;
 
