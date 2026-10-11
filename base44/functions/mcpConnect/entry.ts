@@ -88,8 +88,8 @@ export default async function(req) {
       if (nfClientId && nfClientSecret) {
         const nfMetadata = {
           issuer: 'https://app.netlify.com',
-          authorization_endpoint: 'https://app.netlify.com/oauth/authorize',
-          token_endpoint: 'https://app.netlify.com/oauth/token',
+          authorization_endpoint: 'https://app.netlify.com/authorize',
+          token_endpoint: 'https://api.netlify.com/oauth/token',
           token_endpoint_auth_methods_supported: ['client_secret_post'],
         };
         const codeVerifier = generateCodeVerifier();
