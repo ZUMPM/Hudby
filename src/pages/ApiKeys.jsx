@@ -106,7 +106,7 @@ export default function ApiKeys() {
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">API Keys</h1>
-            <p className="hudby-muted mt-1 text-[13.5px]">Create keys to use the Echo AI API in your applications</p>
+            <p className="hudby-muted mt-1 text-[13.5px]">Create keys to use the Hudby API in your applications</p>
           </div>
           <motion.button
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
@@ -186,7 +186,7 @@ export default function ApiKeys() {
             </div>
             <h3 className="hudby-text-bright text-[15px] font-semibold">No API keys yet</h3>
             <p className="hudby-muted mt-1 max-w-sm text-[13px]">
-              Create your first API key to start using the Echo AI API.
+              Create your first API key to start using the Hudby API.
             </p>
             <motion.button
               whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
@@ -232,7 +232,7 @@ export default function ApiKeys() {
           {showCreate && (
             <Dialog onClose={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }}>
               <h3 className="hudby-text-bright text-[16px] font-semibold">Create new API key</h3>
-              <p className="hudby-muted mt-1 text-[13px]">Configure your key, then use it to call the Echo AI API.</p>
+              <p className="hudby-muted mt-1 text-[13px]">Configure your key, then use it to call the Hudby API.</p>
 
               {/* Key name */}
               <div className="mt-5">

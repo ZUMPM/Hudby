@@ -78,7 +78,7 @@ export default function CodeChatPanel({
             </h3>
             <p className="hudby-muted mt-1.5 max-w-[260px] text-[13px] leading-relaxed">
               {canBuild
-                ? "Describe a website or app and Echo AI will build, commit, and deploy it for you."
+                ? "Describe a website or app and Hudby will build, commit, and deploy it for you."
                 : "Connect GitHub and a hosting provider to start building apps."}
             </p>
             {canBuild && (
@@ -141,7 +141,7 @@ export default function CodeChatPanel({
           )}
         </div>
         <p className="hudby-muted mt-1.5 px-1 text-[10.5px]">
-          Echo AI builds real apps in your GitHub, deployed to your hosting provider.
+          Hudby builds real apps in your GitHub, deployed to your hosting provider.
         </p>
       </div>
     </div>

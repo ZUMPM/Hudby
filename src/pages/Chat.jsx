@@ -13,7 +13,7 @@ import SuggestionCards from "@/components/hudby/SuggestionCards";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 
 const SYSTEM_PROMPT =
-  "You are Echo AI, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
+  "You are Hudby, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
 
 export default function Chat() {
   const [input, setInput] = useState("");
@@ -354,7 +354,7 @@ export default function Chat() {
                   className="mt-6 text-[14px] font-light"
                   style={{ color: "#a0a0a0", letterSpacing: "0.02em" }}
                 >
-                  Welcome to Echo AI
+                  Welcome to Hudby
                 </motion.p>
                 <motion.h1
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
@@ -450,7 +450,7 @@ export default function Chat() {
             busy={busy}
             modelId={modelId}
             onModelChange={setModelId}
-            placeholder={hasChat ? "Reply to Echo..." : "Ask AI anything or write your request..."}
+            placeholder={hasChat ? "Reply to Hudby..." : "Ask AI anything or write your request..."}
           />
         </div>
       </div>

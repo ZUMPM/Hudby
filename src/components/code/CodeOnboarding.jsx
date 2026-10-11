@@ -11,7 +11,7 @@ export default function CodeOnboarding({ connections, onConnected }) {
     {
       id: "github",
       label: "Connect GitHub",
-      description: "Echo AI creates a repository in your GitHub account to store your project's code.",
+      description: "Hudby creates a repository in your GitHub account to store your project's code.",
       icon: Github,
       done: githubConnected,
       providerId: "github",
@@ -19,7 +19,7 @@ export default function CodeOnboarding({ connections, onConnected }) {
     {
       id: "netlify",
       label: "Connect Netlify",
-      description: "Connect Netlify so Echo AI can deploy your app to a live URL automatically.",
+      description: "Connect Netlify so Hudby can deploy your app to a live URL automatically.",
       icon: Cloud,
       done: netlifyConnected,
       providerId: "netlify",
@@ -50,7 +50,7 @@ export default function CodeOnboarding({ connections, onConnected }) {
           </motion.div>
           <h2 className="hudby-text-bright text-[24px] font-semibold tracking-tight">Ready to build</h2>
           <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
-            Your services are connected. Describe what you want to build in the chat panel and Echo AI will
+            Your services are connected. Describe what you want to build in the chat panel and Hudby will
             create a GitHub repository, generate your application, and deploy it live.
           </p>
           <div className="mt-8 flex items-center justify-center gap-3">
@@ -93,7 +93,7 @@ export default function CodeOnboarding({ connections, onConnected }) {
         <div className="mb-6 text-center">
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Complete setup to start building</h2>
           <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
-            Connect these services so Echo AI can create repositories and deploy your apps.
+            Connect these services so Hudby can create repositories and deploy your apps.
           </p>
         </div>
 

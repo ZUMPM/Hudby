@@ -124,7 +124,7 @@ export default function AuthModal() {
           <div className="drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]">
             <HudbyLogo size={44} animated glow />
           </div>
-          <h1 className="hudby-text-bright mt-4 text-[20px] font-semibold tracking-tight">Echo AI</h1>
+          <h1 className="hudby-text-bright mt-4 text-[20px] font-semibold tracking-tight">Hudby</h1>
           <p className="hudby-muted mt-1 text-[13px]">{SUBTITLES[mode]}</p>
         </div>
 
