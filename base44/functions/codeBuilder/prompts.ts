@@ -1084,6 +1084,48 @@ Return JSON with verdict (approve or needs_repair), issues array, and a summary.
 Only set verdict to "needs_repair" for critical issues that would break the build or core functionality.`;
 }
 
+// ─── Code mode (pure code, no deploy) ───
+// The user describes what they want and the AI writes complete, working code.
+// No GitHub, no Netlify — just code the user can preview and edit.
+export const CODE_MODE_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string', description: '1-2 sentences to the user about what was built or changed' },
+    files: {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      path: { type: 'string' },
+      content: { type: 'string' },
+    },
+  },
+    description: 'Only the files created or modified, each with COMPLETE content',
+},
+  },
+};
+
+export function codeModePrompt(message: string, files: { path: string; content: string }[]) {
+  const current = files.length
+    ? `CURRENT FILES:\n${files.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n')}\n\n`
+    : '';
+  return `${CODE_PROMPT}You are Hudby's code assistant in pure-code mode. The user describes what they want and you write complete, working code. No deployment, no GitHub, no hosting — just code the user can preview, edit, and ask you to fix.
+
+${current}USER REQUEST: "${message}"
+
+Rules:
+- For web projects, write HTML + CSS + JavaScript. Include Tailwind CSS via CDN: <script src="https://cdn.tailwindcss.com"></script> in the <head>.
+- Return the COMPLETE content of every file that was created or modified — never stubs, placeholders, or "rest unchanged" comments.
+- Every button, form, link, and interaction must actually work. No fake success messages or placeholder actions.
+- Responsive, accessible, polished spacing, colors, and typography.
+- Keep each file under ~500 lines. Split into multiple files when it makes sense (index.html, styles.css, app.js).
+- If the user asks to fix or change something, return only the files that changed, with their full updated content.
+
+Return JSON:
+- reply: 1-2 sentences to the user about what you built or changed
+- files: array of {path, content} — only the files created or modified, each with COMPLETE content`;
+}
+
 // ─── Repair prompt ───
 // Given the review issues and the current file contents, fix the critical issues.
 export function repairPrompt(project: any, issues: any[], fileContents: { path: string; content: string }[], architecture: any) {

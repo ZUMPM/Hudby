@@ -6,6 +6,9 @@ import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeConnectorsDropdown from "@/components/code/CodeConnectorsDropdown";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
+import CodeModeSwitcher from "@/components/code/CodeModeSwitcher";
+import CodeModeChat from "@/components/code/CodeModeChat";
+import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 
@@ -22,6 +25,13 @@ export default function Code() {
   const [mobileTab, setMobileTab] = useState("chat");
   const [selectedHosting, setSelectedHosting] = useState("netlify");
   const [permissionRequest, setPermissionRequest] = useState(null);
+  const [mode, setMode] = useState("builder");
+  const [codeFiles, setCodeFiles] = useState([]);
+  const [codeMessages, setCodeMessages] = useState([]);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [codeView, setCodeView] = useState("code");
+  const [activeFile, setActiveFile] = useState(null);
   const stopRef = useRef(false);
   const runRef = useRef(0);
   const messagesRef = useRef([]);
@@ -243,20 +253,58 @@ export default function Code() {
 
   const stop = () => { stopRef.current = true; };
 
+  // ─── Code mode (pure code, no deploy) ───
+  const handleCodeSend = async () => {
+    const prompt = codeInput.trim();
+    if (!prompt || codeBusy) return;
+    setCodeBusy(true);
+    setCodeInput("");
+    setCodeMessages((prev) => [...prev, { role: "user", text: prompt, timestamp: new Date().toISOString() }]);
+    try {
+      const res = await base44.functions.invoke("codeBuilder", {
+        action: "code_chat",
+        prompt,
+        files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
+      });
+      const newFiles = res.data?.files || [];
+      const map = new Map(codeFiles.map((f) => [f.path, f]));
+      newFiles.forEach((f) => map.set(f.path, f));
+      const merged = [...map.values()];
+      setCodeFiles(merged);
+      if (!activeFile && merged.length) setActiveFile(merged[0].path);
+      setCodeView("code");
+      setCodeMessages((prev) => [...prev, { role: "assistant", text: res.data?.reply || "Done.", timestamp: new Date().toISOString() }]);
+    } catch (e) {
+      setCodeMessages((prev) => [...prev, { role: "error", text: e?.message || "Something went wrong.", timestamp: new Date().toISOString() }]);
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
+  const handleEditFile = (path, content) => {
+    setCodeFiles((prev) => prev.map((f) => (f.path === path ? { ...f, content } : f)));
+  };
+
   return (
     <div className="flex h-full flex-col">
-      {/* Top bar — Projects + Connectors dropdowns */}
-      <div className="hudby-border flex items-center justify-end gap-1 border-b px-4 py-2">
-        <CodeProjectsDropdown
-          projects={projects}
-          activeProject={activeProject}
-          onSelect={selectProject}
-          onNew={newProject}
-          loading={loadingProjects}
-        />
+      {/* Top bar — mode switcher (far left) + Projects + Connectors */}
+      <div className="hudby-border flex items-center border-b px-4 py-2">
+        <CodeModeSwitcher mode={mode} onChange={setMode} />
+        <div className="flex-1" />
+        {mode === "builder" && (
+          <CodeProjectsDropdown
+            projects={projects}
+            activeProject={activeProject}
+            onSelect={selectProject}
+            onNew={newProject}
+            loading={loadingProjects}
+          />
+        )}
         <CodeConnectorsDropdown />
       </div>
 
+      {mode === "builder" && (
+        <>
       {/* Mobile tab switcher */}
       <div className="hudby-border flex border-b md:hidden">
         <button
@@ -333,6 +381,52 @@ export default function Code() {
           />
         </div>
       </div>
+        </>
+      )}
+
+      {/* Code mode — pure code generation, no deploy */}
+      {mode === "code" && (
+        <>
+          <div className="hudby-border flex border-b md:hidden">
+            <button
+              onClick={() => setMobileTab("chat")}
+              className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "chat" ? "hudby-text-bright" : "hudby-muted"}`}
+              style={mobileTab === "chat" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
+            >
+              <MessageSquare size={15} /> Chat
+            </button>
+            <button
+              onClick={() => setMobileTab("preview")}
+              className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
+              style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
+            >
+              <Eye size={15} /> Code
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1">
+            <div className={`w-full ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] md:shrink-0 lg:w-[400px]`}>
+              <CodeModeChat
+                messages={codeMessages}
+                input={codeInput}
+                setInput={setCodeInput}
+                onSubmit={handleCodeSend}
+                onStop={() => setCodeBusy(false)}
+                busy={codeBusy}
+              />
+            </div>
+            <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
+              <CodePlayground
+                files={codeFiles}
+                view={codeView}
+                setView={setCodeView}
+                activeFile={activeFile}
+                setActiveFile={setActiveFile}
+                onEditFile={handleEditFile}
+              />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

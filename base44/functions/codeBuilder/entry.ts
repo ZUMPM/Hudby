@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, commitFiles, readRepoFiles, getRepo, addDeployKey, addWebhook } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, triggerBuild, listDeploys, getDeploy } from './netlify.ts';
-import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt } from './prompts.ts';
+import { PLAN_SCHEMA, ROUTER_SCHEMA, GEN_SCHEMA, planPrompt, routerPrompt, genPrompt, CODE_MODE_SCHEMA, codeModePrompt } from './prompts.ts';
 import { inspectRepo, planTask, implementFile, reviewTask, repairTask, checkPermission } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 
@@ -374,6 +374,17 @@ export default async function(req) {
           error: approved ? '' : 'Permission denied by user.',
         });
         return Response.json({ approved });
+      }
+
+      // ─── Code mode (pure code, no deploy) ───
+      case 'code_chat': {
+        if (!body.prompt) return fail('Type a message first');
+        const files = Array.isArray(body.files) ? body.files : [];
+        const res = await callDeepSeek(codeModePrompt(body.prompt, files), CODE_MODE_SCHEMA, 'deepseek-v4-pro');
+        const cleanFiles = (res.files || [])
+          .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
+          .filter((f: any) => f.path && f.content.trim());
+        return Response.json({ files: cleanFiles, reply: res.reply || 'Done.' });
       }
 
       case 'list_projects': {
