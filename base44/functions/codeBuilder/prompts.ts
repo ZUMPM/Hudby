@@ -1122,7 +1122,7 @@ Rules:
 - If the user asks to fix or change something, return only the files that changed, with their full updated content.
 
 Return JSON:
-- reply: 1-2 sentences to the user about what you built or changed
+- reply: a VERY short message to the user (e.g. "Okay, writing the code..." or "Done — check the preview."). Max 12 words.
 - files: array of {path, content} — only the files created or modified, each with COMPLETE content`;
 }
 

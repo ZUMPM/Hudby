@@ -59,6 +59,14 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
                 <ChatMessage key={i} message={m} />
               ))}
             </AnimatePresence>
+            {busy && (
+              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
+                <div className="hudby-surface hudby-border flex items-center gap-2 rounded-2xl rounded-bl-md border px-3.5 py-2.5">
+                  <div className="h-3 w-3 animate-spin rounded-full border-2" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.2)", borderTopColor: "rgb(var(--hudby-accent-rgb))" }} />
+                  <span className="hudby-muted text-[13px]">Writing code...</span>
+                </div>
+              </motion.div>
+            )}
           </div>
         )}
       </div>

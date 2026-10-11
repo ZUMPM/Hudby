@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCircle, Search, ShieldCheck } from "lucide-react";
-import CodeProjectList from "./CodeProjectList";
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
@@ -48,17 +47,6 @@ export default function CodeChatPanel({
 
   return (
     <div className="hudby-border flex h-full flex-col border-r">
-      {/* Project list */}
-      <div className="hudby-border border-b">
-        <CodeProjectList
-          projects={projects}
-          activeId={activeProject?.id}
-          onSelect={onSelectProject}
-          onNew={onNewProject}
-          loading={loadingProjects}
-        />
-      </div>
-
       {/* Messages */}
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (

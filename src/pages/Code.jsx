@@ -261,19 +261,18 @@ export default function Code() {
     setCodeInput("");
     setCodeMessages((prev) => [...prev, { role: "user", text: prompt, timestamp: new Date().toISOString() }]);
     try {
-      const res = await base44.functions.invoke("codeBuilder", {
-        action: "code_chat",
+      const res = await codeBuilder("code_chat", {
         prompt,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
       });
-      const newFiles = res.data?.files || [];
+      const newFiles = res.files || [];
       const map = new Map(codeFiles.map((f) => [f.path, f]));
       newFiles.forEach((f) => map.set(f.path, f));
       const merged = [...map.values()];
       setCodeFiles(merged);
       if (!activeFile && merged.length) setActiveFile(merged[0].path);
       setCodeView("code");
-      setCodeMessages((prev) => [...prev, { role: "assistant", text: res.data?.reply || "Done.", timestamp: new Date().toISOString() }]);
+      setCodeMessages((prev) => [...prev, { role: "assistant", text: res.reply || "Done.", timestamp: new Date().toISOString() }]);
     } catch (e) {
       setCodeMessages((prev) => [...prev, { role: "error", text: e?.message || "Something went wrong.", timestamp: new Date().toISOString() }]);
     } finally {
