@@ -1,15 +1,16 @@
-// Connectors page — browse catalog, manage connections, handle OAuth callbacks
+// Connectors page — browse one-click catalog, manage connections, handle OAuth callbacks
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Plus, Loader2, Check, AlertCircle, Plug } from "lucide-react";
+import { Search, Plus, Loader2, Check, AlertCircle, Plug, Sparkles } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { CATALOG } from "@/lib/connectorCatalog";
 import ConnectorCard from "@/components/connectors/ConnectorCard";
 import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
-import AuditSummary from "@/components/connectors/AuditSummary";
-import { readinessOf } from "@/lib/connectorStatus";
+
+// One-click connectors: remote MCP server + OAuth sign-in (Connect → redirect, no keys).
+const ONE_CLICK = CATALOG.filter((p) => p.mcp_url && p.auth_type === "oauth");
 
 export default function Connectors() {
   const [tab, setTab] = useState("discover");
@@ -23,8 +24,6 @@ export default function Connectors() {
   const [authModal, setAuthModal] = useState(null); // { provider, authInfo }
   const [audits, setAudits] = useState({});
   const [isAdmin, setIsAdmin] = useState(false);
-  const [group, setGroup] = useState("all");
-  const [rechecking, setRechecking] = useState(false);
 
   const loadConnections = useCallback(async () => {
     setLoading(true);
@@ -87,9 +86,7 @@ export default function Connectors() {
   const connectionMap = {};
   connections.forEach((c) => { connectionMap[c.provider_id] = c; });
 
-  const filteredCatalog = CATALOG.filter((p) => {
-    if (group === "verified" && !audits[p.id]?.verified_at) return false;
-    if (group !== "all" && group !== "verified" && readinessOf(audits[p.id]) !== group) return false;
+  const filteredCatalog = ONE_CLICK.filter((p) => {
     const q = search.toLowerCase();
     if (!q) return true;
     return p.name.toLowerCase().includes(q) ||
@@ -150,6 +147,9 @@ export default function Connectors() {
     const data = res.data || res;
     if (data.authorization_url) {
       window.location.href = data.authorization_url;
+    } else if (data.success) {
+      loadConnections();
+      loadAudits();
     } else {
       throw new Error(data.error || "Failed to start OAuth flow");
     }
@@ -178,14 +178,6 @@ export default function Connectors() {
     setAuthModal(null);
     await loadAudits();
     if (provider) handleConnect(provider);
-  };
-
-  const runAudit = async () => {
-    setRechecking(true);
-    try {
-      await base44.functions.invoke("mcpAdmin", { action: "audit" });
-      await loadAudits();
-    } finally { setRechecking(false); }
   };
 
   return (
@@ -223,19 +215,26 @@ export default function Connectors() {
           )}
         </AnimatePresence>
 
+        {/* Switcher + search + add your own */}
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex gap-1.5">
-            <TabButton active={tab === "discover"} onClick={() => setTab("discover")} label="Discover" />
-            <TabButton active={tab === "yours"} onClick={() => setTab("yours")} label={`Yours${connections.length ? ` (${connections.length})` : ""}`} />
-          </div>
-          <div className="relative flex-1 sm:max-w-xs">
-            <Search size={14} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search integrations..."
-              className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
-            />
+          <Switcher tab={tab} setTab={setTab} yoursCount={connections.length} />
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:w-64 sm:flex-none">
+              <Search size={14} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search integrations..."
+                className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
+              />
+            </div>
+            <button
+              onClick={() => setShowCustom(true)}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
+              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.3)", color: "rgb(var(--hudby-accent-rgb))" }}
+            >
+              <Plus size={14} /> Add your own
+            </button>
           </div>
         </div>
 
@@ -245,16 +244,6 @@ export default function Connectors() {
             <p className="hudby-muted mt-3 text-[13px]">Loading connectors...</p>
           </div>
         ) : tab === "discover" ? (
-          <>
-          <AuditSummary
-            providers={CATALOG}
-            audits={audits}
-            group={group}
-            onGroup={setGroup}
-            isAdmin={isAdmin}
-            onRecheck={runAudit}
-            rechecking={rechecking}
-          />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredCatalog.map((provider) => (
               <ConnectorCard
@@ -271,19 +260,25 @@ export default function Connectors() {
             ))}
             {filteredCatalog.length === 0 && (
               <div className="col-span-full py-12 text-center">
-                <p className="hudby-muted text-[13px]">No integrations match your filters</p>
+                <p className="hudby-muted text-[13px]">No integrations match your search</p>
               </div>
             )}
           </div>
-          </>
         ) : (
           <div>
             <button
               onClick={() => setShowCustom(true)}
-              className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed py-3.5 text-[13px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
-              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.3)", color: "rgb(var(--hudby-accent-rgb))" }}
+              className="group mb-4 flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-all hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)" }}
             >
-              <Plus size={15} /> Add custom connector
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105" style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.15), rgba(var(--hudby-accent-deep-rgb),0.08))" }}>
+                <Sparkles size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <div className="flex-1">
+                <p className="hudby-text-bright text-[13.5px] font-semibold">Add custom connector</p>
+                <p className="hudby-muted mt-0.5 text-[12px]">Connect any MCP server with an access token or OAuth</p>
+              </div>
+              <Plus size={18} className="hudby-muted transition-colors group-hover:text-[rgb(var(--hudby-accent-rgb))]" />
             </button>
 
             {filteredConnections.length > 0 ? (
@@ -349,19 +344,37 @@ export default function Connectors() {
   );
 }
 
-function TabButton({ active, onClick, label }) {
+function Switcher({ tab, setTab, yoursCount }) {
+  const items = [
+    { key: "discover", label: "Discover" },
+    { key: "yours", label: "Yours", count: yoursCount },
+  ];
   return (
-    <button
-      onClick={onClick}
-      className={`rounded-lg px-4 py-2 text-[13px] font-medium transition-colors ${
-        active ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
-      }`}
-      style={active ? {
-        background: "rgba(var(--hudby-accent-rgb),0.1)",
-        boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.25)",
-      } : undefined}
-    >
-      {label}
-    </button>
+    <div className="inline-flex items-center gap-1 rounded-xl border p-1 hudby-surface-2 hudby-border">
+      {items.map((it) => {
+        const active = tab === it.key;
+        return (
+          <button
+            key={it.key}
+            onClick={() => setTab(it.key)}
+            className="relative rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors"
+            style={active ? { color: "rgb(var(--hudby-text-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
+          >
+            {active && (
+              <motion.span
+                layoutId="conn-switcher"
+                className="absolute inset-0 rounded-lg"
+                style={{ background: "rgba(var(--hudby-accent-rgb),0.12)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.25)" }}
+                transition={{ type: "spring", stiffness: 400, damping: 32 }}
+              />
+            )}
+            <span className="relative">
+              {it.label}
+              {it.count ? <span className="hudby-muted ml-1">{it.count}</span> : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

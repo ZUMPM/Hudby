@@ -1,25 +1,34 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Loader2, Globe, KeyRound, Link2 } from "lucide-react";
+import { X, Loader2, Globe, KeyRound, Link2, Sparkles, ShieldCheck } from "lucide-react";
+import SecretInput from "./SecretInput";
+
+const METHODS = [
+  { id: "token", label: "Access Token", icon: KeyRound, hint: "Paste a bearer token or API key" },
+  { id: "oauth", label: "OAuth", icon: Link2, hint: "Sign in through the provider — we discover tools automatically" },
+];
 
 export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnectToken }) {
-  const [tab, setTab] = useState("token"); // "token" | "oauth"
+  const [method, setMethod] = useState("token");
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [serverUrl, setServerUrl] = useState("");
   const [token, setToken] = useState("");
+  const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
+  const canSubmit = serverUrl.trim() && (method === "oauth" || token.trim());
+
   const handleConnect = async () => {
-    if (!serverUrl) { setError("Server URL is required"); return; }
+    if (!serverUrl.trim()) { setError("Server URL is required"); return; }
     setBusy(true); setError(null);
     try {
-      if (tab === "token") {
-        if (!token) { setError("Token is required"); setBusy(false); return; }
-        await onConnectToken({ server_url: serverUrl, token, display_name: name || "Custom Connector", description });
+      const label = name.trim() || "Custom Connector";
+      if (method === "token") {
+        if (!token.trim()) { setError("Access token is required"); setBusy(false); return; }
+        await onConnectToken({ server_url: serverUrl.trim(), token: token.trim(), display_name: label, description: description.trim() });
       } else {
-        await onConnectOAuth({ provider_url: serverUrl, display_name: name || "Custom Connector", description });
+        await onConnectOAuth({ provider_url: serverUrl.trim(), display_name: label, description: description.trim() });
       }
       onClose();
     } catch (e) {
@@ -42,42 +51,21 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
         >
           {/* Header */}
           <div className="hudby-border flex items-center justify-between border-b px-5 py-4">
-            <h2 className="hudby-text-bright text-[15px] font-semibold">Add Custom Connector</h2>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+                <Sparkles size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <h2 className="hudby-text-bright text-[15px] font-semibold">Add Custom Connector</h2>
+            </div>
             <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
               <X size={16} />
             </button>
           </div>
 
-          <div className="space-y-4 px-5 py-5">
-            {/* Tab switcher */}
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={() => setTab("token")}
-                className="flex items-center justify-center gap-1.5 rounded-lg border py-2 text-[12.5px] font-medium transition-all"
-                style={tab === "token" ? {
-                  borderColor: "rgb(var(--hudby-accent-rgb))",
-                  background: "rgba(var(--hudby-accent-rgb),0.08)",
-                  color: "rgb(var(--hudby-accent-rgb))",
-                } : { borderColor: "rgb(var(--hudby-border-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
-              >
-                <KeyRound size={13} /> Access Token
-              </button>
-              <button
-                onClick={() => setTab("oauth")}
-                className="flex items-center justify-center gap-1.5 rounded-lg border py-2 text-[12.5px] font-medium transition-all"
-                style={tab === "oauth" ? {
-                  borderColor: "rgb(var(--hudby-accent-rgb))",
-                  background: "rgba(var(--hudby-accent-rgb),0.08)",
-                  color: "rgb(var(--hudby-accent-rgb))",
-                } : { borderColor: "rgb(var(--hudby-border-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
-              >
-                <Link2 size={13} /> OAuth
-              </button>
-            </div>
-
+          <div className="hudby-scroll max-h-[72vh] space-y-4 overflow-y-auto px-5 py-5">
             {/* Display name */}
             <div>
-              <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Display Name</label>
+              <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Name</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -89,31 +77,60 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
             {/* Server URL */}
             <div>
               <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Server URL</label>
-              <div className="hudby-border hudby-surface-2 flex items-center rounded-lg border px-3">
+              <div className="hudby-border hudby-surface-2 flex items-center rounded-lg border px-3 focus-within:border-[rgb(var(--hudby-accent-rgb))]">
                 <Globe size={14} className="hudby-muted shrink-0" />
                 <input
                   value={serverUrl}
                   onChange={(e) => setServerUrl(e.target.value)}
                   placeholder="https://example.com/mcp"
-                  className="hudby-text hudby-surface-2 w-full bg-transparent px-2 py-2 text-[13px] focus:outline-none"
+                  className="hudby-text hudby-mono w-full bg-transparent px-2 py-2 text-[12.5px] focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Token (only for token tab) */}
-            {tab === "token" && (
+            {/* Auth method */}
+            <div>
+              <label className="hudby-muted mb-1.5 block text-[11.5px] font-medium">Authentication</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {METHODS.map((m) => {
+                  const Icon = m.icon;
+                  const active = method === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => setMethod(m.id)}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border py-2 text-[12.5px] font-medium transition-all"
+                      style={active ? {
+                        borderColor: "rgba(var(--hudby-accent-rgb),0.5)",
+                        background: "rgba(var(--hudby-accent-rgb),0.08)",
+                        color: "rgb(var(--hudby-accent-rgb))",
+                      } : { borderColor: "rgb(var(--hudby-border-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
+                    >
+                      <Icon size={13} /> {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="hudby-muted mt-1.5 text-[10.5px] leading-relaxed">
+                {METHODS.find((m) => m.id === method).hint}
+              </p>
+            </div>
+
+            {/* Secret (token method only) */}
+            {method === "token" && (
               <div>
                 <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Access Token</label>
-                <textarea
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste your bearer token here..."
-                  rows={3}
-                  className="hudby-border hudby-surface-2 hudby-text hudby-mono w-full rounded-lg border px-3 py-2 text-[12px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
-                />
-                <p className="hudby-muted mt-1 text-[10.5px] leading-relaxed">
-                  The token is stored securely on the backend and never exposed to the browser after saving.
-                </p>
+                <SecretInput value={token} onChange={setToken} placeholder="Paste your bearer token or API key..." />
+              </div>
+            )}
+
+            {/* OAuth hint */}
+            {method === "oauth" && (
+              <div className="flex gap-2 rounded-lg border p-3 text-[11.5px] leading-relaxed" style={{
+                borderColor: "rgba(var(--hudby-accent-rgb),0.2)", background: "rgba(var(--hudby-accent-rgb),0.04)", color: "rgb(var(--hudby-text-rgb))",
+              }}>
+                <ShieldCheck size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                <span>We'll probe the server and redirect you to sign in. For public servers needing no auth, tools are discovered instantly.</span>
               </div>
             )}
 
@@ -131,9 +148,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
             {/* Error */}
             {error && (
               <div className="rounded-lg border p-2.5 text-[12px]" style={{
-                borderColor: "rgba(var(--hudby-danger-rgb),0.3)",
-                background: "rgba(var(--hudby-danger-rgb),0.06)",
-                color: "rgb(var(--hudby-danger-rgb))",
+                borderColor: "rgba(var(--hudby-danger-rgb),0.3)", background: "rgba(var(--hudby-danger-rgb),0.06)", color: "rgb(var(--hudby-danger-rgb))",
               }}>
                 {error}
               </div>
@@ -142,7 +157,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
             {/* Connect button */}
             <button
               onClick={handleConnect}
-              disabled={busy || !serverUrl}
+              disabled={busy || !canSubmit}
               className="flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-[13px] font-semibold text-white transition-all disabled:opacity-50"
               style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
             >
