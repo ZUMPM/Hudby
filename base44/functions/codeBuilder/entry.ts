@@ -4,7 +4,7 @@ import { createRepo, ensureInitialized, getRepo, addDeployKey, addWebhook, empty
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys } from './netlify.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeployments } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
-import { planTask, implementFile } from './orchestrator.ts';
+import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
@@ -351,6 +351,25 @@ export default async function(req) {
         return Response.json(result);
       }
 
+      // Writes ALL remaining files in one AI call and commits them together — far faster and cheaper than per-file.
+      case 'implement_all': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        const task = await loadTask();
+        if (!task) return fail('Task not found', 404);
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        const modelKey = body.model || 'deepseek-flash';
+        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds);
+        if (result.usage && hasTokens(result.usage)) {
+          try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        }
+        return Response.json(result);
+      }
+
       // One commit without [skip netlify] — this GitHub push is what the hosting provider deploys.
       case 'publish': {
         const project = await loadProject();
@@ -382,10 +401,12 @@ export default async function(req) {
           const cfAuth = await cloudflareAuth(base44, user.id);
           if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
           const deploys = await listPagesDeployments(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name);
-          const d = (deploys || []).find((x: any) => {
+          const matched = (deploys || []).find((x: any) => {
             const hash = String(x.deployment_trigger?.metadata?.commit_hash || '');
-            return hash === sha || (hash.length >= 7 && sha.startsWith(hash.slice(0, 7)));
+            return hash && (hash === sha || (hash.length >= 7 && sha.startsWith(hash.slice(0, 7))));
           });
+          // Fallback to the most recent deployment when the commit hash field is missing or differently named.
+          const d = matched || (deploys || [])[0];
           if (!d) return Response.json({ status: 'waiting' });
           const stage = String(d.latest_stage?.status || '').toLowerCase();
           if (stage === 'success') {

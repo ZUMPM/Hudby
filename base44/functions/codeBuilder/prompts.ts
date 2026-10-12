@@ -65,6 +65,37 @@ Write the complete, working file: real handlers, no placeholders. Keep what stil
 Output only the file content, no markdown fences.`;
 }
 
+// Writes ALL files for a task in one call — reuses the Code Index's single-call approach.
+// Far faster and cheaper than one call per file. Returns JSON { files: [{path, content}] }.
+export function implementAllPrompt({ project, targets, allPaths, currentFiles, instruction, connectorContext = '' }: {
+  project: any;
+  targets: { path: string; summary?: string }[];
+  allPaths: string[];
+  currentFiles: { path: string; content: string }[];
+  instruction: string;
+  connectorContext?: string;
+}) {
+  const fileList = targets.map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
+  const current = currentFiles.length
+    ? `\nExisting files in the repo (keep what still applies, modify what needs changing):\n${currentFiles.map((f) => `--- ${f.path} ---\n${f.content.slice(0, 5000)}`).join('\n\n')}\n`
+    : '';
+  return `Write every file for the project "${project.title}".
+${connectorContext ? `${connectorContext}\n` : ''}Stack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+Request: "${instruction}"
+Files to write (create or replace):
+${fileList}
+All project files: ${allPaths.join(', ')}
+${current}
+Rules:
+- Complete, working files. Real handlers and logic, no placeholders, no TODOs.
+- Match names and imports across files. Make it responsive and polished.
+- React apps: include package.json with all dependencies, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx, src/index.css and every component.
+- Static sites: plain HTML/CSS/JS, Tailwind via CDN, relative paths between files.
+
+Reply with JSON: {"files": [{"path": "index.html", "content": "full file content"}]}
+Each file's content must be the complete file, not a summary. No markdown fences inside content.`;
+}
+
 // Code mode: just write the code.
 export function codeModePrompt(message: string, files: { path: string; content: string }[], connectorContext = '') {
   const current = files.length

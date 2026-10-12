@@ -121,7 +121,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   }
 
   const context = contextLines.length
-    ? `The user has turned on these connected services in the chat and expects you to USE them to complete the request:\n${contextLines.join('\n')}\nWhen the request involves any of these services, call their tools to take the real action (create, read, update, list, deploy, etc.) instead of only describing what you would do. If the user mentions a service that is not listed here, tell them to connect it first.`
+    ? `The user has turned on these connected services and expects you to USE them to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services, call their tools to take the real action (create, read, update, list, deploy, etc.) instead of only describing what you would do.\n- If a tool returns an error, tell the user exactly what failed and never claim the operation succeeded.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.\n- If the user mentions a service that is not listed here, tell them to connect it first.`
     : '';
 
   return { dsTools, toolMap, context };
@@ -202,7 +202,7 @@ export async function deepSeekWithTools(
         msgs.push({
           role: 'tool',
           tool_call_id: tc.id,
-          content: 'Error: This connector tool requires per-action approval, which is not available in the builder. Set the connector to "approve all" on the Connectors page to let it act here.',
+          content: 'Error: This connector tool requires per-action approval, which is not available here. Tell the user to set this connector to "Approve all" on the Connectors page, then retry.',
         });
         continue;
       }

@@ -1,7 +1,7 @@
 // Code builder steps: plan a task, then write and commit one file per request.
 import { getFileTree, readFile, readFiles } from './repoIntelligence.ts';
 import { commitFiles } from './github.ts';
-import { taskPlanPrompt, implementFilePrompt } from './prompts.ts';
+import { taskPlanPrompt, implementFilePrompt, implementAllPrompt } from './prompts.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import type { TokenUsage } from '../../shared/billing.ts';
@@ -122,4 +122,65 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
 function stripFences(text: string) {
   const m = text.trim().match(/^```[\w.+-]*\s*\n([\s\S]*?)\n?```$/);
   return m ? m[1] : text;
+}
+
+// Writes ALL remaining files in one DeepSeek call and commits them together.
+// Reuses the Code Index's single-call generation — one AI call instead of one per file.
+export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null) {
+  if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
+  const branch = project.branch || 'main';
+  const targets = (task.plan?.impacted_files || []).filter((f: any) => f.action !== 'delete');
+  const pushedPaths = new Set((task.changes || []).filter((c: any) => c.status === 'pushed').map((c: any) => c.path));
+  const todo = targets.filter((t: any) => !pushedPaths.has(t.path));
+  if (!todo.length) return { files: [], remaining: 0, usage: null };
+
+  // Read all target files from the repo for context (already-pushed ones have content, todo ones are null).
+  const currentFiles = (await readFiles(ghToken, project.repo_full_name, branch, targets.map((t: any) => t.path).slice(0, 12)))
+    .filter((f: any) => f.content);
+  const allPaths = [...new Set([...(project.files || []).map((f: any) => f.path), ...targets.map((t: any) => t.path)])];
+
+  let res: any; let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  if (activeConnectors?.length) {
+    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors);
+    const r = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request, connectorContext: connCtx }) }], { tools: { dsTools, toolMap }, json: true, model, maxTokens: 32768 });
+    res = parseJsonContent(r.content);
+    usage = r.usage;
+  } else {
+    const r = await callDeepSeek(implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request }), { json: true, model, maxTokens: 32768 });
+    res = r.result;
+    usage = r.usage;
+  }
+
+  // Match AI output paths to the planned target paths (case-insensitive, trimmed).
+  const targetMap = new Map(targets.map((t: any) => [t.path.toLowerCase().replace(/^(\.\/|\/)+/, ''), t.path]));
+  const toCommit = (res.files || [])
+    .map((f: any) => {
+      const raw = String(f?.path || '').trim().replace(/^(\.\/|\/)+/, '');
+      const canonical = targetMap.get(raw.toLowerCase());
+      if (!canonical) return null;
+      const content = stripFences(String(f?.content ?? ''));
+      return content.trim() ? { path: canonical, content } : null;
+    })
+    .filter(Boolean);
+  if (!toCommit.length) throw new Error('The AI returned no files. Please try again.');
+
+  const sha = await commitFiles(ghToken, project.repo_full_name, branch, toCommit, `Build: ${String(task.request || '').slice(0, 60)} [skip netlify]`);
+
+  // Mark all committed files as pushed in the task changes.
+  const committedPaths = new Set(toCommit.map((f: any) => f.path));
+  const changes: any[] = (task.changes || []).map((c: any) =>
+    committedPaths.has(c.path) ? { ...c, status: 'pushed' } : c
+  );
+  for (const f of toCommit) {
+    if (!changes.some((c: any) => c.path === f.path)) {
+      changes.push({ path: f.path, action: 'create', status: 'pushed', summary: '' });
+    }
+  }
+
+  const merged = new Map((project.files || []).map((f: any) => [f.path, f]));
+  toCommit.forEach((f: any) => merged.set(f.path, { path: f.path, status: 'pushed' }));
+  await base44.entities.CodeProject.update(project.id, { files: [...merged.values()], last_commit_sha: sha, status: 'generating' });
+  await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: 'pushing' });
+
+  return { files: toCommit.map((f: any) => f.path), remaining: 0, usage };
 }

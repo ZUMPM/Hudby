@@ -78,28 +78,24 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   }
   if (stopped()) return null;
 
-  // Write files — one request each, committed right away (Netlify ignores these commits).
+  // Write all files in one AI call — much faster and cheaper than one call per file.
   const files = task.plan.impacted_files.filter((f) => f.action !== "delete");
   const pushed = new Set((task.changes || []).filter((c) => c.status === "pushed").map((c) => c.path));
   const todo = files.filter((f) => !pushed.has(f.path));
-  const doneCount = files.length - todo.length;
-  if (doneCount && todo.length) log("progress", `✓ ${doneCount} of ${files.length} files already written`, "file");
-
-  for (let i = 0; i < todo.length; i++) {
-    if (stopped()) return null;
-    const f = todo[i];
-    log("progress", `Writing ${f.path} (${doneCount + i + 1}/${files.length})...`, "file", f.path);
-    await retryOnce(() => codeBuilder("implement_file", { project_id: projectId, task_id: task.id, path: f.path, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined }));
-    log("progress", `✓ ${f.path}`, "file", f.path);
+  if (todo.length) {
+    log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
+    const r = await retryOnce(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined }));
+    (r.files || []).forEach((p) => log("progress", `✓ ${p}`, "file", p));
   }
   if (stopped()) return null;
 
-  // Publish — one GitHub push, which Netlify picks up and deploys by itself.
-  log("progress", "Publishing to GitHub — Netlify deploys it automatically...", "deploy");
+  // Publish — one GitHub push, which the hosting provider picks up and deploys by itself.
+  const providerName = project.hosting_provider === "cloudflare" ? "Cloudflare" : "Netlify";
+  log("progress", `Publishing to GitHub — ${providerName} deploys it automatically...`, "deploy");
   const { commit_sha } = await codeBuilder("publish", { project_id: projectId, task_id: task.id });
   await refresh();
 
-  // Watch Netlify (read-only).
+  // Watch the hosting provider (read-only).
   let failures = 0;
   let last = "waiting";
   for (let i = 0; i < 75; i++) {
@@ -119,11 +115,11 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
       return s.url;
     }
     if (s.status === "failed") throw new Error(s.error);
-    if (s.status === "building" && last !== "building") log("progress", "Netlify is building your site...", "deploy");
+    if (s.status === "building" && last !== "building") log("progress", `${providerName} is building your site...`, "deploy");
     last = s.status;
   }
   log("progress", last === "waiting"
-    ? "Netlify hasn't picked up the GitHub push yet. The preview appears here once it deploys."
-    : "Netlify is still building. The preview appears here once it finishes.", "deploy");
+    ? `${providerName} hasn't picked up the GitHub push yet. The preview appears here once it deploys.`
+    : `${providerName} is still building. The preview appears here once it finishes.`, "deploy");
   return null;
 }
