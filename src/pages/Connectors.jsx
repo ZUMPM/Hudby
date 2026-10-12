@@ -54,10 +54,12 @@ export default function Connectors() {
   useEffect(() => { loadConnections(); }, [loadConnections]);
 
   const loadAudits = useCallback(async () => {
-    const page = await base44.entities.ProviderAudit.filter({}, { limit: 300 });
-    const map = {};
-    (page.items || []).forEach((a) => { map[a.provider_id] = a; });
-    setAudits(map);
+    try {
+      const page = await base44.entities.ProviderAudit.filter({}, { limit: 300 });
+      const map = {};
+      (page.items || []).forEach((a) => { map[a.provider_id] = a; });
+      setAudits(map);
+    } catch { setAudits({}); }
   }, []);
 
   useEffect(() => {
@@ -133,10 +135,16 @@ export default function Connectors() {
       }
     } catch (e) {
       const errData = e?.response?.data || {};
+      const msg = errData.error || e?.message || "Failed to connect";
       if (errData.setup_required) {
         setAuthModal({ provider, authInfo: errData });
       } else {
-        setCallbackState({ status: "error", message: errData.error || e?.message || "Failed to connect" });
+        setCallbackState({
+          status: "error",
+          message: /rate limit/i.test(msg)
+            ? "Too many requests. Please wait a moment and try again."
+            : msg,
+        });
       }
     } finally { setConnectingId(null); }
   };
