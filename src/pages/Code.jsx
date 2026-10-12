@@ -4,7 +4,6 @@ import { MessageSquare, Eye } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
-import CodeConnectorsDropdown from "@/components/code/CodeConnectorsDropdown";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
 import CodeModeSwitcher from "@/components/code/CodeModeSwitcher";
 import CodeModeChat from "@/components/code/CodeModeChat";
@@ -36,6 +35,14 @@ export default function Code() {
   const [codeView, setCodeView] = useState("code");
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("deepseek-flash");
+  const [activeConnectors, setActiveConnectors] = useState(new Set());
+  const toggleConnector = (id) => {
+    setActiveConnectors((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
   const stopRef = useRef(false);
   const runRef = useRef(0);
   const messagesRef = useRef([]);
@@ -387,7 +394,6 @@ export default function Code() {
             mode="code"
           />
         )}
-        <CodeConnectorsDropdown />
       </div>
 
       {mode === "builder" && (
@@ -423,6 +429,8 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
+            activeConnectors={activeConnectors}
+            onToggleConnector={toggleConnector}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -448,6 +456,8 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
+            activeConnectors={activeConnectors}
+            onToggleConnector={toggleConnector}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -511,8 +521,8 @@ export default function Code() {
                 busy={codeBusy}
                 model={model}
                 setModel={setModel}
-                view={codeView}
-                onViewChange={setCodeView}
+                activeConnectors={activeConnectors}
+                onToggleConnector={toggleConnector}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

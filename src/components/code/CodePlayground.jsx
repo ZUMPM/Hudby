@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { FileCode } from "lucide-react";
+import { motion } from "framer-motion";
+import { Code2, Eye, FileCode } from "lucide-react";
 
 // Right panel for Code mode — toggle between raw code (editable) and live preview (iframe).
 // Falls back to code on black/white when there's nothing to preview.
@@ -84,6 +85,33 @@ export default function CodePlayground({ files, view, setView, activeFile, setAc
           sandbox="allow-scripts allow-modals allow-forms allow-popups allow-same-origin"
         />
       )}
+
+      {/* Code / Preview switcher — bottom centre of the right column */}
+      <div className="flex justify-center border-t py-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+        <div className="hudby-switcher">
+          {[
+            { id: "code", label: "Code", Icon: Code2 },
+            { id: "preview", label: "Preview", Icon: Eye },
+          ].map((m) => {
+            const active = (view === m.id) || (m.id === "code" && !canPreview);
+            const disabled = m.id === "preview" && !canPreview;
+            return (
+              <button
+                key={m.id}
+                onClick={() => !disabled && setView(m.id)}
+                disabled={disabled}
+                className={`hudby-switcher-item flex items-center gap-1.5 px-3 py-1 text-[11.5px] ${active ? "is-active" : ""} ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+              >
+                {active && (
+                  <motion.div layoutId="cp-view-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
+                )}
+                <m.Icon size={12} className="relative z-10" />
+                <span className="relative z-10">{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

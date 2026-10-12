@@ -6,6 +6,7 @@ import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
+import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import { C } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
@@ -13,6 +14,7 @@ export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onContinue,
+  activeConnectors, onToggleConnector,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -123,7 +125,7 @@ export default function CodeChatPanel({
           }}
         >
           <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <Sparkles size={16} className="mt-1 shrink-0" style={{ color: C.sparkle, opacity: canBuild ? 0.9 : 0.4 }} />
+            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
             <textarea
               ref={textareaRef}
               value={input}
