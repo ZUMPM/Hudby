@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
+import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 
 const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
 
@@ -35,38 +36,41 @@ export default function Settings() {
           <p className="hudby-muted mt-1 text-[13.5px]">Manage your credits, billing, and account</p>
         </div>
 
-        {/* Credit balance card */}
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          className="hudby-surface hudby-border relative overflow-hidden rounded-xl border p-5"
-        >
-          <div className="hudby-muted flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-wider">
-            <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-            Credit Balance
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-[34px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
-              {(balanceCents / 100).toFixed(2)}
-            </span>
-            <span className="hudby-muted text-[14px] font-medium">credits remaining</span>
-          </div>
+        {/* Credit balance + Usage breakdown */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            className="hudby-surface hudby-border relative overflow-hidden rounded-xl border p-5"
+          >
+            <div className="hudby-muted flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-wider">
+              <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              Credit Balance
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[34px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
+                {(balanceCents / 100).toFixed(2)}
+              </span>
+              <span className="hudby-muted text-[14px] font-medium">credits remaining</span>
+            </div>
 
-          {/* Usage breakdown */}
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="hudby-surface-2 rounded-lg p-3">
-              <div className="hudby-muted flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider">
-                <TrendingDown size={12} /> Credits Used
+            {/* Usage breakdown */}
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="hudby-surface-2 rounded-lg p-3">
+                <div className="hudby-muted flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider">
+                  <TrendingDown size={12} /> Credits Used
+                </div>
+                <div className="mt-1 text-[18px] font-semibold hudby-text-bright">{(totalSpent / 100).toFixed(2)}</div>
               </div>
-              <div className="mt-1 text-[18px] font-semibold hudby-text-bright">{(totalSpent / 100).toFixed(2)}</div>
-            </div>
-            <div className="hudby-surface-2 rounded-lg p-3">
-              <div className="hudby-muted flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider">
-                <Sparkles size={12} /> Total Added
+              <div className="hudby-surface-2 rounded-lg p-3">
+                <div className="hudby-muted flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider">
+                  <Sparkles size={12} /> Total Added
+                </div>
+                <div className="mt-1 text-[18px] font-semibold hudby-text-bright">{(totalCredits / 100).toFixed(2)}</div>
               </div>
-              <div className="mt-1 text-[18px] font-semibold hudby-text-bright">{(totalCredits / 100).toFixed(2)}</div>
             </div>
-          </div>
-        </motion.div>
+          </motion.div>
+          <UsageBreakdownChart />
+        </div>
 
         {/* Low balance alert */}
         {balanceCents <= (wallet?.low_balance_threshold || 100) && (

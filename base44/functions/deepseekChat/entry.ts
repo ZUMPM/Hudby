@@ -226,7 +226,7 @@ export default async function(req) {
 
     // --- Calculate costs and charge (one deduction per successful request) ---
     const { balance_cents: newBalance, customer_charge_cents: deductAmount, provider_cost_usd: providerCostUsd } = await chargeUsage(
-      base44, user.id, wallet, modelKey, totalUsage, 'chat', { latencyMs: latencyMs, description: `Chat — ${modelKey}` },
+      base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', { latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${modelKey}` },
     );
 
     return Response.json({

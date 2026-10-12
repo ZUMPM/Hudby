@@ -5,6 +5,7 @@ import {
   Clock, RefreshCw, Info, Zap,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
 const FREQUENCIES = [
@@ -126,33 +127,37 @@ export default function Billing() {
           )}
         </AnimatePresence>
 
-        {/* Balance card */}
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          className="hudby-surface hudby-border relative overflow-hidden rounded-xl border p-5"
-        >
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="hudby-muted flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-wider">
-                <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                Current Balance
+        {/* Balance + Usage breakdown */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Balance card */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            className="hudby-surface hudby-border relative overflow-hidden rounded-xl border p-5"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="hudby-muted flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-wider">
+                  <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                  Current Balance
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-[32px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
+                    {balanceCredits.toFixed(2)}
+                  </span>
+                  <span className="hudby-muted text-[14px] font-medium">credits</span>
+                </div>
               </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-[32px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
-                  {balanceCredits.toFixed(2)}
-                </span>
-                <span className="hudby-muted text-[14px] font-medium">credits</span>
-              </div>
+              <button
+                onClick={load}
+                className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
+                title="Refresh"
+              >
+                <RefreshCw size={15} />
+              </button>
             </div>
-            <button
-              onClick={load}
-              className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
-              title="Refresh"
-            >
-              <RefreshCw size={15} />
-            </button>
-          </div>
-        </motion.div>
+          </motion.div>
+          <UsageBreakdownChart />
+        </div>
 
         {/* Two columns */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">

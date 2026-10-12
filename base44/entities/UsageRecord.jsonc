@@ -14,10 +14,12 @@
       "type": "string",
       "enum": [
         "chat",
+        "bot",
+        "code",
         "api"
       ],
       "required": true,
-      "description": "Whether usage came from the chat app or the public API"
+      "description": "Where the usage came from: chat app, bot conversation, code builder, or public API"
     },
     "request_id": {
       "type": "string",
