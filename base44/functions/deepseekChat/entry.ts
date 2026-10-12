@@ -52,6 +52,38 @@ async function fetchUrlText(url) {
   } catch { return null; }
 }
 
+// DeepSeek (OpenAI-compatible) rejects function names outside [a-zA-Z0-9_-] and
+// parameter schemas that use $ref/$defs or aren't type:object. MCP tool names and
+// schemas routinely violate both, so we sanitize before sending them.
+function cleanSchemaProperties(props) {
+  if (!props || typeof props !== 'object' || Array.isArray(props)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const { $schema, $defs, definitions, $ref, $comment, ...rest } = v;
+    if (rest.properties && typeof rest.properties === 'object') rest.properties = cleanSchemaProperties(rest.properties);
+    if (rest.items && typeof rest.items === 'object' && !Array.isArray(rest.items)) {
+      const { $schema: s2, $defs: d2, definitions: df2, $ref: r2, $comment: c2, ...it } = rest.items;
+      if (it.properties && typeof it.properties === 'object') it.properties = cleanSchemaProperties(it.properties);
+      rest.items = it;
+    }
+    out[k] = rest;
+  }
+  return out;
+}
+
+function cleanToolSchema(schema) {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return undefined;
+  const { $schema, $defs, definitions, $ref, $comment, ...rest } = schema;
+  if (rest.type && rest.type !== 'object') return undefined;
+  if (rest.properties && typeof rest.properties === 'object') rest.properties = cleanSchemaProperties(rest.properties);
+  return { type: 'object', ...rest };
+}
+
+function sanitizeToolBase(raw) {
+  return String(raw || 'tool').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+/, '').slice(0, 55) || 'tool';
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -139,61 +171,75 @@ export default async function(req) {
     const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
     if (activeIds) connections = connections.filter((c) => activeIds.includes(c.id));
 
-    // Build tool map and DeepSeek tools array
-    const toolMap = {}; // prefixed_name → { connection_id, tool_name, server_url, permission_mode, provider_name }
+    // Build tool map and DeepSeek tools array (sanitized — see helpers above).
+    const toolMap = {};
     const dsTools = [];
+    const usedNames = new Set();
+    const MAX_TOOLS = 64;
 
+    outer:
     for (let i = 0; i < connections.length; i++) {
       const conn = connections[i];
       if (conn.permission_mode === 'deny_all') continue;
       const tools = conn.tools || [];
       for (const tool of tools) {
-        // Check per-tool override
+        if (dsTools.length >= MAX_TOOLS) break outer;
         const override = conn.tool_overrides?.[tool.name];
         if (override === 'deny') continue;
-        const prefixedName = `mcp_${i}__${tool.name}`;
-        toolMap[prefixedName] = {
+        let name = `mcp${i}_${sanitizeToolBase(tool.name)}`;
+        let n = 2;
+        while (usedNames.has(name)) { name = `mcp${i}_${sanitizeToolBase(tool.name)}_${n++}`; }
+        usedNames.add(name);
+        toolMap[name] = {
           connection_id: conn.id,
           tool_name: tool.name,
           server_url: conn.provider_url,
           permission_mode: override === 'allow' ? 'approve_all' : conn.permission_mode,
           provider_name: conn.provider_name,
         };
+        const params = cleanToolSchema(tool.inputSchema);
         dsTools.push({
           type: 'function',
           function: {
-            name: prefixedName,
-            description: `[${conn.provider_name}] ${tool.description || tool.name}`,
-            parameters: tool.inputSchema || { type: 'object', properties: {} },
+            name,
+            description: `[${conn.provider_name}] ${tool.description || tool.name}`.slice(0, 1024),
+            ...(params ? { parameters: params } : {}),
           },
         });
       }
     }
 
-    // --- Call DeepSeek API ---
+    // --- Call DeepSeek API (graceful fallback: if the tools payload is rejected, retry once without tools) ---
     const startTime = Date.now();
-    let dsRes = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: apiModel,
-        messages,
-        stream: false,
-        ...(dsTools.length > 0 ? { tools: dsTools } : {}),
-        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
-
-    if (!dsRes.ok) {
-      const errText = await dsRes.text();
-      return Response.json({ error: 'DeepSeek API error', details: errText }, { status: 502 });
+    let toolsDisabled = false;
+    async function callDS(msgs, useTools) {
+      const effTools = useTools && !toolsDisabled ? dsTools : [];
+      const res = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: apiModel,
+          messages: msgs,
+          stream: false,
+          ...(effTools.length > 0 ? { tools: effTools } : {}),
+          ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+        }),
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        if (useTools && !toolsDisabled && effTools.length > 0) {
+          toolsDisabled = true;
+          return callDS(msgs, false);
+        }
+        return { ok: false, errText };
+      }
+      return { ok: true, data: await res.json() };
     }
 
-    let dsData = await dsRes.json();
+    let r = await callDS(messages, true);
+    if (!r.ok) return Response.json({ error: 'DeepSeek API error', details: r.errText }, { status: 502 });
+    let dsData = r.data;
     let choice = dsData.choices?.[0];
     let totalInputTokens = dsData.usage?.prompt_tokens || 0;
     let totalOutputTokens = dsData.usage?.completion_tokens || 0;
@@ -255,28 +301,9 @@ export default async function(req) {
       }
 
       // Call DeepSeek again with the tool result
-      dsRes = await fetch('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: apiModel,
-          messages,
-          stream: false,
-          ...(dsTools.length > 0 ? { tools: dsTools } : {}),
-          ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-        }),
-        signal: AbortSignal.timeout(120000),
-      });
-
-      if (!dsRes.ok) {
-        const errText = await dsRes.text();
-        return Response.json({ error: 'DeepSeek API error', details: errText }, { status: 502 });
-      }
-
-      dsData = await dsRes.json();
+      r = await callDS(messages, true);
+      if (!r.ok) return Response.json({ error: 'DeepSeek API error', details: r.errText }, { status: 502 });
+      dsData = r.data;
       choice = dsData.choices?.[0];
       totalInputTokens += dsData.usage?.prompt_tokens || 0;
       totalOutputTokens += dsData.usage?.completion_tokens || 0;
