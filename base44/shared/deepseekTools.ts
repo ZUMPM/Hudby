@@ -70,7 +70,7 @@ export async function refreshTokenIfNeeded(base44: any, cred: any): Promise<any>
 // ─── Build DeepSeek tool definitions from the user's active connections ───
 // activeIds null = every connected connector; otherwise only the listed ids.
 
-export async function buildConnectorTools(base44: any, userId: string, activeIds: string[] | null) {
+export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null) {
   const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
     { user_id: userId, status: 'connected' },
     { limit: 50 }
@@ -82,13 +82,17 @@ export async function buildConnectorTools(base44: any, userId: string, activeIds
   const dsTools: any[] = [];
   const usedNames = new Set<string>();
   const MAX_TOOLS = 64;
+  const contextLines: string[] = [];
 
   outer:
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
+    const connTools = conn.tools || [];
+    const usable = connTools.filter((t: any) => conn.permission_mode !== 'deny_all' && conn.tool_overrides?.[t.name] !== 'deny');
+    if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t: any) => t.name).join(', ')}`);
+    else if (conn.permission_mode !== 'deny_all') contextLines.push(`- ${conn.provider_name}`);
     if (conn.permission_mode === 'deny_all') continue;
-    const tools = conn.tools || [];
-    for (const tool of tools) {
+    for (const tool of connTools) {
       if (dsTools.length >= MAX_TOOLS) break outer;
       const override = conn.tool_overrides?.[tool.name];
       if (override === 'deny') continue;
@@ -114,8 +118,16 @@ export async function buildConnectorTools(base44: any, userId: string, activeIds
       });
     }
   }
-  return { dsTools, toolMap };
+
+  const context = contextLines.length
+    ? `The user has turned on these connected services in the chat and expects you to USE them to complete the request:\n${contextLines.join('\n')}\nWhen the request involves any of these services, call their tools to take the real action (create, read, update, list, deploy, etc.) instead of only describing what you would do. If the user mentions a service that is not listed here, tell them to connect it first.`
+    : '';
+
+  return { dsTools, toolMap, context };
 }
+
+// Back-compat alias for deepseekChat.
+export const buildConnectorTools = buildConnectorContext;
 
 // ─── DeepSeek call with a tool-execution loop ───
 // Auto-executes approve_all tools. Tools in "ask" mode are denied with a message
@@ -125,12 +137,17 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; model?: string; maxTokens?: number; json?: boolean } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean } = {}
 ): Promise<{ content: string; usage: { input_tokens: number; output_tokens: number } }> {
   const apiKey = secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) throw new Error('DeepSeek API key not configured');
 
-  const { dsTools, toolMap } = await buildConnectorTools(base44, userId, opts.active_connectors || null);
+  let dsTools: any[], toolMap: any;
+  if (opts.tools) {
+    ({ dsTools, toolMap } = opts.tools);
+  } else {
+    ({ dsTools, toolMap } = await buildConnectorContext(base44, userId, opts.active_connectors || null));
+  }
   const model = opts.model || 'deepseek-flash';
   const maxTokens = opts.maxTokens || 32768;
   let msgs = [...messages];

@@ -6,7 +6,7 @@ import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeploy
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
-import { deepSeekWithTools, parseJsonContent } from '../../shared/deepseekTools.ts';
+import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 
 // Code builder: GitHub repo → hosting project (Netlify or Cloudflare) linked to the repo → AI writes files → one publish commit.
 // The hosting provider deploys by itself from that GitHub push; Hudby never starts builds.
@@ -129,7 +129,8 @@ export default async function(req) {
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         let plan;
         if (activeIds?.length) {
-          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt) }], { active_connectors: activeIds, json: true });
+          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
+          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) }], { tools: { dsTools, toolMap }, json: true });
           plan = parseJsonContent(content);
         } else {
           plan = await callDeepSeek(planPrompt(body.prompt), { json: true });
@@ -412,7 +413,8 @@ export default async function(req) {
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         let res;
         if (activeIds?.length) {
-          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files) }], { active_connectors: activeIds, json: true, model: body.model, maxTokens: 32768 });
+          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
+          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files, context) }], { tools: { dsTools, toolMap }, json: true, model: body.model, maxTokens: 32768 });
           res = parseJsonContent(content);
         } else {
           res = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: body.model, maxTokens: 32768 });

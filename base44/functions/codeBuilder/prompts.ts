@@ -6,9 +6,9 @@ const STATIC_RULES = 'Plain HTML, CSS and JS (no npm, no build step). Load Tailw
 const appRules = (p: any) => `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency. Tailwind CSS v3 with postcss and autoprefixer.`;
 
 // New project: decide what to build and which files to write.
-export function planPrompt(message: string) {
+export function planPrompt(message: string, connectorContext = '') {
   return `You plan a website or web app that will be deployed on Netlify.
-Request: "${message}"
+${connectorContext ? `${connectorContext}\n` : ''}Request: "${message}"
 
 If this is not a build request (greeting or question), reply with JSON {"is_build_request": false, "reply": "short answer that asks what to build"}.
 
@@ -22,9 +22,9 @@ Max 10 files. No lockfiles. React apps always include package.json, index.html, 
 }
 
 // Existing project: decide which files to change.
-export function taskPlanPrompt(project: any, paths: string[], message: string, history: string) {
+export function taskPlanPrompt(project: any, paths: string[], message: string, history: string, connectorContext = '') {
   return `You update the ${project.framework || 'static'} project "${project.title}".
-Files: ${paths.join(', ') || 'none'}
+${connectorContext ? `${connectorContext}\n` : ''}Files: ${paths.join(', ') || 'none'}
 ${history ? `Recent chat:\n${history}\n` : ''}User: "${message}"
 
 If the user only asks a question or chats, reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
@@ -34,7 +34,7 @@ task_type is one of build, modify, fix, feature. List only files that must chang
 }
 
 // Writes one file. Files already written in this change are included so names and imports match.
-export function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction }: {
+export function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction, connectorContext = '' }: {
   project: any;
   target: { path: string; summary?: string };
   targets: { path: string; summary?: string }[];
@@ -42,6 +42,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   current: string | null;
   written: { path: string; content: string }[];
   instruction: string;
+  connectorContext?: string;
 }) {
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   let budget = 24000;
@@ -55,7 +56,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
     .join('\n\n');
 
   return `Write the file ${target.path} for the project "${project.title}".
-Stack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+${connectorContext ? `${connectorContext}\n` : ''}Stack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
 This file: ${target.summary || '-'}
 ${others ? `Other files in this change:\n${others}\n` : ''}All project files: ${allPaths.join(', ')}
@@ -65,11 +66,11 @@ Output only the file content, no markdown fences.`;
 }
 
 // Code mode: just write the code.
-export function codeModePrompt(message: string, files: { path: string; content: string }[]) {
+export function codeModePrompt(message: string, files: { path: string; content: string }[], connectorContext = '') {
   const current = files.length
     ? `Current files:\n${files.map((f) => `--- ${f.path} ---\n${f.content}`).join('\n\n')}\n\n`
     : '';
-  return `${current}Write code for: "${message}"
+  return `${current}${connectorContext ? `${connectorContext}\n` : ''}Write code for: "${message}"
 
 - Web code is HTML, CSS and JS. Load Tailwind with <script src="https://cdn.tailwindcss.com"></script>.
 - Complete, working files. No placeholders.

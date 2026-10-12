@@ -3,7 +3,7 @@ import { getFileTree, readFile, readFiles } from './repoIntelligence.ts';
 import { commitFiles } from './github.ts';
 import { taskPlanPrompt, implementFilePrompt } from './prompts.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
-import { deepSeekWithTools, parseJsonContent } from '../../shared/deepseekTools.ts';
+import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -43,7 +43,8 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .map((m: any) => `${m.role}: ${String(m.text || '').slice(0, 300)}`)
       .join('\n');
     if (opts.activeConnectors?.length) {
-      const { content } = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history) }], { active_connectors: opts.activeConnectors, json: true });
+      const { dsTools, toolMap, context } = await buildConnectorContext(base44, userId, opts.activeConnectors);
+      const { content } = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history, context) }], { tools: { dsTools, toolMap }, json: true });
       plan = parseJsonContent(content);
     } else {
       plan = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true });
@@ -83,7 +84,8 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
 
   let raw;
   if (activeConnectors?.length) {
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }) }], { active_connectors: activeConnectors, model, maxTokens: 16384 });
+    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors);
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext: connCtx }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
     raw = res.content;
   } else {
     raw = await callDeepSeek(
