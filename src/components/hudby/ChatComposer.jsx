@@ -164,7 +164,7 @@ export default function ChatComposer({
                   : "rgba(74,56,117,0.18)",
                 backdropFilter: "blur(14px)",
                 WebkitBackdropFilter: "blur(14px)",
-                border: `1px solid ${canSend || busy ? "rgba(196,170,255,0.6)" : "rgba(74,56,117,0.3)"}`,
+                border: `1px solid ${canSend || busy ? "rgba(196,170,255,0.32)" : "rgba(74,56,117,0.3)"}`,
                 boxShadow: canSend || busy
                   ? "0 5px 16px -5px rgba(124,58,237,0.42), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -2px 3px rgba(60,30,110,0.35)"
                   : "inset 0 1px 0 rgba(255,255,255,0.05)",
