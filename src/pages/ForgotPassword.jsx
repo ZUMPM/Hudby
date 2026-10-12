@@ -59,7 +59,7 @@ export default function ForgotPassword() {
               />
             </div>
           </div>
-          <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
+          <button type="submit" className="hudby-glass-btn w-full h-12 font-medium" disabled={loading}>
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -68,7 +68,7 @@ export default function ForgotPassword() {
             ) : (
               "Send reset link"
             )}
-          </Button>
+          </button>
         </form>
       )}
     </AuthLayout>

@@ -133,12 +133,7 @@ export default function BotPreview({ config }) {
             className="hudby-text hudby-surface-2 max-h-32 w-full resize-none bg-transparent px-2 py-1.5 text-[13.5px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none"
             style={{ minHeight: "24px" }}
           />
-          <button
-            onClick={send}
-            disabled={!input.trim() || busy}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-all disabled:opacity-40"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-          >
+          <button onClick={send} disabled={!input.trim() || busy} className="hudby-glass-btn h-8 w-8 shrink-0 p-0">
             {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
           </button>
         </div>

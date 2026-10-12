@@ -39,17 +39,10 @@ export default function CodePermissionPopup({ request, onApprove, onDeny }) {
           )}
         </div>
         <div className="mt-3 flex gap-2">
-          <button
-            onClick={onApprove}
-            className="rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-white transition-opacity hover:opacity-90"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-          >
+          <button onClick={onApprove} className="hudby-glass-btn group px-3 py-1.5 text-[12.5px]">
             <Shield size={13} className="mr-1 inline" /> Approve
           </button>
-          <button
-            onClick={onDeny}
-            className="hudby-border hudby-muted rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:opacity-80"
-          >
+          <button onClick={onDeny} className="hudby-glass-btn-ghost px-3 py-1.5 text-[12.5px]">
             Deny
           </button>
         </div>

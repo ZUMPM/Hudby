@@ -72,12 +72,7 @@ export default function BotBuilder() {
         </div>
         <div className="flex items-center gap-3">
           {error && <span className="text-[12px] font-medium" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</span>}
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold text-white transition-all disabled:opacity-50"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-          >
+          <button onClick={handleSave} disabled={saving} className="hudby-glass-btn group px-4 py-2 text-[13px]">
             {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
           </button>
         </div>

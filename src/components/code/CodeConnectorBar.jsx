@@ -53,12 +53,8 @@ export default function CodeConnectorBar({ connections, onRefresh }) {
                   ? "Connect GitHub to start building"
                   : "Connect Netlify or AWS to deploy your apps"}
               </span>
-              <Link
-                to="/connectors"
-                className="ml-auto flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-semibold text-white transition-opacity hover:opacity-90"
-                style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-              >
-                <Plus size={12} /> Connect now
+              <Link to="/connectors" className="hudby-glass-btn group ml-auto px-3 py-1 text-[12px]">
+                <Plus size={12} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Connect now
               </Link>
             </div>
           </motion.div>

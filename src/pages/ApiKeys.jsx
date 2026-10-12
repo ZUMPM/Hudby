@@ -108,14 +108,9 @@ export default function ApiKeys() {
             <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">API Keys</h1>
             <p className="hudby-muted mt-1 text-[13.5px]">Create keys to use the Hudby API in your applications</p>
           </div>
-          <motion.button
-            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium text-white transition-shadow"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))", boxShadow: "0 4px 14px -4px rgba(124,58,237,0.5)" }}
-          >
-            <Plus size={15} /> Create Key
-          </motion.button>
+          <button onClick={() => setShowCreate(true)} className="hudby-glass-btn group px-3.5 py-2 text-[13px]">
+            <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create Key
+          </button>
         </div>
 
         {/* Stats */}
@@ -188,14 +183,9 @@ export default function ApiKeys() {
             <p className="hudby-muted mt-1 max-w-sm text-[13px]">
               Create your first API key to start using the Hudby API.
             </p>
-            <motion.button
-              whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-              onClick={() => setShowCreate(true)}
-              className="mt-5 flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-medium text-white"
-              style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-            >
-              <Plus size={15} /> Create your first API key
-            </motion.button>
+            <button onClick={() => setShowCreate(true)} className="hudby-glass-btn group mt-5 px-4 py-2 text-[13px]">
+              <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create your first API key
+            </button>
           </div>
         )}
 
@@ -279,13 +269,9 @@ export default function ApiKeys() {
 
               <div className="mt-6 flex justify-end gap-2">
                 <button onClick={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">Cancel</button>
-                <motion.button
-                  whileTap={{ scale: 0.97 }} onClick={createKey} disabled={!newKeyName.trim() || creating}
-                  className="flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50"
-                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-                >
+                <button onClick={createKey} disabled={!newKeyName.trim() || creating} className="hudby-glass-btn group px-4 py-2 text-[13px]">
                   {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Create key
-                </motion.button>
+                </button>
               </div>
             </Dialog>
           )}
@@ -321,7 +307,7 @@ export default function ApiKeys() {
                 </div>
               </div>
               <div className="mt-6 flex justify-end">
-                <button onClick={() => { setCreatedKey(null); setRevealed(false); }} className="rounded-lg px-4 py-2 text-[13px] font-medium text-white" style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>
+                <button onClick={() => { setCreatedKey(null); setRevealed(false); }} className="hudby-glass-btn px-4 py-2 text-[13px]">
                   Done
                 </button>
               </div>

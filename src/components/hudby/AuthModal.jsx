@@ -233,19 +233,22 @@ export default function AuthModal() {
 
 function TabSwitcher({ mode, onSwitch }) {
   return (
-    <div className="mb-5 flex rounded-lg p-1" style={{ background: "rgb(var(--hudby-surface-2-rgb))" }}>
-      {["login", "signup"].map((m) => (
-        <button
-          key={m}
-          onClick={() => onSwitch(m)}
-          className="flex-1 rounded-md py-2 text-[13px] font-medium transition-colors"
-          style={mode === m
-            ? { background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))", color: "white" }
-            : { color: "rgb(var(--hudby-muted-rgb))" }}
-        >
-          {m === "login" ? "Log in" : "Sign up"}
-        </button>
-      ))}
+    <div className="hudby-switcher mb-5 w-full">
+      {["login", "signup"].map((m) => {
+        const active = mode === m;
+        return (
+          <button
+            key={m}
+            onClick={() => onSwitch(m)}
+            className={`hudby-switcher-item relative flex-1 py-2 ${active ? "is-active" : ""}`}
+          >
+            {active && (
+              <motion.span layoutId="auth-tab-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
+            )}
+            <span className="relative">{m === "login" ? "Log in" : "Sign up"}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -303,13 +306,9 @@ function SubmitButton({ loading, label, onClick, disabled }) {
       type={onClick ? "button" : "submit"}
       onClick={onClick}
       disabled={loading || disabled}
-      className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-[14px] font-semibold text-white transition-shadow disabled:opacity-50"
-      style={{
-        background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))",
-        boxShadow: "0 4px 16px -4px rgba(124,58,237,0.5)",
-      }}
+      className="hudby-glass-btn mt-1 w-full py-2.5 text-[14px]"
     >
-      {loading ? <><Loader2 size={16} className="animate-spin" /> Please wait...</> : <>{label} <ArrowRight size={15} /></>}
+      {loading ? <><Loader2 size={16} className="animate-spin" /> Please wait...</> : <>{label} <ArrowRight size={15} className="group-hover:translate-x-0.5 transition-transform" /></>}
     </button>
   );
 }

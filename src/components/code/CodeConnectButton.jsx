@@ -97,12 +97,7 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
             className="hudby-surface-2 hudby-border hudby-text h-9 flex-1 rounded-lg border px-3 text-[12.5px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
             onKeyDown={(e) => e.key === "Enter" && handleKeySubmit()}
           />
-          <button
-            onClick={handleKeySubmit}
-            disabled={loading || !apiKey.trim()}
-            className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold text-white disabled:opacity-40"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-          >
+          <button onClick={handleKeySubmit} disabled={loading || !apiKey.trim()} className="hudby-glass-btn h-9 px-3 text-[12px]">
             {loading ? <Loader2 size={13} className="animate-spin" /> : <ArrowRight size={13} />}
           </button>
         </div>
@@ -132,12 +127,7 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
             className="hudby-surface-2 hudby-border hudby-text h-9 flex-1 rounded-lg border px-3 text-[12.5px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
             onKeyDown={(e) => e.key === "Enter" && handleUrlKeySubmit()}
           />
-          <button
-            onClick={handleUrlKeySubmit}
-            disabled={loading || !apiKey.trim() || !serverUrl.trim()}
-            className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold text-white disabled:opacity-40"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-          >
+          <button onClick={handleUrlKeySubmit} disabled={loading || !apiKey.trim() || !serverUrl.trim()} className="hudby-glass-btn h-9 px-3 text-[12px]">
             {loading ? <Loader2 size={13} className="animate-spin" /> : <ArrowRight size={13} />}
           </button>
         </div>
@@ -168,12 +158,7 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
   // ─── Default: Connect button ───
   return (
     <div className="space-y-1.5">
-      <button
-        onClick={handleConnect}
-        disabled={loading}
-        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-        style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-      >
+      <button onClick={handleConnect} disabled={loading} className="hudby-glass-btn group px-3 py-1.5 text-[12px]">
         {loading ? (
           <><Loader2 size={13} className="animate-spin" /> Connecting…</>
         ) : (

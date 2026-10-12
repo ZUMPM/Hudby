@@ -112,13 +112,8 @@ export default function BotKnowledgeSection({ docs, onUpdate }) {
             className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)] resize-none"
           />
           <div className="flex items-center gap-2">
-            <button
-              onClick={addTextDoc}
-              disabled={!newTitle.trim() || !newContent.trim()}
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-white transition-all disabled:opacity-50"
-              style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-            >
-              <Plus size={13} /> Add document
+            <button onClick={addTextDoc} disabled={!newTitle.trim() || !newContent.trim()} className="hudby-glass-btn group px-3 py-1.5 text-[12.5px]">
+              <Plus size={13} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Add document
             </button>
             <button
               onClick={() => { setShowAdd(false); setNewTitle(""); setNewContent(""); }}

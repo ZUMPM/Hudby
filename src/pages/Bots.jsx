@@ -82,24 +82,23 @@ export default function Bots() {
             className="hudby-text hudby-border hudby-surface-2 w-full rounded-lg border py-2.5 pl-10 pr-3 text-[13.5px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
           />
         </div>
-        <div className="hudby-border hudby-surface-2 flex rounded-lg border p-0.5">
-          {["discover", "your"].map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-md px-4 py-2 text-[13px] font-medium transition-colors ${tab === t ? "text-white" : "hudby-muted hover:hudby-text"}`}
-              style={tab === t ? { background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" } : {}}
-            >
-              {t === "discover" ? "Discover" : "Your bots"}
-            </button>
-          ))}
+        <div className="hudby-switcher">
+          {["discover", "your"].map((t) => {
+            const active = tab === t;
+            return (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`hudby-switcher-item relative px-4 py-2 ${active ? "is-active" : ""}`}
+              >
+                {active && <motion.span layoutId="bots-tab-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
+                <span className="relative">{t === "discover" ? "Discover" : "Your bots"}</span>
+              </button>
+            );
+          })}
         </div>
-        <button
-          onClick={() => navigate("/bots/new")}
-          className="flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[13px] font-semibold text-white transition-all"
-          style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
-        >
-          <Plus size={15} /> Create bot
+        <button onClick={() => navigate("/bots/new")} className="hudby-glass-btn group px-4 py-2.5 text-[13px]">
+          <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create bot
         </button>
       </div>
 

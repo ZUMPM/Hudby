@@ -120,13 +120,8 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
                 <Square size={14} fill="currentColor" />
               </button>
             ) : (
-              <button
-                onClick={onSubmit}
-                disabled={!input.trim()}
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-opacity disabled:opacity-30"
-                style={{ background: input.trim() ? C.sendLit : C.send, boxShadow: input.trim() ? C.sendShadow : "none" }}
-              >
-                <ArrowUp size={15} />
+              <button onClick={onSubmit} disabled={!input.trim()} className="hudby-glass-btn group mt-0.5 h-8 w-8 shrink-0 p-0">
+                <ArrowUp size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
               </button>
             )}
           </div>

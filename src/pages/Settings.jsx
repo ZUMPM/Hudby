@@ -107,13 +107,9 @@ export default function Settings() {
             href={WHOP_BILLING_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-semibold text-white transition-shadow"
-            style={{
-              background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))",
-              boxShadow: "0 4px 18px -4px rgba(124,58,237,0.5)",
-            }}
+            className="hudby-glass-btn group mt-4 w-full py-3 text-[14px]"
           >
-            View Billing Portal <ArrowUpRight size={16} />
+            View Billing Portal <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </a>
           <p className="hudby-muted mt-2 text-center text-[11.5px]">
             Opens your personal Whop billing page in a new tab

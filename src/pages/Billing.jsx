@@ -189,15 +189,7 @@ export default function Billing() {
                     <button
                       key={a}
                       onClick={() => setAmount(String(a))}
-                      className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                        amountNum === a
-                          ? "text-white"
-                          : "hudby-muted hudby-border hover:hudby-text"
-                      }`}
-                      style={amountNum === a ? {
-                        background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))",
-                        borderColor: "transparent",
-                      } : undefined}
+                      className={`px-3 py-1.5 text-[12.5px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
                     >
                       ${a}
                     </button>
@@ -218,15 +210,7 @@ export default function Billing() {
                     <button
                       key={f.id}
                       onClick={() => setFrequency(f.id)}
-                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors ${
-                        frequency === f.id
-                          ? "text-white"
-                          : "hudby-muted hudby-border hover:hudby-text"
-                      }`}
-                      style={frequency === f.id ? {
-                        background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))",
-                        borderColor: "transparent",
-                      } : undefined}
+                      className={`flex items-center justify-center gap-1.5 px-3 py-2 text-[12.5px] ${frequency === f.id ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
                     >
                       {f.id !== "one_time" && <Calendar size={12} />}
                       {f.label}
@@ -258,22 +242,13 @@ export default function Billing() {
               </div>
 
               {/* Checkout button */}
-              <motion.button
-                whileTap={{ scale: 0.98 }}
-                onClick={handleCheckout}
-                disabled={!valid || checkoutLoading}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-semibold text-white transition-shadow disabled:opacity-40"
-                style={{
-                  background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))",
-                  boxShadow: valid && !checkoutLoading ? "0 4px 18px -4px rgba(124,58,237,0.5)" : "none",
-                }}
-              >
+              <button onClick={handleCheckout} disabled={!valid || checkoutLoading} className="hudby-glass-btn group mt-5 w-full py-3 text-[14px]">
                 {checkoutLoading ? (
                   <><Loader2 size={16} className="animate-spin" /> Creating checkout...</>
                 ) : (
-                  <>Checkout <ArrowUpRight size={16} /></>
+                  <>Checkout <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></>
                 )}
-              </motion.button>
+              </button>
 
               {error && (
                 <p className="mt-2.5 rounded-lg border p-2.5 text-[12.5px]" style={{

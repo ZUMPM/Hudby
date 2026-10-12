@@ -9,7 +9,7 @@ export default function CodeModeSwitcher({ mode, onChange }) {
   ];
 
   return (
-    <div className="flex items-center gap-0.5 rounded-lg p-0.5" style={{ background: "rgba(var(--hudby-surface-2-rgb),0.6)" }}>
+    <div className="hudby-switcher">
       {modes.map((m) => {
         const Icon = m.icon;
         const active = mode === m.id;
@@ -17,16 +17,10 @@ export default function CodeModeSwitcher({ mode, onChange }) {
           <button
             key={m.id}
             onClick={() => onChange(m.id)}
-            className="relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors"
-            style={{ color: active ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-muted-rgb))" }}
+            className={`hudby-switcher-item flex items-center gap-1.5 px-2.5 py-1 text-[12px] ${active ? "is-active" : ""}`}
           >
             {active && (
-              <motion.div
-                layoutId="code-mode-pill"
-                className="absolute inset-0 rounded-md"
-                style={{ background: "rgba(var(--hudby-accent-rgb),0.12)", border: "1px solid rgba(var(--hudby-accent-rgb),0.25)" }}
-                transition={{ type: "spring", stiffness: 400, damping: 32 }}
-              />
+              <motion.div layoutId="code-mode-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
             )}
             <Icon size={13} className="relative z-10" />
             <span className="relative z-10 hidden sm:inline">{m.label}</span>

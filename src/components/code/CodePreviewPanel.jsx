@@ -228,9 +228,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
                 This site's security settings prevent it from being embedded. Open it in a new tab instead.
               </p>
               {url && (
-                <a href={url} target="_blank" rel="noopener noreferrer"
-                  className="mt-5 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-[13px] font-semibold text-white"
-                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>
+                <a href={url} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn group mt-5 px-4 py-2.5 text-[13px]">
                   <ExternalLink size={14} /> Open site
                 </a>
               )}

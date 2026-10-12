@@ -460,9 +460,7 @@ export default function Chat() {
                     You're out of credits
                   </span>
                 </div>
-                <Link to="/billing" className="group flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold text-white transition-all"
-                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))", boxShadow: "0 4px 14px -4px rgba(var(--hudby-accent-rgb),0.4)" }}
-                >
+                <Link to="/billing" className="hudby-glass-btn group px-3.5 py-2 text-[12.5px]">
                   Buy credits <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </motion.div>
