@@ -204,26 +204,41 @@ export default function Connectors() {
         <AnimatePresence>
           {callbackState?.status === "processing" && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              className="mb-4 flex items-center gap-3 rounded-xl border p-3.5"
-              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.3)", background: "rgba(var(--hudby-accent-rgb),0.06)" }}>
-              <Loader2 size={17} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-              <span className="hudby-text text-[13px] font-medium">Completing authorization...</span>
+              className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
+              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.08), rgba(var(--hudby-accent-deep-rgb),0.03))" }}>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
+                <Loader2 size={16} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <div className="min-w-0">
+                <p className="hudby-text-bright text-[13px] font-semibold">Completing authorization</p>
+                <p className="hudby-muted text-[11.5px]">Connecting your account securely...</p>
+              </div>
             </motion.div>
           )}
           {callbackState?.status === "success" && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              className="mb-4 flex items-center gap-3 rounded-xl border p-3.5"
-              style={{ borderColor: "rgba(var(--hudby-success-rgb),0.3)", background: "rgba(var(--hudby-success-rgb),0.06)" }}>
-              <Check size={17} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-              <span className="hudby-text text-[13px] font-medium">{callbackState.message}</span>
+              className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
+              style={{ borderColor: "rgba(var(--hudby-success-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-success-rgb),0.08), rgba(var(--hudby-success-rgb),0.03))" }}>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-success-rgb),0.12)" }}>
+                <Check size={16} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+              </div>
+              <div className="min-w-0">
+                <p className="hudby-text-bright text-[13px] font-semibold">Connected</p>
+                <p className="hudby-muted text-[11.5px]">{callbackState.message}</p>
+              </div>
             </motion.div>
           )}
           {callbackState?.status === "error" && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              className="mb-4 flex items-center gap-3 rounded-xl border p-3.5"
-              style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", background: "rgba(var(--hudby-danger-rgb),0.06)" }}>
-              <AlertCircle size={17} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
-              <span className="hudby-text text-[13px] font-medium">{callbackState.message}</span>
+              className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
+              style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-danger-rgb),0.08), rgba(var(--hudby-danger-rgb),0.03))" }}>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-danger-rgb),0.12)" }}>
+                <AlertCircle size={16} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+              </div>
+              <div className="min-w-0">
+                <p className="hudby-text-bright text-[13px] font-semibold">Connection failed</p>
+                <p className="hudby-muted text-[11.5px]">{callbackState.message}</p>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -241,13 +256,23 @@ export default function Connectors() {
                 className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
               />
             </div>
-            <button
+            <motion.button
+              whileTap={{ scale: 0.96 }}
               onClick={() => setShowCustom(true)}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
-              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.3)", color: "rgb(var(--hudby-accent-rgb))" }}
+              className="group relative flex shrink-0 items-center gap-2 overflow-hidden rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-300"
+              style={{
+                background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.14), rgba(var(--hudby-accent-deep-rgb),0.06))",
+                border: "1px solid rgba(var(--hudby-accent-rgb),0.28)",
+                color: "rgb(var(--hudby-accent-bright-rgb))",
+                boxShadow: "0 4px 16px -6px rgba(var(--hudby-accent-rgb),0.35)",
+              }}
             >
-              <Plus size={14} /> Add your own
-            </button>
+              <span className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 40%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0) 60%)" }} />
+              <span className="relative flex h-4 w-4 items-center justify-center rounded-md transition-transform duration-300 group-hover:rotate-90" style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.4), rgba(var(--hudby-accent-deep-rgb),0.25))" }}>
+                <Plus size={11} className="text-white" />
+              </span>
+              <span className="relative">Add your own</span>
+            </motion.button>
           </div>
         </div>
 
@@ -371,19 +396,23 @@ function Switcher({ tab, setTab, yoursCount }) {
             key={it.key}
             onClick={() => setTab(it.key)}
             className="relative rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors"
-            style={active ? { color: "rgb(var(--hudby-text-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
+            style={active ? { color: "rgb(var(--hudby-accent-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
           >
             {active && (
               <motion.span
                 layoutId="conn-switcher"
                 className="absolute inset-0 rounded-lg"
-                style={{ background: "rgba(var(--hudby-accent-rgb),0.12)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.25)" }}
+                style={{ background: "rgba(var(--hudby-accent-rgb),0.18)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.4), 0 0 14px -4px rgba(var(--hudby-accent-rgb),0.35)" }}
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
-            <span className="relative">
+            <span className="relative flex items-center gap-1.5">
               {it.label}
-              {it.count > 0 ? <span className="hudby-muted ml-1">{it.count}</span> : null}
+              {it.count > 0 && (
+                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgba(var(--hudby-accent-rgb),0.25)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "rgb(var(--hudby-surface-3-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}>
+                  {it.count}
+                </span>
+              )}
             </span>
           </button>
         );

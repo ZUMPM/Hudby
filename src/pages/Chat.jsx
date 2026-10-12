@@ -449,19 +449,21 @@ export default function Chat() {
             {((input.trim().length > 0 || showCreditsWarning) && (!wallet || (wallet.balance || 0) <= 0)) && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
-                className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-xl border p-3"
-                style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.3)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}
+                className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-2xl border p-3.5"
+                style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-warning-rgb),0.08), rgba(var(--hudby-warning-rgb),0.03))" }}
               >
-                <div className="flex items-center gap-2">
-                  <Zap size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
-                  <span className="text-[13px] font-medium" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-warning-rgb),0.12)" }}>
+                    <Zap size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
+                  </div>
+                  <span className="text-[13px] font-semibold" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
                     You're out of credits
                   </span>
                 </div>
-                <Link to="/billing" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold text-white"
-                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
+                <Link to="/billing" className="group flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold text-white transition-all"
+                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))", boxShadow: "0 4px 14px -4px rgba(var(--hudby-accent-rgb),0.4)" }}
                 >
-                  Buy credits <ArrowRight size={13} />
+                  Buy credits <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </motion.div>
             )}
