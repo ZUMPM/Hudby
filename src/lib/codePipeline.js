@@ -19,7 +19,7 @@ async function retryOnce(fn) {
   try {
     return await fn();
   } catch (e) {
-    if (["github_rate_limit", "github_reconnect", "netlify_reconnect"].includes(e.code)) throw e;
+    if (["github_rate_limit", "github_reconnect", "netlify_reconnect", "insufficient_credits"].includes(e.code)) throw e;
     await sleep(2000);
     return fn();
   }

@@ -1,8 +1,9 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { secrets } from 'base44:runtime';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd, calcCustomerChargeCents,
+  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd,
 } from '../../shared/billing.ts';
+import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { mcpCallTool } from '../../shared/mcpClient.ts';
 import { getCredentials, refreshTokenIfNeeded, buildConnectorTools } from '../../shared/deepseekTools.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
@@ -51,12 +52,7 @@ export default async function(req) {
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet ---
-    const walletPage = await base44.asServiceRole.entities.Wallet.filter(
-      { user_id: user.id },
-      { limit: 1 }
-    );
-    const wallet = walletPage.items?.[0];
-
+    const wallet = await getWallet(base44, user.id);
     if (!wallet || wallet.balance <= 0) {
       return Response.json({
         error: 'insufficient_credits',
@@ -230,42 +226,11 @@ export default async function(req) {
       } catch { /* non-critical */ }
     }
 
-    // --- Calculate costs ---
+    // --- Calculate costs and charge ---
     const providerCostUsd = calcProviderCostUsd(modelKey, totalInputTokens, totalOutputTokens);
-    const customerChargeCents = calcCustomerChargeCents(modelKey, totalInputTokens, totalOutputTokens);
-
-    const deductAmount = Math.min(customerChargeCents, wallet.balance);
-    const newBalance = wallet.balance - deductAmount;
-
-    await base44.asServiceRole.entities.Wallet.update(wallet.id, {
-      balance: newBalance,
-      total_spent: (wallet.total_spent || 0) + deductAmount,
-    });
-
-    await base44.asServiceRole.entities.Transaction.create({
-      user_id: user.id,
-      amount: -deductAmount,
-      type: 'usage_deduction',
-      status: 'completed',
-      description: `DeepSeek ${modelKey} — ${totalInputTokens} in / ${totalOutputTokens} out tokens`,
-      provider: 'deepseek',
-      balance_after: newBalance,
-      metadata: { model: modelKey, input_tokens: totalInputTokens, output_tokens: totalOutputTokens },
-    });
-
-    await base44.asServiceRole.entities.UsageRecord.create({
-      user_id: user.id,
-      source: 'chat',
-      model: modelKey,
-      provider: 'deepseek',
-      input_tokens: totalInputTokens,
-      output_tokens: totalOutputTokens,
-      total_tokens: totalInputTokens + totalOutputTokens,
-      provider_cost_cents: Math.round(providerCostUsd * 100),
-      customer_charge_cents: deductAmount,
-      status: 'success',
-      latency_ms: latencyMs,
-    });
+    const { balance_cents: newBalance, customer_charge_cents: deductAmount } = await chargeUsage(
+      base44, user.id, wallet, modelKey, totalInputTokens, totalOutputTokens, 'chat', { latencyMs: latencyMs },
+    );
 
     return Response.json({
       reply,

@@ -7,11 +7,13 @@ import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
+import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 
 // Code builder: GitHub repo → hosting project (Netlify or Cloudflare) linked to the repo → AI writes files → one publish commit.
 // The hosting provider deploys by itself from that GitHub push; Hudby never starts builds.
 
 const fail = (error: string, status = 400, code?: string) => Response.json({ error, code }, { status });
+const insufficient = (balance = 0) => Response.json({ error: 'You need credits to build. Add credits to continue.', code: 'insufficient_credits', balance_cents: balance }, { status: 402 });
 
 function slug(s: string) {
   return String(s || 'echo-site').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'echo-site';
@@ -126,15 +128,22 @@ export default async function(req) {
       // New project: what to build and which files to write.
       case 'plan': {
         if (!body.prompt) return fail('Type a message first');
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        let plan;
+        let plan; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
-          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) }], { tools: { dsTools, toolMap }, json: true });
-          plan = parseJsonContent(content);
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
+          plan = parseJsonContent(r.content);
+          usage = r.usage;
         } else {
-          plan = await callDeepSeek(planPrompt(body.prompt), { json: true });
+          const r = await callDeepSeek(planPrompt(body.prompt), { json: true, model: modelKey });
+          plan = r.result;
+          usage = r.usage;
         }
+        try { await chargeUsage(base44, user.id, wallet, modelKey, usage.input_tokens, usage.output_tokens, 'code', { description: `Code plan — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         if (plan.is_build_request) {
           plan.files = (plan.files || [])
             .map((f: any) => ({ path: cleanPath(f?.path), purpose: String(f?.purpose || '') }))
@@ -302,10 +311,16 @@ export default async function(req) {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!body.message) return fail('Type a message first');
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        const modelKey = body.model || 'deepseek-flash';
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const { task, plan } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey });
+        if (usage && (usage.input_tokens || usage.output_tokens)) {
+          try { await chargeUsage(base44, user.id, wallet, modelKey, usage.input_tokens, usage.output_tokens, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        }
         return Response.json({ task_id: task?.id || null, plan });
       }
 
@@ -324,8 +339,15 @@ export default async function(req) {
         if (!task) return fail('Task not found', 404);
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        return Response.json(await implementFile(base44, task, project, token, body.path, body.model, activeIds));
+        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
+        if (result.usage && (result.usage.input_tokens || result.usage.output_tokens)) {
+          try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage.input_tokens, result.usage.output_tokens, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        }
+        return Response.json(result);
       }
 
       // One commit without [skip netlify] — this GitHub push is what the hosting provider deploys.
@@ -409,16 +431,23 @@ export default async function(req) {
       // ─── Code mode (pure code, no deploy) ───
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const files = Array.isArray(body.files) ? body.files : [];
+        const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        let res;
+        let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
-          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files, context) }], { tools: { dsTools, toolMap }, json: true, model: body.model, maxTokens: 32768 });
-          res = parseJsonContent(content);
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files, context) }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
+          res = parseJsonContent(r.content);
+          usage = r.usage;
         } else {
-          res = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: body.model, maxTokens: 32768 });
+          const r = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: modelKey, maxTokens: 32768 });
+          res = r.result;
+          usage = r.usage;
         }
+        try { await chargeUsage(base44, user.id, wallet, modelKey, usage.input_tokens, usage.output_tokens, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         const out = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim());

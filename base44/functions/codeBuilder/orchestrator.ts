@@ -26,8 +26,9 @@ function normalizeFiles(list: any[]) {
 
 // New projects reuse the file list from the first plan (no second AI call).
 // Existing projects get one short planning call with the repo's file list.
-export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null }) {
+export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string }) {
   let plan: any;
+  let usage = { input_tokens: 0, output_tokens: 0 };
   if (opts.planFiles?.length) {
     plan = {
       task_type: 'build',
@@ -44,14 +45,17 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .join('\n');
     if (opts.activeConnectors?.length) {
       const { dsTools, toolMap, context } = await buildConnectorContext(base44, userId, opts.activeConnectors);
-      const { content } = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history, context) }], { tools: { dsTools, toolMap }, json: true });
-      plan = parseJsonContent(content);
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history, context) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
+      plan = parseJsonContent(r.content);
+      usage = r.usage;
     } else {
-      plan = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true });
+      const r = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true, model: opts.model });
+      plan = r.result;
+      usage = r.usage;
     }
     plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
   }
-  if (!plan.impacted_files.length) return { task: null, plan };
+  if (!plan.impacted_files.length) return { task: null, plan, usage };
 
   const task = await base44.asServiceRole.entities.CodeTask.create({
     project_id: project.id,
@@ -63,7 +67,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     status: 'planning',
   });
   await base44.entities.CodeProject.update(project.id, { current_task_id: task.id });
-  return { task, plan };
+  return { task, plan, usage };
 }
 
 // Writes ONE file and commits it with [skip netlify], so Netlify ignores it.
@@ -82,16 +86,19 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   ]);
   const allPaths = [...new Set([...(project.files || []).map((f: any) => f.path), ...targets.map((t: any) => t.path)])];
 
-  let raw;
+  let raw; let usage;
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors);
     const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext: connCtx }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
     raw = res.content;
+    usage = res.usage;
   } else {
-    raw = await callDeepSeek(
+    const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
       { model, maxTokens: 16384 },
     );
+    raw = res.result;
+    usage = res.usage;
   }
   const content = stripFences(String(raw || ''));
   if (!content.trim()) throw new Error(`The AI returned an empty ${path}.`);
@@ -108,7 +115,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   await base44.entities.CodeProject.update(project.id, { files: [...merged.values()], last_commit_sha: sha, status: 'generating' });
   await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: remaining ? 'implementing' : 'pushing' });
 
-  return { path, remaining };
+  return { path, remaining, usage };
 }
 
 function stripFences(text: string) {
