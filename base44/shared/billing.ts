@@ -9,7 +9,7 @@
 export const CENTS_PER_CREDIT = 100;
 
 // Credits charged = actual DeepSeek API cost in USD × MULTIPLIER
-export const MULTIPLIER = 25;
+export const MULTIPLIER = 10;
 
 // DeepSeek model pricing — USD per 1 million tokens.
 // Update these when DeepSeek changes their pricing.
