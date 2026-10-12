@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import {
-  ExternalLink, RefreshCw, Loader2, AlertCircle, Globe, Rocket, Code2,
+  ExternalLink, RefreshCw, AlertCircle, Globe, Rocket, Code2,
   FileCode, Check, Github, Sparkles,
 } from "lucide-react";
+import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeOnboarding from "./CodeOnboarding";
 import HostingSwitcher from "./HostingSwitcher";
 
@@ -57,14 +58,14 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           <div className="mb-8 flex flex-col items-center">
             <div className="relative">
               <motion.div
-                animate={{ rotate: 360 }}
-                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                className="flex h-16 w-16 items-center justify-center rounded-2xl"
+                animate={{ scale: [1, 1.06, 1] }}
+                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                className="flex h-16 w-16 items-center justify-center rounded-2xl drop-shadow-[0_0_18px_rgba(139,92,246,0.4)]"
                 style={{
                   background: "linear-gradient(135deg, rgba(139,92,246,0.15), rgba(109,40,217,0.08))",
                 }}
               >
-                <Loader2 size={28} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                <HudbyLogo size={36} glow={false} />
               </motion.div>
               <motion.div
                 animate={{ scale: [1, 1.4, 1], opacity: [0.4, 0, 0.4] }}
@@ -107,7 +108,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
                     {done ? (
                       <Check size={15} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                     ) : active ? (
-                      <Loader2 size={15} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                      <HudbyLogo size={15} glow={false} />
                     ) : (
                       <Icon size={15} className="hudby-muted" />
                     )}
@@ -215,7 +216,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
       <div className="relative flex-1 overflow-hidden bg-white">
         {loading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80 backdrop-blur-sm">
-            <Loader2 size={28} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+            <HudbyLogo size={32} glow />
           </div>
         )}
         {iframeError ? (

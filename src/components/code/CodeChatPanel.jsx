@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, AlertCircle, Search, ShieldCheck } from "lucide-react";
+import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, Search, ShieldCheck } from "lucide-react";
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
+import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 export default function CodeChatPanel({
@@ -52,31 +53,41 @@ export default function CodeChatPanel({
       {/* Messages */}
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center">
+          <div className="flex h-full flex-col items-center justify-center px-2 text-center">
             <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5 }}
-              className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
-              style={{
-                background: "linear-gradient(135deg, rgba(139,92,246,0.15), rgba(109,40,217,0.08))",
-                boxShadow: "0 0 30px rgba(139,92,246,0.1)",
-              }}
+              initial={{ scale: 0.85, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              className="drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]"
             >
-              <Sparkles size={26} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              <HudbyLogo size={48} glow />
             </motion.div>
-            <h3 className="hudby-text-bright text-[16px] font-semibold tracking-tight">
-              {canBuild ? "Build something" : "Complete setup first"}
-            </h3>
-            <p className="hudby-muted mt-1.5 max-w-[260px] text-[13px] leading-relaxed">
-              {canBuild
-                ? "Describe a website or app and Hudby will build, commit, and deploy it for you."
-                : "Connect GitHub and a hosting provider to start building apps."}
-            </p>
+            <motion.p
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.18 }}
+              className="mt-4 text-[12px] font-light"
+              style={{ color: "rgb(var(--hudby-muted-rgb))", letterSpacing: "0.02em" }}
+            >
+              {canBuild ? "Welcome! I'm Hudby" : "Complete setup first"}
+            </motion.p>
+            <motion.h2
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.24, duration: 0.45 }}
+              className="mt-1.5 text-center text-[20px] font-semibold tracking-tight hudby-text-bright"
+            >
+              {canBuild ? "What should we build?" : "to start building apps"}
+            </motion.h2>
             {canBuild && (
-              <div className="mt-5 w-full max-w-[280px]">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.32 }}
+                className="mt-6 w-full max-w-[300px]"
+              >
                 <CodeSuggestions onPick={handlePick} />
-              </div>
+              </motion.div>
             )}
           </div>
         ) : (
@@ -100,17 +111,20 @@ export default function CodeChatPanel({
         )}
       </div>
 
-      {/* Input — matches the main chat composer style */}
+      {/* Input — pill-shaped, matches the home chat composer */}
       <div className="hudby-border border-t px-3 py-3">
         <div
           className="rounded-2xl transition-all"
           style={{
             background: "rgb(var(--hudby-surface-rgb))",
             border: `1px solid ${!canBuild ? "rgba(var(--hudby-border-rgb),0.3)" : input ? "rgba(var(--hudby-accent-rgb),0.3)" : "rgba(var(--hudby-border-rgb),0.5)"}`,
+            boxShadow: input && canBuild ? "0 8px 30px -16px rgba(139,92,246,0.4)" : "none",
           }}
         >
           <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <Sparkles size={15} className="mt-1 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))", opacity: canBuild ? 0.7 : 0.3 }} />
+            <div className="mt-1 shrink-0" style={{ opacity: canBuild ? 1 : 0.4 }}>
+              <HudbyLogo size={16} glow={false} />
+            </div>
             <textarea
               ref={textareaRef}
               value={input}

@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { Github, Cloud, Check, Sparkles, Zap, Server } from "lucide-react";
+import { Github, Cloud, Check, Zap } from "lucide-react";
+import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeConnectButton from "./CodeConnectButton";
 import CodeHostingPicker from "./CodeHostingPicker";
 
@@ -24,13 +25,9 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
             initial={{ scale: 0.85, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl"
-            style={{
-              background: "linear-gradient(135deg, rgba(139,92,246,0.18), rgba(109,40,217,0.08))",
-              boxShadow: "0 0 40px rgba(139,92,246,0.15)",
-            }}
+            className="mx-auto mb-6 drop-shadow-[0_0_24px_rgba(139,92,246,0.45)]"
           >
-            <Sparkles size={36} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+            <HudbyLogo size={64} glow />
           </motion.div>
           <h2 className="hudby-text-bright text-[24px] font-semibold tracking-tight">Ready to build</h2>
           <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
@@ -72,11 +69,19 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
         transition={{ duration: 0.5 }}
         className="w-full max-w-lg"
       >
-        <div className="mb-6 text-center">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <motion.div
+            initial={{ scale: 0.85, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="mb-4 drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]"
+          >
+            <HudbyLogo size={48} glow />
+          </motion.div>
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">
             {githubConnected ? "Choose your hosting provider" : "Complete setup to start building"}
           </h2>
-          <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
+          <p className="hudby-muted mt-2 max-w-md text-[13.5px] leading-relaxed">
             {githubConnected
               ? "Select where you want your projects deployed. You can connect a provider if you haven't already."
               : "Connect GitHub so Hudby can create repositories and deploy your apps."}
