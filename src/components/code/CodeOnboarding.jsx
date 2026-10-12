@@ -71,36 +71,27 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           </p>
         </div>
 
-        {/* GitHub step */}
+        {/* GitHub step — mirrors the ConnectorCard style */}
         {!githubConnected && (
           <motion.div
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="relative overflow-hidden rounded-2xl border p-4 transition-all mb-4"
-            style={{
-              borderColor: "rgba(var(--hudby-accent-rgb),0.3)",
-              background: "rgba(var(--hudby-surface-2-rgb),0.5)",
-            }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="relative mb-4 flex flex-col rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-4 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]"
           >
-            <motion.div
-              initial={{ x: "-100%" }}
-              animate={{ x: "100%" }}
-              transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-              className="absolute inset-0 opacity-30"
-              style={{ background: "linear-gradient(90deg, transparent, rgba(139,92,246,0.08), transparent)" }}
-            />
-            <div className="relative flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
-                <Github size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+            <div className="flex items-start justify-between">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-surface-3-rgb))" }}>
+                <Github size={18} className="hudby-text-bright" />
               </div>
-              <div className="min-w-0 flex-1">
-                <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">Step 1</span>
-                <h3 className="mt-0.5 text-[14px] font-semibold hudby-text-bright">Connect GitHub</h3>
-                <p className="hudby-muted mt-1 text-[12px] leading-relaxed">Hudby creates a repository in your GitHub account to store your project's code.</p>
-                <div className="mt-3">
-                  <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub" />
-                </div>
-              </div>
+              <span className="rounded-full px-2 py-0.5 text-[10.5px] font-medium" style={{ background: "rgba(var(--hudby-muted-rgb),0.1)", color: "rgb(var(--hudby-muted-rgb))" }}>
+                STEP 1
+              </span>
+            </div>
+            <div className="mt-3 flex-1">
+              <h3 className="hudby-text-bright text-[14px] font-semibold">Connect GitHub</h3>
+              <p className="hudby-muted mt-1 line-clamp-2 text-[12px] leading-relaxed">Hudby creates a repository in your GitHub account to store your project's code.</p>
+            </div>
+            <div className="mt-3">
+              <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub" />
             </div>
           </motion.div>
         )}
