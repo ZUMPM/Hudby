@@ -1,0 +1,58 @@
+import { motion, AnimatePresence } from "framer-motion";
+import Favicon from "@/components/connectors/Favicon";
+
+const C = {
+  bg: "#16131c", border: "#2c2738", text: "#e0dce8", muted: "#7b7585", sparkle: "#a695c5",
+};
+
+// Autocomplete dropdown for connector mentions. Shown when the user types / or @
+// in the chat composer. Renders connected connectors filtered by the query.
+export default function ConnectorMentionDropdown({ items, activeIndex, onSelect, onHover }) {
+  return (
+    <AnimatePresence>
+      {items.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 8, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 8, scale: 0.96 }}
+          transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border shadow-2xl"
+          style={{ background: C.bg, borderColor: C.border }}
+        >
+          <div className="px-2.5 py-2">
+            <p className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>
+              Connectors
+            </p>
+          </div>
+          <div className="max-h-56 overflow-y-auto px-1.5 pb-1.5 [scrollbar-width:thin]">
+            {items.map((c, i) => {
+              let domain = "";
+              try { domain = c.provider_url ? new URL(c.provider_url).hostname : ""; } catch {}
+              return (
+                <button
+                  key={c.id}
+                  onMouseDown={(e) => { e.preventDefault(); onSelect(i); }}
+                  onMouseEnter={() => onHover?.(i)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors"
+                  style={{ background: i === activeIndex ? "rgba(74,56,117,0.25)" : "transparent" }}
+                >
+                  <Favicon domain={domain} url={c.favicon_url} size={20} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-medium" style={{ color: C.text }}>
+                      {c.provider_name}
+                    </div>
+                    {c.category && (
+                      <div className="truncate text-[10.5px]" style={{ color: C.muted }}>
+                        {c.category}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

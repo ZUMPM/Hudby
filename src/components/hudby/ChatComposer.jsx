@@ -3,7 +3,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowUp, Square, Check, ChevronDown, Sparkles, Zap, Brain,
 } from "lucide-react";
+import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
+import ConnectorMentionDropdown from "./ConnectorMentionDropdown";
 import BotPicker from "./BotPicker";
 import LinkPicker from "./LinkPicker";
 import VoiceButton from "./VoiceButton";
@@ -37,6 +39,35 @@ export default function ChatComposer({
   const [focused, setFocused] = useState(false);
   const model = MODELS.find((m) => m.id === modelId) || MODELS[0];
   const [modelOpen, setModelOpen] = useState(false);
+  const [connectors, setConnectors] = useState([]);
+  const [mention, setMention] = useState(null);
+
+  useEffect(() => {
+    base44.entities.ConnectorConnection.filter(
+      { status: "connected" },
+      { limit: 100, fields: ["provider_id", "provider_name", "favicon_url", "provider_url", "category"] }
+    ).then((page) => setConnectors(page.items || [])).catch(() => {});
+  }, []);
+
+  const mentionItems = mention
+    ? connectors.filter((c) => c.provider_name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 8)
+    : [];
+
+  const selectMention = (idx) => {
+    const conn = mentionItems[idx];
+    if (!conn) return;
+    const before = value.slice(0, mention.start);
+    const after = value.slice(mention.start + mention.trigger.length + mention.query.length);
+    const insertText = `@${conn.provider_name} `;
+    onChange(before + insertText + after);
+    if (!activeConnectors?.has(conn.id)) onToggleConnector?.(conn.id);
+    setMention(null);
+    setTimeout(() => {
+      ref.current?.focus();
+      const pos = (before + insertText).length;
+      ref.current?.setSelectionRange(pos, pos);
+    }, 0);
+  };
 
   useEffect(() => {
     const el = ref.current;
@@ -45,7 +76,32 @@ export default function ChatComposer({
     el.style.height = Math.min(el.scrollHeight, 200) + "px";
   }, [value]);
 
+  const detectMention = (val, cursorPos) => {
+    const beforeCursor = val.slice(0, cursorPos);
+    const m = beforeCursor.match(/(?:^|\s)([\/@])([\w.-]*)$/);
+    if (m) {
+      const trigger = m[1];
+      const query = m[2];
+      const start = cursorPos - trigger.length - query.length;
+      setMention({ trigger, query, start, index: 0 });
+    } else {
+      setMention(null);
+    }
+  };
+
+  const handleChange = (e) => {
+    const val = e.target.value;
+    onChange(val);
+    detectMention(val, e.target.selectionStart);
+  };
+
   const handleKey = (e) => {
+    if (mention && mentionItems.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setMention((m) => ({ ...m, index: (m.index + 1) % mentionItems.length })); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setMention((m) => ({ ...m, index: (m.index - 1 + mentionItems.length) % mentionItems.length })); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectMention(mention.index); return; }
+      if (e.key === "Escape") { e.preventDefault(); setMention(null); return; }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (value.trim() && !busy) onSubmit();
@@ -69,7 +125,7 @@ export default function ChatComposer({
         }}
       >
         {/* Input row — sparkle icon + textarea */}
-        <div className="flex items-start gap-2.5 px-5 pt-4 pb-1">
+        <div className="relative flex items-start gap-2.5 px-5 pt-4 pb-1">
           <motion.div
             animate={{ opacity: lit ? 1 : 0.7 }}
             transition={{ duration: 0.3 }}
@@ -81,13 +137,21 @@ export default function ChatComposer({
             ref={ref}
             rows={1}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={handleChange}
             onKeyDown={handleKey}
             onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
+            onBlur={() => setTimeout(() => setMention(null), 150)}
             placeholder={placeholder || "Ask AI anything or write your request..."}
             className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#e0dce8] placeholder:text-[#7b7585] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
+          {mention && mentionItems.length > 0 && (
+            <ConnectorMentionDropdown
+              items={mentionItems}
+              activeIndex={mention.index}
+              onSelect={selectMention}
+              onHover={(i) => setMention((m) => ({ ...m, index: i }))}
+            />
+          )}
         </div>
 
         {/* toolbar */}

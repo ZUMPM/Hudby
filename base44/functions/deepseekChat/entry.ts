@@ -5,7 +5,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { mcpCallTool } from '../../shared/mcpClient.ts';
-import { getCredentials, refreshTokenIfNeeded, buildConnectorTools } from '../../shared/deepseekTools.ts';
+import { getCredentials, refreshTokenIfNeeded, buildConnectorTools, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 async function fetchUrlText(url) {
@@ -102,8 +102,19 @@ export default async function(req) {
     if (!apiKey) return Response.json({ error: 'DeepSeek API key not configured' }, { status: 503 });
 
     // --- Fetch connected connectors and build tools array ---
-    const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-    const { dsTools, toolMap } = await buildConnectorTools(base44, user.id, activeIds);
+    let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+    const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
+    if (mentionedIds.length) {
+      activeIds = activeIds ? [...new Set([...activeIds, ...mentionedIds])] : mentionedIds;
+    }
+    const { dsTools, toolMap, context } = await buildConnectorTools(base44, user.id, activeIds);
+    if (context) {
+      if (messages.length > 0 && messages[0].role === 'system') {
+        messages[0] = { role: 'system', content: messages[0].content + '\n\n' + context };
+      } else {
+        messages = [{ role: 'system', content: context }, ...messages];
+      }
+    }
 
     // --- Call DeepSeek API (graceful fallback: if the tools payload is rejected, retry once without tools) ---
     const startTime = Date.now();
@@ -117,6 +128,7 @@ export default async function(req) {
           model: apiModel,
           messages: msgs,
           stream: false,
+          max_tokens: 8192,
           ...(effTools.length > 0 ? { tools: effTools } : {}),
           ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
         }),

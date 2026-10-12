@@ -6,7 +6,7 @@ import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeploy
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
-import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
+import { deepSeekWithTools, parseJsonContent, buildConnectorContext, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
 
@@ -132,7 +132,11 @@ export default async function(req) {
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const modelKey = body.model || 'deepseek-flash';
-        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const mentionedPlanIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
+        if (mentionedPlanIds.length) {
+          activeIds = activeIds ? [...new Set([...activeIds, ...mentionedPlanIds])] : mentionedPlanIds;
+        }
         let plan; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
@@ -457,7 +461,11 @@ export default async function(req) {
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const files = Array.isArray(body.files) ? body.files : [];
         const modelKey = body.model || 'deepseek-flash';
-        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const mentionedChatIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
+        if (mentionedChatIds.length) {
+          activeIds = activeIds ? [...new Set([...activeIds, ...mentionedChatIds])] : mentionedChatIds;
+        }
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);

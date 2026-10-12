@@ -3,7 +3,7 @@
 // sanitization, credential, and tool-building logic lives in one place.
 
 import { secrets } from 'base44:runtime';
-import { mcpCallTool, refreshAccessToken } from './mcpClient.ts';
+import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
@@ -88,10 +88,25 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   outer:
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
-    const connTools = conn.tools || [];
+    let connTools = conn.tools || [];
+    // Auto-discover tools if the connection has none stored
+    if (connTools.length === 0) {
+      try {
+        const cred = await getCredentials(base44, conn.id);
+        if (cred) {
+          const refreshed = await refreshTokenIfNeeded(base44, cred);
+          const authHeader = cred.auth_header || `Bearer ${refreshed.access_token}`;
+          const discovered = await mcpListTools(conn.provider_url, '', authHeader);
+          if (discovered && discovered.length > 0) {
+            connTools = discovered;
+            await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: 'connected', error_message: '' });
+          }
+        }
+      } catch { /* discovery failed — continue with no tools */ }
+    }
     const usable = connTools.filter((t: any) => conn.permission_mode !== 'deny_all' && conn.tool_overrides?.[t.name] !== 'deny');
     if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t: any) => t.name).join(', ')}`);
-    else if (conn.permission_mode !== 'deny_all') contextLines.push(`- ${conn.provider_name}`);
+    else if (conn.permission_mode !== 'deny_all') contextLines.push(`- ${conn.provider_name} (connected but no tools discovered — tell the user to reconnect this service on the Connectors page)`);
     if (conn.permission_mode === 'deny_all') continue;
     for (const tool of connTools) {
       if (dsTools.length >= MAX_TOOLS) break outer;
@@ -121,7 +136,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   }
 
   const context = contextLines.length
-    ? `The user has turned on these connected services and expects you to USE them to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services, call their tools to take the real action (create, read, update, list, deploy, etc.) instead of only describing what you would do.\n- If a tool returns an error, tell the user exactly what failed and never claim the operation succeeded.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.\n- If the user mentions a service that is not listed here, tell them to connect it first.`
+    ? `The user has connected these services and expects you to USE their tools to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.\n- If a tool returns an error, tell the user exactly what failed and never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.\n- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.`
     : '';
 
   return { dsTools, toolMap, context };
@@ -129,6 +144,32 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
 
 // Back-compat alias for deepseekChat.
 export const buildConnectorTools = buildConnectorContext;
+
+// ─── Parse @ConnectorName mentions from the latest user message ───
+// Returns connection IDs for connectors whose names match a mention.
+// This lets users type @Netlify in their message to auto-activate that connector.
+export async function resolveMentionedConnectors(base44: any, userId: string, messages: any[]): Promise<string[]> {
+  const lastUserMsg = [...messages].reverse().find((m: any) => m.role === 'user');
+  if (!lastUserMsg) return [];
+  const text = typeof lastUserMsg.content === 'string' ? lastUserMsg.content : (lastUserMsg.text || '');
+  const mentions = (text.match(/@([A-Za-z][\w.-]+)/g) || [])
+    .map((m: string) => m.slice(1).toLowerCase())
+    .filter((n: string) => n.length >= 2);
+  if (!mentions.length) return [];
+  const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
+    { user_id: userId, status: 'connected' },
+    { limit: 50, fields: ['provider_name'] }
+  );
+  return (connPage.items || [])
+    .filter((c: any) => {
+      const name = c.provider_name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      return mentions.some((n: string) => {
+        const norm = n.replace(/[^a-z0-9]/g, '');
+        return name.includes(norm) || norm.includes(name);
+      });
+    })
+    .map((c: any) => c.id);
+}
 
 // ─── DeepSeek call with a tool-execution loop ───
 // Auto-executes approve_all tools. Tools in "ask" mode are denied with a message
