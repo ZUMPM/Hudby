@@ -9,9 +9,21 @@ import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 
-// One-click connectors: any connector with a hosted MCP server or an OAuth sign-in.
-// (Connect either redirects to OAuth or probes a hosted server — no self-hosting required.)
-const ONE_CLICK = CATALOG.filter((p) => p.mcp_url || p.auth_type === "oauth");
+// The curated one-click catalog: exactly the connectors that were live and working.
+// Any connector not in this set is hidden from Discover.
+const ONE_CLICK_IDS = new Set([
+  "sentry", "linear", "notion", "supabase", "neon", "cloudflare", "stripe", "huggingface",
+  "atlassian", "zapier", "miro", "monday", "attio", "github", "netlify", "buildkite",
+  "fireflies", "prisma", "amplitude", "clickup", "todoist", "airtable", "calendly", "cal",
+  "tally", "jotform", "canva", "zendesk", "gitlab", "railway", "aws", "digitalocean",
+  "grafana", "datadog", "posthog", "mixpanel", "resend", "customer-io", "klaviyo", "beehiiv",
+  "wordpress", "contentful", "sanity", "webflow", "wix", "paypal", "polar", "plaid", "mercury",
+  "coingecko", "cloudinary", "mongodb-atlas", "postman", "bitly", "outreach", "crossbeam",
+  "datalayer", "remote-com", "datahub", "1lookup", "pulsapi", "revelica", "productboard",
+  "youcan", "peak-pim", "suresend", "autopersonas", "youspot", "midlyr", "stremai", "canonical",
+  "kamai", "100hires", "nahook", "contio", "waypoint", "memuron", "scriben", "helpdesky", "rizzness",
+]);
+const ONE_CLICK = CATALOG.filter((p) => ONE_CLICK_IDS.has(p.id));
 
 export default function Connectors() {
   const [tab, setTab] = useState("discover");
