@@ -197,10 +197,26 @@ export default function ApiKeys() {
               <h3 className="hudby-text-bright text-[14px] font-semibold">Using your API</h3>
             </div>
             <p className="hudby-muted mt-2 text-[12.5px] leading-relaxed">
-              Send a POST request with your API key in the Authorization header. The response is OpenAI-compatible.
+              The API is OpenAI-compatible. Use your API key in the <code className="hudby-mono hudby-text">Authorization: Bearer</code> header.
             </p>
+
+            {/* OpenAI-compatible platforms */}
             <div className="hudby-surface-2 hudby-border mt-3 rounded-lg border p-3">
-              <div className="hudby-muted mb-1.5 text-[10.5px] font-medium uppercase tracking-wider">Endpoint</div>
+              <div className="hudby-muted mb-1.5 text-[10.5px] font-medium uppercase tracking-wider">Base URL — for chat apps &amp; automation tools (NextChat, LibreChat, n8n, etc.)</div>
+              <div className="flex items-center gap-2">
+                <code className="hudby-mono hudby-text flex-1 truncate text-[12px]">{APP_URL}/functions</code>
+                <button onClick={() => copy(`${APP_URL}/functions`)} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+                  {copied ? <Check size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={13} className="hudby-muted" />}
+                </button>
+              </div>
+              <p className="hudby-muted mt-1.5 text-[11px] leading-relaxed">
+                These platforms append <code className="hudby-mono hudby-text">/v1/chat/completions</code> automatically. Just paste this as the API Base URL and enter your key.
+              </p>
+            </div>
+
+            {/* Direct endpoint */}
+            <div className="hudby-surface-2 hudby-border mt-2 rounded-lg border p-3">
+              <div className="hudby-muted mb-1.5 text-[10.5px] font-medium uppercase tracking-wider">Full endpoint — for custom code, curl, Zapier</div>
               <div className="flex items-center gap-2">
                 <code className="hudby-mono hudby-text flex-1 truncate text-[12px]">{API_ENDPOINT}</code>
                 <button onClick={copyEndpoint} className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
