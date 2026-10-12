@@ -31,6 +31,7 @@ export default function Chat() {
   const [showCreditsWarning, setShowCreditsWarning] = useState(false);
   const [pendingApproval, setPendingApproval] = useState(null);
   const [botContext, setBotContext] = useState(null);
+  const [activeConnectors, setActiveConnectors] = useState(new Set());
   const location = useLocation();
   const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
@@ -107,6 +108,15 @@ export default function Chat() {
 
   const stop = () => { stopRef.current = true; };
 
+  const toggleConnector = (id) => setActiveConnectors((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
+  const clearBot = () => setBotContext(null);
+
   // base: the history to send from (retry passes the history before the failed message). Error cards are never sent or saved.
   const send = async (text, base = activeMessages) => {
     const content = (text ?? input).trim();
@@ -143,7 +153,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors) };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -205,7 +215,7 @@ export default function Chat() {
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
-      const chatBody = { messages: apiMessages, model: modelId };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors) };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
@@ -464,6 +474,11 @@ export default function Chat() {
             modelId={modelId}
             onModelChange={setModelId}
             placeholder={hasChat ? "Reply to Hudby..." : "Ask AI anything or write your request..."}
+            activeConnectors={activeConnectors}
+            onToggleConnector={toggleConnector}
+            botContext={botContext}
+            onSelectBot={selectBot}
+            onClearBot={clearBot}
           />
         </div>
       </div>

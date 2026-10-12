@@ -96,7 +96,11 @@ export default async function(req) {
       { user_id: user.id, status: 'connected' },
       { limit: 50 }
     );
-    const connections = connPage.items || [];
+    let connections = connPage.items || [];
+    // When the chat passes an explicit active-connector list, only expose those;
+    // otherwise expose every connected connector (default behavior).
+    const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+    if (activeIds) connections = connections.filter((c) => activeIds.includes(c.id));
 
     // Build tool map and DeepSeek tools array
     const toolMap = {}; // prefixed_name → { connection_id, tool_name, server_url, permission_mode, provider_name }

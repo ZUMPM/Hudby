@@ -2,8 +2,9 @@ import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowUp, Square, Check, ChevronDown, Sparkles, Paperclip, Mic,
-  MessageSquare, Image as ImageIcon, Music2,
 } from "lucide-react";
+import ConnectorPicker from "./ConnectorPicker";
+import BotPicker from "./BotPicker";
 
 const MODELS = [
   { id: "deepseek-flash", name: "Flash", desc: "Fast & balanced for everyday tasks" },
@@ -26,7 +27,10 @@ const C = {
   footer: "#55505e",
 };
 
-export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange }) {
+export default function ChatComposer({
+  value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot,
+}) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
   const model = MODELS.find((m) => m.id === modelId) || MODELS[0];
@@ -85,9 +89,8 @@ export default function ChatComposer({ value, onChange, onSubmit, onStop, busy, 
 
         {/* toolbar */}
         <div className="flex items-center gap-1 px-3 pb-3 pt-1.5">
-          <ToolBtn icon={MessageSquare} active label="Chat mode" />
-          <ToolBtn icon={ImageIcon} label="Image" />
-          <ToolBtn icon={Music2} label="Audio" />
+          <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
+          <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
 
           {/* Model selector */}
           <div className="relative ml-1">
