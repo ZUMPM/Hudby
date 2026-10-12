@@ -6,6 +6,7 @@ import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeploy
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
+import { deepSeekWithTools, parseJsonContent } from '../../shared/deepseekTools.ts';
 
 // Code builder: GitHub repo → hosting project (Netlify or Cloudflare) linked to the repo → AI writes files → one publish commit.
 // The hosting provider deploys by itself from that GitHub push; Hudby never starts builds.
@@ -125,7 +126,14 @@ export default async function(req) {
       // New project: what to build and which files to write.
       case 'plan': {
         if (!body.prompt) return fail('Type a message first');
-        const plan = await callDeepSeek(planPrompt(body.prompt), { json: true });
+        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        let plan;
+        if (activeIds?.length) {
+          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt) }], { active_connectors: activeIds, json: true });
+          plan = parseJsonContent(content);
+        } else {
+          plan = await callDeepSeek(planPrompt(body.prompt), { json: true });
+        }
         if (plan.is_build_request) {
           plan.files = (plan.files || [])
             .map((f: any) => ({ path: cleanPath(f?.path), purpose: String(f?.purpose || '') }))
@@ -295,7 +303,8 @@ export default async function(req) {
         if (!body.message) return fail('Type a message first');
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
-        const { task, plan } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken });
+        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const { task, plan } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds });
         return Response.json({ task_id: task?.id || null, plan });
       }
 
@@ -314,7 +323,8 @@ export default async function(req) {
         if (!task) return fail('Task not found', 404);
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
-        return Response.json(await implementFile(base44, task, project, token, body.path, body.model));
+        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        return Response.json(await implementFile(base44, task, project, token, body.path, body.model, activeIds));
       }
 
       // One commit without [skip netlify] — this GitHub push is what the hosting provider deploys.
@@ -399,7 +409,14 @@ export default async function(req) {
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
         const files = Array.isArray(body.files) ? body.files : [];
-        const res = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: body.model, maxTokens: 32768 });
+        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        let res;
+        if (activeIds?.length) {
+          const { content } = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files) }], { active_connectors: activeIds, json: true, model: body.model, maxTokens: 32768 });
+          res = parseJsonContent(content);
+        } else {
+          res = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: body.model, maxTokens: 32768 });
+        }
         const out = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim());

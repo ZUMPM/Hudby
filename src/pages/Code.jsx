@@ -186,6 +186,7 @@ export default function Code() {
       isNew,
       resume,
       model,
+      activeConnectors,
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
@@ -254,7 +255,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan } = await codeBuilder("plan", { prompt });
+        const { plan } = await codeBuilder("plan", { prompt, active_connectors: [...activeConnectors] });
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -324,6 +325,7 @@ export default function Code() {
         prompt,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
+        active_connectors: [...activeConnectors],
       });
       const newFiles = res.files || [];
       const map = new Map(codeFiles.map((f) => [f.path, f]));

@@ -28,7 +28,7 @@ async function retryOnce(fn) {
 // Build flow: GitHub repo → Netlify linked to the repo → plan → write files → one publish commit.
 // Netlify deploys on its own from that GitHub push; this only watches the result.
 // Every file is committed as soon as it's written, so `resume: true` continues from the next unwritten file.
-export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject }) {
+export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -68,6 +68,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
       project_id: projectId,
       message: message || project.description,
       use_plan: isNew,
+      active_connectors: activeConnectors ? [...activeConnectors] : undefined,
     });
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");
@@ -88,7 +89,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
     if (stopped()) return null;
     const f = todo[i];
     log("progress", `Writing ${f.path} (${doneCount + i + 1}/${files.length})...`, "file", f.path);
-    await retryOnce(() => codeBuilder("implement_file", { project_id: projectId, task_id: task.id, path: f.path, model }));
+    await retryOnce(() => codeBuilder("implement_file", { project_id: projectId, task_id: task.id, path: f.path, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined }));
     log("progress", `✓ ${f.path}`, "file", f.path);
   }
   if (stopped()) return null;

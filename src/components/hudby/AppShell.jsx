@@ -16,6 +16,7 @@ import {
   Moon,
   Menu,
   X,
+  Users,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import { useTheme } from "./ThemeProvider";
@@ -30,6 +31,7 @@ const navItems = [
   { to: "/billing", label: "Billing", icon: Wallet },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/docs", label: "Docs", icon: BookOpen },
+  { to: "/admin", label: "Admin", icon: Users, adminOnly: true },
 ];
 
 export default function AppShell({ children }) {
@@ -129,7 +131,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
 
       {/* Nav */}
       <nav className="flex-1 space-y-1 px-2.5 pt-4">
-        {navItems.map((it) => (
+        {navItems.filter((it) => !it.adminOnly || user?.role === "admin").map((it) => (
           <NavLink
             key={it.to}
             to={it.to}

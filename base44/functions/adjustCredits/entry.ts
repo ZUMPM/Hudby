@@ -17,6 +17,26 @@ export default async function(req) {
     if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
 
     const body = await req.json();
+
+    // List all users with their wallet balances — admin only (checked above).
+    if (body.action === 'list_users') {
+      const users = await base44.asServiceRole.entities.User.list();
+      const userList = Array.isArray(users) ? users : (users.items || []);
+      const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
+      const wallets = walletPage.items || [];
+      const bal = new Map();
+      for (const w of wallets) bal.set(w.user_id, w.balance || 0);
+      return Response.json({
+        users: userList.map((u) => ({
+          id: u.id,
+          email: u.email,
+          full_name: u.full_name,
+          role: u.role,
+          balance: bal.get(u.id) || 0,
+        })),
+      });
+    }
+
     const { user_id, amount_cents, description } = body;
 
     if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });

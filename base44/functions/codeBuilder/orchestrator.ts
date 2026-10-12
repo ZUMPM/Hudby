@@ -3,6 +3,7 @@ import { getFileTree, readFile, readFiles } from './repoIntelligence.ts';
 import { commitFiles } from './github.ts';
 import { taskPlanPrompt, implementFilePrompt } from './prompts.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
+import { deepSeekWithTools, parseJsonContent } from '../../shared/deepseekTools.ts';
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -25,7 +26,7 @@ function normalizeFiles(list: any[]) {
 
 // New projects reuse the file list from the first plan (no second AI call).
 // Existing projects get one short planning call with the repo's file list.
-export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null }) {
+export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null }) {
   let plan: any;
   if (opts.planFiles?.length) {
     plan = {
@@ -41,7 +42,12 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .slice(-6)
       .map((m: any) => `${m.role}: ${String(m.text || '').slice(0, 300)}`)
       .join('\n');
-    plan = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true });
+    if (opts.activeConnectors?.length) {
+      const { content } = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history) }], { active_connectors: opts.activeConnectors, json: true });
+      plan = parseJsonContent(content);
+    } else {
+      plan = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true });
+    }
     plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
   }
   if (!plan.impacted_files.length) return { task: null, plan };
@@ -61,7 +67,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
 
 // Writes ONE file and commits it with [skip netlify], so Netlify ignores it.
 // The publish step afterwards makes the single commit that Netlify deploys.
-export async function implementFile(base44: any, task: any, project: any, ghToken: string, path: string, model?: string) {
+export async function implementFile(base44: any, task: any, project: any, ghToken: string, path: string, model?: string, activeConnectors?: string[] | null) {
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
   const branch = project.branch || 'main';
   const targets = (task.plan?.impacted_files || []).filter((f: any) => f.action !== 'delete');
@@ -75,10 +81,16 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   ]);
   const allPaths = [...new Set([...(project.files || []).map((f: any) => f.path), ...targets.map((t: any) => t.path)])];
 
-  const raw = await callDeepSeek(
-    implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-    { model, maxTokens: 16384 },
-  );
+  let raw;
+  if (activeConnectors?.length) {
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }) }], { active_connectors: activeConnectors, model, maxTokens: 16384 });
+    raw = res.content;
+  } else {
+    raw = await callDeepSeek(
+      implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
+      { model, maxTokens: 16384 },
+    );
+  }
   const content = stripFences(String(raw || ''));
   if (!content.trim()) throw new Error(`The AI returned an empty ${path}.`);
 

@@ -3,32 +3,9 @@ import { secrets } from 'base44:runtime';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd, calcCustomerChargeCents,
 } from '../../shared/billing.ts';
-import { mcpCallTool, refreshAccessToken } from '../../shared/mcpClient.ts';
+import { mcpCallTool } from '../../shared/mcpClient.ts';
+import { getCredentials, refreshTokenIfNeeded, buildConnectorTools } from '../../shared/deepseekTools.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
-
-async function getCredentials(base44, connectionId) {
-  const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
-    { connection_id: connectionId },
-    { limit: 1 }
-  );
-  return page.items?.[0] || null;
-}
-
-async function refreshTokenIfNeeded(base44, cred) {
-  if (!cred.token_expires_at || !cred.refresh_token) return cred;
-  const expires = new Date(cred.token_expires_at);
-  if (expires.getTime() - Date.now() > 5 * 60 * 1000) return cred;
-  try {
-    const refreshed = await refreshAccessToken(cred.auth_metadata, cred.refresh_token, cred.client_id, cred.client_secret);
-    const newExpires = refreshed.expires_in ? new Date(Date.now() + refreshed.expires_in * 1000).toISOString() : null;
-    await base44.asServiceRole.entities.ConnectorCredentials.update(cred.id, {
-      access_token: refreshed.access_token,
-      refresh_token: refreshed.refresh_token || cred.refresh_token,
-      token_expires_at: newExpires,
-    });
-    return { ...cred, access_token: refreshed.access_token };
-  } catch { return cred; }
-}
 
 async function fetchUrlText(url) {
   try {
@@ -50,38 +27,6 @@ async function fetchUrlText(url) {
       .trim();
     return text.slice(0, 3000);
   } catch { return null; }
-}
-
-// DeepSeek (OpenAI-compatible) rejects function names outside [a-zA-Z0-9_-] and
-// parameter schemas that use $ref/$defs or aren't type:object. MCP tool names and
-// schemas routinely violate both, so we sanitize before sending them.
-function cleanSchemaProperties(props) {
-  if (!props || typeof props !== 'object' || Array.isArray(props)) return {};
-  const out = {};
-  for (const [k, v] of Object.entries(props)) {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
-    const { $schema, $defs, definitions, $ref, $comment, ...rest } = v;
-    if (rest.properties && typeof rest.properties === 'object') rest.properties = cleanSchemaProperties(rest.properties);
-    if (rest.items && typeof rest.items === 'object' && !Array.isArray(rest.items)) {
-      const { $schema: s2, $defs: d2, definitions: df2, $ref: r2, $comment: c2, ...it } = rest.items;
-      if (it.properties && typeof it.properties === 'object') it.properties = cleanSchemaProperties(it.properties);
-      rest.items = it;
-    }
-    out[k] = rest;
-  }
-  return out;
-}
-
-function cleanToolSchema(schema) {
-  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return undefined;
-  const { $schema, $defs, definitions, $ref, $comment, ...rest } = schema;
-  if (rest.type && rest.type !== 'object') return undefined;
-  if (rest.properties && typeof rest.properties === 'object') rest.properties = cleanSchemaProperties(rest.properties);
-  return { type: 'object', ...rest };
-}
-
-function sanitizeToolBase(raw) {
-  return String(raw || 'tool').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+/, '').slice(0, 55) || 'tool';
 }
 
 export default async function(req) {
@@ -161,53 +106,8 @@ export default async function(req) {
     if (!apiKey) return Response.json({ error: 'DeepSeek API key not configured' }, { status: 503 });
 
     // --- Fetch connected connectors and build tools array ---
-    const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
-      { user_id: user.id, status: 'connected' },
-      { limit: 50 }
-    );
-    let connections = connPage.items || [];
-    // When the chat passes an explicit active-connector list, only expose those;
-    // otherwise expose every connected connector (default behavior).
     const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-    if (activeIds) connections = connections.filter((c) => activeIds.includes(c.id));
-
-    // Build tool map and DeepSeek tools array (sanitized — see helpers above).
-    const toolMap = {};
-    const dsTools = [];
-    const usedNames = new Set();
-    const MAX_TOOLS = 64;
-
-    outer:
-    for (let i = 0; i < connections.length; i++) {
-      const conn = connections[i];
-      if (conn.permission_mode === 'deny_all') continue;
-      const tools = conn.tools || [];
-      for (const tool of tools) {
-        if (dsTools.length >= MAX_TOOLS) break outer;
-        const override = conn.tool_overrides?.[tool.name];
-        if (override === 'deny') continue;
-        let name = `mcp${i}_${sanitizeToolBase(tool.name)}`;
-        let n = 2;
-        while (usedNames.has(name)) { name = `mcp${i}_${sanitizeToolBase(tool.name)}_${n++}`; }
-        usedNames.add(name);
-        toolMap[name] = {
-          connection_id: conn.id,
-          tool_name: tool.name,
-          server_url: conn.provider_url,
-          permission_mode: override === 'allow' ? 'approve_all' : conn.permission_mode,
-          provider_name: conn.provider_name,
-        };
-        const params = cleanToolSchema(tool.inputSchema);
-        dsTools.push({
-          type: 'function',
-          function: {
-            name,
-            description: `[${conn.provider_name}] ${tool.description || tool.name}`.slice(0, 1024),
-            ...(params ? { parameters: params } : {}),
-          },
-        });
-      }
-    }
+    const { dsTools, toolMap } = await buildConnectorTools(base44, user.id, activeIds);
 
     // --- Call DeepSeek API (graceful fallback: if the tools payload is rejected, retry once without tools) ---
     const startTime = Date.now();
