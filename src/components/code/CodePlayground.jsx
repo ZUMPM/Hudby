@@ -41,7 +41,7 @@ export default function CodePlayground({ files, view, setView, activeFile, setAc
   const showCode = view === "code" || !canPreview;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       {/* File tabs (Code/Preview switcher now lives in the chat column) */}
       {showCode && fileNames.length > 0 && (
         <div className="hudby-border hudby-scroll flex items-center gap-1 overflow-x-auto border-b px-3 py-2">
@@ -73,7 +73,7 @@ export default function CodePlayground({ files, view, setView, activeFile, setAc
             value={current?.content || ""}
             onChange={(e) => onEditFile(current?.path, e.target.value)}
             spellCheck={false}
-            className="hudby-scroll flex-1 resize-none bg-black p-4 font-mono text-[12.5px] leading-relaxed text-white outline-none"
+            className="hudby-scroll flex-1 resize-none bg-black p-4 pb-14 font-mono text-[12.5px] leading-relaxed text-white outline-none"
             style={{ tabSize: 2 }}
           />
         )
@@ -86,9 +86,9 @@ export default function CodePlayground({ files, view, setView, activeFile, setAc
         />
       )}
 
-      {/* Code / Preview switcher — bottom centre of the right column */}
-      <div className="flex justify-center border-t py-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
-        <div className="hudby-switcher">
+      {/* Code / Preview switcher — floating, centred at the bottom of the right column */}
+      <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2">
+        <div className="hudby-switcher pointer-events-auto" style={{ boxShadow: "0 8px 24px -10px rgba(0,0,0,0.55)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
           {[
             { id: "code", label: "Code", Icon: Code2 },
             { id: "preview", label: "Preview", Icon: Eye },

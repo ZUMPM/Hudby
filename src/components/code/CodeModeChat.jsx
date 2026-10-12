@@ -21,7 +21,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 120) + "px";
+      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + "px";
     }
   }, [input]);
 
@@ -103,10 +103,10 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKey}
               placeholder="Describe what you want to build..."
-              rows={1}
+              rows={3}
               disabled={busy}
               className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[#7b7585] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              style={{ maxHeight: "120px", color: C.text }}
+              style={{ maxHeight: "200px", color: C.text }}
             />
             {busy ? (
               <button

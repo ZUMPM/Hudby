@@ -32,7 +32,7 @@ export default function CodeChatPanel({
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 120) + "px";
+      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + "px";
     }
   }, [input]);
 
@@ -132,10 +132,10 @@ export default function CodeChatPanel({
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKey}
               placeholder={canBuild ? "Describe what you want to build..." : "Connect services to start building..."}
-              rows={1}
+              rows={3}
               disabled={busy || !canBuild}
               className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[#7b7585] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              style={{ maxHeight: "120px", color: C.text }}
+              style={{ maxHeight: "200px", color: C.text }}
             />
             {busy ? (
               <button
