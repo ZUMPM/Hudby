@@ -388,7 +388,7 @@ function Switcher({ tab, setTab, yoursCount }) {
     { key: "yours", label: "Yours", count: yoursCount },
   ];
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border p-1 hudby-surface-2 hudby-border">
+    <div className="inline-flex items-center gap-1 rounded-xl border p-1" style={{ background: "#16131c", borderColor: "#2c2738" }}>
       {items.map((it) => {
         const active = tab === it.key;
         return (
@@ -396,20 +396,20 @@ function Switcher({ tab, setTab, yoursCount }) {
             key={it.key}
             onClick={() => setTab(it.key)}
             className="relative rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors"
-            style={active ? { color: "rgb(var(--hudby-accent-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
+            style={active ? { color: "#e0dce8" } : { color: "#7b7585" }}
           >
             {active && (
               <motion.span
                 layoutId="conn-switcher"
                 className="absolute inset-0 rounded-lg"
-                style={{ background: "rgba(var(--hudby-accent-rgb),0.18)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.4), 0 0 14px -4px rgba(var(--hudby-accent-rgb),0.35)" }}
+                style={{ background: "#231f2b", border: "1px solid #2c2738" }}
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
             <span className="relative flex items-center gap-1.5">
               {it.label}
               {it.count > 0 && (
-                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgba(var(--hudby-accent-rgb),0.25)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "rgb(var(--hudby-surface-3-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}>
+                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgba(var(--hudby-accent-rgb),0.2)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "#1a1722", color: "#7b7585" }}>
                   {it.count}
                 </span>
               )}
