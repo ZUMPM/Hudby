@@ -166,7 +166,7 @@ export default function ChatComposer({
                 WebkitBackdropFilter: "blur(14px)",
                 border: `1px solid ${canSend || busy ? "rgba(196,170,255,0.6)" : "rgba(74,56,117,0.3)"}`,
                 boxShadow: canSend || busy
-                  ? "0 8px 26px -5px rgba(124,58,237,0.65), 0 2px 6px rgba(0,0,0,0.25), inset 0 1.5px 0 rgba(255,255,255,0.55), inset 0 -2px 3px rgba(60,30,110,0.4)"
+                  ? "0 8px 26px -5px rgba(124,58,237,0.6), 0 2px 6px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -2px 3px rgba(60,30,110,0.35)"
                   : "inset 0 1px 0 rgba(255,255,255,0.05)",
                 opacity: canSend || busy ? 1 : 0.55,
               }}
@@ -177,11 +177,11 @@ export default function ChatComposer({
                 <span className="pointer-events-none absolute inset-0">
                   <span
                     className="absolute inset-0"
-                    style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0.08) 38%, rgba(255,255,255,0) 55%)" }}
+                    style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 40%, rgba(255,255,255,0) 58%)" }}
                   />
                   <span
                     className="absolute inset-0 transition-transform duration-700 ease-out group-hover:translate-x-[8px]"
-                    style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 38%, rgba(255,255,255,0.35) 50%, rgba(255,255,255,0) 62%)" }}
+                    style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 40%, rgba(255,255,255,0.16) 50%, rgba(255,255,255,0) 60%)" }}
                   />
                 </span>
               )}
