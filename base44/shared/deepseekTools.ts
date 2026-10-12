@@ -94,15 +94,57 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
       try {
         const cred = await getCredentials(base44, conn.id);
         if (cred) {
-          const refreshed = await refreshTokenIfNeeded(base44, cred);
-          const authHeader = cred.auth_header || `Bearer ${refreshed.access_token}`;
-          const discovered = await mcpListTools(conn.provider_url, '', authHeader);
-          if (discovered && discovered.length > 0) {
+          const authHeader = cred.auth_header || `Bearer ${cred.access_token}`;
+          const mcUrl = conn.provider_url;
+          const mcHeaders: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json, text/event-stream',
+            'Authorization': authHeader,
+          };
+          // Initialize
+          const initRes = await fetch(mcUrl, {
+            method: 'POST', headers: mcHeaders,
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'echo-ai', version: '1.0.0' } } }),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!initRes.ok) throw new Error(`initialize ${initRes.status}`);
+          await initRes.text().catch(() => {});
+          // notifications/initialized
+          await fetch(mcUrl, {
+            method: 'POST', headers: mcHeaders,
+            body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+            signal: AbortSignal.timeout(10000),
+          }).then((r) => r.text().catch(() => {})).catch(() => {});
+          // tools/list
+          const listRes = await fetch(mcUrl, {
+            method: 'POST', headers: mcHeaders,
+            body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+            signal: AbortSignal.timeout(30000),
+          });
+          if (!listRes.ok) throw new Error(`tools/list ${listRes.status}`);
+          const listText = await listRes.text();
+          let listData: any = null;
+          const ct = listRes.headers.get('content-type') || '';
+          if (ct.includes('text/event-stream')) {
+            for (const line of listText.split('\n')) {
+              if (line.startsWith('data:')) {
+                try { const msg = JSON.parse(line.slice(5).trim()); if (msg?.result) { listData = msg; break; } } catch {}
+              }
+            }
+          } else {
+            try { listData = JSON.parse(listText); } catch {}
+          }
+          const discovered = listData?.result?.tools || [];
+          if (discovered.length > 0) {
             connTools = discovered;
             await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: 'connected', error_message: '' });
+          } else {
+            throw new Error('No tools returned');
           }
         }
-      } catch { /* discovery failed — continue with no tools */ }
+      } catch (e: any) {
+        console.warn(`[deepseekTools] Auto-discovery failed for ${conn.provider_name}:`, e?.message || e);
+      }
     }
     const usable = connTools.filter((t: any) => conn.permission_mode !== 'deny_all' && conn.tool_overrides?.[t.name] !== 'deny');
     if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t: any) => t.name).join(', ')}`);
@@ -158,7 +200,7 @@ export async function resolveMentionedConnectors(base44: any, userId: string, me
   if (!mentions.length) return [];
   const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
     { user_id: userId, status: 'connected' },
-    { limit: 50, fields: ['provider_name'] }
+    { limit: 50 }
   );
   return (connPage.items || [])
     .filter((c: any) => {
