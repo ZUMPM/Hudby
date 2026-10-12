@@ -44,111 +44,86 @@ export default function UsageBreakdownChart() {
 
   if (loading) {
     return (
-      <div className="hudby-surface hudby-border rounded-xl border p-5">
-        <div className="h-4 w-28 animate-pulse rounded bg-[rgba(var(--hudby-accent-rgb),0.06)]" />
-        <div className="mt-4 flex items-center justify-center" style={{ height: 160 }}>
-          <div className="h-32 w-32 animate-pulse rounded-full bg-[rgba(var(--hudby-accent-rgb),0.04)]" />
+      <div className="mt-4 flex items-center gap-4">
+        <div className="h-[100px] w-[100px] shrink-0 animate-pulse rounded-full bg-[rgba(var(--hudby-accent-rgb),0.04)]" />
+        <div className="flex-1 space-y-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-4 animate-pulse rounded bg-[rgba(var(--hudby-accent-rgb),0.04)]" />
+          ))}
         </div>
       </div>
     );
   }
 
-  const categories = CATEGORIES.map((c) => ({
-    ...c,
-    credits: data[c.key] || 0,
-  }));
+  const categories = CATEGORIES.map((c) => ({ ...c, credits: data[c.key] || 0 }));
   const total = categories.reduce((s, c) => s + c.credits, 0);
   const chartData = categories.filter((c) => c.credits > 0);
   const hasData = chartData.length > 0;
   const maxCategory = [...categories].sort((a, b) => b.credits - a.credits)[0];
 
+  if (!hasData) {
+    return (
+      <div className="mt-4 flex items-center gap-3 rounded-lg hudby-surface-2 p-3">
+        <div className="hudby-muted flex h-9 w-9 items-center justify-center rounded-full hudby-surface-3">
+          <TrendingDown size={16} />
+        </div>
+        <div>
+          <p className="hudby-text text-[12.5px] font-medium">No usage yet</p>
+          <p className="hudby-muted text-[11.5px]">Credits burned will appear here</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="hudby-surface hudby-border rounded-xl border p-5">
-      <div className="flex items-center gap-2">
-        <TrendingDown size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-        <h3 className="hudby-text-bright text-[14px] font-semibold">Usage Breakdown</h3>
+    <div className="mt-4 flex items-center gap-5">
+      {/* Donut chart — compact */}
+      <div className="relative shrink-0" style={{ width: 104, height: 104 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={chartData}
+              dataKey="credits"
+              nameKey="label"
+              cx="50%"
+              cy="50%"
+              innerRadius={28}
+              outerRadius={46}
+              paddingAngle={2}
+              stroke="none"
+            >
+              {chartData.map((entry) => (
+                <Cell key={entry.key} fill={entry.color} />
+              ))}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="hudby-muted text-[8px] font-medium uppercase tracking-wider">Total</span>
+          <span className="hudby-text-bright text-[13px] font-semibold leading-tight">{fmtCredits(total)}</span>
+        </div>
       </div>
 
-      {!hasData ? (
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-          <div className="hudby-muted mb-2 flex h-12 w-12 items-center justify-center rounded-full hudby-surface-3">
-            <TrendingDown size={20} />
-          </div>
-          <p className="hudby-text text-[13px] font-medium">No usage yet</p>
-          <p className="hudby-muted mt-0.5 text-[12px]">Credits burned will appear here</p>
-        </div>
-      ) : (
-        <>
-          {/* Donut chart */}
-          <div className="relative mt-3" style={{ height: 160 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={chartData}
-                  dataKey="credits"
-                  nameKey="label"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={48}
-                  outerRadius={70}
-                  paddingAngle={2}
-                  stroke="none"
-                >
-                  {chartData.map((entry) => (
-                    <Cell key={entry.key} fill={entry.color} />
-                  ))}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-            {/* Center label */}
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="hudby-muted text-[10px] font-medium uppercase tracking-wider">Total</span>
-              <span className="hudby-text-bright text-[18px] font-semibold">{fmtCredits(total)}</span>
-              <span className="hudby-muted text-[10px]">credits</span>
+      {/* Legend — compact 2-col grid */}
+      <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-1.5">
+        {categories.map((c) => {
+          const Icon = c.icon;
+          const isMax = maxCategory.key === c.key && c.credits > 0;
+          return (
+            <div key={c.key} className="flex items-center gap-2">
+              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded" style={{ background: `${c.color}1a` }}>
+                <Icon size={10} style={{ color: c.color }} />
+              </div>
+              <span className={`truncate text-[11.5px] ${isMax ? "hudby-text-bright font-medium" : "hudby-text"}`}>
+                {c.label}
+              </span>
+              <span className="hudby-mono hudby-muted ml-auto text-[11px]" style={{ minWidth: 42, textAlign: "right" }}>
+                {fmtCredits(c.credits)}
+              </span>
             </div>
-          </div>
-
-          {/* Legend */}
-          <div className="mt-3 space-y-1.5">
-            {categories.map((c) => {
-              const Icon = c.icon;
-              const isMax = maxCategory.key === c.key && c.credits > 0;
-              const pct = total > 0 ? (c.credits / total) * 100 : 0;
-              return (
-                <div
-                  key={c.key}
-                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 ${
-                    isMax ? "bg-[rgba(var(--hudby-accent-rgb),0.06)]" : ""
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-6 w-6 items-center justify-center rounded-md" style={{ background: `${c.color}1a` }}>
-                      <Icon size={12} style={{ color: c.color }} />
-                    </div>
-                    <span className={`text-[12.5px] ${isMax ? "hudby-text-bright font-medium" : "hudby-text"}`}>
-                      {c.label}
-                    </span>
-                    {isMax && (
-                      <span
-                        className="rounded-full px-1.5 py-0.5 text-[9px] font-medium"
-                        style={{ background: "rgba(var(--hudby-accent-rgb),0.15)", color: "rgb(var(--hudby-accent-rgb))" }}
-                      >
-                        Most
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="hudby-muted text-[10.5px]">{pct.toFixed(0)}%</span>
-                    <span className="hudby-mono hudby-text-bright text-[12.5px] font-medium" style={{ minWidth: 60, textAlign: "right" }}>
-                      {fmtCredits(c.credits)}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
+          );
+        })}
+      </div>
     </div>
   );
 }
