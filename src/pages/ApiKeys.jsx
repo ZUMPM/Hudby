@@ -197,7 +197,7 @@ export default function ApiKeys() {
               <h3 className="hudby-text-bright text-[14px] font-semibold">Using your API</h3>
             </div>
             <p className="hudby-muted mt-2 text-[12.5px] leading-relaxed">
-              The API is OpenAI-compatible. Use your API key in the <code className="hudby-mono hudby-text">Authorization: Bearer</code> header.
+              The API supports both OpenAI and Claude/Anthropic formats. Use your API key in the <code className="hudby-mono hudby-text">Authorization: Bearer</code> or <code className="hudby-mono hudby-text">x-api-key</code> header.
             </p>
 
             {/* OpenAI-compatible platforms */}
@@ -211,6 +211,9 @@ export default function ApiKeys() {
               </div>
               <p className="hudby-muted mt-1.5 text-[11px] leading-relaxed">
                 These platforms append <code className="hudby-mono hudby-text">/v1/chat/completions</code> automatically. Just paste this as the API Base URL and enter your key.
+              </p>
+              <p className="hudby-muted mt-1.5 text-[11px] leading-relaxed">
+                For Claude/Anthropic-format tools, the same base URL works — the API auto-detects <code className="hudby-mono hudby-text">/v1/messages</code> and <code className="hudby-mono hudby-text">/messages</code>.
               </p>
             </div>
 

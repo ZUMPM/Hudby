@@ -22,6 +22,147 @@ export async function handleModels(_req: Request): Promise<Response> {
   return Response.json({ object: 'list', data: API_MODELS });
 }
 
+// ── Anthropic Messages API format (Claude-style) ──
+// Translates /v1/messages requests to our internal DeepSeek call and returns the Anthropic response shape.
+export async function handleMessages(req: Request): Promise<Response> {
+  try {
+    const base44 = createClientFromRequest(req);
+
+    // Auth — same multi-header approach as the OpenAI endpoint.
+    const authHeader = req.headers.get('authorization') || '';
+    let apiKey = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!apiKey) apiKey = (req.headers.get('x-api-key') || '').trim();
+    if (!apiKey) apiKey = (req.headers.get('api-key') || '').trim();
+    if (!apiKey) return Response.json({ type: 'error', error: { type: 'authentication_error', message: 'Missing API key.' } }, { status: 401 });
+
+    const hash = simpleHash(apiKey);
+    const keyPage = await base44.asServiceRole.entities.ApiKey.filter(
+      { key_hash: hash, status: 'active' },
+      { limit: 1 }
+    );
+    const keyRecord = keyPage.items?.[0];
+    if (!keyRecord) return Response.json({ type: 'error', error: { type: 'authentication_error', message: 'Invalid or revoked API key.' } }, { status: 401 });
+
+    const userId = keyRecord.created_by_id;
+
+    // ── Parse Anthropic Messages request ──
+    const body = await req.json().catch(() => ({}));
+    const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+    if (rawMessages.length === 0) {
+      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'messages array is required' } }, { status: 400 });
+    }
+
+    // Anthropic content blocks: content can be a string or an array of {type, text}.
+    // Flatten to simple {role, content} strings for DeepSeek.
+    const flattenContent = (content) => {
+      if (typeof content === 'string') return content;
+      if (Array.isArray(content)) {
+        return content
+          .filter((b) => b.type === 'text' && typeof b.text === 'string')
+          .map((b) => b.text)
+          .join('\n');
+      }
+      return '';
+    };
+
+    let messages = rawMessages.map((m) => ({ role: m.role, content: flattenContent(m.content) }));
+
+    // Anthropic sends the system prompt as a top-level `system` field, not in messages.
+    if (body.system) {
+      const sysText = typeof body.system === 'string' ? body.system : flattenContent(body.system);
+      if (sysText) messages = [{ role: 'system', content: sysText }, ...messages];
+    }
+
+    const modelKey = keyRecord.model || DEFAULT_MODEL;
+    const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
+    const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
+    const botId = keyRecord.bot_id || null;
+
+    // ── Wallet ──
+    const wallet = await getWallet(base44, userId);
+    if (!wallet || wallet.balance <= 0) {
+      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
+    }
+
+    // ── Bot ──
+    if (botId) {
+      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
+      const botRecord = botPage.items?.[0];
+      if (botRecord) {
+        const compiledPrompt = compileBotPrompt(botRecord);
+        const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
+        const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
+        if (messages.length > 0 && messages[0].role === 'system') {
+          messages[0] = { role: 'system', content: systemContent };
+        } else {
+          messages = [{ role: 'system', content: systemContent }, ...messages];
+        }
+      }
+    }
+
+    // ── Call DeepSeek ──
+    const dsApiKey = secrets.get('DEEPSEEK_API_KEY');
+    if (!dsApiKey) return Response.json({ type: 'error', error: { type: 'api_error', message: 'AI service not configured' } }, { status: 503 });
+
+    const startTime = Date.now();
+    const dsRes = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${dsApiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: apiModel,
+        messages,
+        stream: false,
+        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+
+    if (!dsRes.ok) {
+      const errText = await dsRes.text();
+      return Response.json({ type: 'error', error: { type: 'api_error', message: 'Upstream AI error', details: errText } }, { status: 502 });
+    }
+
+    const dsData = await dsRes.json();
+    const choice = dsData.choices?.[0];
+    const reply = choice?.message?.content || '';
+    const usage = extractUsage(dsData.usage);
+    const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
+    const outputTokens = usage.completion_tokens;
+    const latencyMs = Date.now() - startTime;
+
+    // ── Billing ──
+    await chargeUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${modelKey}` });
+
+    // ── Log ──
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    await base44.asServiceRole.entities.ApiRequest.create({
+      user_id: userId, api_key_id: keyRecord.id, request_id: requestId,
+      endpoint: '/v1/messages', method: 'POST', model: modelKey,
+      status_code: 200, latency_ms: latencyMs, source: 'api',
+      client_ip: req.headers.get('x-forwarded-for') || '',
+    });
+
+    await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, {
+      last_used: new Date().toISOString(),
+      request_count: (keyRecord.request_count || 0) + 1,
+    });
+
+    // ── Anthropic Messages response ──
+    return Response.json({
+      id: `msg_${Date.now()}`,
+      type: 'message',
+      role: 'assistant',
+      model: modelKey,
+      content: [{ type: 'text', text: reply }],
+      stop_reason: choice?.finish_reason === 'stop' ? 'end_turn' : (choice?.finish_reason || 'end_turn'),
+      stop_sequence: null,
+      usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+    });
+  } catch (error) {
+    return Response.json({ type: 'error', error: { type: 'api_error', message: error.message } }, { status: 500 });
+  }
+}
+
 export async function handleChatCompletion(req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
