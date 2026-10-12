@@ -44,7 +44,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   }
   if (stopped()) return null;
 
-  if (!project.netlify_linked) {
+  if (!project.netlify_linked || !project.site_id) {
     const provider = project.hosting_provider === 'cloudflare' ? 'Cloudflare Pages' : 'Netlify';
     log("progress", `Connecting a ${provider} project to the repository...`, "deploy");
     const l = await codeBuilder("link_hosting", { project_id: projectId });
