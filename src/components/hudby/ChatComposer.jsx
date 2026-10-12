@@ -157,20 +157,34 @@ export default function ChatComposer({
               whileTap={{ scale: 0.92 }}
               onClick={busy ? onStop : onSubmit}
               disabled={!busy && !canSend}
-              className="group relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-300 disabled:cursor-default disabled:opacity-30"
+              className="group relative ml-1 flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] transition-all duration-300 disabled:cursor-default"
               style={{
                 background: canSend || busy
-                  ? "linear-gradient(135deg, rgba(139,92,246,0.85), rgba(109,40,217,0.78))"
-                  : "rgba(74,56,117,0.22)",
+                  ? "linear-gradient(180deg, rgba(177,151,252,0.98) 0%, rgba(139,92,246,0.9) 42%, rgba(109,40,217,0.85) 100%)"
+                  : "rgba(74,56,117,0.18)",
                 backdropFilter: "blur(14px)",
                 WebkitBackdropFilter: "blur(14px)",
-                border: `1px solid ${canSend || busy ? "rgba(167,139,250,0.55)" : "rgba(74,56,117,0.32)"}`,
+                border: `1px solid ${canSend || busy ? "rgba(196,170,255,0.6)" : "rgba(74,56,117,0.3)"}`,
                 boxShadow: canSend || busy
-                  ? "0 6px 22px -4px rgba(124,58,237,0.6), inset 0 1px 0 rgba(255,255,255,0.18)"
-                  : "inset 0 1px 0 rgba(255,255,255,0.06)",
+                  ? "0 8px 26px -5px rgba(124,58,237,0.65), 0 2px 6px rgba(0,0,0,0.25), inset 0 1.5px 0 rgba(255,255,255,0.55), inset 0 -2px 3px rgba(60,30,110,0.4)"
+                  : "inset 0 1px 0 rgba(255,255,255,0.05)",
+                opacity: canSend || busy ? 1 : 0.55,
               }}
               aria-label={busy ? "Stop" : "Send"}
             >
+              {/* Chrome sheen — top highlight + diagonal light streak, only when active */}
+              {(canSend || busy) && (
+                <span className="pointer-events-none absolute inset-0">
+                  <span
+                    className="absolute inset-0"
+                    style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0.08) 38%, rgba(255,255,255,0) 55%)" }}
+                  />
+                  <span
+                    className="absolute inset-0 transition-transform duration-700 ease-out group-hover:translate-x-[8px]"
+                    style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 38%, rgba(255,255,255,0.35) 50%, rgba(255,255,255,0) 62%)" }}
+                  />
+                </span>
+              )}
               <AnimatePresence mode="wait" initial={false}>
                 {busy ? (
                   <motion.span
@@ -178,7 +192,7 @@ export default function ChatComposer({
                     initial={{ scale: 0.5, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
-                    className="text-white"
+                    className="relative text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
                   >
                     <Square size={13} className="fill-current" />
                   </motion.span>
@@ -188,7 +202,7 @@ export default function ChatComposer({
                     initial={{ scale: 0.5, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
-                    className="text-white"
+                    className="relative text-white drop-shadow-[0_1px_2px_rgba(60,30,110,0.5)]"
                   >
                     <ArrowUp
                       size={17}
@@ -198,21 +212,14 @@ export default function ChatComposer({
                   </motion.span>
                 ) : (
                   <motion.span
-                    key="wave"
+                    key="idle"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="flex items-end gap-[2px]"
+                    className="relative"
+                    style={{ color: "rgba(200,190,225,0.45)" }}
                   >
-                    {[7, 13, 10, 15, 9].map((h, i) => (
-                      <motion.span
-                        key={i}
-                        className="w-[2px] rounded-full bg-white/70"
-                        animate={{ height: [h, h * 1.6, h * 0.7, h] }}
-                        transition={{ duration: 0.9, ease: "easeInOut", repeat: Infinity, delay: i * 0.09 }}
-                        style={{ height: h }}
-                      />
-                    ))}
+                    <ArrowUp size={16} strokeWidth={2} />
                   </motion.span>
                 )}
               </AnimatePresence>
