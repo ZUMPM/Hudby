@@ -53,7 +53,7 @@ export default function Admin() {
       });
       const newBalance = res.data?.new_balance;
       setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, balance: newBalance ?? x.balance } : x)));
-      setFlash({ id: u.id, msg: `Added $${Math.abs(dollars).toFixed(2)} — new balance $${((newBalance ?? 0) / 100).toFixed(2)}` });
+      setFlash({ id: u.id, msg: `Added ${Math.abs(dollars).toFixed(2)} credits — new balance ${((newBalance ?? 0) / 100).toFixed(2)} credits` });
       setAmount("");
       setNote("");
       setTimeout(() => setFlash((f) => (f?.id === u.id ? null : f)), 4000);
@@ -132,7 +132,7 @@ export default function Admin() {
                     </span>
                   )}
                   <span className="hudby-muted flex items-center gap-1 text-[12px]">
-                    <Wallet size={12} /> ${((u.balance || 0) / 100).toFixed(2)}
+                    <Wallet size={12} /> {((u.balance || 0) / 100).toFixed(2)} cr
                   </span>
                 </div>
               </div>
@@ -140,7 +140,7 @@ export default function Admin() {
               {/* Add credits row */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5" style={{ borderColor: "rgb(var(--hudby-border-rgb))" }}>
-                  <span className="hudby-muted text-[12px]">$</span>
+                  <span className="hudby-muted text-[11px]">cr</span>
                   <input
                     type="number"
                     step="0.01"

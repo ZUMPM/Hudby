@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { secrets } from 'base44:runtime';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, calcProviderCostUsd,
+  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, addUsage, type TokenUsage,
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { mcpCallTool } from '../../shared/mcpClient.ts';
@@ -137,8 +137,7 @@ export default async function(req) {
     if (!r.ok) return Response.json({ error: 'DeepSeek API error', details: r.errText }, { status: 502 });
     let dsData = r.data;
     let choice = dsData.choices?.[0];
-    let totalInputTokens = dsData.usage?.prompt_tokens || 0;
-    let totalOutputTokens = dsData.usage?.completion_tokens || 0;
+    let totalUsage: TokenUsage = extractUsage(dsData.usage);
 
     // --- Handle tool calls (loop for approve_all; return for ask) ---
     let toolCallDepth = 0;
@@ -201,8 +200,7 @@ export default async function(req) {
       if (!r.ok) return Response.json({ error: 'DeepSeek API error', details: r.errText }, { status: 502 });
       dsData = r.data;
       choice = dsData.choices?.[0];
-      totalInputTokens += dsData.usage?.prompt_tokens || 0;
-      totalOutputTokens += dsData.usage?.completion_tokens || 0;
+      totalUsage = addUsage(totalUsage, extractUsage(dsData.usage));
     }
 
     const reply = choice?.message?.content || '';
@@ -226,19 +224,18 @@ export default async function(req) {
       } catch { /* non-critical */ }
     }
 
-    // --- Calculate costs and charge ---
-    const providerCostUsd = calcProviderCostUsd(modelKey, totalInputTokens, totalOutputTokens);
-    const { balance_cents: newBalance, customer_charge_cents: deductAmount } = await chargeUsage(
-      base44, user.id, wallet, modelKey, totalInputTokens, totalOutputTokens, 'chat', { latencyMs: latencyMs },
+    // --- Calculate costs and charge (one deduction per successful request) ---
+    const { balance_cents: newBalance, customer_charge_cents: deductAmount, provider_cost_usd: providerCostUsd } = await chargeUsage(
+      base44, user.id, wallet, modelKey, totalUsage, 'chat', { latencyMs: latencyMs, description: `Chat — ${modelKey}` },
     );
 
     return Response.json({
       reply,
       usage: {
         model: modelKey,
-        input_tokens: totalInputTokens,
-        output_tokens: totalOutputTokens,
-        total_tokens: totalInputTokens + totalOutputTokens,
+        input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,
+        output_tokens: totalUsage.completion_tokens,
+        total_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens + totalUsage.completion_tokens,
       },
       cost: {
         provider_cost_usd: providerCostUsd,

@@ -8,6 +8,7 @@ import { planTask, implementFile } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
+import { hasTokens } from '../../shared/billing.ts';
 
 // Code builder: GitHub repo → hosting project (Netlify or Cloudflare) linked to the repo → AI writes files → one publish commit.
 // The hosting provider deploys by itself from that GitHub push; Hudby never starts builds.
@@ -143,7 +144,7 @@ export default async function(req) {
           plan = r.result;
           usage = r.usage;
         }
-        try { await chargeUsage(base44, user.id, wallet, modelKey, usage.input_tokens, usage.output_tokens, 'code', { description: `Code plan — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code plan — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         if (plan.is_build_request) {
           plan.files = (plan.files || [])
             .map((f: any) => ({ path: cleanPath(f?.path), purpose: String(f?.purpose || '') }))
@@ -318,8 +319,8 @@ export default async function(req) {
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey });
-        if (usage && (usage.input_tokens || usage.output_tokens)) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, usage.input_tokens, usage.output_tokens, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        if (usage && hasTokens(usage)) {
+          try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
         return Response.json({ task_id: task?.id || null, plan });
       }
@@ -344,8 +345,8 @@ export default async function(req) {
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
-        if (result.usage && (result.usage.input_tokens || result.usage.output_tokens)) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage.input_tokens, result.usage.output_tokens, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        if (result.usage && hasTokens(result.usage)) {
+          try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
         return Response.json(result);
       }
@@ -447,7 +448,7 @@ export default async function(req) {
           res = r.result;
           usage = r.usage;
         }
-        try { await chargeUsage(base44, user.id, wallet, modelKey, usage.input_tokens, usage.output_tokens, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         const out = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim());

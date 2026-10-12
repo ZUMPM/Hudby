@@ -1,6 +1,10 @@
-// Shared wallet + usage-charging logic used by both the main chat and the code builder,
-// so every DeepSeek call is billed at the same rate (see billing.ts).
-import { calcProviderCostUsd, calcCustomerChargeCents } from './billing.ts';
+// Shared wallet + usage-charging logic used by every platform entry point
+// (main chat, code/builder, public API), so every DeepSeek call is billed at
+// the same rate via one server-side function. See billing.ts for pricing.
+import {
+  calcProviderCostUsd, calcCustomerChargeCents, extractUsage,
+  type TokenUsage, hasTokens,
+} from './billing.ts';
 
 // Returns the user's wallet, or null.
 export async function getWallet(base44: any, userId: string) {
@@ -8,20 +12,29 @@ export async function getWallet(base44: any, userId: string) {
   return page.items?.[0] || null;
 }
 
-// Deducts credits for one usage event and records the transaction + usage record.
-// Returns { balance_cents, customer_charge_cents }.
+// Deducts credits for one billable request and records the transaction + usage.
+// `usage` is the normalized DeepSeek token breakdown (cache miss/hit/completion).
+// `date` is the request timestamp used to pick peak/off-peak rates.
+// Returns { balance_cents, customer_charge_cents, provider_cost_usd, charged }.
 export async function chargeUsage(
   base44: any,
   userId: string,
   wallet: any,
   model: string,
-  inputTokens: number,
-  outputTokens: number,
+  usage: TokenUsage,
   source: string,
-  opts: { description?: string; latencyMs?: number } = {},
+  opts: { description?: string; latencyMs?: number; date?: Date } = {},
 ) {
-  const providerCostUsd = calcProviderCostUsd(model, inputTokens, outputTokens);
-  const customerChargeCents = calcCustomerChargeCents(model, inputTokens, outputTokens);
+  // Nothing to bill (e.g. a reused plan with no AI call) — no ledger entry.
+  if (!hasTokens(usage)) {
+    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
+  }
+
+  const date = opts.date || new Date();
+  const providerCostUsd = calcProviderCostUsd(model, usage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, usage, date);
+
+  // Decimal cents, no rounding, no floor — but never charge more than the balance.
   const deductAmount = Math.min(customerChargeCents, wallet.balance);
   const newBalance = wallet.balance - deductAmount;
 
@@ -35,10 +48,15 @@ export async function chargeUsage(
     amount: -deductAmount,
     type: 'usage_deduction',
     status: 'completed',
-    description: opts.description || `DeepSeek ${model} — ${inputTokens} in / ${outputTokens} out tokens`,
+    description: opts.description || `DeepSeek ${model} — ${usage.completion_tokens} out tokens`,
     provider: 'deepseek',
     balance_after: newBalance,
-    metadata: { model, input_tokens: inputTokens, output_tokens: outputTokens },
+    metadata: {
+      model,
+      cache_miss_tokens: usage.cache_miss_tokens,
+      cache_hit_tokens: usage.cache_hit_tokens,
+      completion_tokens: usage.completion_tokens,
+    },
   });
 
   await base44.asServiceRole.entities.UsageRecord.create({
@@ -46,14 +64,17 @@ export async function chargeUsage(
     source,
     model,
     provider: 'deepseek',
-    input_tokens: inputTokens,
-    output_tokens: outputTokens,
-    total_tokens: inputTokens + outputTokens,
-    provider_cost_cents: Math.round(providerCostUsd * 100),
+    input_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens,
+    output_tokens: usage.completion_tokens,
+    total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,
+    provider_cost_cents: providerCostUsd * 100,
     customer_charge_cents: deductAmount,
     status: 'success',
     ...(opts.latencyMs != null ? { latency_ms: opts.latencyMs } : {}),
   });
 
-  return { balance_cents: newBalance, customer_charge_cents: deductAmount };
+  return { balance_cents: newBalance, customer_charge_cents: deductAmount, provider_cost_usd: providerCostUsd, charged: true };
 }
+
+// Re-export for callers that build usage from a raw DeepSeek response.
+export { extractUsage };

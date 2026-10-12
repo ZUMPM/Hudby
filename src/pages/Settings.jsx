@@ -46,7 +46,7 @@ export default function Settings() {
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-[34px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
-              ${(balanceCents / 100).toFixed(2)}
+              {(balanceCents / 100).toFixed(2)}
             </span>
             <span className="hudby-muted text-[14px] font-medium">credits remaining</span>
           </div>
@@ -57,13 +57,13 @@ export default function Settings() {
               <div className="hudby-muted flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider">
                 <TrendingDown size={12} /> Credits Used
               </div>
-              <div className="mt-1 text-[18px] font-semibold hudby-text-bright">${(totalSpent / 100).toFixed(2)}</div>
+              <div className="mt-1 text-[18px] font-semibold hudby-text-bright">{(totalSpent / 100).toFixed(2)}</div>
             </div>
             <div className="hudby-surface-2 rounded-lg p-3">
               <div className="hudby-muted flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider">
                 <Sparkles size={12} /> Total Added
               </div>
-              <div className="mt-1 text-[18px] font-semibold hudby-text-bright">${(totalCredits / 100).toFixed(2)}</div>
+              <div className="mt-1 text-[18px] font-semibold hudby-text-bright">{(totalCredits / 100).toFixed(2)}</div>
             </div>
           </div>
         </motion.div>

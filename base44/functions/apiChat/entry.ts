@@ -1,9 +1,9 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { secrets } from 'base44:runtime';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING,
-  calcProviderCostUsd, calcCustomerChargeCents,
+  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage,
 } from '../../shared/billing.ts';
+import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 // Same hash as the frontend ApiKeys page — used to look up keys without storing the raw key.
@@ -46,8 +46,7 @@ export default async function(req) {
     const botId = keyRecord.bot_id || null;
 
     // ── Wallet balance check ──
-    const walletPage = await base44.asServiceRole.entities.Wallet.filter({ user_id: userId }, { limit: 1 });
-    const wallet = walletPage.items?.[0];
+    const wallet = await getWallet(base44, userId);
     if (!wallet || wallet.balance <= 0) {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
@@ -93,47 +92,16 @@ export default async function(req) {
     const dsData = await dsRes.json();
     const choice = dsData.choices?.[0];
     const reply = choice?.message?.content || '';
-    const inputTokens = dsData.usage?.prompt_tokens || 0;
-    const outputTokens = dsData.usage?.completion_tokens || 0;
+    const usage = extractUsage(dsData.usage);
+    const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
+    const outputTokens = usage.completion_tokens;
     const totalTokens = inputTokens + outputTokens;
     const latencyMs = Date.now() - startTime;
 
-    // ── Billing: deduct credits ──
-    const providerCostUsd = calcProviderCostUsd(modelKey, inputTokens, outputTokens);
-    const customerChargeCents = calcCustomerChargeCents(modelKey, inputTokens, outputTokens);
-    const deductAmount = Math.min(customerChargeCents, wallet.balance);
-    const newBalance = wallet.balance - deductAmount;
-
-    await base44.asServiceRole.entities.Wallet.update(wallet.id, {
-      balance: newBalance,
-      total_spent: (wallet.total_spent || 0) + deductAmount,
-    });
-
-    await base44.asServiceRole.entities.Transaction.create({
-      user_id: userId,
-      amount: -deductAmount,
-      type: 'usage_deduction',
-      status: 'completed',
-      description: `API request — ${modelKey}`,
-      provider: 'deepseek',
-      balance_after: newBalance,
-      metadata: { model: modelKey, input_tokens: inputTokens, output_tokens: outputTokens, source: 'api' },
-    });
-
-    await base44.asServiceRole.entities.UsageRecord.create({
-      user_id: userId,
-      source: 'api',
-      api_key_id: keyRecord.id,
-      model: modelKey,
-      provider: 'deepseek',
-      input_tokens: inputTokens,
-      output_tokens: outputTokens,
-      total_tokens: totalTokens,
-      provider_cost_cents: Math.round(providerCostUsd * 100),
-      customer_charge_cents: deductAmount,
-      status: 'success',
-      latency_ms: latencyMs,
-    });
+    // ── Billing: deduct credits (one shared function, same rates as chat) ──
+    const { balance_cents: newBalance, customer_charge_cents: deductAmount } = await chargeUsage(
+      base44, userId, wallet, modelKey, usage, 'api', { latencyMs: latencyMs, description: `API request — ${modelKey}` },
+    );
 
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     await base44.asServiceRole.entities.ApiRequest.create({

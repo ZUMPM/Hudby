@@ -143,7 +143,6 @@ export default function Billing() {
                 </span>
                 <span className="hudby-muted text-[14px] font-medium">credits</span>
               </div>
-              <div className="hudby-muted mt-0.5 text-[13px]">${(balanceCents / 100).toFixed(2)} USD</div>
             </div>
             <button
               onClick={load}
@@ -162,7 +161,7 @@ export default function Billing() {
             <div className="hudby-surface hudby-border rounded-xl border p-5">
               <h3 className="hudby-text-bright text-[15px] font-semibold">Purchase Credits</h3>
               <p className="hudby-muted mt-1 text-[12.5px] leading-relaxed">
-                $1 = 1 credit. You're charged 25× the actual AI cost per request, so credits last longer with shorter messages.
+                $1 = 1 credit. You're charged 10× the actual AI cost per request, so credits last longer with shorter messages.
               </p>
 
               {/* Amount input */}
@@ -281,7 +280,7 @@ export default function Billing() {
                         </div>
                       </div>
                       <div className={`hudby-mono text-[13px] font-medium ${(t.amount || 0) >= 0 ? "text-[rgb(var(--hudby-success-rgb))]" : "hudby-text"}`}>
-                        {(t.amount || 0) >= 0 ? "+" : "-"}${Math.abs(t.amount || 0).toFixed(2)}
+                        {(t.amount || 0) >= 0 ? "+" : "-"}{fmtCredits((t.amount || 0) / 100)} cr
                       </div>
                     </div>
                   ))}
@@ -368,4 +367,12 @@ function formatDate(d) {
   const date = new Date(d);
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " · " +
     date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+// Credits with adaptive precision so tiny usage charges don't render as 0.00.
+function fmtCredits(c) {
+  const a = Math.abs(c);
+  if (a >= 1) return c.toFixed(2);
+  if (a >= 0.01) return c.toFixed(4);
+  return c.toFixed(6);
 }

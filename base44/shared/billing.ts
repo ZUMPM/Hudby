@@ -1,74 +1,148 @@
 // ============================================================================
 // Echo AI — Shared billing logic
 // ============================================================================
-// Configurable pricing and credit calculations used by all backend functions.
-// Change MULTIPLIER or DEEPSEEK_PRICING here to update the entire system.
+// One source of truth for DeepSeek pricing and credit calculations.
+// Used by every platform entry point (main chat, code/builder, public API)
+// via the shared chargeUsage() helper in usageBilling.ts.
+//
+// Pricing source: https://api-docs.deepseek.com/quick_start/pricing
+// Usage fields:   https://api-docs.deepseek.com/api/create-chat-completion/
 // ============================================================================
 
 // $1 USD deposited = 1 platform credit = 100 cents in the wallet.
 export const CENTS_PER_CREDIT = 100;
 
-// Credits charged = actual DeepSeek API cost in USD × MULTIPLIER
+// Customer charge = actual DeepSeek API cost (USD) × MULTIPLIER.
 export const MULTIPLIER = 10;
 
-// DeepSeek model pricing — USD per 1 million tokens.
-// Update these when DeepSeek changes their pricing.
-// Source: https://api-docs.deepseek.com/quick_start/pricing
-// DeepSeek model pricing — USD per 1 million tokens (off-peak, cache miss).
-// Source: https://api-docs.deepseek.com/quick_start/pricing
+// DeepSeek model pricing — USD per 1M tokens.
+// Off-peak rates are exactly half of peak rates (per DeepSeek docs).
+//   deepseek-flash  -> DeepSeek-V4.1-Flash
+//   deepseek-v4-pro  -> DeepSeek-V4-Pro-0813 (Pro rates, per official docs)
 export const DEEPSEEK_PRICING = {
   "deepseek-flash": {
     display_name: "Flash",
-    input_per_million: 0.15,
-    output_per_million: 0.60,
-    max_output_tokens: 8192,
+    peak:    { cache_hit: 0.006, cache_miss: 0.30, output: 1.20 },
+    offpeak: { cache_hit: 0.003, cache_miss: 0.15, output: 0.60 },
     thinking: { type: "disabled" },
   },
   "deepseek-v4-pro": {
     display_name: "Pro",
-    input_per_million: 0.66,
-    output_per_million: 1.98,
-    max_output_tokens: 8192,
+    peak:    { cache_hit: 0.044, cache_miss: 1.32, output: 3.96 },
+    offpeak: { cache_hit: 0.022, cache_miss: 0.66, output: 1.98 },
     thinking: { type: "enabled" },
   },
-};
+} as const;
 
 export const DEFAULT_MODEL = "deepseek-flash";
 
-// Map our friendly model IDs to DeepSeek API model names
+// Friendly model IDs -> DeepSeek API model names.
 export const MODEL_API_MAP = {
   "deepseek-flash": "deepseek-flash",
   "deepseek-v4-pro": "deepseek-v4-pro",
-};
+} as const;
 
-// --- Pure calculation functions ---
+// ─── Peak / off-peak determination ───
+// Per DeepSeek docs: peak hours are 01:00-04:00 and 06:00-10:00 UTC,
+// Monday through Friday, excluding Chinese public holidays. All other hours
+// (including weekends and Chinese public holidays in full) are off-peak.
+// NOTE: update CHINESE_HOLIDAYS annually when the State Council announces dates.
 
-// Actual DeepSeek API cost in USD for a request
-export function calcProviderCostUsd(model, inputTokens, outputTokens) {
-  const pricing = DEEPSEEK_PRICING[model] || DEEPSEEK_PRICING[DEFAULT_MODEL];
-  const inputCost = (inputTokens * pricing.input_per_million) / 1_000_000;
-  const outputCost = (outputTokens * pricing.output_per_million) / 1_000_000;
-  return inputCost + outputCost;
+const CHINESE_HOLIDAYS = new Set<string>([
+  // 2025
+  "2025-01-01",
+  "2025-01-28", "2025-01-29", "2025-01-30", "2025-01-31", "2025-02-01", "2025-02-02", "2025-02-03", "2025-02-04",
+  "2025-04-04", "2025-04-05", "2025-04-06",
+  "2025-05-01", "2025-05-02", "2025-05-03", "2025-05-04", "2025-05-05",
+  "2025-05-31", "2025-06-01", "2025-06-02",
+  "2025-10-01", "2025-10-02", "2025-10-03", "2025-10-04", "2025-10-05", "2025-10-06", "2025-10-07", "2025-10-08",
+  // 2026
+  "2026-01-01",
+  "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-21", "2026-02-22",
+  "2026-04-04", "2026-04-05", "2026-04-06",
+  "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05",
+  "2026-06-19", "2026-06-20", "2026-06-21",
+  "2026-09-25", "2026-09-26", "2026-09-27",
+  "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07",
+]);
+
+export function isPeakUtc(date: Date = new Date()): boolean {
+  const day = date.getUTCDay(); // 0 = Sun .. 6 = Sat
+  if (day === 0 || day === 6) return false; // weekends are off-peak
+  const hour = date.getUTCHours();
+  const inWindow = (hour >= 1 && hour < 4) || (hour >= 6 && hour < 10);
+  if (!inWindow) return false;
+  const ymd = date.toISOString().slice(0, 10);
+  return !CHINESE_HOLIDAYS.has(ymd); // holidays are off-peak
 }
 
-// Customer charge in cents (what we deduct from the wallet)
-export function calcCustomerChargeCents(model, inputTokens, outputTokens) {
-  const providerCostUsd = calcProviderCostUsd(model, inputTokens, outputTokens);
-  const customerChargeUsd = providerCostUsd * MULTIPLIER;
-  return Math.max(1, Math.round(customerChargeUsd * 100));
+export function getRates(model: string, date: Date = new Date()) {
+  const p = (DEEPSEEK_PRICING as any)[model] || (DEEPSEEK_PRICING as any)[DEFAULT_MODEL];
+  return isPeakUtc(date) ? p.peak : p.offpeak;
 }
 
-// Convert wallet cents to display credits (1 credit = 100 cents)
-export function centsToCredits(cents) {
+// ─── Normalized token usage ───
+// DeepSeek returns prompt_cache_miss_tokens, prompt_cache_hit_tokens, completion_tokens.
+export interface TokenUsage {
+  cache_miss_tokens: number;
+  cache_hit_tokens: number;
+  completion_tokens: number;
+}
+
+// Extract normalized usage from a raw DeepSeek usage object, falling back to
+// prompt_tokens (as cache miss) when the cache fields are absent.
+export function extractUsage(usage: any): TokenUsage {
+  const miss = Number(usage?.prompt_cache_miss_tokens ?? 0);
+  const hit = Number(usage?.prompt_cache_hit_tokens ?? 0);
+  const completion = Number(usage?.completion_tokens ?? 0);
+  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion };
+  const prompt = Number(usage?.prompt_tokens ?? 0);
+  return { cache_miss_tokens: prompt, cache_hit_tokens: 0, completion_tokens: completion };
+}
+
+export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    cache_miss_tokens: a.cache_miss_tokens + b.cache_miss_tokens,
+    cache_hit_tokens: a.cache_hit_tokens + b.cache_hit_tokens,
+    completion_tokens: a.completion_tokens + b.completion_tokens,
+  };
+}
+
+export function hasTokens(u: TokenUsage): boolean {
+  return u.cache_miss_tokens > 0 || u.cache_hit_tokens > 0 || u.completion_tokens > 0;
+}
+
+// ─── Pure calculation functions ───
+
+// Actual DeepSeek API cost in USD for a request (full precision, no rounding).
+export function calcProviderCostUsd(model: string, usage: TokenUsage, date: Date = new Date()): number {
+  const r = getRates(model, date);
+  return (
+    usage.cache_miss_tokens * r.cache_miss +
+    usage.cache_hit_tokens * r.cache_hit +
+    usage.completion_tokens * r.output
+  ) / 1_000_000;
+}
+
+// Customer charge in cents (what we deduct from the wallet).
+// Decimal cents — NO rounding to whole cents/credits, NO minimum floor.
+// $1 = 1 credit = 100 cents; a $0.0002 request × 10 = 0.002 credits = 0.2 cents.
+export function calcCustomerChargeCents(model: string, usage: TokenUsage, date: Date = new Date()): number {
+  const providerCostUsd = calcProviderCostUsd(model, usage, date);
+  return providerCostUsd * MULTIPLIER * CENTS_PER_CREDIT;
+}
+
+// Convert wallet cents to display credits (1 credit = 100 cents).
+export function centsToCredits(cents: number): number {
   return cents / CENTS_PER_CREDIT;
 }
 
-// Convert dollars to cents
-export function dollarsToCents(dollars) {
+// Convert dollars to cents.
+export function dollarsToCents(dollars: number): number {
   return Math.round(dollars * 100);
 }
 
-// Billing frequency options for Whop
+// Billing frequency options for Whop.
 export const FREQUENCIES = {
   one_time: { label: "One-time", billing_period: null },
   daily: { label: "Daily", billing_period: 1 },

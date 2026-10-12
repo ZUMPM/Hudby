@@ -4,6 +4,7 @@ import { commitFiles } from './github.ts';
 import { taskPlanPrompt, implementFilePrompt } from './prompts.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
+import type { TokenUsage } from '../../shared/billing.ts';
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -28,7 +29,7 @@ function normalizeFiles(list: any[]) {
 // Existing projects get one short planning call with the repo's file list.
 export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string }) {
   let plan: any;
-  let usage = { input_tokens: 0, output_tokens: 0 };
+  let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   if (opts.planFiles?.length) {
     plan = {
       task_type: 'build',

@@ -4,6 +4,7 @@
 
 import { secrets } from 'base44:runtime';
 import { mcpCallTool, refreshAccessToken } from './mcpClient.ts';
+import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 
@@ -138,7 +139,7 @@ export async function deepSeekWithTools(
   userId: string,
   messages: any[],
   opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean } = {}
-): Promise<{ content: string; usage: { input_tokens: number; output_tokens: number } }> {
+): Promise<{ content: string; usage: TokenUsage }> {
   const apiKey = secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) throw new Error('DeepSeek API key not configured');
 
@@ -152,7 +153,7 @@ export async function deepSeekWithTools(
   const maxTokens = opts.maxTokens || 32768;
   let msgs = [...messages];
   let toolsDisabled = false;
-  let totalIn = 0, totalOut = 0;
+  let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let choice: any = null;
   let depth = 0;
 
@@ -183,8 +184,7 @@ export async function deepSeekWithTools(
 
     const data = await res.json();
     choice = data.choices?.[0];
-    totalIn += data.usage?.prompt_tokens || 0;
-    totalOut += data.usage?.completion_tokens || 0;
+    total = addUsage(total, extractUsage(data.usage));
 
     const toolCalls = choice?.message?.tool_calls;
     if (!toolCalls?.length) break;
@@ -225,7 +225,7 @@ export async function deepSeekWithTools(
     }
   }
 
-  return { content: choice?.message?.content || '', usage: { input_tokens: totalIn, output_tokens: totalOut } };
+  return { content: choice?.message?.content || '', usage: total };
 }
 
 export function parseJsonContent(text: string): any {

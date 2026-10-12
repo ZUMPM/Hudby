@@ -1,5 +1,6 @@
 // Direct DeepSeek API caller for the Code builder — uses our own DEEPSEEK_API_KEY, no Base44 credits.
 import { secrets } from 'base44:runtime';
+import { extractUsage, type TokenUsage } from './billing.ts';
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
@@ -9,7 +10,7 @@ export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 export async function callDeepSeek(
   prompt: string,
   opts: { json?: boolean; model?: string; maxTokens?: number } = {},
-): Promise<{ result: any; usage: { input_tokens: number; output_tokens: number } }> {
+): Promise<{ result: any; usage: TokenUsage }> {
   const apiKey = secrets.get('DEEPSEEK_API_KEY');
   if (!apiKey) throw new Error('DeepSeek API key not configured');
 
@@ -36,7 +37,7 @@ export async function callDeepSeek(
   const choice = data.choices?.[0];
   const text = choice?.message?.content || '';
   if (choice?.finish_reason === 'length') throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');
-  const usage = { input_tokens: data.usage?.prompt_tokens || 0, output_tokens: data.usage?.completion_tokens || 0 };
+  const usage = extractUsage(data.usage);
   if (!opts.json) return { result: text, usage };
 
   const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
