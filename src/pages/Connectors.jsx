@@ -23,6 +23,14 @@ const ONE_CLICK_IDS = new Set([
   "datalayer", "remote-com", "datahub", "1lookup", "pulsapi", "revelica", "productboard",
   "youcan", "peak-pim", "suresend", "autopersonas", "youspot", "midlyr", "stremai", "canonical",
   "kamai", "100hires", "nahook", "contio", "waypoint", "memuron", "scriben", "helpdesky", "rizzness",
+  "openrouter", "shopify", "google-bigquery",
+  "microsoft-learn", "deepwiki", "context7", "firecrawl", "browserbase", "grep-app", "make", "yahoo-finance",
+  "adsumo", "granola", "isonavigator", "ahrefs", "alltrails", "aws-marketplace", "coindesk", "crypto-com",
+  "elevenlabs", "fellow", "guru", "hostinger", "incident-io", "katto", "polymarketscan", "twelvedata",
+  "affiliatespy", "hunter", "indeed", "kleap", "meetkuro", "mailerlite", "memeswap", "openrevenue",
+  "whop", "otter-ai", "audioscrape", "cortex-io", "dodopayments", "google-container", "google-mapstools",
+  "google-compute", "hive-intelligence", "instantdb", "jam", "peek", "stytch", "turkishtechlab",
+  "embedsocial", "peec", "mem-ai", "floot", "tamg-mcp", "flat-hunt",
 ]);
 const ONE_CLICK = CATALOG.filter((p) => ONE_CLICK_IDS.has(p.id));
 
