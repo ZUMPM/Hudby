@@ -32,6 +32,7 @@ export default function Chat() {
   const [pendingApproval, setPendingApproval] = useState(null);
   const [botContext, setBotContext] = useState(null);
   const [activeConnectors, setActiveConnectors] = useState(new Set());
+  const [referenceUrls, setReferenceUrls] = useState([]);
   const location = useLocation();
   const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
@@ -153,7 +154,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors) };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -215,7 +216,7 @@ export default function Chat() {
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors) };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
@@ -479,6 +480,7 @@ export default function Chat() {
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
+            onEnabledUrlsChange={setReferenceUrls}
           />
         </div>
       </div>

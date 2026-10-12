@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
-  Wallet, ArrowUpRight, AlertCircle, Receipt, TrendingDown, Sparkles,
+  Wallet, ArrowUpRight, AlertCircle, Receipt, TrendingDown, Sparkles, Link as LinkIcon,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
 
 const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
 
@@ -117,6 +118,26 @@ export default function Settings() {
           <p className="hudby-muted mt-2 text-center text-[11.5px]">
             Opens your personal Whop billing page in a new tab
           </p>
+        </motion.div>
+
+        {/* Documentation links */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          className="hudby-surface hudby-border mt-4 rounded-xl border p-5"
+        >
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+              <LinkIcon size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+            </div>
+            <div>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">Documentation</h3>
+              <p className="hudby-muted text-[12.5px]">Link projects the AI can read during your chats</p>
+            </div>
+          </div>
+          <div className="mt-4">
+            <LinkProjectsManager />
+          </div>
         </motion.div>
       </div>
     </div>

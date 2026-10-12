@@ -30,6 +30,28 @@ async function refreshTokenIfNeeded(base44, cred) {
   } catch { return cred; }
 }
 
+async function fetchUrlText(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "follow" });
+    if (!res.ok) return null;
+    let html = await res.text();
+    html = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+      .replace(/<footer[\s\S]*?<\/footer>/gi, " ");
+    const text = html
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/\s+/g, " ")
+      .trim();
+    return text.slice(0, 3000);
+  } catch { return null; }
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -85,6 +107,21 @@ export default async function(req) {
         messages[0] = { role: 'system', content: systemContent };
       } else {
         messages = [{ role: 'system', content: systemContent }, ...messages];
+      }
+    }
+
+    // --- Reference URLs: fetch content and inject into the system prompt ---
+    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 5) : [];
+    if (refUrls.length) {
+      const docs = await Promise.all(refUrls.map(fetchUrlText));
+      const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
+      if (valid.length) {
+        const refBlock = `\n\nReference documentation provided by the user (use this as context for the conversation):\n\n${valid.join("\n\n")}`;
+        if (messages.length > 0 && messages[0].role === "system") {
+          messages[0] = { role: "system", content: messages[0].content + refBlock };
+        } else {
+          messages = [{ role: "system", content: refBlock.trim() }, ...messages];
+        }
       }
     }
 

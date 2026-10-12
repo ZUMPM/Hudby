@@ -1,14 +1,16 @@
 import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Sparkles, Paperclip, Mic,
+  ArrowUp, Square, Check, ChevronDown, Sparkles, Zap, Brain,
 } from "lucide-react";
 import ConnectorPicker from "./ConnectorPicker";
 import BotPicker from "./BotPicker";
+import LinkPicker from "./LinkPicker";
+import VoiceButton from "./VoiceButton";
 
 const MODELS = [
-  { id: "deepseek-flash", name: "Flash", desc: "Fast & balanced for everyday tasks" },
-  { id: "deepseek-v4-pro", name: "Pro", desc: "Most capable, deeper reasoning" },
+  { id: "deepseek-flash", name: "Flash", desc: "Fast & balanced for everyday tasks", icon: Zap },
+  { id: "deepseek-v4-pro", name: "Pro", desc: "Most capable, deeper reasoning", icon: Brain },
 ];
 
 // Reference palette — muted dark purple-grey
@@ -29,7 +31,7 @@ const C = {
 
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
-  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -52,6 +54,7 @@ export default function ChatComposer({
 
   const canSend = value.trim().length > 0;
   const lit = focused || busy;
+  const ModelIcon = model.icon;
 
   return (
     <div className="relative mx-auto w-full max-w-3xl">
@@ -91,20 +94,21 @@ export default function ChatComposer({
         <div className="flex items-center gap-1 px-3 pb-3 pt-1.5">
           <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
           <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
+          <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
 
           {/* Model selector */}
           <div className="relative ml-1">
             <motion.button
               whileTap={{ scale: 0.96 }}
               onClick={() => setModelOpen((o) => !o)}
-              className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
+              className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
               style={{
                 background: C.pillBg,
                 borderColor: lit ? C.borderLit : C.pillBorder,
                 color: "#cfc9d8",
               }}
             >
-              <Sparkles size={12} style={{ color: C.sparkle }} />
+              <ModelIcon size={12} style={{ color: C.sparkle }} />
               {model.name}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
                 <ChevronDown size={13} />
@@ -120,24 +124,25 @@ export default function ChatComposer({
                     exit={{ opacity: 0, y: 8, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
-                    style={{
-                      background: C.bg,
-                      borderColor: C.border,
-                    }}
+                    style={{ background: C.bg, borderColor: C.border }}
                   >
-                    {MODELS.map((m) => (
-                      <button
-                        key={m.id}
-                        onClick={() => { onModelChange?.(m.id); setModelOpen(false); }}
-                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]"
-                      >
-                        <div className="flex-1">
-                          <div className="text-[13px] font-medium text-white">{m.name}</div>
-                          <div className="text-[11.5px]" style={{ color: C.placeholder }}>{m.desc}</div>
-                        </div>
-                        {model.id === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}
-                      </button>
-                    ))}
+                    {MODELS.map((m) => {
+                      const MIcon = m.icon;
+                      return (
+                        <button
+                          key={m.id}
+                          onClick={() => { onModelChange?.(m.id); setModelOpen(false); }}
+                          className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]"
+                        >
+                          <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />
+                          <div className="flex-1">
+                            <div className="text-[13px] font-medium text-white">{m.name}</div>
+                            <div className="text-[11.5px]" style={{ color: C.placeholder }}>{m.desc}</div>
+                          </div>
+                          {model.id === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}
+                        </button>
+                      );
+                    })}
                   </motion.div>
                 </>
               )}
@@ -145,18 +150,24 @@ export default function ChatComposer({
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <ToolBtn icon={Paperclip} label="Attach" />
-            <ToolBtn icon={Mic} label="Voice" />
+            <VoiceButton value={value} onChange={onChange} />
 
-            {/* Send / stop */}
+            {/* Send / stop — glassmorphism, arrow rotates on hover */}
             <motion.button
-              whileTap={{ scale: 0.9 }}
+              whileTap={{ scale: 0.92 }}
               onClick={busy ? onStop : onSubmit}
               disabled={!busy && !canSend}
-              className="relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-all disabled:opacity-30"
+              className="group relative ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-300 disabled:cursor-default disabled:opacity-30"
               style={{
-                background: canSend || busy ? C.sendLit : C.send,
-                boxShadow: canSend || busy ? "0 4px 16px -3px rgba(74,56,117,0.7)" : "none",
+                background: canSend || busy
+                  ? "linear-gradient(135deg, rgba(139,92,246,0.85), rgba(109,40,217,0.78))"
+                  : "rgba(74,56,117,0.22)",
+                backdropFilter: "blur(14px)",
+                WebkitBackdropFilter: "blur(14px)",
+                border: `1px solid ${canSend || busy ? "rgba(167,139,250,0.55)" : "rgba(74,56,117,0.32)"}`,
+                boxShadow: canSend || busy
+                  ? "0 6px 22px -4px rgba(124,58,237,0.6), inset 0 1px 0 rgba(255,255,255,0.18)"
+                  : "inset 0 1px 0 rgba(255,255,255,0.06)",
               }}
               aria-label={busy ? "Stop" : "Send"}
             >
@@ -179,7 +190,11 @@ export default function ChatComposer({
                     exit={{ scale: 0.5, opacity: 0 }}
                     className="text-white"
                   >
-                    <ArrowUp size={17} strokeWidth={2.4} />
+                    <ArrowUp
+                      size={17}
+                      strokeWidth={2.4}
+                      className="transition-transform duration-300 ease-out group-hover:rotate-90"
+                    />
                   </motion.span>
                 ) : (
                   <motion.span
@@ -192,7 +207,7 @@ export default function ChatComposer({
                     {[7, 13, 10, 15, 9].map((h, i) => (
                       <motion.span
                         key={i}
-                        className="w-[2px] rounded-full bg-white"
+                        className="w-[2px] rounded-full bg-white/70"
                         animate={{ height: [h, h * 1.6, h * 0.7, h] }}
                         transition={{ duration: 0.9, ease: "easeInOut", repeat: Infinity, delay: i * 0.09 }}
                         style={{ height: h }}
@@ -210,18 +225,5 @@ export default function ChatComposer({
         Echo AI can make mistakes. Verify important information.
       </p>
     </div>
-  );
-}
-
-function ToolBtn({ icon: Icon, active, label }) {
-  return (
-    <motion.button
-      whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
-      title={label} aria-label={label}
-      className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(74,56,117,0.2)]"
-      style={{ color: active ? C.iconActive : C.icon }}
-    >
-      <Icon size={16} />
-    </motion.button>
   );
 }
