@@ -1,6 +1,5 @@
 import { motion } from "framer-motion";
 import { Github, Cloud, Check, Zap } from "lucide-react";
-import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeConnectButton from "./CodeConnectButton";
 import CodeHostingPicker from "./CodeHostingPicker";
 
@@ -21,14 +20,6 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           transition={{ duration: 0.5 }}
           className="max-w-lg text-center"
         >
-          <motion.div
-            initial={{ scale: 0.85, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto mb-6 drop-shadow-[0_0_24px_rgba(139,92,246,0.45)]"
-          >
-            <HudbyLogo size={64} glow />
-          </motion.div>
           <h2 className="hudby-text-bright text-[24px] font-semibold tracking-tight">Ready to build</h2>
           <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
             Your services are connected. Describe what you want to build in the chat panel and Hudby will
@@ -70,14 +61,6 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
         className="w-full max-w-lg"
       >
         <div className="mb-6 flex flex-col items-center text-center">
-          <motion.div
-            initial={{ scale: 0.85, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="mb-4 drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]"
-          >
-            <HudbyLogo size={48} glow />
-          </motion.div>
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">
             {githubConnected ? "Choose your hosting provider" : "Complete setup to start building"}
           </h2>

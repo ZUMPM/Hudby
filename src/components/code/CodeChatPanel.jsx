@@ -6,6 +6,7 @@ import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
+import { C } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 export default function CodeChatPanel({
@@ -111,20 +112,18 @@ export default function CodeChatPanel({
         )}
       </div>
 
-      {/* Input — pill-shaped, matches the home chat composer */}
-      <div className="hudby-border border-t px-3 py-3">
+      {/* Input — matches the home chat composer palette */}
+      <div className="border-t px-3 py-3" style={{ borderColor: C.border }}>
         <div
-          className="rounded-2xl transition-all"
+          className="rounded-2xl transition-all duration-300"
           style={{
-            background: "rgb(var(--hudby-surface-rgb))",
-            border: `1px solid ${!canBuild ? "rgba(var(--hudby-border-rgb),0.3)" : input ? "rgba(var(--hudby-accent-rgb),0.3)" : "rgba(var(--hudby-border-rgb),0.5)"}`,
-            boxShadow: input && canBuild ? "0 8px 30px -16px rgba(139,92,246,0.4)" : "none",
+            background: C.bg,
+            border: `1px solid ${input && canBuild ? C.borderLit : C.border}`,
+            boxShadow: input && canBuild ? C.shadowLit : C.shadowRest,
           }}
         >
           <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <div className="mt-1 shrink-0" style={{ opacity: canBuild ? 1 : 0.4 }}>
-              <HudbyLogo size={16} glow={false} />
-            </div>
+            <Sparkles size={16} className="mt-1 shrink-0" style={{ color: C.sparkle, opacity: canBuild ? 0.9 : 0.4 }} />
             <textarea
               ref={textareaRef}
               value={input}
@@ -133,8 +132,8 @@ export default function CodeChatPanel({
               placeholder={canBuild ? "Describe what you want to build..." : "Connect services to start building..."}
               rows={1}
               disabled={busy || !canBuild}
-              className="hudby-text hudby-scroll flex-1 resize-none bg-transparent py-1 text-[13.5px] outline-none placeholder:hudby-muted disabled:opacity-50"
-              style={{ maxHeight: "120px" }}
+              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[#7b7585] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ maxHeight: "120px", color: C.text }}
             />
             {busy ? (
               <button
@@ -149,14 +148,14 @@ export default function CodeChatPanel({
                 onClick={onSubmit}
                 disabled={!input.trim() || !canBuild}
                 className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-opacity disabled:opacity-30"
-                style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
+                style={{ background: input.trim() && canBuild ? C.sendLit : C.send, boxShadow: input.trim() && canBuild ? C.sendShadow : "none" }}
               >
                 <ArrowUp size={15} />
               </button>
             )}
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
-            <p className="hudby-muted text-[10.5px]">
+            <p className="text-[10.5px]" style={{ color: C.muted }}>
               Hudby builds real apps in your GitHub, deployed to your hosting provider.
             </p>
             <CodeModelPicker value={model} onChange={setModel} disabled={busy} />

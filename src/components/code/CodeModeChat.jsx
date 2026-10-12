@@ -1,9 +1,10 @@
 import { useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square, Sparkles } from "lucide-react";
 import CodeModelPicker from "./CodeModelPicker";
 import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
+import { C } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
@@ -32,8 +33,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
 
   return (
     <div className="hudby-border flex h-full flex-col border-r">
-      <div className="hudby-border flex items-center gap-2 border-b px-4 py-2.5">
-        <HudbyLogo size={20} glow />
+      <div className="hudby-border flex items-center border-b px-4 py-2.5">
         <span className="hudby-text-bright text-[13px] font-semibold">Code Assistant</span>
       </div>
 
@@ -88,20 +88,18 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
         )}
       </div>
 
-      {/* Input — pill-shaped, matches the home chat composer */}
-      <div className="hudby-border border-t px-3 py-3">
+      {/* Input — matches the home chat composer palette */}
+      <div className="border-t px-3 py-3" style={{ borderColor: C.border }}>
         <div
-          className="rounded-2xl transition-all"
+          className="rounded-2xl transition-all duration-300"
           style={{
-            background: "rgb(var(--hudby-surface-rgb))",
-            border: `1px solid ${input ? "rgba(var(--hudby-accent-rgb),0.3)" : "rgba(var(--hudby-border-rgb),0.5)"}`,
-            boxShadow: input ? "0 8px 30px -16px rgba(139,92,246,0.4)" : "none",
+            background: C.bg,
+            border: `1px solid ${input ? C.borderLit : C.border}`,
+            boxShadow: input ? C.shadowLit : C.shadowRest,
           }}
         >
           <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <div className="mt-1 shrink-0">
-              <HudbyLogo size={16} glow={false} />
-            </div>
+            <Sparkles size={16} className="mt-1 shrink-0" style={{ color: C.sparkle, opacity: 0.9 }} />
             <textarea
               ref={textareaRef}
               value={input}
@@ -110,8 +108,8 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
               placeholder="Describe what you want to build..."
               rows={1}
               disabled={busy}
-              className="hudby-text hudby-scroll flex-1 resize-none bg-transparent py-1 text-[13.5px] outline-none placeholder:hudby-muted disabled:opacity-50"
-              style={{ maxHeight: "120px" }}
+              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[#7b7585] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ maxHeight: "120px", color: C.text }}
             />
             {busy ? (
               <button
@@ -126,14 +124,14 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
                 onClick={onSubmit}
                 disabled={!input.trim()}
                 className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-opacity disabled:opacity-30"
-                style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}
+                style={{ background: input.trim() ? C.sendLit : C.send, boxShadow: input.trim() ? C.sendShadow : "none" }}
               >
                 <ArrowUp size={15} />
               </button>
             )}
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
-            <p className="hudby-muted text-[10.5px]">Pure code mode — no deployment, just write and preview.</p>
+            <p className="text-[10.5px]" style={{ color: C.muted }}>Pure code mode — no deployment, just write and preview.</p>
             <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
           </div>
         </div>
