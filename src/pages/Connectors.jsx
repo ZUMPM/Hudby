@@ -8,6 +8,7 @@ import ConnectorCard from "@/components/connectors/ConnectorCard";
 import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
+import GlassButton from "@/components/connectors/GlassButton";
 
 // The curated one-click catalog: exactly the connectors that were live and working.
 // Any connector not in this set is hidden from Discover.
@@ -256,23 +257,10 @@ export default function Connectors() {
                 className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
               />
             </div>
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              onClick={() => setShowCustom(true)}
-              className="group relative flex shrink-0 items-center gap-2 overflow-hidden rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-300"
-              style={{
-                background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.14), rgba(var(--hudby-accent-deep-rgb),0.06))",
-                border: "1px solid rgba(var(--hudby-accent-rgb),0.28)",
-                color: "rgb(var(--hudby-accent-bright-rgb))",
-                boxShadow: "0 4px 16px -6px rgba(var(--hudby-accent-rgb),0.35)",
-              }}
-            >
-              <span className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 40%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0) 60%)" }} />
-              <span className="relative flex h-4 w-4 items-center justify-center rounded-md transition-transform duration-300 group-hover:rotate-90" style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.4), rgba(var(--hudby-accent-deep-rgb),0.25))" }}>
-                <Plus size={11} className="text-white" />
-              </span>
-              <span className="relative">Add your own</span>
-            </motion.button>
+            <GlassButton onClick={() => setShowCustom(true)} className="shrink-0 px-3.5 py-2 text-[12.5px]">
+              <Plus size={14} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
+              Add your own
+            </GlassButton>
           </div>
         </div>
 
@@ -388,7 +376,7 @@ function Switcher({ tab, setTab, yoursCount }) {
     { key: "yours", label: "Yours", count: yoursCount },
   ];
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border p-1" style={{ background: "#16131c", borderColor: "#2c2738" }}>
+    <div className="inline-flex items-center gap-1 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-1">
       {items.map((it) => {
         const active = tab === it.key;
         return (
@@ -396,20 +384,20 @@ function Switcher({ tab, setTab, yoursCount }) {
             key={it.key}
             onClick={() => setTab(it.key)}
             className="relative rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors"
-            style={active ? { color: "#e0dce8" } : { color: "#7b7585" }}
+            style={active ? { color: "rgb(var(--hudby-text-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
           >
             {active && (
               <motion.span
                 layoutId="conn-switcher"
                 className="absolute inset-0 rounded-lg"
-                style={{ background: "#231f2b", border: "1px solid #2c2738" }}
+                style={{ background: "rgb(var(--hudby-surface-3-rgb))", border: "1px solid rgb(var(--hudby-border-rgb))" }}
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}
             <span className="relative flex items-center gap-1.5">
               {it.label}
               {it.count > 0 && (
-                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgba(var(--hudby-accent-rgb),0.2)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "#1a1722", color: "#7b7585" }}>
+                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgba(var(--hudby-accent-rgb),0.2)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "rgb(var(--hudby-surface-2-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}>
                   {it.count}
                 </span>
               )}

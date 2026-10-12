@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Loader2, Globe, ExternalLink, AlertTriangle } from "lucide-react";
 import AppCredentialsFields from "./AppCredentialsFields";
+import GlassButton from "./GlassButton";
 
 const inputCls = "hudby-border hudby-surface-2 hudby-text hudby-mono w-full rounded-lg border px-3 py-2 text-[12px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]";
 
@@ -147,11 +148,9 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
               </div>
             )}
 
-            <button onClick={handleSubmit} disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-[13px] font-semibold text-white transition-all disabled:opacity-50"
-              style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>
+            <GlassButton onClick={handleSubmit} disabled={busy} className="w-full py-2.5 text-[13px]">
               {busy ? <><Loader2 size={14} className="animate-spin" /> Connecting...</> : blocked ? "Close" : mode === "app" ? "Save app & connect" : "Connect"}
-            </button>
+            </GlassButton>
           </div>
         </motion.div>
       </motion.div>

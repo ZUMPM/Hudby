@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Loader2, Globe, KeyRound, Link2, Sparkles, ShieldCheck, ArrowRight } from "lucide-react";
+import { X, Loader2, Globe, KeyRound, Link2, Sparkles, ShieldCheck, ArrowUp } from "lucide-react";
 import SecretInput from "./SecretInput";
+import GlassButton from "./GlassButton";
 
 const METHODS = [
   { id: "token", label: "Access Token", icon: KeyRound, hint: "Paste a bearer token or API key — fastest way to connect a private server." },
@@ -163,15 +164,9 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
             )}
 
             {/* Connect button — premium glassmorphism */}
-            <button
-              onClick={handleConnect}
-              disabled={busy || !canSubmit}
-              className="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl py-3 text-[13px] font-semibold text-white transition-all disabled:opacity-50"
-              style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))", boxShadow: "0 8px 24px -8px rgba(var(--hudby-accent-rgb),0.5)" }}
-            >
-              <span className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 40%, rgba(255,255,255,0.15) 50%, rgba(255,255,255,0) 60%)" }} />
-              {busy ? <><Loader2 size={15} className="animate-spin" /> Connecting...</> : <>Connect <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" /></>}
-            </button>
+            <GlassButton onClick={handleConnect} disabled={busy || !canSubmit} className="w-full py-3 text-[13px]">
+              {busy ? <><Loader2 size={15} className="animate-spin" /> Connecting...</> : <>Connect <ArrowUp size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /></>}
+            </GlassButton>
           </div>
         </motion.div>
       </motion.div>

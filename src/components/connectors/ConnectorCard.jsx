@@ -21,7 +21,7 @@ export default function ConnectorCard(props) {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="hudby-surface-2 relative flex flex-col rounded-xl p-4 transition-all duration-300 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+      className="relative flex flex-col rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-4 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]"
     >
       <div className="flex items-start justify-between">
         <Favicon domain={provider?.domain} url={provider?.favicon_url || connection?.favicon_url} size={36} />
