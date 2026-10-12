@@ -9,8 +9,9 @@ import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 
-// One-click connectors: remote MCP server + OAuth sign-in (Connect → redirect, no keys).
-const ONE_CLICK = CATALOG.filter((p) => p.mcp_url && p.auth_type === "oauth");
+// One-click connectors: any connector with a hosted MCP server or an OAuth sign-in.
+// (Connect either redirects to OAuth or probes a hosted server — no self-hosting required.)
+const ONE_CLICK = CATALOG.filter((p) => p.mcp_url || p.auth_type === "oauth");
 
 export default function Connectors() {
   const [tab, setTab] = useState("discover");
@@ -370,7 +371,7 @@ function Switcher({ tab, setTab, yoursCount }) {
             )}
             <span className="relative">
               {it.label}
-              {it.count ? <span className="hudby-muted ml-1">{it.count}</span> : null}
+              {it.count > 0 ? <span className="hudby-muted ml-1">{it.count}</span> : null}
             </span>
           </button>
         );
