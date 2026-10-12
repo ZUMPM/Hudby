@@ -63,15 +63,24 @@ export default async function(req) {
     }
 
     const previousBalance = wallet.balance || 0;
+
+    if (amount_cents > 0) {
+      // Atomic add — $inc so a concurrent usage deduction isn't overwritten.
+      await base44.asServiceRole.entities.Wallet.updateMany(
+        { user_id: user_id },
+        { $inc: { balance: amount_cents, total_credits: amount_cents } },
+      );
+    } else {
+      // Debit with a 0 floor (rare, manual — no concurrency expected).
+      await base44.asServiceRole.entities.Wallet.update(wallet.id, {
+        balance: Math.max(0, previousBalance + amount_cents),
+        total_spent: (wallet.total_spent || 0) + Math.min(Math.abs(amount_cents), previousBalance),
+      });
+    }
+
+    // Compute from the pre-read balance (avoids a stale post-write re-read).
     const newBalance = Math.max(0, previousBalance + amount_cents);
     const actualAdjust = newBalance - previousBalance;
-
-    await base44.asServiceRole.entities.Wallet.update(wallet.id, {
-      balance: newBalance,
-      ...(amount_cents > 0
-        ? { total_credits: (wallet.total_credits || 0) + amount_cents }
-        : { total_spent: (wallet.total_spent || 0) + Math.abs(actualAdjust) }),
-    });
 
     await base44.asServiceRole.entities.Transaction.create({
       user_id: user_id,

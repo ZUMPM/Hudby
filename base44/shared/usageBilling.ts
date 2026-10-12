@@ -34,18 +34,23 @@ export async function chargeUsage(
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
   const customerChargeCents = calcCustomerChargeCents(model, usage, date);
 
-  // Decimal cents, no rounding, no floor — but never charge more than the balance.
-  const deductAmount = Math.min(customerChargeCents, wallet.balance);
-  const newBalance = wallet.balance - deductAmount;
+  // Atomic deduction: $inc is document-level atomic, so concurrent requests
+  // accumulate correctly. The old read-then-write lost charges when two
+  // requests read the same stale balance and the second update overwrote
+  // the first — that was the "inconsistent / delayed" usage you saw.
+  await base44.asServiceRole.entities.Wallet.updateMany(
+    { user_id: userId },
+    { $inc: { balance: -customerChargeCents, total_spent: customerChargeCents } },
+  );
 
-  await base44.asServiceRole.entities.Wallet.update(wallet.id, {
-    balance: newBalance,
-    total_spent: (wallet.total_spent || 0) + deductAmount,
-  });
+  // Compute from the pre-call wallet read (deterministic). We don't re-read
+  // after the write because the read can hit a stale replica and return a
+  // balance that doesn't reflect this or concurrent deductions.
+  const newBalance = wallet.balance - customerChargeCents;
 
   await base44.asServiceRole.entities.Transaction.create({
     user_id: userId,
-    amount: -deductAmount,
+    amount: -customerChargeCents,
     type: 'usage_deduction',
     status: 'completed',
     description: opts.description || `DeepSeek ${model} — ${usage.completion_tokens} out tokens`,
@@ -68,12 +73,12 @@ export async function chargeUsage(
     output_tokens: usage.completion_tokens,
     total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,
     provider_cost_cents: providerCostUsd * 100,
-    customer_charge_cents: deductAmount,
+    customer_charge_cents: customerChargeCents,
     status: 'success',
     ...(opts.latencyMs != null ? { latency_ms: opts.latencyMs } : {}),
   });
 
-  return { balance_cents: newBalance, customer_charge_cents: deductAmount, provider_cost_usd: providerCostUsd, charged: true };
+  return { balance_cents: newBalance, customer_charge_cents: customerChargeCents, provider_cost_usd: providerCostUsd, charged: true };
 }
 
 // Re-export for callers that build usage from a raw DeepSeek response.

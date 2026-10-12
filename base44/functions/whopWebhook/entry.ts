@@ -98,13 +98,14 @@ async function awardCredits(base44, userId, creditCents, paymentId, description)
     return { already_processed: true };
   }
 
+  // Ensure the wallet exists, then credit atomically — $inc so a concurrent
+  // usage deduction can't be overwritten by this top-up (and vice versa).
   const wallet = await getOrCreateWallet(base44, userId);
   const newBalance = (wallet.balance || 0) + creditCents;
-
-  await base44.asServiceRole.entities.Wallet.update(wallet.id, {
-    balance: newBalance,
-    total_credits: (wallet.total_credits || 0) + creditCents,
-  });
+  await base44.asServiceRole.entities.Wallet.updateMany(
+    { user_id: userId },
+    { $inc: { balance: creditCents, total_credits: creditCents } },
+  );
 
   await base44.asServiceRole.entities.Transaction.create({
     user_id: userId,
