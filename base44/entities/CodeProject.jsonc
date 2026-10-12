@@ -10,6 +10,15 @@
       "type": "string",
       "description": "User's original request"
     },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "builder",
+        "code"
+      ],
+      "default": "builder",
+      "description": "builder = webapp builder (deploy), code = pure code workspace"
+    },
     "status": {
       "type": "string",
       "enum": [
@@ -101,6 +110,22 @@
             ]
           },
           "error": {
+            "type": "string"
+          }
+        }
+      },
+      "default": []
+    },
+    "code_files": {
+      "type": "array",
+      "description": "Pure-code workspace files (mode: code) \u2014 full content stored for restore",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "content": {
             "type": "string"
           }
         }

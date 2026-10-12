@@ -26,6 +26,9 @@ export default function Code() {
   const [selectedHosting, setSelectedHosting] = useState("netlify");
   const [permissionRequest, setPermissionRequest] = useState(null);
   const [mode, setMode] = useState("builder");
+  const [codeProjects, setCodeProjects] = useState([]);
+  const [loadingCodeProjects, setLoadingCodeProjects] = useState(true);
+  const [activeCodeProject, setActiveCodeProject] = useState(null);
   const [codeFiles, setCodeFiles] = useState([]);
   const [codeMessages, setCodeMessages] = useState([]);
   const [codeInput, setCodeInput] = useState("");
@@ -57,6 +60,7 @@ export default function Code() {
   useEffect(() => {
     loadConnections();
     loadProjects();
+    loadCodeProjects();
   }, []);
 
   const loadConnections = async () => {
@@ -69,10 +73,46 @@ export default function Code() {
   const loadProjects = async () => {
     setLoadingProjects(true);
     try {
-      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects" });
+      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "builder" });
       setProjects(res.data?.projects || []);
     } catch { setProjects([]); }
     finally { setLoadingProjects(false); }
+  };
+
+  const loadCodeProjects = async () => {
+    setLoadingCodeProjects(true);
+    try {
+      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "code" });
+      setCodeProjects(res.data?.projects || []);
+    } catch { setCodeProjects([]); }
+    finally { setLoadingCodeProjects(false); }
+  };
+
+  const selectCodeProject = async (proj) => {
+    if (activeCodeProject?.id === proj.id) return;
+    try {
+      const full = await base44.entities.CodeProject.get(proj.id);
+      setActiveCodeProject(full);
+      setCodeFiles(full.code_files || []);
+      setCodeMessages(full.messages || []);
+      setActiveFile(full.code_files?.[0]?.path || null);
+      setCodeView("code");
+    } catch {
+      setActiveCodeProject(proj);
+      setCodeFiles([]);
+      setCodeMessages([]);
+    }
+    setMobileTab("chat");
+  };
+
+  const newCodeProject = () => {
+    setActiveCodeProject(null);
+    setCodeFiles([]);
+    setCodeMessages([]);
+    setActiveFile(null);
+    setCodeInput("");
+    setCodeView("code");
+    setMobileTab("chat");
   };
 
   const selectProject = async (proj) => {
@@ -264,11 +304,13 @@ export default function Code() {
   const sendCode = async (prompt, retry = false) => {
     if (!prompt || codeBusy) return;
     setCodeBusy(true);
+    let baseMessages;
     if (retry) {
-      setCodeMessages((prev) => (prev[prev.length - 1]?.role === "error" ? prev.slice(0, -1) : prev));
+      baseMessages = codeMessages[codeMessages.length - 1]?.role === "error" ? codeMessages.slice(0, -1) : codeMessages;
     } else {
       setCodeInput("");
-      setCodeMessages((prev) => [...prev, { role: "user", text: prompt, timestamp: new Date().toISOString() }]);
+      baseMessages = [...codeMessages, { role: "user", text: prompt, timestamp: new Date().toISOString() }];
+      setCodeMessages(baseMessages);
     }
     try {
       const res = await codeBuilder("code_chat", {
@@ -283,7 +325,26 @@ export default function Code() {
       setCodeFiles(merged);
       if (!activeFile && merged.length) setActiveFile(merged[0].path);
       setCodeView("code");
-      setCodeMessages((prev) => [...prev, { role: "assistant", text: res.reply || "Done.", timestamp: new Date().toISOString() }]);
+      const assistantMsg = { role: "assistant", text: res.reply || "Done.", timestamp: new Date().toISOString() };
+      const updatedMessages = [...baseMessages, assistantMsg];
+      setCodeMessages(updatedMessages);
+      // Persist to the user's account (separate from builder projects)
+      try {
+        if (activeCodeProject) {
+          await base44.entities.CodeProject.update(activeCodeProject.id, { code_files: merged, messages: updatedMessages.slice(-80) });
+        } else {
+          const title = (prompt || baseMessages.find((m) => m.role === "user")?.text || "Code project").slice(0, 40);
+          const created = await base44.entities.CodeProject.create({
+            title,
+            mode: "code",
+            status: "idle",
+            code_files: merged,
+            messages: updatedMessages.slice(-80),
+          });
+          setActiveCodeProject(created);
+        }
+        loadCodeProjects();
+      } catch {}
     } catch (e) {
       setCodeMessages((prev) => [...prev, { role: "error", text: e?.message || "Something went wrong.", code: e?.code, timestamp: new Date().toISOString() }]);
     } finally {
@@ -307,13 +368,23 @@ export default function Code() {
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
-        {mode === "builder" && (
+        {mode === "builder" ? (
           <CodeProjectsDropdown
             projects={projects}
             activeProject={activeProject}
             onSelect={selectProject}
             onNew={newProject}
             loading={loadingProjects}
+            mode="builder"
+          />
+        ) : (
+          <CodeProjectsDropdown
+            projects={codeProjects}
+            activeProject={activeCodeProject}
+            onSelect={selectCodeProject}
+            onNew={newCodeProject}
+            loading={loadingCodeProjects}
+            mode="code"
           />
         )}
         <CodeConnectorsDropdown />
@@ -440,6 +511,8 @@ export default function Code() {
                 busy={codeBusy}
                 model={model}
                 setModel={setModel}
+                view={codeView}
+                onViewChange={setCodeView}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

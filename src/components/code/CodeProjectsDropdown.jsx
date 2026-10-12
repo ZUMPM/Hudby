@@ -4,7 +4,7 @@ import { Search, ChevronDown, Folder, Plus, Rocket, Loader2, AlertCircle } from 
 
 // Minimal top-bar dropdown for browsing, searching, and switching projects.
 // Mirrors the Connectors dropdown pattern.
-export default function CodeProjectsDropdown({ projects, activeProject, onSelect, onNew, loading }) {
+export default function CodeProjectsDropdown({ projects, activeProject, onSelect, onNew, loading, mode = "builder" }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef(null);
@@ -35,6 +35,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
   };
 
   const statusLabel = (status) => {
+    if (mode === "code") return "Saved";
     if (status === "deployed") return "Live";
     if (status === "error") return "Error";
     if (status === "generating" || status === "deploying") return "Building";
@@ -112,7 +113,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                       <div className="min-w-0 flex-1">
                         <div className="hudby-text-bright truncate text-[12.5px] font-medium">{p.title || "Untitled"}</div>
                         <div className="hudby-muted truncate text-[10.5px]">
-                          {p.framework || "Static"} · {p.repo_name || "no repo"}
+                          {mode === "code" ? "Code project" : `${p.framework || "Static"} · ${p.repo_name || "no repo"}`}
                         </div>
                       </div>
                       <span

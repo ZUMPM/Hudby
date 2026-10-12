@@ -430,9 +430,10 @@ export default async function(req) {
       }
 
       case 'list_projects': {
+        const query = body.mode === 'code' ? { mode: 'code' } : { mode: { $ne: 'code' } };
         const page = await base44.entities.CodeProject.filter(
-          {},
-          { sort: '-updated_date', limit: 50, fields: ['title', 'status', 'repo_name', 'deployment_url', 'framework', 'hosting_provider', 'updated_date'] }
+          query,
+          { sort: '-updated_date', limit: 50, fields: ['title', 'status', 'repo_name', 'deployment_url', 'framework', 'hosting_provider', 'mode', 'updated_date'] }
         );
         return Response.json({ projects: page.items || [] });
       }

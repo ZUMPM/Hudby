@@ -1,6 +1,6 @@
 import { useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, Sparkles } from "lucide-react";
+import { ArrowUp, Square, Sparkles, Code2, Eye } from "lucide-react";
 import CodeModelPicker from "./CodeModelPicker";
 import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
@@ -9,7 +9,7 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, view, onViewChange }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -33,10 +33,6 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
 
   return (
     <div className="hudby-border flex h-full flex-col border-r">
-      <div className="hudby-border flex items-center border-b px-4 py-2.5">
-        <span className="hudby-text-bright text-[13px] font-semibold">Code Assistant</span>
-      </div>
-
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">
@@ -131,6 +127,33 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
           </div>
         </div>
       </div>
+
+      {/* Code / Preview switcher — bottom centre, new switcher style */}
+      {onViewChange && (
+        <div className="flex justify-center pb-3 pt-1">
+          <div className="hudby-switcher">
+            {[
+              { id: "code", label: "Code", Icon: Code2 },
+              { id: "preview", label: "Preview", Icon: Eye },
+            ].map((m) => {
+              const active = (view === m.id) || (m.id === "code" && !view);
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => onViewChange(m.id)}
+                  className={`hudby-switcher-item flex items-center gap-1.5 px-3 py-1 text-[11.5px] ${active ? "is-active" : ""}`}
+                >
+                  {active && (
+                    <motion.div layoutId="code-view-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
+                  )}
+                  <m.Icon size={12} className="relative z-10" />
+                  <span className="relative z-10">{m.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

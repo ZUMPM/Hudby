@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Code2, Eye, FileCode } from "lucide-react";
+import { FileCode } from "lucide-react";
 
 // Right panel for Code mode — toggle between raw code (editable) and live preview (iframe).
 // Falls back to code on black/white when there's nothing to preview.
@@ -41,50 +41,25 @@ export default function CodePlayground({ files, view, setView, activeFile, setAc
 
   return (
     <div className="flex h-full flex-col">
-      {/* Toolbar — tiny Code/Preview switcher + file tabs */}
-      <div className="hudby-border flex items-center justify-between border-b px-3 py-2">
-        <div className="flex items-center gap-1 rounded-lg p-0.5" style={{ background: "rgba(var(--hudby-surface-2-rgb),0.6)" }}>
-          <button
-            onClick={() => setView("code")}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors"
-            style={{
-              color: showCode ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-muted-rgb))",
-              background: showCode ? "rgba(var(--hudby-accent-rgb),0.12)" : "transparent",
-            }}
-          >
-            <Code2 size={12} /> Code
-          </button>
-          <button
-            onClick={() => setView("preview")}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors"
-            style={{
-              color: view === "preview" && canPreview ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-muted-rgb))",
-              background: view === "preview" && canPreview ? "rgba(var(--hudby-accent-rgb),0.12)" : "transparent",
-            }}
-          >
-            <Eye size={12} /> Preview
-          </button>
+      {/* File tabs (Code/Preview switcher now lives in the chat column) */}
+      {showCode && fileNames.length > 0 && (
+        <div className="hudby-border hudby-scroll flex items-center gap-1 overflow-x-auto border-b px-3 py-2">
+          {fileNames.map((name) => (
+            <button
+              key={name}
+              onClick={() => setActiveFile(name)}
+              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors"
+              style={{
+                color: name === current?.path ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-muted-rgb))",
+                background: name === current?.path ? "rgba(var(--hudby-accent-rgb),0.08)" : "transparent",
+              }}
+            >
+              <FileCode size={10} />
+              {name}
+            </button>
+          ))}
         </div>
-
-        {showCode && fileNames.length > 0 && (
-          <div className="hudby-scroll flex items-center gap-1 overflow-x-auto">
-            {fileNames.map((name) => (
-              <button
-                key={name}
-                onClick={() => setActiveFile(name)}
-                className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors"
-                style={{
-                  color: name === current?.path ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-muted-rgb))",
-                  background: name === current?.path ? "rgba(var(--hudby-accent-rgb),0.08)" : "transparent",
-                }}
-              >
-                <FileCode size={10} />
-                {name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Content */}
       {showCode ? (
