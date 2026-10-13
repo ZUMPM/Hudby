@@ -23,7 +23,7 @@ export default async function(req) {
     }
 
     const existingPage = await base44.asServiceRole.entities.BotVote.filter(
-      { bot_id, created_by_id: user.id }, { limit: 1 }
+      { bot_id, user_id: user.id }, { limit: 1 }
     );
     const existing = existingPage.items?.[0];
 
@@ -33,7 +33,7 @@ export default async function(req) {
 
     if (!existing) {
       // No vote yet → cast it.
-      await base44.asServiceRole.entities.BotVote.create({ bot_id, vote, created_by_id: user.id });
+      await base44.asServiceRole.entities.BotVote.create({ bot_id, vote, user_id: user.id });
       if (vote === 'up') upvotes++; else downvotes++;
       myVote = vote;
     } else if (existing.vote === vote) {

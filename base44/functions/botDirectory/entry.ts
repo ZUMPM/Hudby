@@ -17,7 +17,7 @@ function periodStart(period: string): string | null {
 async function attachVotes(base44: any, userId: string, bots: any[]) {
   if (!bots.length) return bots;
   const votePage = await base44.asServiceRole.entities.BotVote.filter(
-    { bot_id: { $in: bots.map(b => b.id) }, created_by_id: userId },
+    { bot_id: { $in: bots.map(b => b.id) }, user_id: userId },
     { limit: 200, fields: ['bot_id', 'vote'] }
   );
   const map: any = {};
@@ -108,7 +108,7 @@ export default async function(req) {
     // ─── Liked: bots this user has upvoted ───
     if (action === 'liked') {
       const votePage = await base44.asServiceRole.entities.BotVote.filter(
-        { created_by_id: user.id, vote: 'up' },
+        { user_id: user.id, vote: 'up' },
         { sort: '-created_date', limit: 100, fields: ['bot_id'] }
       );
       const ids = (votePage.items || []).map(v => v.bot_id);
@@ -146,7 +146,7 @@ export default async function(req) {
       const data = isOwner || user.role === 'admin' ? bot : toPublicBot(bot);
 
       const votePage = await base44.asServiceRole.entities.BotVote.filter(
-        { bot_id, created_by_id: user.id }, { limit: 1, fields: ['vote'] }
+        { bot_id, user_id: user.id }, { limit: 1, fields: ['vote'] }
       );
       data.my_vote = votePage.items?.[0]?.vote || null;
 

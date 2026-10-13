@@ -2,6 +2,10 @@
   "name": "BotVote",
   "type": "object",
   "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "Owner user ID \u2014 set explicitly since service role creates votes"
+    },
     "bot_id": {
       "type": "string",
       "required": true,
@@ -24,10 +28,10 @@
     "create": true,
     "read": true,
     "update": {
-      "created_by_id": "{{user.id}}"
+      "data.user_id": "{{user.id}}"
     },
     "delete": {
-      "created_by_id": "{{user.id}}"
+      "data.user_id": "{{user.id}}"
     }
   }
 }

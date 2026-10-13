@@ -65,7 +65,10 @@ export default function Bots() {
       setLikedBots(prev => {
         // Removed a like → drop it from the Liked tab.
         if (data.my_vote !== "up") return prev.filter(b => b.id !== bot.id);
-        return prev.map(upd);
+        // Added a like → ensure it appears in the Liked tab immediately.
+        const exists = prev.some(b => b.id === bot.id);
+        if (exists) return prev.map(upd);
+        return [{ ...bot, upvotes: data.upvotes, downvotes: data.downvotes, my_vote: "up" }, ...prev];
       });
     } catch {} finally { setVoting(null); }
   };
