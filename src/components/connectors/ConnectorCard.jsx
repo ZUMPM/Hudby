@@ -3,18 +3,30 @@ import { Plug } from "lucide-react";
 import Favicon from "./Favicon";
 import AuthModeBadge from "./AuthModeBadge";
 import ConnectorCardActions from "./ConnectorCardActions";
+import { useT, useCatalogDict } from "@/lib/i18n";
 
-const STATUS = {
-  connected: { label: "Connected", tone: "--hudby-success-rgb" },
-  error: { label: "Error", tone: "--hudby-danger-rgb" },
-  expired: { label: "Expired", tone: "--hudby-warning-rgb" },
-  pending: { label: "Pending", tone: "--hudby-warning-rgb" },
-  none: { label: "Not connected", tone: "--hudby-muted-rgb" },
+const STATUS_KEYS = {
+  connected: "connector.connected",
+  error: "connector.error",
+  expired: "connector.expired",
+  pending: "connector.pending",
+  none: "connector.notConnected",
+};
+
+const STATUS_TONES = {
+  connected: "--hudby-success-rgb",
+  error: "--hudby-danger-rgb",
+  expired: "--hudby-warning-rgb",
+  pending: "--hudby-warning-rgb",
+  none: "--hudby-muted-rgb",
 };
 
 export default function ConnectorCard(props) {
   const { provider, connection, audit } = props;
-  const status = connection ? STATUS[connection.status] || STATUS.pending : STATUS.none;
+  const t = useT();
+  const tDesc = useCatalogDict();
+  const statusKey = connection ? STATUS_KEYS[connection.status] || STATUS_KEYS.pending : STATUS_KEYS.none;
+  const statusTone = STATUS_TONES[connection?.status] || STATUS_TONES.none;
   const scopes = audit?.scopes || [];
 
   return (
@@ -26,15 +38,15 @@ export default function ConnectorCard(props) {
       <div className="flex items-start justify-between">
         <Favicon domain={provider?.domain} url={provider?.favicon_url || connection?.favicon_url} size={36} />
         <span className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-          style={{ background: `rgba(var(${status.tone}),0.1)`, color: `rgb(var(${status.tone}))` }}>
-          {status.label}
+          style={{ background: `rgba(var(${statusTone}),0.1)`, color: `rgb(var(${statusTone}))` }}>
+          {t(statusKey)}
         </span>
       </div>
 
       <div className="mt-3 flex-1">
         <h3 className="hudby-text-bright text-[14px] font-semibold">{provider?.name || connection?.provider_name}</h3>
         <p className="hudby-muted mt-1 line-clamp-2 text-[12px] leading-relaxed">
-          {provider?.description || connection?.description || "Custom MCP connector"}
+          {tDesc(provider?.description || connection?.description) || t("connector.customMcp")}
         </p>
       </div>
 
@@ -42,13 +54,13 @@ export default function ConnectorCard(props) {
         {provider?.category && <span className="hudby-muted rounded-md hudby-surface-3 px-1.5 py-0.5">{provider.category}</span>}
         {provider?.id && <AuthModeBadge audit={audit} />}
         {connection?.tools?.length > 0 && (
-          <span className="hudby-muted flex items-center gap-1"><Plug size={10} /> {connection.tools.length} tools</span>
+          <span className="hudby-muted flex items-center gap-1"><Plug size={10} /> {connection.tools.length} {t("connector.tools")}</span>
         )}
       </div>
 
       {scopes.length > 0 && (
         <p className="hudby-muted mt-2 truncate text-[11px]" title={scopes.join(", ")}>
-          Permissions: {scopes.slice(0, 3).join(", ")}{scopes.length > 3 ? ` +${scopes.length - 3}` : ""}
+          {t("connector.permissions")} {scopes.slice(0, 3).join(", ")}{scopes.length > 3 ? ` +${scopes.length - 3}` : ""}
         </p>
       )}
       {connection?.status === "error" && connection.error_message && (

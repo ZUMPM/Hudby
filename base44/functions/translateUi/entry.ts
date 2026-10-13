@@ -8,7 +8,6 @@
 import { secrets } from "base44:runtime";
 
 const DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
-const BATCH_COUNT = 3;
 
 export default async function (req: Request): Promise<Response> {
   try {
@@ -24,9 +23,11 @@ export default async function (req: Request): Promise<Response> {
     const keys = Object.keys(strings);
     if (!keys.length) return Response.json({ translations: {} });
 
-    // Split keys into N batches for parallel translation.
-    const batches: string[][] = Array.from({ length: BATCH_COUNT }, () => []);
-    keys.forEach((k, i) => batches[i % BATCH_COUNT].push(k));
+    // Split keys into parallel batches for translation.
+    // More strings → more batches (capped at 10) to keep each batch small and fast.
+    const batchCount = Math.min(10, Math.max(3, Math.ceil(keys.length / 25)));
+    const batches: string[][] = Array.from({ length: batchCount }, () => []);
+    keys.forEach((k, i) => batches[i % batchCount].push(k));
 
     const translateBatch = async (batchKeys: string[]): Promise<Record<string, string>> => {
       const batchStrings: Record<string, string> = {};

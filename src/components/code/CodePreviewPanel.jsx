@@ -7,12 +7,14 @@ import {
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeOnboarding from "./CodeOnboarding";
 import HostingSwitcher from "./HostingSwitcher";
+import { useT } from "@/lib/i18n";
 
 export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
   const iframeRef = useRef(null);
+  const t = useT();
 
   const url = previewUrl || project?.deployment_url;
   const status = project?.status || "idle";
@@ -40,10 +42,10 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
   // Progress states
   if (status === "planning" || status === "repo_created" || status === "generating" || status === "deploying") {
     const steps = [
-      { key: "planning", label: "Planning architecture", icon: Sparkles },
-      { key: "repo_created", label: "Creating repository", icon: Github },
-      { key: "generating", label: "Generating files", icon: FileCode },
-      { key: "deploying", label: "Deploying to hosting", icon: Rocket },
+      { key: "planning", label: t("code.planningArch"), icon: Sparkles },
+      { key: "repo_created", label: t("code.creatingRepo"), icon: Github },
+      { key: "generating", label: t("code.generatingFiles"), icon: FileCode },
+      { key: "deploying", label: t("code.deployingHosting"), icon: Rocket },
     ];
     const currentIdx = steps.findIndex(s => s.key === status);
 
@@ -74,8 +76,8 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
                 style={{ border: "2px solid rgba(139,92,246,0.3)" }}
               />
             </div>
-            <h2 className="hudby-text-bright mt-5 text-[18px] font-semibold tracking-tight">Building your app</h2>
-            <p className="hudby-muted mt-1 text-[13px]">{steps[currentIdx]?.label || "Working..."}...</p>
+            <h2 className="hudby-text-bright mt-5 text-[18px] font-semibold tracking-tight">{t("code.buildingApp")}</h2>
+            <p className="hudby-muted mt-1 text-[13px]">{steps[currentIdx]?.label || t("code.working")}...</p>
           </div>
 
           {/* Step tracker */}
@@ -118,7 +120,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
                   </span>
                   {done && (
                     <span className="ml-auto text-[11px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>
-                      Done
+                      {t("code.done")}
                     </span>
                   )}
                 </motion.div>
@@ -144,14 +146,14 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
             style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
             <AlertCircle size={30} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
           </div>
-          <h2 className="hudby-text-bright text-[18px] font-semibold tracking-tight">Deployment failed</h2>
+          <h2 className="hudby-text-bright text-[18px] font-semibold tracking-tight">{t("code.deploymentFailed")}</h2>
           <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
-            {project?.error_message || "Something went wrong during the build or deployment. Check the chat panel for details."}
+            {project?.error_message || t("code.deploymentError")}
           </p>
           {project?.repo_url && (
             <a href={project.repo_url} target="_blank" rel="noopener noreferrer"
               className="hudby-surface-2 hudby-border mt-5 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80">
-              <Github size={14} /> View repository
+              <Github size={14} /> {t("code.viewRepo")}
             </a>
           )}
           {project?.repo_full_name && (
@@ -176,7 +178,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
             className="h-2 w-2 rounded-full"
             style={{ background: "rgb(var(--hudby-success-rgb))" }}
           />
-          <span className="text-[12px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>Live</span>
+          <span className="text-[12px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("code.live")}</span>
         </div>
         {url && (
           <a
@@ -194,7 +196,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           <button
             onClick={refresh}
             className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
-            title="Refresh preview"
+            title={t("code.refreshPreview")}
           >
             <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
           </button>
@@ -204,7 +206,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               target="_blank"
               rel="noopener noreferrer"
               className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
-              title="Open in new tab"
+              title={t("code.openNewTab")}
             >
               <ExternalLink size={13} />
             </a>
@@ -223,13 +225,13 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           <div className="flex h-full flex-col items-center justify-center px-8">
             <div className="max-w-md text-center">
               <Globe size={36} className="hudby-muted mx-auto mb-4" />
-              <h3 className="hudby-text-bright text-[16px] font-semibold">Can't display preview inline</h3>
+              <h3 className="hudby-text-bright text-[16px] font-semibold">{t("code.cantDisplay")}</h3>
               <p className="hudby-muted mt-2 text-[13px] leading-relaxed">
-                This site's security settings prevent it from being embedded. Open it in a new tab instead.
+                {t("code.cantDisplayDesc")}
               </p>
               {url && (
                 <a href={url} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn group mt-5 px-4 py-2.5 text-[13px]">
-                  <ExternalLink size={14} /> Open site
+                  <ExternalLink size={14} /> {t("code.openSite")}
                 </a>
               )}
             </div>
@@ -247,7 +249,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           />
         ) : (
           <div className="flex h-full items-center justify-center">
-            <p className="hudby-muted text-[14px]">Waiting for deployment URL...</p>
+            <p className="hudby-muted text-[14px]">{t("code.waitingUrl")}</p>
           </div>
         )}
       </div>

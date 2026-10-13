@@ -2,12 +2,14 @@ import { motion } from "framer-motion";
 import { Github, Cloud, Check, Zap } from "lucide-react";
 import CodeConnectButton from "./CodeConnectButton";
 import CodeHostingPicker from "./CodeHostingPicker";
+import { useT } from "@/lib/i18n";
 
 export default function CodeOnboarding({ connections, onConnected, selectedHosting, onSelectHosting }) {
   const githubConnected = !!connections?.github;
   const hostingConn = connections?.[selectedHosting];
   const hostingConnected = !!hostingConn;
   const allDone = githubConnected && hostingConnected;
+  const t = useT();
 
   // ─── Ready state ───
   if (allDone) {
@@ -20,10 +22,9 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           transition={{ duration: 0.5 }}
           className="max-w-lg text-center"
         >
-          <h2 className="hudby-text-bright text-[24px] font-semibold tracking-tight">Ready to build</h2>
+          <h2 className="hudby-text-bright text-[24px] font-semibold tracking-tight">{t("code.readyToBuild")}</h2>
           <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
-            Your services are connected. Describe what you want to build in the chat panel and Hudby will
-            create a GitHub repository, generate your application, and deploy it live.
+            {t("code.readyDesc")}
           </p>
           <div className="mt-8 flex items-center justify-center gap-3">
             <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium"
@@ -37,13 +38,13 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           </div>
           <div className="hudby-border mt-8 flex items-center justify-center gap-6 border-t pt-6">
             <div className="flex items-center gap-2 text-[12px] hudby-muted">
-              <Github size={14} /> GitHub repo
+              <Github size={14} /> {t("code.githubRepo")}
             </div>
             <div className="flex items-center gap-2 text-[12px] hudby-muted">
-              <Zap size={14} /> Auto-deploy
+              <Zap size={14} /> {t("code.autoDeploy")}
             </div>
             <div className="flex items-center gap-2 text-[12px] hudby-muted">
-              <Cloud size={14} /> Live URL
+              <Cloud size={14} /> {t("code.liveUrl")}
             </div>
           </div>
         </motion.div>
@@ -62,12 +63,10 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
       >
         <div className="mb-6 flex flex-col items-center text-center">
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">
-            {githubConnected ? "Choose your hosting provider" : "Complete setup to start building"}
+            {githubConnected ? t("code.chooseHosting") : t("code.completeSetupToStart")}
           </h2>
           <p className="hudby-muted mt-2 max-w-md text-[13.5px] leading-relaxed">
-            {githubConnected
-              ? "Select where you want your projects deployed. You can connect a provider if you haven't already."
-              : "Connect GitHub so Hudby can create repositories and deploy your apps."}
+            {githubConnected ? t("code.chooseHostingDesc") : t("code.connectGithubDesc")}
           </p>
         </div>
 
@@ -83,15 +82,15 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
                 <Github size={18} className="hudby-text-bright" />
               </div>
               <span className="rounded-full px-2 py-0.5 text-[10.5px] font-medium" style={{ background: "rgba(var(--hudby-muted-rgb),0.1)", color: "rgb(var(--hudby-muted-rgb))" }}>
-                STEP 1
+                {t("code.step1")}
               </span>
             </div>
             <div className="mt-3 flex-1">
-              <h3 className="hudby-text-bright text-[14px] font-semibold">Connect GitHub</h3>
-              <p className="hudby-muted mt-1 line-clamp-2 text-[12px] leading-relaxed">Hudby creates a repository in your GitHub account to store your project's code.</p>
+              <h3 className="hudby-text-bright text-[14px] font-semibold">{t("code.connectGithub")}</h3>
+              <p className="hudby-muted mt-1 line-clamp-2 text-[12px] leading-relaxed">{t("code.connectGithubDesc2")}</p>
             </div>
             <div className="mt-3">
-              <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub" />
+              <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label={t("code.connectGithub")} />
             </div>
           </motion.div>
         )}
@@ -100,8 +99,8 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
         {githubConnected && (
           <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
             <div className="mb-3 flex items-center gap-2">
-              <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">Step 2</span>
-              <span className="text-[10.5px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>GITHUB CONNECTED</span>
+              <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">{t("code.step2")}</span>
+              <span className="text-[10.5px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("code.githubConnected")}</span>
             </div>
             <CodeHostingPicker
               connections={connections}
@@ -113,7 +112,7 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
         )}
 
         <p className="hudby-muted mt-5 text-center text-[11.5px] leading-relaxed">
-          Need other services? Browse 200+ connectors from the Connectors menu above.
+          {t("code.needOtherServices")}
         </p>
       </motion.div>
     </div>

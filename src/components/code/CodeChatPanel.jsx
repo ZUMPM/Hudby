@@ -9,6 +9,7 @@ import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
+import { useT } from "@/lib/i18n";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
@@ -19,6 +20,7 @@ export default function CodeChatPanel({
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
+  const t = useT();
 
   const githubConnected = !!connections?.github;
   const hostingConnected = !!connections?.[selectedHosting];
@@ -73,7 +75,7 @@ export default function CodeChatPanel({
               className="mt-4 text-[12px] font-light"
               style={{ color: "rgb(var(--hudby-muted-rgb))", letterSpacing: "0.02em" }}
             >
-              {canBuild ? "Welcome! I'm Hudby" : "Complete setup first"}
+              {canBuild ? t("code.welcomeHudby") : t("code.completeSetup")}
             </motion.p>
             <motion.h2
               initial={{ opacity: 0, y: 10 }}
@@ -81,7 +83,7 @@ export default function CodeChatPanel({
               transition={{ delay: 0.24, duration: 0.45 }}
               className="mt-1.5 text-center text-[20px] font-semibold tracking-tight hudby-text-bright"
             >
-              {canBuild ? "What should we build?" : "to start building apps"}
+              {canBuild ? t("code.whatToBuild") : t("code.toStartBuilding")}
             </motion.h2>
             {canBuild && (
               <motion.div
@@ -132,7 +134,7 @@ export default function CodeChatPanel({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKey}
-              placeholder={canBuild ? "Describe what you want to build..." : "Connect services to start building..."}
+              placeholder={canBuild ? t("code.describeBuild") : t("code.connectToStart")}
               rows={3}
               disabled={busy || !canBuild}
               className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -154,7 +156,7 @@ export default function CodeChatPanel({
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <p className="text-[10.5px]" style={{ color: C.muted }}>
-              Hudby builds real apps in your GitHub, deployed to your hosting provider.
+              {t("code.builderHint")}
             </p>
             <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
           </div>
@@ -165,6 +167,7 @@ export default function CodeChatPanel({
 }
 
 function Message({ message, onRetry }) {
+  const t = useT();
   const { role, text, type, file_path } = message;
 
   if (role === "user") {
@@ -199,7 +202,7 @@ function Message({ message, onRetry }) {
   }
 
   if (role === "error") {
-    return <ErrorGuideCard code={type} message={text} onRetry={onRetry} retryLabel="Continue" />;
+    return <ErrorGuideCard code={type} message={text} onRetry={onRetry} retryLabel={t("code.continue")} />;
   }
 
   // Progress message

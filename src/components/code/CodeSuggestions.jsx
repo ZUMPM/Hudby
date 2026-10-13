@@ -4,15 +4,16 @@
 
 import { motion } from "framer-motion";
 import { ShoppingBag, LayoutDashboard, BookOpen, Calendar } from "lucide-react";
-
-const SUGGESTIONS = [
-  { icon: ShoppingBag, label: "E-commerce store", prompt: "Build a modern e-commerce store with product listings, a shopping cart, and Stripe checkout." },
-  { icon: LayoutDashboard, label: "Analytics dashboard", prompt: "Create an analytics dashboard with charts, KPI cards, and a data table using Recharts." },
-  { icon: BookOpen, label: "Blog platform", prompt: "Build a blog platform with article listings, individual post pages, and a clean reading experience." },
-  { icon: Calendar, label: "Booking app", prompt: "Create a booking app with a calendar view, time slot selection, and a confirmation flow." },
-];
+import { useT } from "@/lib/i18n";
 
 export default function CodeSuggestions({ onPick }) {
+  const t = useT();
+  const SUGGESTIONS = [
+    { icon: ShoppingBag, label: t("code.suggest.ecommerce"), prompt: t("code.suggest.ecommercePrompt") },
+    { icon: LayoutDashboard, label: t("code.suggest.analytics"), prompt: t("code.suggest.analyticsPrompt") },
+    { icon: BookOpen, label: t("code.suggest.blog"), prompt: t("code.suggest.blogPrompt") },
+    { icon: Calendar, label: t("code.suggest.booking"), prompt: t("code.suggest.bookingPrompt") },
+  ];
   return (
     <div className="grid w-full grid-cols-2 gap-2.5">
       {SUGGESTIONS.map((s, i) => {

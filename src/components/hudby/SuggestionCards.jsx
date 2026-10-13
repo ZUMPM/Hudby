@@ -4,14 +4,15 @@
 
 import { motion } from "framer-motion";
 import { ListTodo, PenLine, Lightbulb } from "lucide-react";
-
-const CARDS = [
-  { icon: ListTodo, text: "Write a todo list for my day" },
-  { icon: PenLine, text: "Draft a thoughtful reply to a friend" },
-  { icon: Lightbulb, text: "Explain a tricky concept simply" },
-];
+import { useT } from "@/lib/i18n";
 
 export default function SuggestionCards({ onPick }) {
+  const t = useT();
+  const CARDS = [
+    { icon: ListTodo, text: t("suggest.todo") },
+    { icon: PenLine, text: t("suggest.reply") },
+    { icon: Lightbulb, text: t("suggest.explain") },
+  ];
   return (
     <div className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
       {CARDS.map((c, i) => (

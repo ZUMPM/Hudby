@@ -7,8 +7,10 @@ import WhopLogo from "@/components/hudby/WhopLogo";
 import AffiliateTraffic from "@/components/hudby/AffiliateTraffic";
 import AffiliateReferralCard from "@/components/hudby/AffiliateReferralCard";
 import { startWhopOAuth, handleWhopCallback, getValidAccessToken, clearTokens } from "@/lib/whopAuth";
+import { useT } from "@/lib/i18n";
 
 export default function Affiliate() {
+  const t = useT();
   const [view, setView] = useState("loading");
   const [clientId, setClientId] = useState("");
   const [portal, setPortal] = useState(null);
@@ -38,7 +40,7 @@ export default function Affiliate() {
         if (token) await loadPortal();
         else setView("landing");
       } catch (e) {
-        setError(e.message || "Something went wrong.");
+        setError(e.message || t("affiliate.somethingWentWrong"));
         setView("error");
       }
     })();
@@ -54,13 +56,13 @@ export default function Affiliate() {
       setPortal(res.data);
       setView("portal");
     } catch (e) {
-      setError(e.message || "Failed to load your portal.");
+      setError(e.message || t("affiliate.failedLoad"));
       setView("error");
     }
   }
 
   async function handleJoin() {
-    if (!clientId) { setError("Affiliate program is not configured yet. Please check back shortly."); setView("error"); return; }
+    if (!clientId) { setError(t("affiliate.notConfigured")); setView("error"); return; }
     setBusy(true);
     try { await startWhopOAuth(clientId, redirectUri); } catch (e) { setBusy(false); setError(e.message); setView("error"); }
   }
@@ -86,7 +88,7 @@ export default function Affiliate() {
             {view === "loading" && (
               <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center">
                 <div className="w-8 h-8 border-2 border-[rgba(var(--hudby-accent-rgb),0.2)] border-t-[rgb(var(--hudby-accent-rgb))] rounded-full animate-spin" />
-                <p className="hudby-muted mt-4 text-[13px]">Loading your portal…</p>
+                <p className="hudby-muted mt-4 text-[13px]">{t("affiliate.loadingPortal")}</p>
               </motion.div>
             )}
 
@@ -97,21 +99,21 @@ export default function Affiliate() {
                     <HudbyLogo size={56} glow />
                   </motion.div>
                   <div className="mt-5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>
-                    <Sparkles size={11} /> Partner Program
+                    <Sparkles size={11} /> {t("affiliate.partnerProgram")}
                   </div>
-                  <h1 className="hudby-text-bright mt-4 text-[30px] font-semibold leading-tight tracking-tight">Earn 50% recurring commission for life</h1>
+                  <h1 className="hudby-text-bright mt-4 text-[30px] font-semibold leading-tight tracking-tight">{t("affiliate.title")}</h1>
                   <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
-                    Refer creators to Hudby and earn half of every payment they make — forever. A 30-day cookie window means if they purchase within that first 30 days, you get 50% of their price on all future credit purchases.
+                    {t("affiliate.description")}
                   </p>
                   <div className="mt-6 grid w-full grid-cols-3 gap-2.5">
-                    <Perk icon={<TrendingUp size={15} />} label="50% recurring" />
-                    <Perk icon={<Cookie size={15} />} label="30-day cookie" />
-                    <Perk icon={<InfinityIcon size={15} />} label="Lifetime payout" />
+                    <Perk icon={<TrendingUp size={15} />} label={t("affiliate.perk50")} />
+                    <Perk icon={<Cookie size={15} />} label={t("affiliate.perk30Day")} />
+                    <Perk icon={<InfinityIcon size={15} />} label={t("affiliate.perkLifetime")} />
                   </div>
                   <button onClick={handleJoin} disabled={busy} className="hudby-glass-btn mt-7 w-full px-6 py-3.5 text-[15px]">
-                    <WhopLogo size={18} className="text-white" /> {busy ? "Redirecting…" : "Continue with Whop"}
+                    <WhopLogo size={18} className="text-white" /> {busy ? t("affiliate.redirecting") : t("affiliate.continueWhop")}
                   </button>
-                  <p className="hudby-muted mt-3 text-[11px]">You'll sign in with Whop to get your unique referral link.</p>
+                  <p className="hudby-muted mt-3 text-[11px]">{t("affiliate.signinHint")}</p>
                 </div>
               </motion.div>
             )}
@@ -128,11 +130,11 @@ export default function Affiliate() {
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="hudby-text-bright truncate text-[15px] font-semibold">Hello{portal.user?.name ? `, ${portal.user.name}` : ""} 👋</p>
-                      <p className="hudby-muted truncate text-[11.5px]">Welcome to the affiliate program</p>
+                      <p className="hudby-text-bright truncate text-[15px] font-semibold">{t("affiliate.hello")}{portal.user?.name ? `, ${portal.user.name}` : ""} 👋</p>
+                      <p className="hudby-muted truncate text-[11.5px]">{t("affiliate.welcomePortal")}</p>
                     </div>
                     <button onClick={handleLogout} className="hudby-glass-btn-ghost shrink-0 px-3 py-2 text-[12px]">
-                      <LogOut size={13} /> Sign out of Whop
+                      <LogOut size={13} /> {t("affiliate.signOut")}
                     </button>
                   </div>
 
@@ -142,14 +144,14 @@ export default function Affiliate() {
 
                   <div className="flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center" style={{ borderColor: "rgb(var(--hudby-accent-rgb) / 0.25)", background: "rgb(var(--hudby-accent-rgb) / 0.06)" }}>
                     <p className="hudby-text min-w-0 flex-1 text-[12px] leading-relaxed">
-                      <span className="hudby-text-bright font-semibold">How many converted?</span> See conversions and payouts in your Whop affiliate dashboard.
+                      <span className="hudby-text-bright font-semibold">{t("affiliate.howManyConverted")}</span> {t("affiliate.seeConversions")}
                     </p>
                     <div className="grid shrink-0 grid-cols-2 gap-2">
                       <a href={portal.dashboard_url || "https://whop.com/affiliates/dashboard/"} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn px-3 py-2 text-[12px]">
-                        <BarChart3 size={13} /> Dashboard
+                        <BarChart3 size={13} /> {t("affiliate.dashboard")}
                       </a>
                       <a href={portal.payouts_url || "https://whop.com/home/"} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn-ghost px-3 py-2 text-[12px]">
-                        <Wallet size={13} /> Collect payouts
+                        <Wallet size={13} /> {t("affiliate.collectPayouts")}
                       </a>
                     </div>
                   </div>
@@ -160,9 +162,9 @@ export default function Affiliate() {
             {view === "error" && (
               <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="w-full max-w-md text-center">
                 <div className="hudby-surface hudby-hairline mx-auto rounded-2xl border px-7 py-8 shadow-xl">
-                  <p className="hudby-text-bright text-[16px] font-semibold">Something went wrong</p>
+                  <p className="hudby-text-bright text-[16px] font-semibold">{t("affiliate.error")}</p>
                   <p className="hudby-muted mt-2 text-[13px]">{error}</p>
-                  <button onClick={() => { clearTokens(); setView("landing"); }} className="hudby-glass-btn-ghost mt-5 px-5 py-2.5 text-[13px]">Back to sign in</button>
+                  <button onClick={() => { clearTokens(); setView("landing"); }} className="hudby-glass-btn-ghost mt-5 px-5 py-2.5 text-[13px]">{t("affiliate.backToSignin")}</button>
                 </div>
               </motion.div>
             )}
