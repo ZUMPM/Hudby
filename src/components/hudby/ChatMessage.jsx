@@ -27,7 +27,7 @@ export default function ChatMessage({ role, text, botImage, botName }) {
         )}
       </div>
       <div
-        className={`max-w-[80%] rounded-2xl px-4 py-3 text-[14.5px] leading-relaxed hudby-text ${
+        className={`min-w-0 max-w-[80%] overflow-hidden rounded-2xl px-4 py-3 text-[14.5px] leading-relaxed hudby-text ${
           isUser ? "" : "hudby-surface hudby-border border"
         }`}
         style={isUser
@@ -38,7 +38,7 @@ export default function ChatMessage({ role, text, botImage, botName }) {
         {isUser ? (
           <p className="whitespace-pre-wrap">{text}</p>
         ) : (
-          <div className="prose prose-sm dark:prose-invert max-w-none prose-p:my-0 prose-pre:my-2 prose-pre:rounded-lg prose-pre:bg-[rgba(var(--hudby-surface-3-rgb),0.6)] prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[13px]">
+          <div className="prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-0 prose-pre:my-2 prose-pre:max-w-full prose-pre:overflow-x-auto prose-pre:rounded-lg prose-pre:bg-[rgba(var(--hudby-surface-3-rgb),0.6)] prose-pre:p-3 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[13px]">
             <ReactMarkdown>{text}</ReactMarkdown>
           </div>
         )}
