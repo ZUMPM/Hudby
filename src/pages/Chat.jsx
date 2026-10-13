@@ -189,10 +189,10 @@ export default function Chat() {
           connector_id: data.connection_id, connector_name: data.provider_name,
           approval_status: "pending", created_at: new Date().toISOString(),
         };
-        setActiveMessages((prev) => [...prev, toolCallMsg]);
+        setActiveMessages((prev) => [...prev.map((m) => m.approval_status === "pending" ? { ...m, approval_status: "expired" } : m), toolCallMsg]);
         setPendingApproval({
           tool_call: data.tool_call, connection_id: data.connection_id,
-          provider_name: data.provider_name, assistant_message: data.assistant_message,
+          provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message,
           api_messages: [...apiMessages, data.assistant_message],
         });
         setBusy(false); return;
@@ -251,10 +251,10 @@ export default function Chat() {
           connector_id: data.connection_id, connector_name: data.provider_name,
           approval_status: "pending", created_at: new Date().toISOString(),
         };
-        setActiveMessages((prev) => [...prev, toolCallMsg]);
+        setActiveMessages((prev) => [...prev.map((m) => m.approval_status === "pending" ? { ...m, approval_status: "expired" } : m), toolCallMsg]);
         setPendingApproval({
           tool_call: data.tool_call, connection_id: data.connection_id,
-          provider_name: data.provider_name, assistant_message: data.assistant_message,
+          provider_name: data.provider_name, favicon_url: data.favicon_url, assistant_message: data.assistant_message,
           api_messages: [...apiMessages, data.assistant_message],
         });
         return;

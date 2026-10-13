@@ -155,6 +155,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
         server_url: conn.provider_url,
         permission_mode: override === 'allow' ? 'approve_all' : conn.permission_mode,
         provider_name: conn.provider_name,
+        favicon_url: conn.favicon_url,
       };
       const params = cleanToolSchema(tool.inputSchema);
       dsTools.push({

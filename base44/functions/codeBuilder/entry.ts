@@ -9,6 +9,19 @@ import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
+import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
+
+// Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
+// Returns '' when no bot is selected, so the flow stays identical when unused.
+async function getBotSuffix(base44: any, botId: string | undefined): Promise<string> {
+  if (!botId) return '';
+  try {
+    const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
+    const bot = botPage.items?.[0];
+    if (!bot) return '';
+    return compileBotPrompt(bot) + formatKnowledge(bot.knowledge_docs || []);
+  } catch { return ''; }
+}
 
 // Code builder: GitHub repo → hosting project (Netlify or Cloudflare) linked to the repo → AI writes files → one publish commit.
 // The hosting provider deploys by itself from that GitHub push; Hudby never starts builds.
@@ -132,6 +145,7 @@ export default async function(req) {
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const modelKey = body.model || 'deepseek-flash';
+        const botSuffix = await getBotSuffix(base44, body.bot_id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedPlanIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
         if (mentionedPlanIds.length) {
@@ -140,11 +154,11 @@ export default async function(req) {
         let plan; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(planPrompt(body.prompt), { json: true, model: modelKey });
+          const r = await callDeepSeek(planPrompt(body.prompt) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey });
           plan = r.result;
           usage = r.usage;
         }
@@ -322,7 +336,8 @@ export default async function(req) {
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey });
+        const botSuffix = await getBotSuffix(base44, body.bot_id);
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -367,7 +382,8 @@ export default async function(req) {
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds);
+        const botSuffix = await getBotSuffix(base44, body.bot_id);
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -461,6 +477,7 @@ export default async function(req) {
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const files = Array.isArray(body.files) ? body.files : [];
         const modelKey = body.model || 'deepseek-flash';
+        const botSuffix = await getBotSuffix(base44, body.bot_id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedChatIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
         if (mentionedChatIds.length) {
@@ -469,11 +486,11 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files, context) }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files, context) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: modelKey, maxTokens: 32768 });
+          const r = await callDeepSeek(codeModePrompt(body.prompt, files) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768 });
           res = r.result;
           usage = r.usage;
         }

@@ -22,7 +22,7 @@ Max 10 files. No lockfiles. React apps always include package.json, index.html, 
 }
 
 // Existing project: decide which files to change.
-export function taskPlanPrompt(project: any, paths: string[], message: string, history: string, connectorContext = '') {
+export function taskPlanPrompt(project: any, paths: string[], message: string, history: string, connectorContext = '', botSuffix = '') {
   return `You update the ${project.framework || 'static'} project "${project.title}".
 ${connectorContext ? `${connectorContext}\n` : ''}Files: ${paths.join(', ') || 'none'}
 ${history ? `Recent chat:\n${history}\n` : ''}User: "${message}"
@@ -30,7 +30,7 @@ ${history ? `Recent chat:\n${history}\n` : ''}User: "${message}"
 If the user only asks a question or chats, reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
 Otherwise reply with JSON:
 {"task_type": "modify", "reply": "1-2 sentences to the user", "summary": "short plan", "impacted_files": [{"path": "...", "action": "create" or "modify" or "delete", "summary": "what to change"}]}
-task_type is one of build, modify, fix, feature. List ONLY files that must change — if a file works and the request doesn't touch it, do not list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 8 files, each under ~400 lines.`;
+task_type is one of build, modify, fix, feature. List ONLY files that must change — if a file works and the request doesn't touch it, do not list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 8 files, each under ~400 lines.${botSuffix ? `\n\n${botSuffix}` : ''}`;
 }
 
 // Writes one file. Files already written in this change are included so names and imports match.
@@ -67,13 +67,14 @@ Output only the file content, no markdown fences.`;
 
 // Writes ALL files for a task in one call — reuses the Code Index's single-call approach.
 // Far faster and cheaper than one call per file. Returns JSON { files: [{path, content}] }.
-export function implementAllPrompt({ project, targets, allPaths, currentFiles, instruction, connectorContext = '' }: {
+export function implementAllPrompt({ project, targets, allPaths, currentFiles, instruction, connectorContext = '', botSuffix = '' }: {
   project: any;
   targets: { path: string; summary?: string }[];
   allPaths: string[];
   currentFiles: { path: string; content: string }[];
   instruction: string;
   connectorContext?: string;
+  botSuffix?: string;
 }) {
   const fileList = targets.map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   const current = currentFiles.length
@@ -95,7 +96,7 @@ Rules:
 - Frontend quality: production-grade design — modern layout, refined typography and a tasteful palette, smooth transitions and micro-interactions, hover/focus states, fully responsive across mobile and desktop, accessible. The index.html (or main page) must be striking and polished, never a generic template.
 
 Reply with JSON: {"files": [{"path": "index.html", "content": "full file content"}]}
-Each file's content must be the complete file, not a summary. No markdown fences inside content.`;
+Each file's content must be the complete file, not a summary. No markdown fences inside content.${botSuffix ? `\n\n${botSuffix}` : ''}`;
 }
 
 // Code mode: just write the code.

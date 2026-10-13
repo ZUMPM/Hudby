@@ -167,6 +167,7 @@ export default async function(req) {
           tool_call: { id: pending.id, name: info.tool_name, arguments: args },
           connection_id: info.connection_id,
           provider_name: info.provider_name,
+          favicon_url: info.favicon_url,
           assistant_message: { ...choice.message, tool_calls: [pending] },
           balance_cents: wallet.balance,
         });

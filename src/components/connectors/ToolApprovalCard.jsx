@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Check, X, Loader2, Wrench, ShieldCheck, ShieldOff } from "lucide-react";
+import { motion } from "framer-motion";
+import { Check, X, Loader2, ShieldCheck, Wrench } from "lucide-react";
 import Favicon from "./Favicon";
 
-export default function ToolApprovalCard({ toolCall, connection, onApprove, onDeny }) {
+// Simple approval card: favicon + connector + tool name, approve button, cancel below.
+// onAlwaysAllow sets the connector to approve_all so it never asks again.
+export default function ToolApprovalCard({ toolCall, connection, onApprove, onDeny, onAlwaysAllow }) {
   const [status, setStatus] = useState("pending"); // pending | executing | approved | denied | error
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -20,104 +22,155 @@ export default function ToolApprovalCard({ toolCall, connection, onApprove, onDe
     }
   };
 
+  const handleAlwaysAllow = async () => {
+    setStatus("executing");
+    try {
+      if (onAlwaysAllow) await onAlwaysAllow();
+      const res = await onApprove();
+      setResult(res);
+      setStatus("approved");
+    } catch (e) {
+      setError(e?.message || "Tool execution failed");
+      setStatus("error");
+    }
+  };
+
   const handleDeny = () => {
     setStatus("denied");
     onDeny?.();
   };
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="hudby-border hudby-surface-2 my-3 rounded-xl border p-3.5"
-    >
-      {/* Header */}
-      <div className="flex items-center gap-2.5">
-        <Favicon domain="" url={connection?.favicon_url} size={24} />
-        <div className="flex-1">
-          <div className="flex items-center gap-1.5">
-            <Wrench size={12} className="hudby-muted" />
+  // ── Resolved states ──
+  if (status === "approved") {
+    return (
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+        className="hudby-border hudby-surface-2 my-3 rounded-xl border p-3.5">
+        <div className="flex items-center gap-2.5">
+          <Favicon domain="" url={connection?.favicon_url} size={24} />
+          <div className="min-w-0 flex-1">
             <span className="hudby-text-bright text-[12.5px] font-semibold">{toolCall.name}</span>
-            <span className="hudby-muted text-[11px]">via {connection?.provider_name}</span>
+            <span className="hudby-muted ml-1.5 text-[11px]">via {connection?.provider_name}</span>
           </div>
-        </div>
-        {/* Status badge */}
-        {status === "pending" && (
-          <span className="hudby-muted flex items-center gap-1 rounded-full bg-[rgba(var(--hudby-warning-rgb),0.1)] px-2 py-0.5 text-[10.5px] font-medium"
-            style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
-            <ShieldCheck size={10} /> Needs approval
-          </span>
-        )}
-        {status === "executing" && (
-          <span className="hudby-muted flex items-center gap-1 text-[10.5px]">
-            <Loader2 size={11} className="animate-spin" /> Executing...
-          </span>
-        )}
-        {status === "approved" && (
           <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
             style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
             <Check size={10} /> Executed
           </span>
+        </div>
+        {result && (
+          <div className="mt-2.5 rounded-lg p-2.5" style={{ background: "rgba(var(--hudby-success-rgb),0.06)" }}>
+            <pre className="hudby-text hudby-mono hudby-scroll overflow-x-auto text-[11px] leading-relaxed max-h-40">
+              {typeof result === "string" ? result : JSON.stringify(result, null, 2)}
+            </pre>
+          </div>
         )}
-        {status === "denied" && (
+      </motion.div>
+    );
+  }
+
+  if (status === "denied") {
+    return (
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+        className="hudby-border hudby-surface-2 my-3 rounded-xl border p-3.5">
+        <div className="flex items-center gap-2.5">
+          <Favicon domain="" url={connection?.favicon_url} size={24} />
+          <div className="min-w-0 flex-1">
+            <span className="hudby-text-bright text-[12.5px] font-semibold">{toolCall.name}</span>
+            <span className="hudby-muted ml-1.5 text-[11px]">via {connection?.provider_name}</span>
+          </div>
           <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
             style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
-            <ShieldOff size={10} /> Denied
+            <X size={10} /> Denied
           </span>
-        )}
-        {status === "error" && (
+        </div>
+      </motion.div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+        className="hudby-border hudby-surface-2 my-3 rounded-xl border p-3.5">
+        <div className="flex items-center gap-2.5">
+          <Favicon domain="" url={connection?.favicon_url} size={24} />
+          <div className="min-w-0 flex-1">
+            <span className="hudby-text-bright text-[12.5px] font-semibold">{toolCall.name}</span>
+            <span className="hudby-muted ml-1.5 text-[11px]">via {connection?.provider_name}</span>
+          </div>
           <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
             style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
             <X size={10} /> Error
           </span>
+        </div>
+        {error && (
+          <div className="mt-2.5 rounded-lg p-2.5 text-[11px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.06)", color: "rgb(var(--hudby-danger-rgb))" }}>
+            {error}
+          </div>
         )}
+      </motion.div>
+    );
+  }
+
+  // ── Pending / executing — the simple card ──
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="hudby-border hudby-surface-2 my-3 rounded-xl border p-4"
+    >
+      {/* Favicon + connector + tool name */}
+      <div className="flex items-center gap-3">
+        <Favicon domain="" url={connection?.favicon_url} size={32} />
+        <div className="min-w-0 flex-1">
+          <div className="hudby-text-bright text-[13.5px] font-semibold">{connection?.provider_name}</div>
+          <div className="hudby-muted flex items-center gap-1 text-[11.5px]">
+            <Wrench size={10} /> {toolCall.name}
+          </div>
+        </div>
+        <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+          style={{ background: "rgba(var(--hudby-warning-rgb),0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
+          <ShieldCheck size={10} /> Approval
+        </span>
       </div>
 
-      {/* Arguments */}
+      {/* Arguments preview */}
       {toolCall.arguments && Object.keys(toolCall.arguments).length > 0 && (
-        <div className="hudby-surface-3 mt-2.5 rounded-lg p-2.5">
-          <div className="hudby-muted mb-1 text-[10px] font-medium uppercase tracking-wider">Arguments</div>
+        <div className="hudby-surface-3 mt-3 rounded-lg p-2.5">
+          <div className="hudby-muted mb-1 text-[10px] font-medium uppercase tracking-wider">Task</div>
           <pre className="hudby-text hudby-mono overflow-x-auto text-[11px] leading-relaxed">
             {JSON.stringify(toolCall.arguments, null, 2)}
           </pre>
         </div>
       )}
 
-      {/* Result */}
-      {status === "approved" && result && (
-        <div className="mt-2.5 rounded-lg p-2.5" style={{ background: "rgba(var(--hudby-success-rgb),0.06)" }}>
-          <div className="hudby-muted mb-1 text-[10px] font-medium uppercase tracking-wider">Result</div>
-          <pre className="hudby-text hudby-mono hudby-scroll overflow-x-auto text-[11px] leading-relaxed max-h-40">
-            {typeof result === "string" ? result : JSON.stringify(result, null, 2)}
-          </pre>
-        </div>
+      {/* Approve button (glass style) */}
+      <button
+        onClick={handleApprove}
+        disabled={status === "executing"}
+        className="hudby-glass-btn group mt-3 w-full py-2.5 text-[13px] disabled:opacity-50"
+      >
+        {status === "executing" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+        Approve
+      </button>
+
+      {/* Always allow — sets connector to approve_all */}
+      {onAlwaysAllow && (
+        <button
+          onClick={handleAlwaysAllow}
+          disabled={status === "executing"}
+          className="hudby-muted hover:hudby-text mt-2 w-full py-1.5 text-[12px] font-medium transition-colors disabled:opacity-50"
+        >
+          Approve and always allow
+        </button>
       )}
 
-      {/* Error */}
-      {status === "error" && error && (
-        <div className="mt-2.5 rounded-lg p-2.5 text-[11px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.06)", color: "rgb(var(--hudby-danger-rgb))" }}>
-          {error}
-        </div>
-      )}
-
-      {/* Action buttons */}
-      {status === "pending" && (
-        <div className="mt-3 flex gap-2">
-          <button
-            onClick={handleApprove}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-semibold text-white transition-all"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-success-rgb)), rgb(16,185,129))" }}
-          >
-            <Check size={13} /> Approve once
-          </button>
-          <button
-            onClick={handleDeny}
-            className="hudby-border hudby-text flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-2 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.06)]"
-          >
-            <X size={13} /> Deny
-          </button>
-        </div>
-      )}
+      {/* Cancel below */}
+      <button
+        onClick={handleDeny}
+        disabled={status === "executing"}
+        className="hudby-muted hover:hudby-text mt-1 w-full py-1.5 text-[12px] font-medium transition-colors disabled:opacity-50"
+      >
+        Cancel
+      </button>
     </motion.div>
   );
 }

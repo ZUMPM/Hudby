@@ -27,7 +27,7 @@ function normalizeFiles(list: any[]) {
 
 // New projects reuse the file list from the first plan (no second AI call).
 // Existing projects get one short planning call with the repo's file list.
-export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string }) {
+export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; botSuffix?: string }) {
   let plan: any;
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   if (opts.planFiles?.length) {
@@ -46,11 +46,11 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .join('\n');
     if (opts.activeConnectors?.length) {
       const { dsTools, toolMap, context } = await buildConnectorContext(base44, userId, opts.activeConnectors);
-      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history, context) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(project, paths, message, history, context, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
       plan = parseJsonContent(r.content);
       usage = r.usage;
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true, model: opts.model });
+      const r = await callDeepSeek(taskPlanPrompt(project, paths, message, history, '', '', opts.botSuffix), { json: true, model: opts.model });
       plan = r.result;
       usage = r.usage;
     }
@@ -126,7 +126,7 @@ function stripFences(text: string) {
 
 // Writes ALL remaining files in one DeepSeek call and commits them together.
 // Reuses the Code Index's single-call generation — one AI call instead of one per file.
-export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null) {
+export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null, botSuffix?: string) {
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
   const branch = project.branch || 'main';
   const targets = (task.plan?.impacted_files || []).filter((f: any) => f.action !== 'delete');
@@ -142,11 +142,11 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   let res: any; let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors);
-    const r = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request, connectorContext: connCtx }) }], { tools: { dsTools, toolMap }, json: true, model, maxTokens: 32768 });
+    const r = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request, connectorContext: connCtx, botSuffix }) }], { tools: { dsTools, toolMap }, json: true, model, maxTokens: 32768 });
     res = parseJsonContent(r.content);
     usage = r.usage;
   } else {
-    const r = await callDeepSeek(implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request }), { json: true, model, maxTokens: 32768 });
+    const r = await callDeepSeek(implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request, botSuffix }), { json: true, model, maxTokens: 32768 });
     res = r.result;
     usage = r.usage;
   }
