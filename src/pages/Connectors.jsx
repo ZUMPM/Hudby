@@ -1,5 +1,5 @@
 // Connectors page — browse one-click catalog, manage connections, handle OAuth callbacks
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Loader2, Check, AlertCircle, Plug, Sparkles } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -9,6 +9,7 @@ import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 import GlassButton from "@/components/connectors/GlassButton";
+import { openAuthUrl } from "@/lib/openAuthUrl";
 
 // The curated one-click catalog: exactly the connectors that were live and working.
 // Any connector not in this set is hidden from Discover.
@@ -46,6 +47,7 @@ export default function Connectors() {
   const [authModal, setAuthModal] = useState(null); // { provider, authInfo }
   const [audits, setAudits] = useState({});
   const [isAdmin, setIsAdmin] = useState(false);
+  const awaitingTab = useRef(false);
 
   const loadConnections = useCallback(async () => {
     setLoading(true);
@@ -75,37 +77,39 @@ export default function Connectors() {
     base44.auth.me().then((u) => setIsAdmin(u?.role === "admin")).catch(() => {});
   }, [loadAudits]);
 
-  // Handle OAuth callback
+  // The provider's return trip is finished by the ConnectorCallback page. When that happens in
+  // another tab, refresh here once it reports back or once the user returns to this tab.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    const state = params.get("state");
-    if (code && state) {
-      setCallbackState({ status: "processing" });
-      window.history.replaceState({}, "", "/connectors");
-      (async () => {
-        try {
-          const res = await base44.functions.invoke("mcpCallback", { code, state });
-          const data = res.data || res;
-          if (data.success) {
-            setCallbackState({ status: "success", message: `${data.provider_name} connected with ${data.tools_discovered} tools` });
-            loadConnections();
-            loadAudits();
-            const returnTo = sessionStorage.getItem("oauth_return_to");
-            if (returnTo) {
-              sessionStorage.removeItem("oauth_return_to");
-              setTimeout(() => { window.location.href = returnTo; }, 900);
-            }
-          } else {
-            setCallbackState({ status: "error", message: data.error || "Authorization failed" });
-            loadConnections();
-          }
-        } catch (e) {
-          setCallbackState({ status: "error", message: e?.response?.data?.error || e?.message || "Authorization failed" });
-        }
-      })();
-    }
-  }, []);
+    const refresh = () => { loadConnections(); loadAudits(); };
+    const onMessage = (e) => {
+      if (e.data?.type !== "hudby:connector-connected") return;
+      awaitingTab.current = false;
+      setCallbackState({ status: "success", message: "Your connector is ready to use." });
+      refresh();
+    };
+    const onFocus = () => {
+      if (!awaitingTab.current) return;
+      awaitingTab.current = false;
+      setCallbackState((s) => (s?.status === "processing" ? null : s));
+      refresh();
+    };
+    window.addEventListener("message", onMessage);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [loadConnections, loadAudits]);
+
+  const startSignIn = (url, name) => {
+    if (openAuthUrl(url, "/connectors") !== "tab") return;
+    awaitingTab.current = true;
+    setCallbackState({
+      status: "processing",
+      title: `Finish signing in to ${name}`,
+      message: "Complete the sign-in in the new tab. This page updates automatically when you're done.",
+    });
+  };
 
   const connectionMap = {};
   connections.forEach((c) => { connectionMap[c.provider_id] = c; });
@@ -132,7 +136,7 @@ export default function Connectors() {
       const res = await base44.functions.invoke("mcpConnect", { provider_id: provider.id });
       const data = res.data || res;
       if (data.authorization_url) {
-        window.location.href = data.authorization_url;
+        startSignIn(data.authorization_url, provider.name);
       } else if (data.success) {
         loadConnections();
         loadAudits();
@@ -162,7 +166,9 @@ export default function Connectors() {
     const res = await base44.functions.invoke("mcpConnect", params);
     const data = res.data || res;
     if (data.authorization_url) {
-      window.location.href = data.authorization_url;
+      const name = authModal?.provider?.name || "the service";
+      setAuthModal(null);
+      startSignIn(data.authorization_url, name);
     } else if (data.success) {
       setAuthModal(null);
       loadConnections();
@@ -176,7 +182,8 @@ export default function Connectors() {
     const res = await base44.functions.invoke("mcpConnect", params);
     const data = res.data || res;
     if (data.authorization_url) {
-      window.location.href = data.authorization_url;
+      setShowCustom(false);
+      startSignIn(data.authorization_url, params.display_name || "your service");
     } else if (data.success) {
       loadConnections();
       loadAudits();
@@ -227,8 +234,8 @@ export default function Connectors() {
                 <Loader2 size={16} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div className="min-w-0">
-                <p className="hudby-text-bright text-[13px] font-semibold">Completing authorization</p>
-                <p className="hudby-muted text-[11.5px]">Connecting your account securely...</p>
+                <p className="hudby-text-bright text-[13px] font-semibold">{callbackState.title || "Completing authorization"}</p>
+                <p className="hudby-muted text-[11.5px]">{callbackState.message || "Connecting your account securely..."}</p>
               </div>
             </motion.div>
           )}

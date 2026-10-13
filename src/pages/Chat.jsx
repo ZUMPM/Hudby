@@ -299,7 +299,16 @@ export default function Chat() {
       const continueMessages = [...api_messages, { role: "tool", tool_call_id: tool_call.id, content: resultStr.slice(0, 8000) }];
       await continueConversation(continueMessages, newMsgs);
     } catch (e) {
-      setActiveMessages((prev) => [...prev, { role: "error", code: "tool_failed", text: e?.response?.data?.error || e.message, created_at: new Date().toISOString() }]);
+      // Show the fix-it guide, and let the AI explain the failure so the conversation keeps going.
+      const errText = e?.response?.data?.error || e?.message || "The action failed";
+      const errMsg = { role: "error", code: "tool_failed", text: `${provider_name}: ${errText}`, created_at: new Date().toISOString() };
+      const withErr = [...activeMessages, errMsg];
+      setActiveMessages(withErr);
+      const continueMessages = [...api_messages, {
+        role: "tool", tool_call_id: tool_call.id,
+        content: `Error from ${provider_name}: ${errText}. Explain what failed and give the user clear numbered steps to fix it (for sign-in errors: open Connectors, disconnect ${provider_name}, connect it again, then retry).`,
+      }];
+      await continueConversation(continueMessages, withErr);
     } finally { setBusy(false); }
   };
 

@@ -23,10 +23,17 @@ import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
 import ResetPassword from '@/pages/ResetPassword';
+import ConnectorCallback from '@/pages/ConnectorCallback';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked } = useAuth();
   const location = useLocation();
+
+  // A provider sending the user back from a connector sign-in — finished before (and without) the login gate.
+  const oauthParams = new URLSearchParams(location.search);
+  if (location.pathname === "/connectors" && oauthParams.get("state") && (oauthParams.get("code") || oauthParams.get("error"))) {
+    return <ConnectorCallback />;
+  }
 
   if (isLoadingPublicSettings || isLoadingAuth) {
     return (

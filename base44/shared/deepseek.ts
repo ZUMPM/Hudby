@@ -1,8 +1,7 @@
 // Direct DeepSeek API caller for the Code builder — uses our own DEEPSEEK_API_KEY, no Base44 credits.
-import { secrets } from 'base44:runtime';
 import { extractUsage, type TokenUsage } from './billing.ts';
+import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 
-const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 
 // Thinking is always off: hidden reasoning made every request slow, expensive, and prone to cut-offs.
@@ -11,29 +10,17 @@ export async function callDeepSeek(
   prompt: string,
   opts: { json?: boolean; model?: string; maxTokens?: number } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
-  const apiKey = secrets.get('DEEPSEEK_API_KEY');
-  if (!apiKey) throw new Error('DeepSeek API key not configured');
+  const r = await deepseekRequest({
+    model: CODE_MODELS.includes(opts.model || '') ? opts.model : 'deepseek-flash',
+    messages: [{ role: 'user', content: prompt }],
+    stream: false,
+    max_tokens: opts.maxTokens || 16384,
+    thinking: { type: 'disabled' },
+    ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+  }, 240000);
+  if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
 
-  const res = await fetch(DEEPSEEK_API, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: CODE_MODELS.includes(opts.model || '') ? opts.model : 'deepseek-flash',
-      messages: [{ role: 'user', content: prompt }],
-      stream: false,
-      max_tokens: opts.maxTokens || 16384,
-      thinking: { type: 'disabled' },
-      ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
-    }),
-    signal: AbortSignal.timeout(240000),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`DeepSeek API error (${res.status}): ${errText.slice(0, 300)}`);
-  }
-
-  const data = await res.json();
+  const data = r.data;
   const choice = data.choices?.[0];
   const text = choice?.message?.content || '';
   if (choice?.finish_reason === 'length') throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');

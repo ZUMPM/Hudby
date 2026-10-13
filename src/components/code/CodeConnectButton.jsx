@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, Loader2, ArrowRight, KeyRound, AlertCircle, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { openAuthUrl } from "@/lib/openAuthUrl";
 
 // Handles the full connect flow for a single provider:
 //  - OAuth (authorization_url) → redirect to provider sign-in
@@ -24,9 +25,9 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
       const res = await base44.functions.invoke("mcpConnect", { provider_id: providerId, ...extra });
       const data = res.data || res;
       if (data.authorization_url) {
-        sessionStorage.setItem("oauth_return_to", window.location.pathname);
-        window.location.href = data.authorization_url;
-        return; // page is navigating away
+        // Signed in from a new tab (editor preview) → refresh once the user comes back here.
+        if (openAuthUrl(data.authorization_url) === "tab") window.addEventListener("focus", () => onConnected?.(), { once: true });
+        return;
       }
       if (data.success) {
         setNeedsKey(false);

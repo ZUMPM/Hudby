@@ -130,7 +130,23 @@ export const ERROR_GUIDES = {
     icon: Plug,
     title: "A connector action failed",
     summary: "The connected app returned an error while running the action.",
-    steps: ["Check the connector is still connected on the Connectors page.", "Then ask again."],
+    steps: [
+      "Open Connectors and check this connector shows \"Connected\" under Yours.",
+      "If it shows an error, click Disconnect, then Connect again and finish the sign-in.",
+      "Make sure the account you signed in with can access what you asked for.",
+      "Come back and ask again.",
+    ],
+    links: [CONNECTORS],
+  },
+  connector_signin: {
+    icon: KeyRound,
+    title: "Reconnect this connector",
+    summary: "The connected app rejected Hudby's sign-in. It's missing, expired, or doesn't have permission.",
+    steps: [
+      "Open Connectors and find the connector under Yours.",
+      "Click Disconnect, then Connect again and finish the sign-in.",
+      "Approve every permission the app asks for, then come back and ask again.",
+    ],
     links: [CONNECTORS],
   },
   network: {
@@ -161,14 +177,17 @@ const MATCHERS = [
   [/Cloudflare build failed/i, "cloudflare_build_failed"],
   [/out of credits|insufficient_credits|need credits/i, "insufficient_credits"],
   [/too long and got cut off/i, "ai_too_long"],
-  [/DeepSeek|reach the model|unreadable response|timed? ?out|aborted/i, "ai_unavailable"],
+  [/DeepSeek|AI service is busy|reach the model|unreadable response|timed? ?out|aborted/i, "ai_unavailable"],
   [/Network Error|Failed to fetch/i, "network"],
 ];
 
 const ALIASES = { cloudflare_setup: "cloudflare_git_setup" };
 
+const SIGNIN_ERROR = /\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[_ ]token|authenticat|sign[- ]?in|credential/i;
+
 export function getErrorGuide(code, message = "") {
-  const direct = ALIASES[code] || code;
+  let direct = ALIASES[code] || code;
+  if (direct === "tool_failed" && SIGNIN_ERROR.test(message)) direct = "connector_signin";
   const key = ERROR_GUIDES[direct] ? direct : (MATCHERS.find(([re]) => re.test(message))?.[1] || "generic");
   return { key, ...ERROR_GUIDES[key] };
 }

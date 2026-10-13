@@ -1,45 +1,9 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import {
-  mcpListTools, mcpCallTool, mcpPing, mcpInitialize,
-  refreshAccessToken, isUrlSafe,
+  mcpListTools, mcpCallTool, mcpPing, mcpInitialize, isUrlSafe,
 } from '../../shared/mcpClient.ts';
 import { getProviderById, faviconUrl } from '../../shared/connectorCatalog.ts';
-
-async function getCredentials(base44, connectionId: string) {
-  const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
-    { connection_id: connectionId },
-    { limit: 1 }
-  );
-  return page.items?.[0] || null;
-}
-
-async function refreshIfNeeded(base44, cred: any) {
-  if (!cred.token_expires_at || !cred.refresh_token) return cred;
-  const expires = new Date(cred.token_expires_at);
-  // Refresh if token expires within 5 minutes
-  if (expires.getTime() - Date.now() > 5 * 60 * 1000) return cred;
-
-  try {
-    const refreshed = await refreshAccessToken(
-      cred.auth_metadata,
-      cred.refresh_token,
-      cred.client_id,
-      cred.client_secret
-    );
-    const newExpires = refreshed.expires_in
-      ? new Date(Date.now() + refreshed.expires_in * 1000).toISOString()
-      : null;
-    await base44.asServiceRole.entities.ConnectorCredentials.update(cred.id, {
-      access_token: refreshed.access_token,
-      refresh_token: refreshed.refresh_token || cred.refresh_token,
-      token_expires_at: newExpires,
-    });
-    return { ...cred, access_token: refreshed.access_token, token_expires_at: newExpires };
-  } catch (e) {
-    console.warn('[mcpManage] Token refresh failed:', e.message);
-    return cred;
-  }
-}
+import { connectionAuthHeader } from '../../shared/deepseekTools.ts';
 
 export default async function(req) {
   try {
@@ -61,11 +25,7 @@ export default async function(req) {
         const conn = connPage.items?.[0];
         if (!conn) return Response.json({ error: 'Connection not found' }, { status: 404 });
 
-        const cred = await getCredentials(base44, connection_id);
-        if (!cred) return Response.json({ error: 'Credentials not found' }, { status: 404 });
-
-        const refreshedCred = await refreshIfNeeded(base44, cred);
-        const authHeader = cred.auth_header || `Bearer ${refreshedCred.access_token}`;
+        const authHeader = (await connectionAuthHeader(base44, connection_id)) || undefined;
 
         try {
           const tools = await mcpListTools(conn.provider_url, '', authHeader);
@@ -111,11 +71,7 @@ export default async function(req) {
           }
         }
 
-        const cred = await getCredentials(base44, connection_id);
-        if (!cred) return Response.json({ error: 'Credentials not found' }, { status: 404 });
-
-        const refreshedCred = await refreshIfNeeded(base44, cred);
-        const authHeader = cred.auth_header || `Bearer ${refreshedCred.access_token}`;
+        const authHeader = (await connectionAuthHeader(base44, connection_id)) || undefined;
 
         try {
           const result = await mcpCallTool(conn.provider_url, '', tool_name, toolArgs, authHeader);
@@ -135,11 +91,7 @@ export default async function(req) {
         const conn = connPage.items?.[0];
         if (!conn) return Response.json({ error: 'Connection not found' }, { status: 404 });
 
-        const cred = await getCredentials(base44, connection_id);
-        if (!cred) return Response.json({ error: 'Credentials not found' }, { status: 404 });
-
-        const refreshedCred = await refreshIfNeeded(base44, cred);
-        const authHeader = cred.auth_header || `Bearer ${refreshedCred.access_token}`;
+        const authHeader = (await connectionAuthHeader(base44, connection_id)) || undefined;
 
         try {
           await mcpPing(conn.provider_url, '', authHeader);

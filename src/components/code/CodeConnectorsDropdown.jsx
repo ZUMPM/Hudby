@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Search, ChevronDown, Check, Loader2, Plug, ArrowRight } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { CATALOG } from "@/lib/connectorCatalog";
+import { openAuthUrl } from "@/lib/openAuthUrl";
 import Favicon from "@/components/connectors/Favicon";
 
 // Minimal top-bar dropdown for browsing and connecting any connector.
@@ -47,8 +48,7 @@ export default function CodeConnectorsDropdown() {
       const res = await base44.functions.invoke("mcpConnect", { provider_id: provider.id });
       const data = res.data || res;
       if (data.authorization_url) {
-        sessionStorage.setItem("oauth_return_to", "/code");
-        window.location.href = data.authorization_url;
+        if (openAuthUrl(data.authorization_url, "/code") === "tab") window.addEventListener("focus", () => loadConnections(), { once: true });
         return;
       }
       if (data.success) {

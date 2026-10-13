@@ -2,11 +2,9 @@
 // Used by deepseekChat (main chat) and codeBuilder (code + webapp builder) so the
 // sanitization, credential, and tool-building logic lives in one place.
 
-import { secrets } from 'base44:runtime';
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
-
-const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
+import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 
 // ─── Schema sanitization ───
 // DeepSeek (OpenAI-compatible) rejects function names outside [a-zA-Z0-9_-] and
@@ -68,6 +66,43 @@ export async function refreshTokenIfNeeded(base44: any, cred: any): Promise<any>
   } catch { return cred; }
 }
 
+// Authorization header for a connection. Public servers are connected without credentials → ''.
+export async function connectionAuthHeader(base44: any, connectionId: string): Promise<string> {
+  let cred = await getCredentials(base44, connectionId);
+  if (!cred) return '';
+  cred = await refreshTokenIfNeeded(base44, cred);
+  return cred.auth_header || (cred.access_token ? `Bearer ${cred.access_token}` : '');
+}
+
+// Plain-language next steps the AI passes on to the user when a connector action fails.
+export function connectorErrorHint(provider: string, message: string): string {
+  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[_ ]token|authenticat|sign[- ]?in|credential|access denied|api key/i.test(message)) {
+    return `Tell the user ${provider} needs to be reconnected, with these steps: 1) Open the Connectors page. 2) Under "Yours", open ${provider} and click Disconnect. 3) Click Connect on ${provider} and finish the sign-in with an account that has access. 4) Ask again.`;
+  }
+  if (/timed? ?out|aborted|ECONN|fetch failed|\b50[0234]\b/i.test(message)) {
+    return `${provider} didn't respond in time. Tell the user it's temporarily unreachable and to try again in a minute; if it keeps failing, reconnect ${provider} on the Connectors page.`;
+  }
+  if (/invalid (argument|input|param)|validation|-32602|is required|expected/i.test(message)) {
+    return 'The arguments were rejected. Fix them using the error above and call the tool again, or ask the user for the missing details.';
+  }
+  return `Explain to the user exactly what failed and give clear numbered steps to fix it (for example, check ${provider} on the Connectors page). Never claim the action succeeded.`;
+}
+
+// Runs one connector tool and returns text for the AI — failures come back as guidance, never as exceptions.
+export async function runConnectorTool(base44: any, info: any, rawArgs: string): Promise<string> {
+  let args: any = {};
+  try { args = JSON.parse(rawArgs || '{}'); } catch {}
+  try {
+    const authHeader = await connectionAuthHeader(base44, info.connection_id);
+    const result = await mcpCallTool(info.server_url, '', info.tool_name, args, authHeader || undefined);
+    const text = (typeof result === 'string' ? result : JSON.stringify(result)).slice(0, 8000);
+    return result?.isError ? `${text}\n\n${connectorErrorHint(info.provider_name, text)}` : text;
+  } catch (e: any) {
+    const msg = e?.message || String(e);
+    return `Error from ${info.provider_name}: ${msg}\n\n${connectorErrorHint(info.provider_name, msg)}`;
+  }
+}
+
 // ─── Build DeepSeek tool definitions from the user's active connections ───
 // activeIds null = every connected connector; otherwise only the listed ids.
 
@@ -92,56 +127,11 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     // Auto-discover tools if the connection has none stored
     if (connTools.length === 0) {
       try {
-        const cred = await getCredentials(base44, conn.id);
-        if (cred) {
-          const authHeader = cred.auth_header || `Bearer ${cred.access_token}`;
-          const mcUrl = conn.provider_url;
-          const mcHeaders: Record<string, string> = {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json, text/event-stream',
-            'Authorization': authHeader,
-          };
-          // Initialize
-          const initRes = await fetch(mcUrl, {
-            method: 'POST', headers: mcHeaders,
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'echo-ai', version: '1.0.0' } } }),
-            signal: AbortSignal.timeout(15000),
-          });
-          if (!initRes.ok) throw new Error(`initialize ${initRes.status}`);
-          await initRes.text().catch(() => {});
-          // notifications/initialized
-          await fetch(mcUrl, {
-            method: 'POST', headers: mcHeaders,
-            body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
-            signal: AbortSignal.timeout(10000),
-          }).then((r) => r.text().catch(() => {})).catch(() => {});
-          // tools/list
-          const listRes = await fetch(mcUrl, {
-            method: 'POST', headers: mcHeaders,
-            body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
-            signal: AbortSignal.timeout(30000),
-          });
-          if (!listRes.ok) throw new Error(`tools/list ${listRes.status}`);
-          const listText = await listRes.text();
-          let listData: any = null;
-          const ct = listRes.headers.get('content-type') || '';
-          if (ct.includes('text/event-stream')) {
-            for (const line of listText.split('\n')) {
-              if (line.startsWith('data:')) {
-                try { const msg = JSON.parse(line.slice(5).trim()); if (msg?.result) { listData = msg; break; } } catch {}
-              }
-            }
-          } else {
-            try { listData = JSON.parse(listText); } catch {}
-          }
-          const discovered = listData?.result?.tools || [];
-          if (discovered.length > 0) {
-            connTools = discovered;
-            await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: 'connected', error_message: '' });
-          } else {
-            throw new Error('No tools returned');
-          }
-        }
+        const authHeader = await connectionAuthHeader(base44, conn.id);
+        const discovered = await mcpListTools(conn.provider_url, '', authHeader || undefined);
+        if (!discovered.length) throw new Error('No tools returned');
+        connTools = discovered;
+        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: 'connected', error_message: '' });
       } catch (e: any) {
         console.warn(`[deepseekTools] Auto-discovery failed for ${conn.provider_name}:`, e?.message || e);
       }
@@ -178,7 +168,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   }
 
   const context = contextLines.length
-    ? `The user has connected these services and expects you to USE their tools to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.\n- If a tool returns an error, tell the user exactly what failed and never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.\n- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.`
+    ? `The user has connected these services and expects you to USE their tools to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.\n- If a tool returns an error, tell the user exactly what failed, then give numbered steps to fix it (follow any guidance included with the error). Never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.\n- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.`
     : '';
 
   return { dsTools, toolMap, context };
@@ -223,9 +213,6 @@ export async function deepSeekWithTools(
   messages: any[],
   opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean } = {}
 ): Promise<{ content: string; usage: TokenUsage }> {
-  const apiKey = secrets.get('DEEPSEEK_API_KEY');
-  if (!apiKey) throw new Error('DeepSeek API key not configured');
-
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
     ({ dsTools, toolMap } = opts.tools);
@@ -234,77 +221,29 @@ export async function deepSeekWithTools(
   }
   const model = opts.model || 'deepseek-flash';
   const maxTokens = opts.maxTokens || 32768;
-  let msgs = [...messages];
-  let toolsDisabled = false;
+  const msgs = [...messages];
+  let toolsOn = dsTools.length > 0;
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let choice: any = null;
-  let depth = 0;
 
-  while (depth < 8) {
-    const useTools = dsTools.length > 0 && !toolsDisabled;
-    const body: any = {
-      model,
-      messages: msgs,
-      stream: false,
-      max_tokens: maxTokens,
-      thinking: { type: 'disabled' },
-      ...(useTools ? { tools: dsTools } : {}),
-      ...((opts.json && !useTools) ? { response_format: { type: 'json_object' } } : {}),
-    };
-
-    const res = await fetch(DEEPSEEK_API, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(240000),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      if (useTools && !toolsDisabled) { toolsDisabled = true; continue; }
-      throw new Error(`DeepSeek API error (${res.status}): ${errText.slice(0, 300)}`);
-    }
-
-    const data = await res.json();
-    choice = data.choices?.[0];
-    total = addUsage(total, extractUsage(data.usage));
+  for (let depth = 0; depth < 8; depth++) {
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: 240000 });
+    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
+    if (!r.toolsUsed) toolsOn = false;
+    choice = r.data.choices?.[0];
+    total = addUsage(total, extractUsage(r.data.usage));
 
     const toolCalls = choice?.message?.tool_calls;
     if (!toolCalls?.length) break;
-
-    depth++;
     msgs.push(choice.message);
-
     for (const tc of toolCalls) {
-      const info = toolMap[tc.function.name];
-      if (!info) {
-        msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Error: Unknown tool.' });
-        continue;
-      }
-      if (info.permission_mode !== 'approve_all') {
-        msgs.push({
-          role: 'tool',
-          tool_call_id: tc.id,
-          content: 'Error: This connector tool requires per-action approval, which is not available here. Tell the user to set this connector to "Approve all" on the Connectors page, then retry.',
-        });
-        continue;
-      }
-      let cred = await getCredentials(base44, info.connection_id);
-      if (!cred) {
-        msgs.push({ role: 'tool', tool_call_id: tc.id, content: 'Error: Credentials not found.' });
-        continue;
-      }
-      cred = await refreshTokenIfNeeded(base44, cred);
-      const authHeader = cred.auth_header || `Bearer ${cred.access_token}`;
-      let args: any = {};
-      try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
-      try {
-        const result = await mcpCallTool(info.server_url, '', info.tool_name, args, authHeader);
-        const resultStr = typeof result === 'string' ? result : JSON.stringify(result);
-        msgs.push({ role: 'tool', tool_call_id: tc.id, content: resultStr.slice(0, 8000) });
-      } catch (e: any) {
-        msgs.push({ role: 'tool', tool_call_id: tc.id, content: `Error: ${e.message}` });
-      }
+      const info = toolMap[tc.function?.name];
+      const content = !info
+        ? 'Error: Unknown tool.'
+        : info.permission_mode !== 'approve_all'
+          ? `Error: ${info.provider_name} requires per-action approval, which isn't available here. Tell the user to open the Connectors page, set ${info.provider_name} to "Approve all", and retry.`
+          : await runConnectorTool(base44, info, tc.function.arguments);
+      msgs.push({ role: 'tool', tool_call_id: tc.id, content });
     }
   }
 

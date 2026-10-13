@@ -7,8 +7,25 @@ export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
 
-    const { code, state } = await req.json();
-    if (!code || !state) return Response.json({ error: 'Missing code or state' }, { status: 400 });
+    const { code, state, error: providerError, error_description } = await req.json();
+    if (!state) return Response.json({ error: 'Missing state' }, { status: 400 });
+
+    // The provider sent the user back with an error instead of a code (cancelled, refused, misconfigured).
+    if (providerError) {
+      const page = await base44.asServiceRole.entities.OAuthSession.filter({ state, status: 'pending' }, { limit: 1 });
+      const s = page.items?.[0];
+      const name = s?.display_name || 'The service';
+      if (s) {
+        await base44.asServiceRole.entities.OAuthSession.update(s.id, { status: 'failed' });
+        const id = getProviderById(s.provider_id)?.id;
+        if (id) await recordFailure(base44, id, `Sign-in refused: ${providerError} ${error_description || ''}`.trim());
+      }
+      const why = providerError === 'access_denied'
+        ? `${name} sign-in was cancelled or access wasn't granted.`
+        : `${name} refused the sign-in: ${error_description || providerError}.`;
+      return Response.json({ error: why, provider_error: providerError }, { status: 400 });
+    }
+    if (!code) return Response.json({ error: 'Missing authorization code' }, { status: 400 });
 
     // Look up the session by state alone — the state is a 32-byte random token that uniquely
     // identifies the OAuth flow. We don't require the caller to be authenticated because the

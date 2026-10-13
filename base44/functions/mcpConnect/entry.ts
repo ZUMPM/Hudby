@@ -129,14 +129,17 @@ export default async function(req) {
       return Response.json({ error: `${name}'s MCP server didn't respond correctly: ${e.message}` }, { status: 502 });
     }
 
-    if (!init.needsAuth) {
-      let tools;
+    // Some servers answer `initialize` publicly but need a sign-in to list or run tools —
+    // those (flagged in the catalog, or rejecting tool discovery) go through OAuth below.
+    if (!init.needsAuth && !provider?.requires_signin) {
       try {
-        tools = await mcpListTools(serverUrl, '');
+        const tools = await mcpListTools(serverUrl, '');
+        return await saveConnection('none', tools, null);
       } catch (e) {
-        return Response.json({ error: `Connected, but tool discovery failed: ${e.message}` }, { status: 502 });
+        if (!/\b(401|403)\b|unauthori[sz]ed|authenticat/i.test(e.message)) {
+          return Response.json({ error: `Connected, but tool discovery failed: ${e.message}` }, { status: 502 });
+        }
       }
-      return await saveConnection('none', tools, null);
     }
 
     let auth;

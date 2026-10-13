@@ -1,11 +1,10 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-import { secrets } from 'base44:runtime';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, addUsage, type TokenUsage,
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
-import { mcpCallTool } from '../../shared/mcpClient.ts';
-import { getCredentials, refreshTokenIfNeeded, buildConnectorTools, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
+import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
+import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 async function fetchUrlText(url) {
@@ -29,6 +28,14 @@ async function fetchUrlText(url) {
     return text.slice(0, 3000);
   } catch { return null; }
 }
+
+// Appends text to the leading system message (or adds one).
+function withSystem(messages, extra) {
+  if (messages[0]?.role === 'system') return [{ role: 'system', content: `${messages[0].content}\n\n${extra}` }, ...messages.slice(1)];
+  return [{ role: 'system', content: extra }, ...messages];
+}
+
+const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 
 export default async function(req) {
   try {
@@ -89,133 +96,80 @@ export default async function(req) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
       const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
       if (valid.length) {
-        const refBlock = `\n\nReference documentation provided by the user (use this as context for the conversation):\n\n${valid.join("\n\n")}`;
-        if (messages.length > 0 && messages[0].role === "system") {
-          messages[0] = { role: "system", content: messages[0].content + refBlock };
-        } else {
-          messages = [{ role: "system", content: refBlock.trim() }, ...messages];
-        }
+        messages = withSystem(messages, `Reference documentation provided by the user (use this as context for the conversation):\n\n${valid.join("\n\n")}`);
       }
     }
 
-    const apiKey = secrets.get('DEEPSEEK_API_KEY');
-    if (!apiKey) return Response.json({ error: 'DeepSeek API key not configured' }, { status: 503 });
-
-    // --- Fetch connected connectors and build tools array ---
-    let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-    const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
-    if (mentionedIds.length) {
-      activeIds = activeIds ? [...new Set([...activeIds, ...mentionedIds])] : mentionedIds;
-    }
-    const { dsTools, toolMap, context } = await buildConnectorTools(base44, user.id, activeIds);
-    if (context) {
-      if (messages.length > 0 && messages[0].role === 'system') {
-        messages[0] = { role: 'system', content: messages[0].content + '\n\n' + context };
-      } else {
-        messages = [{ role: 'system', content: context }, ...messages];
+    // --- Connectors: a connector problem never blocks the chat ---
+    let dsTools = [];
+    let toolMap = {};
+    try {
+      let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+      const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
+      if (mentionedIds.length) {
+        activeIds = activeIds ? [...new Set([...activeIds, ...mentionedIds])] : mentionedIds;
       }
+      const built = await buildConnectorTools(base44, user.id, activeIds);
+      dsTools = built.dsTools;
+      toolMap = built.toolMap;
+      if (built.context) messages = withSystem(messages, built.context);
+    } catch (e) {
+      console.warn('[deepseekChat] connectors unavailable:', e?.message);
+      messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
 
-    // --- Call DeepSeek API (graceful fallback: if the tools payload is rejected, retry once without tools) ---
+    // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
-    let toolsDisabled = false;
-    async function callDS(msgs, useTools) {
-      const effTools = useTools && !toolsDisabled ? dsTools : [];
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: apiModel,
-          messages: msgs,
-          stream: false,
-          max_tokens: 8192,
-          ...(effTools.length > 0 ? { tools: effTools } : {}),
-          ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-        }),
-        signal: AbortSignal.timeout(120000),
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        if (useTools && !toolsDisabled && effTools.length > 0) {
-          toolsDisabled = true;
-          return callDS(msgs, false);
-        }
-        return { ok: false, errText };
-      }
-      return { ok: true, data: await res.json() };
-    }
+    const ask = (msgs, tools, thinking = modelConfig.thinking) =>
+      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000 });
+    let toolsOn = dsTools.length > 0;
+    let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+    let choice = null;
 
-    let r = await callDS(messages, true);
-    if (!r.ok) return Response.json({ error: 'DeepSeek API error', details: r.errText }, { status: 502 });
-    let dsData = r.data;
-    let choice = dsData.choices?.[0];
-    let totalUsage: TokenUsage = extractUsage(dsData.usage);
+    for (let depth = 0; depth <= 5; depth++) {
+      const r = await ask(messages, toolsOn && depth < 5 ? dsTools : []);
+      if (!r.ok) return Response.json({ error: AI_BUSY_MESSAGE, details: r.error }, { status: 502 });
+      if (!r.toolsUsed) toolsOn = false;
+      totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
+      choice = r.data.choices?.[0];
+      const calls = choice?.message?.tool_calls || [];
+      if (!calls.length) break;
 
-    // --- Handle tool calls (loop for approve_all; return for ask) ---
-    let toolCallDepth = 0;
-    while (choice?.message?.tool_calls?.length > 0 && toolCallDepth < 5) {
-      toolCallDepth++;
-      const toolCall = choice.message.tool_calls[0];
-      const toolInfo = toolMap[toolCall.function.name];
-
-      if (!toolInfo) {
-        // Unknown tool — tell the AI
-        messages = [...messages, choice.message, {
-          role: 'tool',
-          tool_call_id: toolCall.id,
-          content: 'Error: Unknown tool.',
-        }];
-      } else if (toolInfo.permission_mode === 'approve_all') {
-        // Execute the tool automatically
-        let cred = await getCredentials(base44, toolInfo.connection_id);
-        if (!cred) {
-          messages = [...messages, choice.message, {
-            role: 'tool', tool_call_id: toolCall.id, content: 'Error: Credentials not found.',
-          }];
-        } else {
-          cred = await refreshTokenIfNeeded(base44, cred);
-          const authHeader = cred.auth_header || `Bearer ${cred.access_token}`;
-          let args = {};
-          try { args = JSON.parse(toolCall.function.arguments || '{}'); } catch {}
-          try {
-            const result = await mcpCallTool(toolInfo.server_url, '', toolInfo.tool_name, args, authHeader);
-            const resultStr = typeof result === 'string' ? result : JSON.stringify(result);
-            messages = [...messages, choice.message, {
-              role: 'tool', tool_call_id: toolCall.id, content: resultStr.slice(0, 8000),
-            }];
-          } catch (e) {
-            messages = [...messages, choice.message, {
-              role: 'tool', tool_call_id: toolCall.id, content: `Error: ${e.message}`,
-            }];
-          }
-        }
-      } else {
-        // Ask mode — return approval request to frontend
+      // Ask mode: hand the first call that needs approval to the user.
+      const pending = calls.find((tc) => toolMap[tc.function?.name] && toolMap[tc.function.name].permission_mode !== 'approve_all');
+      if (pending) {
+        const info = toolMap[pending.function.name];
         let args = {};
-        try { args = JSON.parse(toolCall.function.arguments || '{}'); } catch {}
+        try { args = JSON.parse(pending.function.arguments || '{}'); } catch {}
         return Response.json({
           requires_approval: true,
-          tool_call: {
-            id: toolCall.id,
-            name: toolInfo.tool_name,
-            arguments: args,
-          },
-          connection_id: toolInfo.connection_id,
-          provider_name: toolInfo.provider_name,
-          assistant_message: choice.message,
+          tool_call: { id: pending.id, name: info.tool_name, arguments: args },
+          connection_id: info.connection_id,
+          provider_name: info.provider_name,
+          assistant_message: { ...choice.message, tool_calls: [pending] },
           balance_cents: wallet.balance,
         });
       }
 
-      // Call DeepSeek again with the tool result
-      r = await callDS(messages, true);
-      if (!r.ok) return Response.json({ error: 'DeepSeek API error', details: r.errText }, { status: 502 });
-      dsData = r.data;
-      choice = dsData.choices?.[0];
-      totalUsage = addUsage(totalUsage, extractUsage(dsData.usage));
+      // Approve-all: run every requested tool and feed each result back.
+      messages = [...messages, choice.message];
+      for (const tc of calls) {
+        const info = toolMap[tc.function?.name];
+        const content = info ? await runConnectorTool(base44, info, tc.function.arguments) : 'Error: Unknown tool.';
+        messages.push({ role: 'tool', tool_call_id: tc.id, content });
+      }
     }
 
-    const reply = choice?.message?.content || '';
+    // An empty answer (e.g. all tokens spent on reasoning) gets one plain retry.
+    let reply = choice?.message?.content || '';
+    if (!reply.trim()) {
+      const r = await ask(messages, [], { type: 'disabled' });
+      if (r.ok) {
+        totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
+        reply = r.data.choices?.[0]?.message?.content || '';
+      }
+    }
+    if (!reply.trim()) reply = "I couldn't put an answer together for that one. Could you send it again or rephrase it?";
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---

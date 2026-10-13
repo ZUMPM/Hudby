@@ -21,7 +21,15 @@ export interface CatalogProvider {
   docs_url: string;
   setup_instructions?: string;
   token_ok?: boolean;
+  requires_signin?: boolean;
 }
+
+// Servers that answer `initialize` without auth but reject real tool calls until the user signs in
+// (verified live 2026-10-13). They're connected through OAuth instead of as public servers.
+const SIGNIN_REQUIRED = new Set([
+  'youspot', '100hires', 'scriben', 'helpdesky', 'rizzness', 'kleap',
+  'google-container', 'google-mapstools', 'google-compute',
+]);
 
 // Official remote MCP endpoints confirmed by live MCP auth discovery (2026-10-10).
 // Overrides the base entry's mcp_url; null = no usable official remote server.
@@ -438,7 +446,8 @@ const BASE_CATALOG: CatalogProvider[] = [
 
 export const CATALOG: CatalogProvider[] = BASE_CATALOG.map((p) => {
   const v = VERIFIED_ENDPOINTS[p.id];
-  return v ? { ...p, mcp_url: v.url, token_ok: !!v.token_ok } : p;
+  const merged = v ? { ...p, mcp_url: v.url, token_ok: !!v.token_ok } : p;
+  return SIGNIN_REQUIRED.has(p.id) ? { ...merged, requires_signin: true } : merged;
 });
 
 export function getProviderById(id: string): CatalogProvider | undefined {
