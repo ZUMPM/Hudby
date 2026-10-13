@@ -28,7 +28,6 @@ export interface CatalogProvider {
 // (verified live 2026-10-13). They're connected through OAuth instead of as public servers.
 const SIGNIN_REQUIRED = new Set([
   'youspot', '100hires', 'scriben', 'helpdesky', 'rizzness', 'kleap',
-  'google-container', 'google-mapstools', 'google-compute',
 ]);
 
 // Official remote MCP endpoints confirmed by live MCP auth discovery (2026-10-10).
@@ -428,9 +427,7 @@ const BASE_CATALOG: CatalogProvider[] = [
   { id: 'audioscrape', name: 'Audioscrape', description: 'Search and access audio content via Audioscrape.', category: 'Other', domain: 'audioscrape.com', mcp_url: 'https://mcp.audioscrape.com', auth_type: 'oauth', docs_url: 'https://audioscrape.com/' },
   { id: 'cortex-io', name: 'Cortex', description: 'Manage account data and revenue intelligence via Cortex.', category: 'CRM', domain: 'cortex.io', mcp_url: 'https://mcp.cortex.io/mcp', auth_type: 'oauth', docs_url: 'https://docs.cortex.io/mcp' },
   { id: 'dodopayments', name: 'DodoPayments', description: 'Manage products, orders, and payments via DodoPayments.', category: 'Payments', domain: 'dodopayments.com', mcp_url: 'https://mcp.dodopayments.com/sse', auth_type: 'oauth', docs_url: 'https://dodopayments.com/docs/mcp' },
-  { id: 'google-container', name: 'Google Container (GKE)', description: 'Manage Google Kubernetes Engine clusters via Google Cloud MCP.', category: 'Cloud Infrastructure', domain: 'google.com', mcp_url: 'https://container.googleapis.com/mcp', auth_type: 'oauth', docs_url: 'https://cloud.google.com/kubernetes-engine' },
-  { id: 'google-mapstools', name: 'Google Maps Tools', description: 'Access Google Maps tools and geocoding via Google Cloud MCP.', category: 'Developer Tools', domain: 'google.com', mcp_url: 'https://mapstools.googleapis.com/mcp', auth_type: 'oauth', docs_url: 'https://developers.google.com/maps' },
-  { id: 'google-compute', name: 'Google Compute Engine', description: 'Manage Compute Engine VMs via Google Cloud MCP.', category: 'Cloud Infrastructure', domain: 'google.com', mcp_url: 'https://compute.googleapis.com/mcp', auth_type: 'oauth', docs_url: 'https://cloud.google.com/compute' },
+
   { id: 'hive-intelligence', name: 'Hive Intelligence', description: 'Access on-chain crypto and blockchain data via Hive Intelligence.', category: 'Finance', domain: 'hiveintelligence.xyz', mcp_url: 'https://hiveintelligence.xyz/mcp', auth_type: 'oauth', docs_url: 'https://hiveintelligence.xyz/' },
   { id: 'instantdb', name: 'InstantDB', description: 'Manage InstantDB databases and data via InstantDB MCP.', category: 'Databases', domain: 'instantdb.com', mcp_url: 'https://mcp.instantdb.com/mcp', auth_type: 'oauth', docs_url: 'https://www.instantdb.com/docs/mcp' },
   { id: 'jam', name: 'Jam', description: 'Report and manage bugs via Jam.', category: 'Developer Tools', domain: 'jam.dev', mcp_url: 'https://mcp.jam.dev/mcp', auth_type: 'oauth', docs_url: 'https://jam.dev/mcp' },

@@ -29,8 +29,8 @@ const ONE_CLICK_IDS = new Set([
   "adsumo", "granola", "isonavigator", "ahrefs", "alltrails", "aws-marketplace", "coindesk", "crypto-com",
   "elevenlabs", "fellow", "guru", "hostinger", "incident-io", "katto", "polymarketscan", "twelvedata",
   "affiliatespy", "hunter", "indeed", "kleap", "meetkuro", "mailerlite", "memeswap", "openrevenue",
-  "whop", "otter-ai", "audioscrape", "cortex-io", "dodopayments", "google-container", "google-mapstools",
-  "google-compute", "hive-intelligence", "instantdb", "jam", "peek", "turkishtechlab",
+  "whop", "otter-ai", "audioscrape", "cortex-io", "dodopayments",
+  "hive-intelligence", "instantdb", "jam", "peek", "turkishtechlab",
   "embedsocial", "peec", "mem-ai", "floot", "tamg-mcp", "flat-hunt",
 ]);
 const ONE_CLICK = CATALOG.filter((p) => ONE_CLICK_IDS.has(p.id));

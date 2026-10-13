@@ -6,6 +6,7 @@ import BotAvatar from "@/components/bots/BotAvatar";
 import BotPromptBuilder from "@/components/bots/BotPromptBuilder";
 import BotKnowledgeSection from "@/components/bots/BotKnowledgeSection";
 import BotPreview from "@/components/bots/BotPreview";
+import BotConnectorPicker from "@/components/bots/BotConnectorPicker";
 
 const inputCls = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]";
 
@@ -15,7 +16,7 @@ const EMPTY_CONFIG = {
   preferred_workflow: "", response_style: "", output_format: "",
   rules_limitations: "", additional_instructions: "", good_examples: "",
   things_to_avoid: "", ambiguous_handling: "", follow_up_questions: "",
-  main_instructions: "", knowledge_docs: [],
+  main_instructions: "", knowledge_docs: [], connector_ids: [],
 };
 
 export default function BotBuilder() {
@@ -35,13 +36,9 @@ export default function BotBuilder() {
   }, [id]);
 
   const update = (patch) => setConfig(prev => ({ ...prev, ...patch }));
-  const wordCount = (config.description || "").trim().split(/\s+/).filter(Boolean).length;
-  const overLimit = wordCount > 20;
 
   const handleSave = async () => {
     if (!config.name.trim()) { setError("Bot name is required"); return; }
-    if (!config.description.trim()) { setError("Description is required"); return; }
-    if (overLimit) { setError(`Description must be 20 words or fewer (currently ${wordCount})`); return; }
     setSaving(true); setError(null);
     try {
       const res = await base44.functions.invoke("botDirectory", { action: "save", ...config, bot_id: id });
@@ -115,18 +112,8 @@ export default function BotBuilder() {
                     />
                   </div>
                   <div>
-                    <label className="hudby-muted mb-1 flex items-center justify-between text-[11.5px] font-medium">
-                      <span>Description *</span>
-                      <span style={{ color: overLimit ? "rgb(var(--hudby-danger-rgb))" : wordCount > 15 ? "rgb(var(--hudby-warning-rgb))" : "rgb(var(--hudby-muted-rgb))" }}>
-                        {wordCount}/20 words
-                      </span>
-                    </label>
-                    <input
-                      value={config.description}
-                      onChange={(e) => update({ description: e.target.value })}
-                      placeholder="A short, one-sentence description of your bot"
-                      className={inputCls}
-                    />
+                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Connectors</label>
+                    <BotConnectorPicker value={config.connector_ids || []} onChange={(ids) => update({ connector_ids: ids })} />
                   </div>
                   <div>
                     <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Profile image URL (optional)</label>

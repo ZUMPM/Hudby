@@ -3,6 +3,8 @@ import { Send, RotateCcw, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotAvatar from "./BotAvatar";
 import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
+import Favicon from "@/components/connectors/Favicon";
+import { CATALOG } from "@/lib/connectorCatalog";
 
 export default function BotPreview({ config }) {
   const [messages, setMessages] = useState([]);
@@ -87,8 +89,21 @@ export default function BotPreview({ config }) {
           <div className="hudby-text-bright truncate text-[14px] font-semibold">
             {config.name || "Untitled Bot"}
           </div>
-          <div className="hudby-muted truncate text-[11.5px]">
-            {config.description || "No description yet"}
+          <div className="mt-1 flex items-center gap-1.5">
+            {(config.connector_ids || []).length ? (
+              <span className="flex items-center -space-x-1">
+                {(config.connector_ids || []).slice(0, 6).map((id) => {
+                  const p = CATALOG.find((c) => c.id === id);
+                  return p ? (
+                    <span key={id} className="hudby-surface-3 rounded p-0.5 ring-1 ring-[rgb(var(--hudby-border-rgb))]">
+                      <Favicon domain={p.domain} size={14} />
+                    </span>
+                  ) : null;
+                })}
+              </span>
+            ) : (
+              <span className="hudby-muted text-[11.5px] italic">No connectors</span>
+            )}
           </div>
         </div>
         {messages.length > 0 && (

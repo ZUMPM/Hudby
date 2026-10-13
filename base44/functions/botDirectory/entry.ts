@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { validateBotData, toPublicBot } from '../../shared/botUtils.ts';
 
-const PUBLIC_FIELDS = ['name', 'description', 'image_url', 'upvotes', 'downvotes', 'chat_count', 'created_date'];
+const PUBLIC_FIELDS = ['name', 'description', 'image_url', 'connector_ids', 'upvotes', 'downvotes', 'chat_count', 'created_date'];
 
 export default async function(req) {
   try {
@@ -84,7 +84,7 @@ export default async function(req) {
       const bot_id = body.bot_id;
       const payload = {
         name: body.name.trim(),
-        description: body.description.trim(),
+        description: (body.description || '').trim(),
         image_url: body.image_url || '',
         visibility: body.visibility === 'public' ? 'public' : 'private',
         identity_role: body.identity_role || '',
@@ -101,6 +101,7 @@ export default async function(req) {
         follow_up_questions: body.follow_up_questions || '',
         main_instructions: body.main_instructions || '',
         knowledge_docs: Array.isArray(body.knowledge_docs) ? body.knowledge_docs : [],
+        connector_ids: Array.isArray(body.connector_ids) ? body.connector_ids : [],
       };
 
       if (bot_id) {

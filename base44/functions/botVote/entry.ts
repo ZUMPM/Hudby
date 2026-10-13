@@ -1,5 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 
+// One vote per bot per user. Once you've upvoted or downvoted, that's final —
+// no toggling off, no switching to the other option.
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -12,54 +14,30 @@ export default async function(req) {
     if (!bot_id) return Response.json({ error: 'bot_id is required' }, { status: 400 });
     if (vote !== 'up' && vote !== 'down') return Response.json({ error: 'Invalid vote' }, { status: 400 });
 
-    // Fetch the bot
     const botPage = await base44.asServiceRole.entities.Bot.filter({ id: bot_id }, { limit: 1 });
     const bot = botPage.items?.[0];
     if (!bot) return Response.json({ error: 'Bot not found' }, { status: 404 });
     if (bot.visibility !== 'public') return Response.json({ error: 'Bot not found' }, { status: 404 });
 
-    // Owner can't vote on own bot
     if (bot.user_id === user.id) {
       return Response.json({ error: "You can't vote on your own bot" }, { status: 400 });
     }
 
-    // Check existing vote
+    // Already voted? Locked — one action per bot, no take-backs.
     const existingPage = await base44.asServiceRole.entities.BotVote.filter(
       { bot_id, created_by_id: user.id }, { limit: 1 }
     );
-    const existing = existingPage.items?.[0];
-
-    let upDelta = 0, downDelta = 0;
-
-    if (existing) {
-      if (existing.vote === vote) {
-        // Toggle off — remove vote
-        await base44.asServiceRole.entities.BotVote.delete(existing.id);
-        if (vote === 'up') upDelta = -1; else downDelta = -1;
-      } else {
-        // Change vote
-        await base44.asServiceRole.entities.BotVote.update(existing.id, { vote });
-        if (vote === 'up') { upDelta = 1; downDelta = -1; }
-        else { upDelta = -1; downDelta = 1; }
-      }
-    } else {
-      // New vote
-      await base44.asServiceRole.entities.BotVote.create({ bot_id, vote, created_by_id: user.id });
-      if (vote === 'up') upDelta = 1; else downDelta = 1;
+    if (existingPage.items?.length) {
+      return Response.json({ error: 'You have already voted on this bot' }, { status: 400 });
     }
 
-    // Update bot counts
-    await base44.asServiceRole.entities.Bot.update(bot_id, {
-      upvotes: Math.max(0, (bot.upvotes || 0) + upDelta),
-      downvotes: Math.max(0, (bot.downvotes || 0) + downDelta),
-    });
+    await base44.asServiceRole.entities.BotVote.create({ bot_id, vote, created_by_id: user.id });
 
-    return Response.json({
-      success: true,
-      upvotes: Math.max(0, (bot.upvotes || 0) + upDelta),
-      downvotes: Math.max(0, (bot.downvotes || 0) + downDelta),
-      my_vote: existing && existing.vote === vote ? null : vote,
-    });
+    const upvotes = Math.max(0, (bot.upvotes || 0) + (vote === 'up' ? 1 : 0));
+    const downvotes = Math.max(0, (bot.downvotes || 0) + (vote === 'down' ? 1 : 0));
+    await base44.asServiceRole.entities.Bot.update(bot_id, { upvotes, downvotes });
+
+    return Response.json({ success: true, upvotes, downvotes, my_vote: vote });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

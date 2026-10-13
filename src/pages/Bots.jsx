@@ -73,13 +73,13 @@ export default function Bots() {
     <div className="flex h-full flex-col">
       {/* Top bar */}
       <div className="hudby-border flex flex-wrap items-center gap-3 border-b px-5 py-4">
-        <div className="relative min-w-[200px] flex-1">
-          <Search size={16} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="relative w-full sm:w-60 sm:flex-none">
+          <Search size={15} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search bots"
-            className="hudby-text hudby-border hudby-surface-2 w-full rounded-lg border py-2.5 pl-10 pr-3 text-[13.5px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+            className="hudby-text hudby-border hudby-surface-2 w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
           />
         </div>
         <div className="hudby-switcher">
@@ -97,7 +97,7 @@ export default function Bots() {
             );
           })}
         </div>
-        <button onClick={() => navigate("/bots/new")} className="hudby-glass-btn group px-4 py-2.5 text-[13px]">
+        <button onClick={() => navigate("/bots/new")} className="hudby-glass-btn group ml-auto px-4 py-2 text-[13px]">
           <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create bot
         </button>
       </div>

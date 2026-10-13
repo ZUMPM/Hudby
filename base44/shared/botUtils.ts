@@ -4,7 +4,7 @@ export const MAX_DESCRIPTION_WORDS = 20;
 
 // Fields returned in public directory queries (never expose prompt config or knowledge).
 export const PUBLIC_BOT_FIELDS = [
-  'id', 'name', 'description', 'image_url', 'visibility',
+  'id', 'name', 'description', 'image_url', 'visibility', 'connector_ids',
   'upvotes', 'downvotes', 'chat_count', 'created_date', 'updated_date', 'created_by_id',
 ];
 
@@ -14,9 +14,6 @@ export function countWords(text: string): number {
 
 export function validateBotData(data: any): string | null {
   if (!data.name?.trim()) return 'Bot name is required';
-  if (!data.description?.trim()) return 'Description is required';
-  const words = countWords(data.description);
-  if (words > MAX_DESCRIPTION_WORDS) return `Description must be ${MAX_DESCRIPTION_WORDS} words or fewer (currently ${words})`;
   return null;
 }
 

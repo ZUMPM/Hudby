@@ -13,8 +13,7 @@
     },
     "description": {
       "type": "string",
-      "description": "Short description (max 20 words)",
-      "required": true
+      "description": "Short description (optional, not shown on cards)"
     },
     "image_url": {
       "type": "string",
@@ -27,6 +26,14 @@
         "private"
       ],
       "default": "private"
+    },
+    "connector_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Catalog provider IDs this bot is associated with (shown as favicons on the card)"
     },
     "identity_role": {
       "type": "string"
@@ -117,7 +124,6 @@
   },
   "required": [
     "name",
-    "description",
     "user_id"
   ],
   "rls": {
