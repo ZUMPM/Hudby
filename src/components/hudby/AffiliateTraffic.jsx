@@ -1,4 +1,4 @@
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Smartphone, Tablet, Monitor, Globe, Users, MousePointerClick } from "lucide-react";
 
 const flagEmoji = (code) => {
@@ -32,7 +32,7 @@ export default function AffiliateTraffic({ traffic, signups }) {
   const deviceIcon = { mobile: Smartphone, tablet: Tablet, desktop: Monitor };
 
   return (
-    <div className="mt-5 space-y-5">
+    <div className="mt-4 space-y-4">
       {/* Summary */}
       <div className="grid grid-cols-2 gap-2.5">
         <Summary icon={<MousePointerClick size={15} />} label="Total clicks" value={t.total_clicks || 0} />
@@ -42,16 +42,10 @@ export default function AffiliateTraffic({ traffic, signups }) {
       {/* Traffic chart */}
       <div>
         <p className="hudby-muted mb-2 text-[11px] font-medium uppercase tracking-wider">Traffic (last 30 days)</p>
-        <div className="hudby-border hudby-surface-2 rounded-xl border p-3" style={{ height: 180 }}>
+        <div className="hudby-border hudby-surface-2 rounded-xl border p-3" style={{ height: 150 }}>
           {byDay.length ? (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={byDay} margin={{ top: 6, right: 6, left: -22, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="affGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="rgb(var(--hudby-accent-rgb))" stopOpacity={0.5} />
-                    <stop offset="100%" stopColor="rgb(var(--hudby-accent-rgb))" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
+              <LineChart data={byDay} margin={{ top: 6, right: 6, left: -22, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(var(--hudby-border-rgb),0.4)" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: "rgb(var(--hudby-muted-rgb))" }} tickLine={false} axisLine={false} minTickGap={20} />
                 <YAxis tick={{ fontSize: 10, fill: "rgb(var(--hudby-muted-rgb))" }} tickLine={false} axisLine={false} allowDecimals={false} />
@@ -60,8 +54,8 @@ export default function AffiliateTraffic({ traffic, signups }) {
                   labelStyle={{ color: "rgb(var(--hudby-muted-rgb))" }}
                   itemStyle={{ color: "rgb(var(--hudby-text-bright-rgb))" }}
                 />
-                <Area type="monotone" dataKey="count" stroke="rgb(var(--hudby-accent-rgb))" strokeWidth={2} fill="url(#affGrad)" name="Clicks" />
-              </AreaChart>
+                <Line type="monotone" dataKey="count" stroke="rgb(var(--hudby-accent-rgb))" strokeWidth={2} dot={false} name="Clicks" />
+              </LineChart>
             </ResponsiveContainer>
           ) : (
             <Empty label="No traffic yet" />
@@ -72,7 +66,7 @@ export default function AffiliateTraffic({ traffic, signups }) {
       {/* Countries */}
       <div>
         <p className="hudby-muted mb-2 text-[11px] font-medium uppercase tracking-wider">Countries</p>
-        <div className="hudby-border hudby-surface-2 hudby-scroll max-h-[200px] overflow-y-auto rounded-xl border p-2 space-y-1.5">
+        <div className="hudby-border hudby-surface-2 rounded-xl border p-2 space-y-1.5">
           {byCountry.length ? byCountry.map((c) => (
             <div key={c.code || "unknown"} className="flex items-center gap-2 px-1.5">
               <span className="text-[16px] leading-none">{flagEmoji(c.code)}</span>

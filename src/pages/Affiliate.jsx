@@ -78,7 +78,7 @@ export default function Affiliate() {
   }
 
   return (
-    <div className="hudby-bg relative flex h-full flex-col items-center justify-center overflow-hidden px-5">
+    <div className="hudby-bg hudby-scroll relative flex h-full flex-col items-center overflow-y-auto px-5 py-8">
       <div className="pointer-events-none absolute -top-40 right-[-10%] h-[420px] w-[420px] rounded-full blur-[120px]" style={{ background: "rgba(var(--hudby-accent-rgb),0.18)" }} />
       <div className="pointer-events-none absolute -bottom-40 left-[-10%] h-[380px] w-[380px] rounded-full blur-[120px]" style={{ background: "rgba(var(--hudby-accent-deep-rgb),0.14)" }} />
 
@@ -118,7 +118,7 @@ export default function Affiliate() {
 
         {view === "portal" && portal && (
           <motion.div key="portal" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="relative z-10 w-full max-w-xl">
-            <div className="hudby-surface hudby-hairline mx-auto flex flex-col rounded-3xl border px-7 py-7 shadow-2xl">
+            <div className="hudby-surface hudby-hairline mx-auto flex flex-col rounded-3xl border px-6 py-5 shadow-2xl">
               {/* Welcome */}
               <div className="flex items-center gap-3">
                 {portal.user?.picture ? (
@@ -133,7 +133,7 @@ export default function Affiliate() {
                   <p className="hudby-muted text-[12px]">Welcome to the affiliate program</p>
                 </div>
                 <button onClick={handleLogout} className="hudby-muted hover:hudby-text hudby-border hudby-surface-3 ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors">
-                  <LogOut size={12} /> Sign out
+                  <LogOut size={12} /> Sign out of Whop
                 </button>
               </div>
 
@@ -144,7 +144,7 @@ export default function Affiliate() {
               <AffiliateTraffic traffic={portal.traffic} signups={portal.signups} />
 
               {/* Conversion nudge */}
-              <div className="mt-5 rounded-xl border p-3.5" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)", background: "rgba(var(--hudby-accent-rgb),0.06)" }}>
+              <div className="mt-4 rounded-xl border p-3" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)", background: "rgba(var(--hudby-accent-rgb),0.06)" }}>
                 <p className="hudby-text text-[12.5px] leading-relaxed">
                   <span className="hudby-text-bright font-semibold">Want to see how many converted?</span> Check your affiliate dashboard on Whop for conversions and payouts.
                 </p>
