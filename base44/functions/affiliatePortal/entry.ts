@@ -144,45 +144,31 @@ export default async function (req: Request): Promise<Response> {
       let stats: any = affiliate;
       try { stats = await whopGet(`/affiliates/${affiliate.id}`, apiKey); } catch {}
 
-      // 6. Collect external (Whop) referral links: override direct links + one per product + storefront fallback.
-      const rawLinks: { url: string; label: string }[] = [];
-      const seen = new Set<string>();
-      const affUsername = whopUser.preferred_username || "";
-      for (const o of overrides) {
-        const url = o.checkout_direct_link || o.product_direct_link;
-        if (url && !seen.has(url)) {
-          seen.add(url);
-          rawLinks.push({ url, label: o.product_id ? "Product referral link" : "Your referral link" });
-        }
-      }
-      // One referral link per product in the account's affiliate program (whop.com/p/<route>?a=<username>).
-      try {
-        const prodList = await whopGet("/products?per_page=100", apiKey);
-        for (const p of asArray(prodList)) {
-          if (p.route) {
-            const url = `https://whop.com/p/${p.route}?a=${encodeURIComponent(affUsername)}`;
-            if (!seen.has(url)) {
-              seen.add(url);
-              rawLinks.push({ url, label: p.title || p.route });
-            }
-          }
-        }
-      } catch {}
-      // Storefront referral link fallback when no product/override links exist.
-      if (!rawLinks.length && account.route) {
-        rawLinks.push({ url: `https://whop.com/${account.route}?a=${encodeURIComponent(affUsername)}`, label: "Your referral link" });
-      }
-
-      // 7. Upsert short links for each external Whop link — /r/<code> redirects to the Whop link and counts clicks.
+      // 6. Build the affiliate's referral link from the admin-configured base + their Whop username.
       const base44 = createClientFromRequest(req);
-      const links: any[] = [];
-      for (const l of rawLinks) {
-        const page = await base44.asServiceRole.entities.AffiliateLink.filter({ user_id: userId, whop_url: l.url }, { limit: 1 });
+      let config: any = { base_referral_url: "", dashboard_url: "", payouts_url: "" };
+      try {
+        const cfgPage = await base44.asServiceRole.entities.AffiliateConfig.filter({}, { limit: 1 });
+        if (cfgPage.items?.[0]) config = { ...config, ...cfgPage.items[0] };
+      } catch {}
+
+      const affUsername = whopUser.preferred_username || "";
+      const baseRef = (config.base_referral_url || "").replace(/\/+$/, "");
+      const referralUrl = baseRef && affUsername ? `${baseRef}/${affUsername}` : "";
+
+      // 7. Upsert a single short link for the referral URL — keep the same code, update the destination if the username changes.
+      let referralLink: any = null;
+      if (referralUrl) {
+        const page = await base44.asServiceRole.entities.AffiliateLink.filter({ user_id: userId, link_type: "referral" }, { limit: 1 });
         let rec: any = page.items?.[0];
-        if (!rec) {
-          rec = await base44.asServiceRole.entities.AffiliateLink.create({ user_id: userId, code: randomCode(), whop_url: l.url, label: l.label, account_id: accountId, clicks: 0 });
+        if (rec) {
+          if (rec.whop_url !== referralUrl) {
+            rec = await base44.asServiceRole.entities.AffiliateLink.update(rec.id, { whop_url: referralUrl, label: "Your referral link" });
+          }
+        } else {
+          rec = await base44.asServiceRole.entities.AffiliateLink.create({ user_id: userId, code: randomCode(), whop_url: referralUrl, label: "Your referral link", link_type: "referral", account_id: accountId, clicks: 0 });
         }
-        links.push({ label: l.label, whop_url: l.url, code: rec.code, clicks: rec.clicks || 0 });
+        referralLink = { code: rec.code, whop_url: rec.whop_url, clicks: rec.clicks || 0 };
       }
 
       const earnings = parseMoney(stats.total_referral_earnings_usd);
@@ -200,11 +186,12 @@ export default async function (req: Request): Promise<Response> {
           total_revenue_usd: parseMoney(stats.total_revenue_usd),
           customer_retention_rate: stats.customer_retention_rate || "0",
           customer_retention_rate_ninety_days: stats.customer_retention_rate_ninety_days || "0",
-          total_overrides_count: stats.total_overrides_count || 0,
         },
         earnings,
         commission: 50,
-        links,
+        referral_link: referralLink,
+        dashboard_url: config.dashboard_url || "",
+        payouts_url: config.payouts_url || "",
       });
     }
 
@@ -217,21 +204,6 @@ export default async function (req: Request): Promise<Response> {
       if (!link) return Response.json({ error: "Link not found." }, { status: 404 });
       try { await base44.asServiceRole.entities.AffiliateLink.updateMany({ code }, { $inc: { clicks: 1 }, $currentDate: { last_clicked_at: true } }); } catch {}
       return Response.json({ whop_url: link.whop_url });
-    }
-
-    if (action === "get_payouts") {
-      const accessToken = body.access_token;
-      if (!accessToken) return Response.json({ error: "Missing access token." }, { status: 400 });
-      const data = await whopGet("/payouts?per_page=50", accessToken);
-      const payouts = asArray(data).map((p: any) => ({
-        id: p.id,
-        amount: Number(p.amount ?? p.gross_amount ?? 0),
-        status: p.status,
-        created_at: p.created_at,
-        currency: (p.currency || "usd").toLowerCase(),
-        method: p.payout_method?.type || p.payout_method?.label || p.method || "",
-      }));
-      return Response.json({ payouts });
     }
 
     return Response.json({ error: `Unknown action: ${action}` }, { status: 400 });

@@ -17,6 +17,15 @@
     "label": {
       "type": "string"
     },
+    "link_type": {
+      "type": "string",
+      "enum": [
+        "referral",
+        "product"
+      ],
+      "default": "product",
+      "description": "referral = the admin-configured primary referral link; product = a per-product link"
+    },
     "clicks": {
       "type": "number",
       "default": 0,

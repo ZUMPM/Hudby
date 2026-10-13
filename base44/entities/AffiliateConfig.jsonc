@@ -1,0 +1,41 @@
+{
+  "name": "AffiliateConfig",
+  "type": "object",
+  "properties": {
+    "base_referral_url": {
+      "type": "string",
+      "description": "Base referral link; the affiliate's Whop username is appended to the end"
+    },
+    "dashboard_url": {
+      "type": "string",
+      "description": "Whop affiliate dashboard URL (opens in a new tab)"
+    },
+    "payouts_url": {
+      "type": "string",
+      "description": "Whop payouts/withdraw URL (opens in a new tab)"
+    }
+  },
+  "required": [],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
