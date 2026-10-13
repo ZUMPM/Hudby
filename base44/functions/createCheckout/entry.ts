@@ -25,19 +25,21 @@ async function whopFetch(path, options = {}) {
   return data;
 }
 
-// Find or create the "Hudby Refill" product
+// ─────────────────────────────────────────────────────────────────────────────
+// Product: there is only ONE product — "Hudby Refill". Every pricing plan
+// (one-time, weekly, monthly, annual, any amount) lives under this single
+// product. Never create a new product per checkout link.
+// ─────────────────────────────────────────────────────────────────────────────
 async function getOrCreateProduct() {
-  // List existing products
   const list = await whopFetch('/products?per_page=100');
   const existing = (list.data || []).find(
     (p) => p.title === PRODUCT_TITLE || p.name === PRODUCT_TITLE
   );
   if (existing) return existing;
 
-  // Create new product — needs company_id from first listed product or API
+  // Create the product under the same company/account as existing products
   let companyId = list.data?.[0]?.company_id;
   if (!companyId) {
-    // Try to get company info from the API key
     const me = await whopFetch('/me').catch(() => null);
     companyId = me?.company_id || me?.id;
   }
@@ -53,6 +55,33 @@ async function getOrCreateProduct() {
   return created;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Plan reuse: before creating a new plan, check if an existing plan under
+// the same product already matches this price + billing period. This keeps
+// the Whop dashboard clean — one plan per unique price/frequency combo,
+// not a new plan for every checkout.
+// ─────────────────────────────────────────────────────────────────────────────
+async function findExistingPlan(productId, freqConfig, amountDollars) {
+  try {
+    const list = await whopFetch(`/plans?product_id=${productId}&per_page=100`);
+    const plans = list.data || [];
+    const isRenewal = !!freqConfig.billing_period;
+    return plans.find((p) => {
+      // Filter to plans belonging to this product
+      const pProductId = p.product_id || p.product?.id;
+      if (pProductId && pProductId !== productId) return false;
+      const bp = p.billing_period ?? null;
+      if (isRenewal) {
+        return bp === freqConfig.billing_period && Number(p.renewal_price) === amountDollars;
+      }
+      return bp === null && Number(p.initial_price) === amountDollars;
+    });
+  } catch {
+    // If the plans endpoint is unavailable, fall back to creating a new plan
+    return null;
+  }
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -63,7 +92,7 @@ export default async function(req) {
     const amountDollars = parseFloat(body.amount);
     const frequency = body.frequency || 'one_time';
 
-    // --- Validate amount ($1 – $2,000) ---
+    // --- Validate amount ($5 – $2,000) ---
     if (isNaN(amountDollars) || amountDollars < 5 || amountDollars > 2000) {
       return Response.json({ error: 'Amount must be between $5 and $2,000' }, { status: 400 });
     }
@@ -77,6 +106,7 @@ export default async function(req) {
     const creditCents = amountCents; // $1 = 1 credit = 100 cents
 
     // --- Check for an existing pending Payment with same amount + frequency ---
+    // Reuse the checkout URL so we don't create duplicate Whop checkout links.
     const existingPage = await base44.asServiceRole.entities.Payment.filter(
       {
         user_id: user.id,
@@ -97,30 +127,23 @@ export default async function(req) {
       });
     }
 
-    // --- Create Whop checkout configuration ---
+    // --- Get or create the single "Hudby Refill" product ---
     const product = await getOrCreateProduct();
     const productId = product.id;
+    const accountId = product.company_id || product.account?.id;
 
-    const planPayload = {
-      product_id: productId,
-      currency: 'usd',
-      plan_type: freqConfig.billing_period ? 'renewal' : 'one_time',
-      title: freqConfig.billing_period
-        ? `Hudby ${freqConfig.label} $${amountDollars.toFixed(2)}`
-        : `Hudby $${amountDollars.toFixed(2)}`,
-      force_create_new_plan: true,
-      // For renewal plans: initial_price=0 so the customer only pays the
-      // renewal_price at checkout (not initial + first renewal = 2×).
-      // For one-time plans: initial_price is the full charge.
-      ...(freqConfig.billing_period
-        ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars, initial_price: 0 }
-        : { initial_price: amountDollars }),
-    };
+    // --- Try to reuse an existing plan matching this price + frequency ---
+    const existingPlan = await findExistingPlan(productId, freqConfig, amountDollars);
 
-    const checkoutConfig = await whopFetch('/checkout_configurations', {
-      method: 'POST',
-      body: JSON.stringify({
-        plan: planPayload,
+    let checkoutConfigPayload;
+    let planId;
+
+    if (existingPlan) {
+      // ✅ Reuse the existing plan — no new plan created in Whop
+      planId = existingPlan.id;
+      checkoutConfigPayload = {
+        plan_id: planId,
+        account_id: accountId,
         mode: 'payment',
         metadata: {
           user_id: user.id,
@@ -130,7 +153,43 @@ export default async function(req) {
           frequency,
         },
         redirect_url: `${APP_URL}/billing?status=success`,
-      }),
+      };
+    } else {
+      // No matching plan — create a new one inline under the same product
+      const planTitle = freqConfig.billing_period
+        ? `Hudby ${freqConfig.label} $${amountDollars.toFixed(2)}`
+        : `Hudby $${amountDollars.toFixed(2)}`;
+
+      checkoutConfigPayload = {
+        plan: {
+          product_id: productId,
+          currency: 'usd',
+          plan_type: freqConfig.billing_period ? 'renewal' : 'one_time',
+          title: planTitle,
+          force_create_new_plan: true,
+          // For renewal plans: initial_price=0 so the customer only pays the
+          // renewal_price at checkout (not initial + first renewal = 2×).
+          // For one-time plans: initial_price is the full charge.
+          ...(freqConfig.billing_period
+            ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars, initial_price: 0 }
+            : { initial_price: amountDollars }),
+        },
+        mode: 'payment',
+        metadata: {
+          user_id: user.id,
+          email: user.email,
+          amount_cents: String(amountCents),
+          credit_cents: String(creditCents),
+          frequency,
+        },
+        redirect_url: `${APP_URL}/billing?status=success`,
+      };
+    }
+
+    // --- Create Whop checkout configuration ---
+    const checkoutConfig = await whopFetch('/checkout_configurations', {
+      method: 'POST',
+      body: JSON.stringify(checkoutConfigPayload),
     });
 
     const checkoutUrlRaw = checkoutConfig.purchase_url || checkoutConfig.url || checkoutConfig.checkout_url;
@@ -139,14 +198,19 @@ export default async function(req) {
     }
 
     // Prefill and lock the email field so the customer can't change it.
-    // The user is already authenticated in Hudby, so we use their exact email.
     // Per Whop docs: ?email=<email>&email.disabled=1 fills and locks the field.
     const checkoutUrlObj = new URL(checkoutUrlRaw);
     checkoutUrlObj.searchParams.set('email', user.email);
     checkoutUrlObj.searchParams.set('email.disabled', '1');
     const checkoutUrl = checkoutUrlObj.toString();
 
+    // Capture the plan ID from the response if we created a new one inline
+    if (!planId) {
+      planId = checkoutConfig.plan?.id || checkoutConfig.plan_id || '';
+    }
+
     // --- Create Payment record (service role — create is admin-only) ---
+    // provider_order_id = checkout configuration ID — the webhook matches on this.
     const payment = await base44.asServiceRole.entities.Payment.create({
       user_id: user.id,
       amount_cents: amountCents,
@@ -154,9 +218,9 @@ export default async function(req) {
       status: 'pending',
       provider: 'whop',
       checkout_url: checkoutUrl,
-      provider_order_id: checkoutConfig.id || checkoutConfig.plan_id,
+      provider_order_id: checkoutConfig.id,
       idempotency_key: `${user.id}-${amountCents}-${frequency}-${Date.now()}`,
-      metadata: { frequency },
+      metadata: { frequency, plan_id: planId },
     });
 
     return Response.json({
@@ -165,6 +229,7 @@ export default async function(req) {
       amount_cents: amountCents,
       credit_cents: creditCents,
       frequency,
+      plan_id: planId,
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

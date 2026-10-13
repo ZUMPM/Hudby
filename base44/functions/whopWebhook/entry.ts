@@ -91,8 +91,10 @@ async function getOrCreateWallet(base44, userId) {
   return wallet;
 }
 
-// Award credits to a user's wallet
-async function awardCredits(base44, userId, creditCents, paymentId, description) {
+// Award credits to a user's wallet.
+// `checkoutConfigurationId` is the Whop checkout configuration ID — we match
+// the Payment record on this (provider_order_id), falling back to user + amount.
+async function awardCredits(base44, userId, creditCents, paymentId, description, checkoutConfigurationId) {
   // Idempotency check
   if (await isAlreadyProcessed(base44, paymentId)) {
     return { already_processed: true };
@@ -118,9 +120,10 @@ async function awardCredits(base44, userId, creditCents, paymentId, description)
     balance_after: newBalance,
   });
 
-  // Update the Payment record if it exists — try checkout config ID first,
-  // then fall back to matching by user + amount + pending status.
-  const cfgId = data?.checkout_configuration_id || paymentId;
+  // Update the Payment record if it exists — try checkout config ID first
+  // (that's what we store in provider_order_id), then fall back to matching
+  // by user + amount + pending status.
+  const cfgId = checkoutConfigurationId || paymentId;
   let payPage = await base44.asServiceRole.entities.Payment.filter(
     { provider_order_id: cfgId },
     { limit: 1 }
@@ -200,7 +203,8 @@ export default async function(req) {
           userId,
           creditCents,
           paymentId,
-          `Whop top-up — ${creditCents / 100} credits`
+          `Whop top-up — ${creditCents / 100} credits`,
+          data.checkout_configuration_id
         );
 
         console.log('[whopWebhook] payment.succeeded processed', { paymentId, userId, creditCents, result });
