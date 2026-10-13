@@ -9,6 +9,11 @@
       "type": "string",
       "description": "Preferred default model ID"
     },
+    "language": {
+      "type": "string",
+      "description": "Preferred response language (display name, e.g. 'Spanish'). Empty = Auto.",
+      "default": ""
+    },
     "theme": {
       "type": "string",
       "enum": [

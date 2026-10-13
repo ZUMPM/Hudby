@@ -12,6 +12,7 @@ import ChatSidebar from "@/components/hudby/ChatSidebar";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
+import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 
 const SYSTEM_PROMPT =
   "You are Hudby, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
@@ -33,6 +34,7 @@ export default function Chat() {
   const [botContext, setBotContext] = useState(null);
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
+  const [language, setLanguage] = useState(getLanguage());
   const location = useLocation();
   const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
@@ -65,6 +67,8 @@ export default function Chat() {
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [activeMessages, streaming, busy]);
+
+  useEffect(() => { loadLanguage(); return subscribeLanguage(setLanguage); }, []);
 
   useEffect(() => {
     if (!botParam) { setBotContext(null); return; }
@@ -168,7 +172,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -230,7 +234,7 @@ export default function Chat() {
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;

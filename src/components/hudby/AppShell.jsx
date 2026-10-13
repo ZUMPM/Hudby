@@ -20,20 +20,25 @@ import {
   Gift,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
+import LanguageSwitcher from "./LanguageSwitcher";
 import { useTheme } from "./ThemeProvider";
 import { base44 } from "@/api/base44Client";
 
-const navItems = [
+const mainNav = [
   { to: "/chat", label: "Chat", icon: MessageSquare },
   { to: "/code", label: "Code", icon: Code2 },
   { to: "/bots", label: "Bots", icon: Bot },
   { to: "/connectors", label: "Connectors", icon: Plug },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
-  { to: "/billing", label: "Billing", icon: Wallet },
+  { to: "/admin", label: "Admin", icon: Users, adminOnly: true },
+];
+
+// Account functions live in a box at the bottom, above the user profile.
+const accountNav = [
+  { to: "/billing", label: "Billing", icon: Wallet, button: true },
   { to: "/affiliate", label: "Affiliate", icon: Gift },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/docs", label: "Docs", icon: BookOpen },
-  { to: "/admin", label: "Admin", icon: Users, adminOnly: true },
 ];
 
 export default function AppShell({ children }) {
@@ -133,7 +138,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
 
       {/* Nav */}
       <nav className="flex-1 space-y-1 px-2.5 pt-4">
-        {navItems.filter((it) => !it.adminOnly || user?.role === "admin").map((it) => (
+        {mainNav.filter((it) => !it.adminOnly || user?.role === "admin").map((it) => (
           <NavLink
             key={it.to}
             to={it.to}
@@ -161,8 +166,85 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
         ))}
       </nav>
 
-      {/* User + theme */}
-      <div className="hudby-border border-t px-2.5 py-3">
+      {/* Account + user */}
+      <div className="hudby-border border-t px-2.5 py-2.5">
+        <div className="hudby-surface-2 hudby-border mb-2 space-y-1 rounded-xl border p-1.5">
+          {collapsed ? (
+            <>
+              <LanguageSwitcher collapsed />
+              <button
+                onClick={toggleTheme}
+                className="hudby-muted hover:hudby-text hudby-surface-3 hudby-border flex h-8 w-full items-center justify-center rounded-lg border transition-colors"
+                title="Theme"
+              >
+                {theme === "dark" ? <Moon size={14} /> : <Sun size={14} />}
+              </button>
+              <NavLink
+                to="/billing"
+                className="hudby-glass-btn flex h-8 w-full items-center justify-center px-0 py-0"
+                title="Billing"
+              >
+                <Wallet size={14} />
+              </NavLink>
+              {accountNav.filter((it) => !it.button).map((it) => (
+                <NavLink
+                  key={it.to}
+                  to={it.to}
+                  className={({ isActive }) =>
+                    `flex h-8 w-full items-center justify-center rounded-lg transition-colors ${
+                      isActive ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
+                    }`
+                  }
+                  title={it.label}
+                >
+                  {({ isActive }) => (
+                    <it.icon size={14} style={isActive ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
+                  )}
+                </NavLink>
+              ))}
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1">
+                  <LanguageSwitcher />
+                </div>
+                <button
+                  onClick={toggleTheme}
+                  className="hudby-muted hover:hudby-text hudby-surface-3 hudby-border flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors"
+                  title="Theme"
+                >
+                  {theme === "dark" ? <Moon size={14} /> : <Sun size={14} />}
+                </button>
+              </div>
+              <NavLink
+                to="/billing"
+                className="hudby-glass-btn flex w-full items-center justify-center gap-1.5 px-3 py-2 text-[12.5px]"
+              >
+                <Wallet size={14} /> <span>Billing</span>
+              </NavLink>
+              {accountNav.filter((it) => !it.button).map((it) => (
+                <NavLink
+                  key={it.to}
+                  to={it.to}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition-colors ${
+                      isActive ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <it.icon size={14} style={isActive ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
+                      <span>{it.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </>
+          )}
+        </div>
+
         <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold text-white"
             style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>

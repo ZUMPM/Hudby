@@ -118,6 +118,12 @@ export default async function(req) {
       messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
 
+    // --- Language preference: reply in the user's chosen language ---
+    const language = body.language || '';
+    if (language && language !== 'Auto') {
+      messages = withSystem(messages, `Always respond in ${language}. The user may write in any language, but you must reply in ${language}.`);
+    }
+
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
