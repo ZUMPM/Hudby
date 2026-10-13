@@ -7,7 +7,7 @@ import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
-import { C } from "./codePalette";
+import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 export default function CodeChatPanel({
@@ -18,6 +18,7 @@ export default function CodeChatPanel({
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
+  const C = useChatPalette();
 
   const githubConnected = !!connections?.github;
   const hostingConnected = !!connections?.[selectedHosting];
@@ -134,7 +135,7 @@ export default function CodeChatPanel({
               placeholder={canBuild ? "Describe what you want to build..." : "Connect services to start building..."}
               rows={3}
               disabled={busy || !canBuild}
-              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[#7b7585] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               style={{ maxHeight: "200px", color: C.text }}
             />
             {busy ? (

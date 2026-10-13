@@ -2,11 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link as LinkIcon } from "lucide-react";
 import LinkProjectsManager from "./LinkProjectsManager";
+import { useChatPalette } from "./chatPalette";
 
-const C = {
-  bg: "#16131c", border: "#2c2738", borderLit: "#3d3550",
-  text: "#e0dce8", muted: "#7b7585", sparkle: "#a695c5", icon: "#8b839b",
-};
+// Palette provided by useChatPalette() below.
 
 // Composer popup for managing link projects. Highlights purple when any
 // link is enabled, and surfaces enabled URLs up to the chat as reference context.
@@ -15,6 +13,7 @@ export default function LinkPicker({ onEnabledUrlsChange }) {
   const [count, setCount] = useState(0);
   const ref = useRef(null);
   const active = count > 0;
+  const C = useChatPalette();
 
   useEffect(() => {
     const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };

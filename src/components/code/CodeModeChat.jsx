@@ -5,7 +5,7 @@ import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import CodeModelPicker from "./CodeModelPicker";
 import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
-import { C } from "./codePalette";
+import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
@@ -13,6 +13,7 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, activeConnectors, onToggleConnector }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
+  const C = useChatPalette();
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -105,7 +106,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
               placeholder="Describe what you want to build..."
               rows={3}
               disabled={busy}
-              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[#7b7585] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               style={{ maxHeight: "200px", color: C.text }}
             />
             {busy ? (

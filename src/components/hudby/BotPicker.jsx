@@ -3,12 +3,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Bot as BotIcon, Check, X, Loader2, Search } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotAvatar from "@/components/bots/BotAvatar";
+import { useChatPalette } from "./chatPalette";
 
-const C = {
-  bg: "#16131c", border: "#2c2738", borderLit: "#3d3550",
-  text: "#e0dce8", muted: "#7b7585", sparkle: "#a695c5",
-  icon: "#8b839b", iconActive: "#a695c5",
-};
+// Palette provided by useChatPalette() below.
 
 // Bot picker for the chat composer. Created = your own bots; Discover = public directory.
 // Selecting a bot routes the conversation through that bot's persona; unselecting reverts.
@@ -21,6 +18,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
   const [meId, setMeId] = useState(null);
   const ref = useRef(null);
   const active = !!botContext;
+  const C = useChatPalette();
 
   useEffect(() => {
     base44.auth.me().then((u) => setMeId(u?.id || null)).catch(() => setMeId(null));

@@ -1,13 +1,13 @@
 import { motion, AnimatePresence } from "framer-motion";
 import Favicon from "@/components/connectors/Favicon";
+import { useChatPalette } from "./chatPalette";
 
-const C = {
-  bg: "#16131c", border: "#2c2738", text: "#e0dce8", muted: "#7b7585", sparkle: "#a695c5",
-};
+// Palette provided by useChatPalette() below.
 
 // Autocomplete dropdown for connector mentions. Shown when the user types / or @
 // in the chat composer. Renders connected connectors filtered by the query.
 export default function ConnectorMentionDropdown({ items, activeIndex, onSelect, onHover }) {
+  const C = useChatPalette();
   return (
     <AnimatePresence>
       {items.length > 0 && (

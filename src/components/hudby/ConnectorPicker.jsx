@@ -4,12 +4,9 @@ import { Link } from "react-router-dom";
 import { Plug, Check, ArrowRight, Loader2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import Favicon from "@/components/connectors/Favicon";
+import { useChatPalette } from "./chatPalette";
 
-const C = {
-  bg: "#16131c", border: "#2c2738", borderLit: "#3d3550",
-  text: "#e0dce8", muted: "#7b7585", sparkle: "#a695c5",
-  icon: "#8b839b", iconActive: "#a695c5",
-};
+// Palette provided by useChatPalette() below.
 
 // Plug toggle for the chat composer. Lists the user's connected connectors with
 // on/off switches; toggled-on connectors are passed to the AI for that message.
@@ -20,6 +17,7 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
   const [loading, setLoading] = useState(true);
   const ref = useRef(null);
   const active = !!activeConnectors && activeConnectors.size > 0;
+  const C = useChatPalette();
 
   const load = async () => {
     setLoading(true);
