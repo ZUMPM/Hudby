@@ -118,11 +118,19 @@ async function awardCredits(base44, userId, creditCents, paymentId, description)
     balance_after: newBalance,
   });
 
-  // Update the Payment record if it exists
-  const payPage = await base44.asServiceRole.entities.Payment.filter(
-    { provider_order_id: paymentId },
+  // Update the Payment record if it exists — try checkout config ID first,
+  // then fall back to matching by user + amount + pending status.
+  const cfgId = data?.checkout_configuration_id || paymentId;
+  let payPage = await base44.asServiceRole.entities.Payment.filter(
+    { provider_order_id: cfgId },
     { limit: 1 }
   );
+  if (!payPage.items?.[0]) {
+    payPage = await base44.asServiceRole.entities.Payment.filter(
+      { user_id: userId, amount_cents: creditCents, status: 'pending' },
+      { sort: '-created_date', limit: 1 }
+    );
+  }
   if (payPage.items?.[0]) {
     await base44.asServiceRole.entities.Payment.update(payPage.items[0].id, {
       status: 'succeeded',
@@ -159,13 +167,31 @@ export default async function(req) {
     switch (type) {
       case 'payment.succeeded': {
         const metadata = data.metadata || {};
-        const userId = metadata.user_id;
-        const creditCents = parseInt(metadata.credit_cents || '0', 10);
-        const email = metadata.email;
+        let userId = metadata.user_id;
+        let creditCents = parseInt(metadata.credit_cents || '0', 10);
         const paymentId = data.id;
 
+        // Fallback for subscription renewals where metadata may not be passed:
+        // look up the user by the customer's email and derive credits from the amount.
+        if (!userId || !creditCents) {
+          const customerEmail = data.customer?.email || data.customer_email || '';
+          const amountCents = data.amount || 0;
+          if (customerEmail && amountCents > 0) {
+            const userPage = await base44.asServiceRole.entities.User.filter(
+              { email: customerEmail },
+              { limit: 1 }
+            );
+            const userRecord = userPage.items?.[0];
+            if (userRecord) {
+              userId = userRecord.id;
+              creditCents = amountCents; // $1 = 1 credit = 100 cents
+              console.log('[whopWebhook] metadata fallback used', { paymentId, customerEmail, userId, creditCents });
+            }
+          }
+        }
+
         if (!userId || !creditCents || !paymentId) {
-          console.error('[whopWebhook] Missing metadata for payment.succeeded', { paymentId, metadata });
+          console.error('[whopWebhook] Missing metadata for payment.succeeded', { paymentId, metadata, customer: data.customer });
           return Response.json({ error: 'Missing metadata' }, { status: 400 });
         }
 

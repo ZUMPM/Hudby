@@ -77,7 +77,7 @@ export default function Billing() {
 
   const amountNum = parseFloat(amount) || 0;
   const credits = amountNum;
-  const valid = amountNum >= 1 && amountNum <= 2000;
+  const valid = amountNum >= 5 && amountNum <= 2000;
 
   const handleCheckout = async () => {
     if (!valid || checkoutLoading) return;
@@ -176,7 +176,7 @@ export default function Billing() {
                     <span className="hudby-muted text-[15px] font-medium">$</span>
                     <input
                       type="number"
-                      min="1"
+                      min="5"
                       max="2000"
                       step="0.01"
                       value={amount}

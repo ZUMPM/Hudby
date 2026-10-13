@@ -31,7 +31,7 @@ export const STRINGS = {
   "chat.approved": "— approved",
   "chat.denied": "— denied",
 
-  "composer.disclaimer": "Echo AI can make mistakes. Verify important information.",
+  "composer.disclaimer": "Hudby can make mistakes. Verify important information.",
   "model.flash.desc": "Fast & balanced for everyday tasks",
   "model.pro.desc": "Most capable, deeper reasoning",
 
@@ -117,7 +117,7 @@ export const STRINGS = {
   "billing.frequency": "Frequency",
   "billing.checkout": "Checkout",
   "billing.creatingCheckout": "Creating checkout...",
-  "billing.amountError": "Amount must be between $1 and $2,000",
+  "billing.amountError": "Amount must be between $5 and $2,000",
   "billing.transactionHistory": "Transaction History",
   "billing.noTransactions": "No transactions yet",
   "billing.noTransactionsDesc": "Purchase credits to get started",

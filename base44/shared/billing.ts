@@ -1,5 +1,5 @@
 // ============================================================================
-// Echo AI — Shared billing logic
+// Hudby — Shared billing logic
 // ============================================================================
 // One source of truth for DeepSeek pricing and credit calculations.
 // Used by every platform entry point (main chat, code/builder, public API)

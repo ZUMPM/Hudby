@@ -4,7 +4,7 @@ import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
-const PRODUCT_TITLE = 'Echo AI Credits';
+const PRODUCT_TITLE = 'Hudby Credits';
 
 async function whopFetch(path, options = {}) {
   const apiKey = secrets.get('WHOP_API_KEY');
@@ -25,7 +25,7 @@ async function whopFetch(path, options = {}) {
   return data;
 }
 
-// Find or create the "Echo AI Credits" product
+// Find or create the "Hudby Credits" product
 async function getOrCreateProduct() {
   // List existing products
   const list = await whopFetch('/products?per_page=100');
@@ -46,7 +46,7 @@ async function getOrCreateProduct() {
     method: 'POST',
     body: JSON.stringify({
       title: PRODUCT_TITLE,
-      description: 'Credit top-up for Echo AI — $1 = 1 credit',
+      description: 'Credit top-up for Hudby — $1 = 1 credit',
       company_id: companyId,
     }),
   });
@@ -64,8 +64,8 @@ export default async function(req) {
     const frequency = body.frequency || 'one_time';
 
     // --- Validate amount ($1 – $2,000) ---
-    if (isNaN(amountDollars) || amountDollars < 1 || amountDollars > 2000) {
-      return Response.json({ error: 'Amount must be between $1 and $2,000' }, { status: 400 });
+    if (isNaN(amountDollars) || amountDollars < 5 || amountDollars > 2000) {
+      return Response.json({ error: 'Amount must be between $5 and $2,000' }, { status: 400 });
     }
 
     const freqConfig = FREQUENCIES[frequency];
@@ -82,6 +82,7 @@ export default async function(req) {
         user_id: user.id,
         amount_cents: amountCents,
         status: 'pending',
+        "metadata.frequency": frequency,
       },
       { sort: '-created_date', limit: 1 }
     );
@@ -105,8 +106,8 @@ export default async function(req) {
       currency: 'usd',
       plan_type: freqConfig.billing_period ? 'renewal' : 'one_time',
       title: freqConfig.billing_period
-        ? `Echo AI ${freqConfig.label} $${amountDollars.toFixed(2)}`
-        : `Echo AI $${amountDollars.toFixed(2)}`,
+        ? `Hudby ${freqConfig.label} $${amountDollars.toFixed(2)}`
+        : `Hudby $${amountDollars.toFixed(2)}`,
       initial_price: amountDollars,
       force_create_new_plan: true,
       ...(freqConfig.billing_period
@@ -130,10 +131,18 @@ export default async function(req) {
       }),
     });
 
-    const checkoutUrl = checkoutConfig.purchase_url || checkoutConfig.url || checkoutConfig.checkout_url;
-    if (!checkoutUrl) {
+    const checkoutUrlRaw = checkoutConfig.purchase_url || checkoutConfig.url || checkoutConfig.checkout_url;
+    if (!checkoutUrlRaw) {
       throw new Error('Whop did not return a checkout URL');
     }
+
+    // Prefill and lock the email field so the customer can't change it.
+    // The user is already authenticated in Hudby, so we use their exact email.
+    // Per Whop docs: ?email=<email>&email.disabled=1 fills and locks the field.
+    const checkoutUrlObj = new URL(checkoutUrlRaw);
+    checkoutUrlObj.searchParams.set('email', user.email);
+    checkoutUrlObj.searchParams.set('email.disabled', '1');
+    const checkoutUrl = checkoutUrlObj.toString();
 
     // --- Create Payment record (service role — create is admin-only) ---
     const payment = await base44.asServiceRole.entities.Payment.create({
@@ -145,6 +154,7 @@ export default async function(req) {
       checkout_url: checkoutUrl,
       provider_order_id: checkoutConfig.id || checkoutConfig.plan_id,
       idempotency_key: `${user.id}-${amountCents}-${frequency}-${Date.now()}`,
+      metadata: { frequency },
     });
 
     return Response.json({
