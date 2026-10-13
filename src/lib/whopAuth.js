@@ -43,12 +43,18 @@ export async function handleWhopCallback(redirectUri) {
   const stored = JSON.parse(sessionStorage.getItem(PKCE_KEY) || "null");
   sessionStorage.removeItem(PKCE_KEY);
   if (!stored || state !== stored.state) throw new Error("Invalid OAuth state. Please try again.");
-  const res = await base44.functions.invoke("affiliatePortal", {
-    action: "exchange_code",
-    code,
-    code_verifier: stored.codeVerifier,
-    redirect_uri: redirectUri,
-  });
+  let res;
+  try {
+    res = await base44.functions.invoke("affiliatePortal", {
+      action: "exchange_code",
+      code,
+      code_verifier: stored.codeVerifier,
+      redirect_uri: redirectUri,
+    });
+  } catch (e) {
+    const msg = e?.response?.data?.error || e?.response?.data?.message || e?.message || "Token exchange failed.";
+    throw new Error(msg);
+  }
   const tokens = res.data;
   if (tokens?.error) throw new Error(tokens.error);
   if (!tokens?.access_token) throw new Error("Whop did not return an access token.");
