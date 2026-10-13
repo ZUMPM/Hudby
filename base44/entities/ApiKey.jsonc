@@ -31,6 +31,10 @@
       "type": "string",
       "description": "Denormalized bot name for display"
     },
+    "language": {
+      "type": "string",
+      "description": "Preferred response language (display name, e.g. 'Spanish'). Empty = Auto."
+    },
     "scopes": {
       "type": "array",
       "items": {

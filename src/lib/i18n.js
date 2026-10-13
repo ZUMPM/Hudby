@@ -148,6 +148,8 @@ export const STRINGS = {
   "apiKeys.keyNamePlaceholder": "e.g. Production server",
   "apiKeys.botOptional": "Bot (optional)",
   "apiKeys.botHint": "Attach a bot to give this key a custom personality and knowledge base.",
+  "apiKeys.languageOptional": "Response Language (optional)",
+  "apiKeys.languageHint": "AI responses will be in this language. Leave as Auto to let the model decide.",
   "apiKeys.cancel": "Cancel",
   "apiKeys.keyCreated": "API key created",
   "apiKeys.copyWarning": "Copy your key now. For security, it won't be shown again.",

@@ -2,10 +2,11 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   KeyRound, Plus, Copy, Check, Trash2, AlertTriangle, Eye, EyeOff, Loader2,
-  Activity, Zap, Code, ArrowUpRight,
+  Activity, Zap, Code, ArrowUpRight, X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotPicker from "@/components/apikeys/BotPicker";
+import LanguagePicker from "@/components/apikeys/LanguagePicker";
 import BotAvatar from "@/components/bots/BotAvatar";
 import { useT } from "@/lib/i18n";
 
@@ -39,6 +40,7 @@ export default function ApiKeys() {
   const [newKeyName, setNewKeyName] = useState("");
   const [newModel, setNewModel] = useState("deepseek-flash");
   const [newBot, setNewBot] = useState(null);
+  const [newLanguage, setNewLanguage] = useState("");
   const [creating, setCreating] = useState(false);
   const [createdKey, setCreatedKey] = useState(null);
   const [revealed, setRevealed] = useState(false);
@@ -75,6 +77,7 @@ export default function ApiKeys() {
         model: newModel,
         bot_id: newBot?.id || "",
         bot_name: newBot?.name || "",
+        language: newLanguage || "",
         scopes: ["api"],
         status: "active",
       });
@@ -84,6 +87,7 @@ export default function ApiKeys() {
       setNewKeyName("");
       setNewModel("deepseek-flash");
       setNewBot(null);
+      setNewLanguage("");
       load();
     } catch { /* could not persist */ }
     finally { setCreating(false); }
@@ -241,10 +245,10 @@ export default function ApiKeys() {
         {/* Create dialog */}
         <AnimatePresence>
           {showCreate && (
-            <Dialog onClose={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }}>
-              <h3 className="hudby-text-bright text-[16px] font-semibold">{t("apiKeys.createNew")}</h3>
-              <p className="hudby-muted mt-1 text-[13px]">{t("apiKeys.createNewDesc")}</p>
-
+            <Dialog onClose={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); setNewLanguage(""); }}
+              title={t("apiKeys.createNew")} subtitle={t("apiKeys.createNewDesc")}
+              icon={{ element: <Plus size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> }}
+            >
               {/* Key name */}
               <div className="mt-5">
                 <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("apiKeys.keyName")}</label>
@@ -288,8 +292,17 @@ export default function ApiKeys() {
                 </p>
               </div>
 
+              {/* Language picker — optional */}
+              <div className="mt-4">
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("apiKeys.languageOptional")}</label>
+                <LanguagePicker value={newLanguage} onChange={setNewLanguage} />
+                <p className="hudby-muted mt-1.5 text-[11.5px]">
+                  {t("apiKeys.languageHint")}
+                </p>
+              </div>
+
               <div className="mt-6 flex justify-end gap-2">
-                <button onClick={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">{t("apiKeys.cancel")}</button>
+                <button onClick={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); setNewLanguage(""); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">{t("apiKeys.cancel")}</button>
                 <button onClick={createKey} disabled={!newKeyName.trim() || creating} className="hudby-glass-btn group px-4 py-2 text-[13px]">
                   {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t("apiKeys.createKey")}
                 </button>
@@ -301,14 +314,11 @@ export default function ApiKeys() {
         {/* Created key reveal */}
         <AnimatePresence>
           {createdKey && (
-            <Dialog onClose={() => { setCreatedKey(null); setRevealed(false); }}>
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-success-rgb),0.1)" }}>
-                  <Check size={17} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-                </div>
-                <h3 className="hudby-text-bright text-[16px] font-semibold">{t("apiKeys.keyCreated")}</h3>
-              </div>
-              <div className="mt-3 flex items-start gap-2 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.3)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}>
+            <Dialog onClose={() => { setCreatedKey(null); setRevealed(false); }}
+              title={t("apiKeys.keyCreated")}
+              icon={{ element: <Check size={17} style={{ color: "rgb(var(--hudby-success-rgb))" }} />, style: { background: "rgba(var(--hudby-success-rgb),0.1)" } }}
+            >
+              <div className="flex items-start gap-2 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.3)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}>
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
                 <p className="hudby-text text-[12.5px] leading-relaxed">
                   {t("apiKeys.copyWarning")}
@@ -339,14 +349,11 @@ export default function ApiKeys() {
         {/* Revoke confirm */}
         <AnimatePresence>
           {deleteTarget && (
-            <Dialog onClose={() => setDeleteTarget(null)}>
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
-                  <AlertTriangle size={17} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
-                </div>
-                <h3 className="hudby-text-bright text-[16px] font-semibold">{t("apiKeys.revokeKey")}</h3>
-              </div>
-              <p className="hudby-muted mt-3 text-[13px]">
+            <Dialog onClose={() => setDeleteTarget(null)}
+              title={t("apiKeys.revokeKey")}
+              icon={{ element: <AlertTriangle size={17} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />, style: { background: "rgba(var(--hudby-danger-rgb),0.1)" } }}
+            >
+              <p className="hudby-muted text-[13px]">
                 {t("apiKeys.revokeConfirm")} <span className="hudby-text font-medium">{deleteTarget.name}</span> {t("apiKeys.revokeWarning")}
               </p>
               <div className="mt-6 flex justify-end gap-2">
@@ -406,7 +413,7 @@ function StatusBadge({ status }) {
   );
 }
 
-function Dialog({ children, onClose }) {
+function Dialog({ children, onClose, title, subtitle, icon }) {
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -416,10 +423,28 @@ function Dialog({ children, onClose }) {
       <motion.div
         initial={{ scale: 0.96, opacity: 0, y: 10 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.96, opacity: 0, y: 10 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        className="hudby-surface hudby-border w-full max-w-md rounded-2xl border p-5 shadow-2xl"
+        className="hudby-surface hudby-border w-full max-w-md overflow-hidden rounded-2xl border shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {children}
+        {title && (
+          <div className="hudby-border relative flex items-center gap-3 border-b px-5 py-4" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+            {icon && (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={icon.style || { background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.2), rgba(var(--hudby-accent-deep-rgb),0.1))" }}>
+                {icon.element}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <h3 className="hudby-text-bright text-[15px] font-semibold leading-tight">{title}</h3>
+              {subtitle && <p className="hudby-muted mt-0.5 text-[11.5px]">{subtitle}</p>}
+            </div>
+            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        <div className="px-5 py-5">
+          {children}
+        </div>
       </motion.div>
     </motion.div>
   );

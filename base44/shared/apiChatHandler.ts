@@ -13,6 +13,12 @@ export function simpleHash(key: string): string {
   return `hash_${Math.abs(h).toString(16)}`;
 }
 
+// Appends text to the leading system message (or adds one).
+function withSystem(messages: any[], extra: string): any[] {
+  if (messages[0]?.role === 'system') return [{ role: 'system', content: `${messages[0].content}\n\n${extra}` }, ...messages.slice(1)];
+  return [{ role: 'system', content: extra }, ...messages];
+}
+
 export const API_MODELS = [
   { id: 'deepseek-flash', object: 'model', created: 1700000000, owned_by: 'hudby' },
   { id: 'deepseek-v4-pro', object: 'model', created: 1700000000, owned_by: 'hudby' },
@@ -98,6 +104,12 @@ export async function handleMessages(req: Request): Promise<Response> {
           messages = [{ role: 'system', content: systemContent }, ...messages];
         }
       }
+    }
+
+    // ── Language preference ──
+    const language = keyRecord.language || '';
+    if (language && language !== 'Auto') {
+      messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
 
     // ── Call DeepSeek ──
@@ -218,6 +230,12 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
           messages = [{ role: 'system', content: systemContent }, ...messages];
         }
       }
+    }
+
+    // ── Language preference ──
+    const language = keyRecord.language || '';
+    if (language && language !== 'Auto') {
+      messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
 
     // ── Call DeepSeek ──

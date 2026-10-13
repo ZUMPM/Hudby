@@ -10,6 +10,7 @@ import ChatComposer from "@/components/hudby/ChatComposer";
 import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
+import Typewriter from "@/components/hudby/Typewriter";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
@@ -410,7 +411,7 @@ export default function Chat() {
                   transition={{ delay: 0.26, duration: 0.5 }}
                   className="hudby-text-bright mt-3 text-center text-[36px] font-semibold tracking-tight"
                 >
-                  {t("chat.title")}
+                  <Typewriter text={t("chat.title")} delay={400} speed={45} cursorClassName="animate-pulse" />
                 </motion.h1>
                 <div className="mt-10">
                   <SuggestionCards onPick={(t) => send(t)} />

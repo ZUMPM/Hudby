@@ -1,0 +1,59 @@
+import { useState, useEffect, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Globe, Check, ChevronDown } from "lucide-react";
+import { LANGUAGES } from "@/lib/languageStore";
+
+// Compact language dropdown for API key creation. Matches the BotPicker style.
+// `value` is the language display name (e.g. "Spanish") or "" for Auto.
+export default function LanguagePicker({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const selected = LANGUAGES.find((l) => l.label === value) || LANGUAGES[0];
+
+  useEffect(() => {
+    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="hudby-border hudby-surface-2 hudby-text flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+      >
+        <Globe size={16} className="hudby-muted shrink-0" />
+        <span className="flex-1 truncate text-[13.5px] font-medium">{selected.label}</span>
+        <ChevronDown size={14} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15 }}
+            className="hudby-surface hudby-border absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border shadow-2xl"
+          >
+            <div className="hudby-scroll max-h-[240px] overflow-y-auto">
+              {LANGUAGES.map((l) => {
+                const isSelected = (l.label === value) || (!value && l.code === "auto");
+                return (
+                  <button
+                    key={l.code}
+                    onClick={() => { onChange(l.code === "auto" ? "" : l.label); setOpen(false); }}
+                    className="hudby-border flex w-full items-center justify-between border-b px-3 py-2.5 text-left text-[13px] transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+                    style={{ color: isSelected ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-text-rgb))", fontWeight: isSelected ? 600 : 400 }}
+                  >
+                    {l.label}
+                    {isSelected && <Check size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -67,7 +67,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
             </button>
           </div>
 
-          <div className="hudby-scroll max-h-[72vh] space-y-4 overflow-y-auto px-5 py-5">
+          <div className="hudby-scroll max-h-[60vh] space-y-4 overflow-y-auto px-5 py-5">
             {/* Display name */}
             <div>
               <label className="hudby-muted mb-1.5 block text-[11.5px] font-medium">Name</label>
@@ -75,7 +75,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="My MCP Server"
-                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none"
+                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.5)]"
                 style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgba(var(--hudby-border-rgb),0.6)", color: "rgb(var(--hudby-text-rgb))" }}
               />
             </div>
@@ -149,7 +149,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="What does this connector do?"
-                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none"
+                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.5)]"
                 style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgba(var(--hudby-border-rgb),0.6)", color: "rgb(var(--hudby-text-rgb))" }}
               />
             </div>
@@ -162,8 +162,10 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                 <span>{error}</span>
               </div>
             )}
+          </div>
 
-            {/* Connect button — premium glassmorphism */}
+          {/* Footer */}
+          <div className="hudby-border border-t px-5 py-4" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
             <GlassButton onClick={handleConnect} disabled={busy || !canSubmit} className="w-full py-3 text-[13px]">
               {busy ? <><Loader2 size={15} className="animate-spin" /> Connecting...</> : <>Connect <ArrowUp size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /></>}
             </GlassButton>
