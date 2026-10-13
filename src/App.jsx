@@ -24,6 +24,7 @@ import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
 import ResetPassword from '@/pages/ResetPassword';
 import ConnectorCallback from '@/pages/ConnectorCallback';
+import Affiliate from '@/pages/Affiliate';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked } = useAuth();
@@ -44,7 +45,7 @@ const AuthenticatedApp = () => {
   }
 
   // Auth routes — always accessible (password reset links from email, etc.)
-  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password"];
+  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/affiliate"];
   if (authPaths.includes(location.pathname)) {
     return (
       <Routes>
@@ -52,6 +53,7 @@ const AuthenticatedApp = () => {
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/affiliate" element={<Affiliate />} />
       </Routes>
     );
   }
