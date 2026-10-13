@@ -45,7 +45,7 @@ export default function Chat() {
     try {
       const page = await base44.entities.Conversation.filter(
         { status: { $ne: "deleted" } },
-        { sort: "-updated_date", limit: 50, fields: ["title", "preview", "pinned", "created_date", "updated_date"] }
+        { sort: "-updated_date", limit: 50, fields: ["title", "preview", "pinned", "project_id", "project_name", "created_date", "updated_date"] }
       );
       let items = page.items || [];
       if (search) items = items.filter((c) => (c.title || "").toLowerCase().includes(search.toLowerCase()));
@@ -99,6 +99,20 @@ export default function Chat() {
 
   const renameConversation = async (conv, name) => {
     try { await base44.entities.Conversation.update(conv.id, { title: name }); loadConversations(); } catch {}
+  };
+
+  const togglePin = async (conv) => {
+    try { await base44.entities.Conversation.update(conv.id, { pinned: !conv.pinned }); loadConversations(); } catch {}
+  };
+
+  const addToProject = async (conv, projectName) => {
+    const id = projectName.trim().toLowerCase().replace(/\s+/g, "-");
+    if (!id) return;
+    try { await base44.entities.Conversation.update(conv.id, { project_id: id, project_name: projectName.trim() }); loadConversations(); } catch {}
+  };
+
+  const removeFromProject = async (conv) => {
+    try { await base44.entities.Conversation.update(conv.id, { project_id: "", project_name: "" }); loadConversations(); } catch {}
   };
 
   const newChat = () => {
@@ -340,6 +354,9 @@ export default function Chat() {
           onNew={newChat}
           onDelete={deleteConversation}
           onRename={renameConversation}
+          onTogglePin={togglePin}
+          onAddToProject={addToProject}
+          onRemoveFromProject={removeFromProject}
           loading={loadingList}
           search={search}
           onSearch={setSearch}

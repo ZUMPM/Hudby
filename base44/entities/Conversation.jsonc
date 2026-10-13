@@ -106,6 +106,14 @@
       "type": "boolean",
       "default": false
     },
+    "project_id": {
+      "type": "string",
+      "description": "Slug grouping this conversation into a project folder"
+    },
+    "project_name": {
+      "type": "string",
+      "description": "Display name of the project folder (denormalized for sidebar)"
+    },
     "bot_id": {
       "type": "string",
       "description": "Linked bot ID if this is a bot conversation"
