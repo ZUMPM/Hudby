@@ -25,9 +25,9 @@ async function retryOnce(fn) {
   }
 }
 
-// Build flow: GitHub repo → Netlify linked to the repo → plan → write files → one publish commit.
-// Netlify deploys on its own from that GitHub push; this only watches the result.
-// Every file is committed as soon as it's written, so `resume: true` continues from the next unwritten file.
+// Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
+// That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
+// `resume: true` continues from the next unwritten file if a build was interrupted.
 export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);

@@ -80,7 +80,7 @@ export const ERROR_GUIDES = {
     icon: Clock,
     title: "GitHub needs a short break",
     summary: "GitHub limits how fast files can be written. Everything finished so far is saved.",
-    steps: ["Wait about a minute.", "Click Continue to pick up from the next file."],
+    steps: ["Wait about a minute for the limit to clear.", "Click Continue — it picks up right where it stopped."],
     retry: true,
   },
   netlify_build_minutes: {

@@ -18,7 +18,7 @@ Otherwise pick the simplest stack that fits:
 
 Reply with JSON:
 {"is_build_request": true, "project_name": "...", "repo_name": "lowercase-hyphens", "framework": "...", "build_command": "...", "output_dir": "...", "files": [{"path": "index.html", "purpose": "what this file does"}], "summary": "One sentence to the user: I'll build..."}
-Max 10 files. No lockfiles. React apps always include package.json, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx and src/index.css.`;
+Max 10 files. No lockfiles. React apps always include package.json, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx and src/index.css. For static sites, make the index.html a striking, polished, animated page — prefer a few excellent files over many mediocre ones.`;
 }
 
 // Existing project: decide which files to change.
@@ -30,7 +30,7 @@ ${history ? `Recent chat:\n${history}\n` : ''}User: "${message}"
 If the user only asks a question or chats, reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
 Otherwise reply with JSON:
 {"task_type": "modify", "reply": "1-2 sentences to the user", "summary": "short plan", "impacted_files": [{"path": "...", "action": "create" or "modify" or "delete", "summary": "what to change"}]}
-task_type is one of build, modify, fix, feature. List only files that must change, max 8, each under ~400 lines.`;
+task_type is one of build, modify, fix, feature. List ONLY files that must change — if a file works and the request doesn't touch it, do not list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 8 files, each under ~400 lines.`;
 }
 
 // Writes one file. Files already written in this change are included so names and imports match.
@@ -91,6 +91,8 @@ Rules:
 - Match names and imports across files. Make it responsive and polished.
 - React apps: include package.json with all dependencies, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx, src/index.css and every component.
 - Static sites: plain HTML/CSS/JS, Tailwind via CDN, relative paths between files.
+- Anti-regression: for files marked "modify", keep ALL existing working code and change only what the request requires. Do not rewrite, restructure, or remove code that still works. Only delete a file if the user explicitly asked.
+- Frontend quality: production-grade design — modern layout, refined typography and a tasteful palette, smooth transitions and micro-interactions, hover/focus states, fully responsive across mobile and desktop, accessible. The index.html (or main page) must be striking and polished, never a generic template.
 
 Reply with JSON: {"files": [{"path": "index.html", "content": "full file content"}]}
 Each file's content must be the complete file, not a summary. No markdown fences inside content.`;

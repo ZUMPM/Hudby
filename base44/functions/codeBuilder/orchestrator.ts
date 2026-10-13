@@ -164,7 +164,9 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     .filter(Boolean);
   if (!toCommit.length) throw new Error('The AI returned no files. Please try again.');
 
-  const sha = await commitFiles(ghToken, project.repo_full_name, branch, toCommit, `Build: ${String(task.request || '').slice(0, 60)} [skip netlify]`);
+  // One commit WITHOUT [skip netlify] — the hosting provider deploys straight from this push,
+  // so there's no separate publish commit. publish() sees the deploying state and skips the empty commit.
+  const sha = await commitFiles(ghToken, project.repo_full_name, branch, toCommit, `Build: ${String(task.request || '').slice(0, 60)}`);
 
   // Mark all committed files as pushed in the task changes.
   const committedPaths = new Set(toCommit.map((f: any) => f.path));
@@ -179,8 +181,8 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
 
   const merged = new Map((project.files || []).map((f: any) => [f.path, f]));
   toCommit.forEach((f: any) => merged.set(f.path, { path: f.path, status: 'pushed' }));
-  await base44.entities.CodeProject.update(project.id, { files: [...merged.values()], last_commit_sha: sha, status: 'generating' });
-  await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: 'pushing' });
+  await base44.entities.CodeProject.update(project.id, { files: [...merged.values()], last_commit_sha: sha, status: 'deploying', deploy_status: 'building' });
+  await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: 'deploying', commit_sha: sha });
 
   return { files: toCommit.map((f: any) => f.path), remaining: 0, usage };
 }
