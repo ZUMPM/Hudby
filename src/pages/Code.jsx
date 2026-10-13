@@ -38,6 +38,9 @@ export default function Code() {
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("deepseek-flash");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
+  const [botContext, setBotContext] = useState(null);
+  const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
+  const clearBot = () => setBotContext(null);
   const toggleConnector = (id) => {
     setActiveConnectors((prev) => {
       const next = new Set(prev);
@@ -189,6 +192,7 @@ export default function Code() {
       resume,
       model,
       activeConnectors,
+      botId: botContext?.id,
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
@@ -257,7 +261,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan } = await codeBuilder("plan", { prompt, active_connectors: [...activeConnectors] });
+        const { plan } = await codeBuilder("plan", { prompt, active_connectors: [...activeConnectors], bot_id: botContext?.id });
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -328,6 +332,7 @@ export default function Code() {
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
         active_connectors: [...activeConnectors],
+        bot_id: botContext?.id,
       });
       const newFiles = res.files || [];
       const map = new Map(codeFiles.map((f) => [f.path, f]));
@@ -435,6 +440,9 @@ export default function Code() {
             setModel={setModel}
             activeConnectors={activeConnectors}
             onToggleConnector={toggleConnector}
+            botContext={botContext}
+            onSelectBot={selectBot}
+            onClearBot={clearBot}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -462,6 +470,9 @@ export default function Code() {
             setModel={setModel}
             activeConnectors={activeConnectors}
             onToggleConnector={toggleConnector}
+            botContext={botContext}
+            onSelectBot={selectBot}
+            onClearBot={clearBot}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -527,6 +538,9 @@ export default function Code() {
                 setModel={setModel}
                 activeConnectors={activeConnectors}
                 onToggleConnector={toggleConnector}
+                botContext={botContext}
+                onSelectBot={selectBot}
+                onClearBot={clearBot}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

@@ -7,6 +7,7 @@ import CodeContinueButton from "./CodeContinueButton";
 import CodeModelPicker from "./CodeModelPicker";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
+import BotPicker from "@/components/hudby/BotPicker";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
@@ -15,7 +16,7 @@ export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onContinue,
-  activeConnectors, onToggleConnector,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -128,7 +129,8 @@ export default function CodeChatPanel({
           }}
         >
           <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
+            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
+            <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
             <textarea
               ref={textareaRef}
               value={input}

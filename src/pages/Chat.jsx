@@ -344,6 +344,16 @@ export default function Chat() {
     setBusy(false);
   };
 
+  const handleAlwaysAllow = async () => {
+    if (!pendingApproval) return;
+    const { connection_id } = pendingApproval;
+    try {
+      await base44.functions.invoke("mcpManage", {
+        action: "update_permission", connection_id, permission_mode: "approve_all",
+      });
+    } catch { /* non-critical — approve still runs */ }
+  };
+
   const copyMessage = (text, idx) => {
     navigator.clipboard.writeText(text);
     setCopiedIdx(idx);
@@ -438,6 +448,7 @@ export default function Chat() {
                     );
                   }
                   if (m.tool_calls && m.tool_calls.length > 0) {
+                    const isCurrentApproval = m.approval_status === "pending" && pendingApproval && m.tool_calls[0]?.id === pendingApproval.tool_call.id;
                     return (
                       <div key={i}>
                         <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
@@ -446,12 +457,13 @@ export default function Chat() {
                           {m.approval_status === "approved" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("chat.approved")}</span>}
                           {m.approval_status === "denied" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{t("chat.denied")}</span>}
                         </div>
-                        {m.approval_status === "pending" && pendingApproval && (
+                        {isCurrentApproval && (
                           <ToolApprovalCard
                             toolCall={pendingApproval.tool_call}
-                            connection={{ provider_name: pendingApproval.provider_name }}
+                            connection={{ provider_name: pendingApproval.provider_name, favicon_url: pendingApproval.favicon_url }}
                             onApprove={handleApprove}
                             onDeny={handleDeny}
+                            onAlwaysAllow={handleAlwaysAllow}
                           />
                         )}
                       </div>

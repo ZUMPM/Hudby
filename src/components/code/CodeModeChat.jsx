@@ -2,6 +2,7 @@ import { useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square } from "lucide-react";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
+import BotPicker from "@/components/hudby/BotPicker";
 import CodeModelPicker from "./CodeModelPicker";
 import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
@@ -11,7 +12,7 @@ import { useT } from "@/lib/i18n";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, activeConnectors, onToggleConnector }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
@@ -99,7 +100,8 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
           }}
         >
           <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
+            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
+            <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
             <textarea
               ref={textareaRef}
               value={input}

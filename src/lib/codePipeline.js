@@ -28,7 +28,7 @@ async function retryOnce(fn) {
 // Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
-export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors }) {
+export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors, botId }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -69,6 +69,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
       message: message || project.description,
       use_plan: isNew,
       active_connectors: activeConnectors ? [...activeConnectors] : undefined,
+      bot_id: botId,
     });
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");
@@ -84,7 +85,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   const todo = files.filter((f) => !pushed.has(f.path));
   if (todo.length) {
     log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
-    const r = await retryOnce(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined }));
+    const r = await retryOnce(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined, bot_id: botId }));
     (r.files || []).forEach((p) => log("progress", `✓ ${p}`, "file", p));
   }
   if (stopped()) return null;
