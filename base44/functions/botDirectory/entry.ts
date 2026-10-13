@@ -3,6 +3,28 @@ import { validateBotData, toPublicBot } from '../../shared/botUtils.ts';
 
 const PUBLIC_FIELDS = ['name', 'description', 'image_url', 'connector_ids', 'upvotes', 'downvotes', 'chat_count', 'created_date'];
 
+function periodStart(period: string): string | null {
+  if (period === 'today') {
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    return d.toISOString();
+  }
+  if (period === 'week') {
+    return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  }
+  return null;
+}
+
+async function attachVotes(base44: any, userId: string, bots: any[]) {
+  if (!bots.length) return bots;
+  const votePage = await base44.asServiceRole.entities.BotVote.filter(
+    { bot_id: { $in: bots.map(b => b.id) }, created_by_id: userId },
+    { limit: 200, fields: ['bot_id', 'vote'] }
+  );
+  const map: any = {};
+  (votePage.items || []).forEach(v => { map[v.bot_id] = v.vote; });
+  return bots.map(b => ({ ...b, my_vote: map[b.id] || null }));
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -12,44 +34,99 @@ export default async function(req) {
     const body = await req.json().catch(() => ({}));
     const { action } = body;
 
-    // ─── Discover: public directory with search ───
+    // ─── Discover: public leaderboard, optionally filtered by vote recency ───
     if (action === 'discover') {
       const search = (body.search || '').trim();
+      const period = body.period || 'all';
       const limit = Math.min(body.limit || 50, 100);
-      const cursor = body.cursor || undefined;
 
-      const query = { visibility: 'public' };
+      // Time-filtered leaderboard: rank by upvotes received in the window.
+      if (period === 'today' || period === 'week') {
+        const start = periodStart(period);
+        const agg = await base44.asServiceRole.entities.BotVote.aggregate({
+          query: { vote: 'up', created_date: { $gte: start } },
+          groupBy: 'bot_id',
+          sort: '-count',
+          limit: 200,
+        });
+        const ranked = (agg.rows || []).map(r => ({ id: r.bot_id, likes: r.count }));
+        if (!ranked.length) return Response.json({ bots: [] });
+
+        const page = await base44.asServiceRole.entities.Bot.filter(
+          { id: { $in: ranked.map(r => r.id) }, visibility: 'public' },
+          { limit: 200, fields: [...PUBLIC_FIELDS, 'user_id'] }
+        );
+        let bots = (page.items || []).map(b => {
+          const pub = toPublicBot(b);
+          pub.is_owner = b.user_id === user.id;
+          pub.period_likes = ranked.find(r => r.id === b.id)?.likes || 0;
+          return pub;
+        });
+        if (search) {
+          const q = search.toLowerCase();
+          bots = bots.filter(b => b.name.toLowerCase().includes(q) || (b.description || '').toLowerCase().includes(q));
+        }
+        bots.sort((a, b) => (b.period_likes || 0) - (a.period_likes || 0));
+        bots = bots.slice(0, limit);
+        bots = await attachVotes(base44, user.id, bots);
+        return Response.json({ bots });
+      }
+
+      // All-time: rank by the cumulative upvotes field.
+      const query: any = { visibility: 'public' };
       if (search) {
         query.$or = [
           { name: { $regex: search, $options: 'i' } },
           { description: { $regex: search, $options: 'i' } },
         ];
       }
-
       const page = await base44.asServiceRole.entities.Bot.filter(
-        query, { sort: '-upvotes', limit, cursor, fields: [...PUBLIC_FIELDS, 'user_id'] }
+        query, { sort: '-upvotes', limit, fields: [...PUBLIC_FIELDS, 'user_id'] }
       );
-      const bots = (page.items || []).map(b => {
+      let bots = (page.items || []).map(b => {
         const pub = toPublicBot(b);
         pub.is_owner = b.user_id === user.id;
         return pub;
       });
+      bots = await attachVotes(base44, user.id, bots);
+      return Response.json({ bots, next_cursor: page.next_cursor, has_more: page.has_more });
+    }
 
-      // Batch-fetch user's votes for these bots
-      let userVotes = {};
-      if (bots.length) {
-        const votePage = await base44.asServiceRole.entities.BotVote.filter(
-          { bot_id: { $in: bots.map(b => b.id) }, created_by_id: user.id },
-          { limit: 100, fields: ['bot_id', 'vote'] }
-        );
-        (votePage.items || []).forEach(v => { userVotes[v.bot_id] = v.vote; });
-      }
-
-      return Response.json({
-        bots: bots.map(b => ({ ...b, my_vote: userVotes[b.id] || null })),
-        next_cursor: page.next_cursor,
-        has_more: page.has_more,
+    // ─── My: only the bots this user created (private or public) ───
+    if (action === 'my') {
+      const page = await base44.asServiceRole.entities.Bot.filter(
+        { user_id: user.id }, { sort: '-created_date', limit: 100, fields: [...PUBLIC_FIELDS, 'user_id', 'visibility'] }
+      );
+      const bots = (page.items || []).map(b => {
+        const pub = toPublicBot(b);
+        pub.is_owner = true;
+        return pub;
       });
+      return Response.json({ bots });
+    }
+
+    // ─── Liked: bots this user has upvoted ───
+    if (action === 'liked') {
+      const votePage = await base44.asServiceRole.entities.BotVote.filter(
+        { created_by_id: user.id, vote: 'up' },
+        { sort: '-created_date', limit: 100, fields: ['bot_id'] }
+      );
+      const ids = (votePage.items || []).map(v => v.bot_id);
+      if (!ids.length) return Response.json({ bots: [] });
+
+      const page = await base44.asServiceRole.entities.Bot.filter(
+        { id: { $in: ids }, visibility: 'public' },
+        { limit: 100, fields: [...PUBLIC_FIELDS, 'user_id'] }
+      );
+      const order = new Map(ids.map((id, i) => [id, i]));
+      let bots = (page.items || []).map(b => {
+        const pub = toPublicBot(b);
+        pub.is_owner = b.user_id === user.id;
+        pub.my_vote = 'up';
+        return pub;
+      });
+      bots.sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+      return Response.json({ bots });
     }
 
     // ─── Get: single bot (public fields for public, full for owner) ───

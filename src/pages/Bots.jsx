@@ -1,25 +1,28 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Plus, Bot as BotIcon } from "lucide-react";
+import { Search, Plus, Bot as BotIcon, Flame, Clock, CalendarDays, Heart } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotCard from "@/components/bots/BotCard";
 
 export default function Bots() {
   const navigate = useNavigate();
   const [tab, setTab] = useState("discover");
+  const [period, setPeriod] = useState("all");
   const [search, setSearch] = useState("");
   const [discoverBots, setDiscoverBots] = useState([]);
   const [myBots, setMyBots] = useState([]);
+  const [likedBots, setLikedBots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [myLoading, setMyLoading] = useState(true);
+  const [likedLoading, setLikedLoading] = useState(true);
   const [voting, setVoting] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
 
-  const loadDiscover = useCallback(async (searchTerm) => {
+  const loadDiscover = useCallback(async (searchTerm, per) => {
     setLoading(true);
     try {
-      const res = await base44.functions.invoke("botDirectory", { action: "discover", search: searchTerm });
+      const res = await base44.functions.invoke("botDirectory", { action: "discover", search: searchTerm, period: per });
       setDiscoverBots(res.data?.bots || []);
     } catch { setDiscoverBots([]); }
     finally { setLoading(false); }
@@ -28,19 +31,28 @@ export default function Bots() {
   const loadMyBots = useCallback(async () => {
     setMyLoading(true);
     try {
-      const page = await base44.entities.Bot.filter({}, { sort: "-created_date", limit: 100 });
-      setMyBots(page.items || []);
+      const res = await base44.functions.invoke("botDirectory", { action: "my" });
+      setMyBots(res.data?.bots || []);
     } catch { setMyBots([]); }
     finally { setMyLoading(false); }
   }, []);
 
-  useEffect(() => { loadDiscover(""); loadMyBots(); }, [loadDiscover, loadMyBots]);
+  const loadLiked = useCallback(async () => {
+    setLikedLoading(true);
+    try {
+      const res = await base44.functions.invoke("botDirectory", { action: "liked" });
+      setLikedBots(res.data?.bots || []);
+    } catch { setLikedBots([]); }
+    finally { setLikedLoading(false); }
+  }, []);
+
+  useEffect(() => { loadDiscover("", "all"); loadMyBots(); loadLiked(); }, [loadDiscover, loadMyBots, loadLiked]);
 
   useEffect(() => {
     if (tab !== "discover") return;
-    const t = setTimeout(() => loadDiscover(search), 300);
+    const t = setTimeout(() => loadDiscover(search, period), 300);
     return () => clearTimeout(t);
-  }, [search, tab, loadDiscover]);
+  }, [search, period, tab, loadDiscover]);
 
   const handleVote = async (bot, vote) => {
     setVoting(bot.id);
@@ -50,6 +62,11 @@ export default function Bots() {
       const upd = (b) => b.id === bot.id ? { ...b, upvotes: data.upvotes, downvotes: data.downvotes, my_vote: data.my_vote } : b;
       setDiscoverBots(prev => prev.map(upd));
       setMyBots(prev => prev.map(upd));
+      setLikedBots(prev => {
+        // Removed a like → drop it from the Liked tab.
+        if (data.my_vote !== "up") return prev.filter(b => b.id !== bot.id);
+        return prev.map(upd);
+      });
     } catch {} finally { setVoting(null); }
   };
 
@@ -62,18 +79,35 @@ export default function Bots() {
       await base44.functions.invoke("botDirectory", { action: "delete", bot_id: confirmDelete.id });
       setMyBots(prev => prev.filter(b => b.id !== confirmDelete.id));
       setDiscoverBots(prev => prev.filter(b => b.id !== confirmDelete.id));
+      setLikedBots(prev => prev.filter(b => b.id !== confirmDelete.id));
     } catch {} finally { setConfirmDelete(null); }
   };
 
   const myBotsFiltered = search
-    ? myBots.filter(b => b.name.toLowerCase().includes(search.toLowerCase()) || (b.description || "").toLowerCase().includes(search.toLowerCase()))
+    ? myBots.filter(b => b.name.toLowerCase().includes(search.toLowerCase()))
     : myBots;
+
+  const likedBotsFiltered = search
+    ? likedBots.filter(b => b.name.toLowerCase().includes(search.toLowerCase()))
+    : likedBots;
+
+  const tabs = [
+    { key: "discover", label: "Discover" },
+    { key: "your", label: "Your bots" },
+    { key: "liked", label: "Liked" },
+  ];
+
+  const periods = [
+    { key: "all", label: "All time", icon: Flame },
+    { key: "week", label: "This week", icon: CalendarDays },
+    { key: "today", label: "Today", icon: Clock },
+  ];
 
   return (
     <div className="flex h-full flex-col">
       {/* Top bar */}
       <div className="hudby-border flex flex-wrap items-center gap-3 border-b px-5 py-4">
-        <div className="relative w-full sm:w-60 sm:flex-none">
+        <div className="relative w-full sm:w-56 sm:flex-none">
           <Search size={15} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={search}
@@ -83,20 +117,44 @@ export default function Bots() {
           />
         </div>
         <div className="hudby-switcher">
-          {["discover", "your"].map((t) => {
-            const active = tab === t;
+          {tabs.map((t) => {
+            const active = tab === t.key;
             return (
               <button
-                key={t}
-                onClick={() => setTab(t)}
+                key={t.key}
+                onClick={() => setTab(t.key)}
                 className={`hudby-switcher-item relative px-4 py-2 ${active ? "is-active" : ""}`}
               >
                 {active && <motion.span layoutId="bots-tab-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
-                <span className="relative">{t === "discover" ? "Discover" : "Your bots"}</span>
+                <span className="relative flex items-center gap-1.5">
+                  {t.key === "liked" && <Heart size={12} fill={active ? "currentColor" : "none"} />}
+                  {t.label}
+                </span>
               </button>
             );
           })}
         </div>
+        {tab === "discover" && (
+          <div className="hudby-switcher">
+            {periods.map((p) => {
+              const active = period === p.key;
+              const Icon = p.icon;
+              return (
+                <button
+                  key={p.key}
+                  onClick={() => setPeriod(p.key)}
+                  className={`hudby-switcher-item relative px-3 py-2 ${active ? "is-active" : ""}`}
+                >
+                  {active && <motion.span layoutId="bots-period-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
+                  <span className="relative flex items-center gap-1.5">
+                    <Icon size={12} />
+                    {p.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <button onClick={() => navigate("/bots/new")} className="hudby-glass-btn group ml-auto px-4 py-2 text-[13px]">
           <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create bot
         </button>
@@ -108,9 +166,7 @@ export default function Bots() {
           {tab === "discover" ? (
             <motion.div key="discover" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               {loading ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {[0,1,2,3].map(i => <div key={i} className="h-32 animate-pulse rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.06)" }} />)}
-                </div>
+                <SkeletonGrid n={4} />
               ) : discoverBots.length === 0 ? (
                 <EmptyState search={search} />
               ) : (
@@ -121,12 +177,10 @@ export default function Bots() {
                 </div>
               )}
             </motion.div>
-          ) : (
+          ) : tab === "your" ? (
             <motion.div key="your" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               {myLoading ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {[0,1].map(i => <div key={i} className="h-32 animate-pulse rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.06)" }} />)}
-                </div>
+                <SkeletonGrid n={2} />
               ) : myBotsFiltered.length === 0 ? (
                 <EmptyState search={search} isOwner />
               ) : (
@@ -143,6 +197,20 @@ export default function Bots() {
                       onDelete={setConfirmDelete}
                       isOwner
                     />
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div key="liked" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              {likedLoading ? (
+                <SkeletonGrid n={4} />
+              ) : likedBotsFiltered.length === 0 ? (
+                <EmptyState search={search} isLiked />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {likedBotsFiltered.map(bot => (
+                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} />
                   ))}
                 </div>
               )}
@@ -178,7 +246,17 @@ export default function Bots() {
   );
 }
 
-function EmptyState({ search, isOwner }) {
+function SkeletonGrid({ n }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {Array.from({ length: n }).map((_, i) => (
+        <div key={i} className="h-32 animate-pulse rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.06)" }} />
+      ))}
+    </div>
+  );
+}
+
+function EmptyState({ search, isOwner, isLiked }) {
   if (isOwner && !search) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -187,6 +265,17 @@ function EmptyState({ search, isOwner }) {
         </div>
         <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">Create your first bot</h3>
         <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">Build a custom AI assistant with custom instructions, knowledge, and personality.</p>
+      </div>
+    );
+  }
+  if (isLiked && !search) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+          <Heart size={28} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+        </div>
+        <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">No liked bots yet</h3>
+        <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">Tap the heart on a bot in Discover to save it here.</p>
       </div>
     );
   }
