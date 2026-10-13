@@ -27,6 +27,16 @@
       ],
       "default": "private"
     },
+    "approval_status": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "pending",
+        "rejected"
+      ],
+      "default": "approved",
+      "description": "Admin approval for public bots. Private bots stay approved. When a bot is set to public, status becomes pending until an admin approves it."
+    },
     "connector_ids": {
       "type": "array",
       "items": {
@@ -134,7 +144,14 @@
           "data.user_id": "{{user.id}}"
         },
         {
-          "data.visibility": "public"
+          "$and": [
+            {
+              "data.visibility": "public"
+            },
+            {
+              "data.approval_status": "approved"
+            }
+          ]
         }
       ]
     },
