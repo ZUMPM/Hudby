@@ -167,6 +167,8 @@ export default async function(req) {
           plan_type: freqConfig.billing_period ? 'renewal' : 'one_time',
           title: planTitle,
           force_create_new_plan: true,
+          // Hide from the public store page — these are private checkout links.
+          visibility: 'hidden',
           // For renewal plans: initial_price=0 so the customer only pays the
           // renewal_price at checkout (not initial + first renewal = 2×).
           // For one-time plans: initial_price is the full charge.
