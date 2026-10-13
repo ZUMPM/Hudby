@@ -13,6 +13,7 @@ import SuggestionCards from "@/components/hudby/SuggestionCards";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
+import { useT } from "@/lib/i18n";
 
 const SYSTEM_PROMPT =
   "You are Hudby, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
@@ -35,6 +36,7 @@ export default function Chat() {
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [language, setLanguage] = useState(getLanguage());
+  const t = useT();
   const location = useLocation();
   const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
@@ -401,14 +403,14 @@ export default function Chat() {
                   className="hudby-muted mt-6 text-[14px] font-light"
                   style={{ letterSpacing: "0.02em" }}
                 >
-                  Welcome! I'm Hudby
+                  {t("chat.welcome")}
                 </motion.p>
                 <motion.h1
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.26, duration: 0.5 }}
                   className="hudby-text-bright mt-3 text-center text-[36px] font-semibold tracking-tight"
                 >
-                  How Can I Assist You?
+                  {t("chat.title")}
                 </motion.h1>
                 <div className="mt-10">
                   <SuggestionCards onPick={(t) => send(t)} />
@@ -420,7 +422,7 @@ export default function Chat() {
                   if (m.role === "error") {
                     return (
                       <div key={i} className="ml-11 max-w-[80%]">
-                        <ErrorGuideCard code={m.code} message={m.text} onRetry={!busy && i === activeMessages.length - 1 ? retryLast : undefined} retryLabel="Try again" />
+                        <ErrorGuideCard code={m.code} message={m.text} onRetry={!busy && i === activeMessages.length - 1 ? retryLast : undefined} retryLabel={t("chat.tryAgain")} />
                       </div>
                     );
                   }
@@ -439,9 +441,9 @@ export default function Chat() {
                       <div key={i}>
                         <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
                           <Wrench size={11} /> {m.tool_calls[0]?.name} · {m.connector_name}
-                          {m.approval_status === "pending" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>— needs approval</span>}
-                          {m.approval_status === "approved" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}>— approved</span>}
-                          {m.approval_status === "denied" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>— denied</span>}
+                          {m.approval_status === "pending" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>{t("chat.needsApproval")}</span>}
+                          {m.approval_status === "approved" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("chat.approved")}</span>}
+                          {m.approval_status === "denied" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{t("chat.denied")}</span>}
                         </div>
                         {m.approval_status === "pending" && pendingApproval && (
                           <ToolApprovalCard
@@ -460,7 +462,7 @@ export default function Chat() {
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
-                            {copiedIdx === i ? <><Check size={11} /> Copied</> : <><Copy size={11} /> Copy</>}
+                            {copiedIdx === i ? <><Check size={11} /> {t("chat.copied")}</> : <><Copy size={11} /> {t("chat.copy")}</>}
                           </button>
                         </div>
                       )}
@@ -487,11 +489,11 @@ export default function Chat() {
                     <Zap size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
                   </div>
                   <span className="text-[13px] font-semibold" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
-                    You're out of credits
+                    {t("chat.outOfCredits")}
                   </span>
                 </div>
                 <Link to="/billing" className="hudby-glass-btn group px-3.5 py-2 text-[12.5px]">
-                  Buy credits <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+                  {t("chat.buyCredits")} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </motion.div>
             )}
@@ -504,7 +506,7 @@ export default function Chat() {
             busy={busy}
             modelId={modelId}
             onModelChange={setModelId}
-            placeholder={hasChat ? "Reply to Hudby..." : "Ask AI anything or write your request..."}
+            placeholder={hasChat ? t("chat.placeholderReply") : t("chat.placeholderNew")}
             activeConnectors={activeConnectors}
             onToggleConnector={toggleConnector}
             botContext={botContext}

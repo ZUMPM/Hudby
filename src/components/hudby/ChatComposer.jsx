@@ -10,10 +10,11 @@ import BotPicker from "./BotPicker";
 import LinkPicker from "./LinkPicker";
 import VoiceButton from "./VoiceButton";
 import { useTheme } from "./ThemeProvider";
+import { useT } from "@/lib/i18n";
 
 const MODELS = [
-  { id: "deepseek-flash", name: "Flash", desc: "Fast & balanced for everyday tasks", icon: Zap },
-  { id: "deepseek-v4-pro", name: "Pro", desc: "Most capable, deeper reasoning", icon: Brain },
+  { id: "deepseek-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap },
+  { id: "deepseek-v4-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain },
 ];
 
 // Reference palettes — dark (default) and light
@@ -59,6 +60,7 @@ export default function ChatComposer({
   const [mention, setMention] = useState(null);
   const { theme } = useTheme();
   const C = theme === "light" ? C_LIGHT : C_DARK;
+  const t = useT();
 
   useEffect(() => {
     base44.entities.ConnectorConnection.filter(
@@ -159,7 +161,7 @@ export default function ChatComposer({
             onKeyDown={handleKey}
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setMention(null), 150)}
-            placeholder={placeholder || "Ask AI anything or write your request..."}
+            placeholder={placeholder || t("chat.placeholderNew")}
             className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[rgb(var(--hudby-text-bright-rgb))] placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
           {mention && mentionItems.length > 0 && (
@@ -219,7 +221,7 @@ export default function ChatComposer({
                           <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />
                           <div className="flex-1">
                             <div className="hudby-text-bright text-[13px] font-medium">{m.name}</div>
-                            <div className="text-[11.5px]" style={{ color: C.placeholder }}>{m.desc}</div>
+                            <div className="text-[11.5px]" style={{ color: C.placeholder }}>{t(m.descKey)}</div>
                           </div>
                           {model.id === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}
                         </button>
@@ -311,7 +313,7 @@ export default function ChatComposer({
       </div>
 
       <p className="mt-2.5 text-center text-[11px]" style={{ color: C.footer }}>
-        Echo AI can make mistakes. Verify important information.
+        {t("composer.disclaimer")}
       </p>
     </div>
   );

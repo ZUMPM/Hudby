@@ -118,10 +118,10 @@ export default async function(req) {
       messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
 
-    // --- Language preference: reply in the user's chosen language ---
+    // --- Language preference: hard-override the reply language ---
     const language = body.language || '';
     if (language && language !== 'Auto') {
-      messages = withSystem(messages, `Always respond in ${language}. The user may write in any language, but you must reply in ${language}.`);
+      messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
 
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---

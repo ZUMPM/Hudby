@@ -23,22 +23,23 @@ import HudbyLogo from "./HudbyLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
 import { useTheme } from "./ThemeProvider";
 import { base44 } from "@/api/base44Client";
+import { useT } from "@/lib/i18n";
 
 const mainNav = [
-  { to: "/chat", label: "Chat", icon: MessageSquare },
-  { to: "/bots", label: "Bots", icon: Bot },
-  { to: "/api-keys", label: "API Keys", icon: KeyRound },
-  { to: "/connectors", label: "Connectors", icon: Plug },
-  { to: "/code", label: "Code", icon: Code2 },
-  { to: "/admin", label: "Admin", icon: Users, adminOnly: true },
+  { to: "/chat", key: "nav.chat", label: "Chat", icon: MessageSquare },
+  { to: "/bots", key: "nav.bots", label: "Bots", icon: Bot },
+  { to: "/api-keys", key: "nav.apiKeys", label: "API Keys", icon: KeyRound },
+  { to: "/connectors", key: "nav.connectors", label: "Connectors", icon: Plug },
+  { to: "/code", key: "nav.code", label: "Code", icon: Code2 },
+  { to: "/admin", key: "nav.admin", label: "Admin", icon: Users, adminOnly: true },
 ];
 
 // Account functions live in a box at the bottom, above the user profile.
 const accountNav = [
-  { to: "/billing", label: "Billing", icon: Wallet, button: true },
-  { to: "/affiliate", label: "Affiliate", icon: Gift },
-  { to: "/settings", label: "Settings", icon: Settings },
-  { to: "/docs", label: "Docs", icon: BookOpen },
+  { to: "/billing", key: "nav.billing", label: "Billing", icon: Wallet, button: true },
+  { to: "/affiliate", key: "nav.affiliate", label: "Affiliate", icon: Gift },
+  { to: "/settings", key: "nav.settings", label: "Settings", icon: Settings },
+  { to: "/docs", key: "nav.docs", label: "Docs", icon: BookOpen },
 ];
 
 export default function AppShell({ children }) {
@@ -108,6 +109,7 @@ export default function AppShell({ children }) {
 }
 
 function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile }) {
+  const t = useT();
   return (
     <>
       {/* Logo row */}
@@ -159,7 +161,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
                   />
                 )}
                 <it.icon size={17} className="relative z-10" style={isActive ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
-                {!collapsed && <span className="relative z-10">{it.label}</span>}
+                {!collapsed && <span className="relative z-10">{t(it.key)}</span>}
               </>
             )}
           </NavLink>
@@ -182,7 +184,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
               <NavLink
                 to="/billing"
                 className="hudby-glass-btn flex h-8 w-full items-center justify-center px-0 py-0"
-                title="Billing"
+                title={t("nav.billing")}
               >
                 <Wallet size={14} />
               </NavLink>
@@ -195,7 +197,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
                       isActive ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
                     }`
                   }
-                  title={it.label}
+                  title={t(it.key)}
                 >
                   {({ isActive }) => (
                     <it.icon size={14} style={isActive ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
@@ -221,7 +223,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
                 to="/billing"
                 className="hudby-glass-btn flex w-full items-center justify-center gap-1.5 px-3 py-2 text-[12.5px]"
               >
-                <Wallet size={14} /> <span>Billing</span>
+                <Wallet size={14} /> <span>{t("nav.billing")}</span>
               </NavLink>
               {accountNav.filter((it) => !it.button).map((it) => (
                 <NavLink
@@ -236,7 +238,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
                   {({ isActive }) => (
                     <>
                       <it.icon size={14} style={isActive ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
-                      <span>{it.label}</span>
+                      <span>{t(it.key)}</span>
                     </>
                   )}
                 </NavLink>

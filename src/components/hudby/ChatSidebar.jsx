@@ -4,11 +4,13 @@ import {
   MoreHorizontal, Folder, ChevronRight, FolderPlus, Edit3,
 } from "lucide-react";
 import BotAvatar from "@/components/bots/BotAvatar";
+import { useT } from "@/lib/i18n";
 
 export default function ChatSidebar({
   conversations, activeId, onSelect, onNew, onDelete, onRename,
   onTogglePin, onAddToProject, onRemoveFromProject, loading, search, onSearch,
 }) {
+  const t = useT();
   const all = conversations || [];
   const pinned = all.filter((c) => c.pinned);
   const projectChats = all.filter((c) => !c.pinned && c.project_id);
@@ -23,16 +25,16 @@ export default function ChatSidebar({
   });
   const projects = [...projectMap.values()];
 
-  const timeGroups = { Today: [], Yesterday: [], Earlier: [] };
+  const timeGroups = { today: [], yesterday: [], earlier: [] };
   const now = new Date();
   const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const today = startOf(now);
   const yest = today - 86400000;
   rest.forEach((c) => {
     const t = new Date(c.updated_date || c.created_date || Date.now()).getTime();
-    if (t >= today) timeGroups.Today.push(c);
-    else if (t >= yest) timeGroups.Yesterday.push(c);
-    else timeGroups.Earlier.push(c);
+    if (t >= today) timeGroups.today.push(c);
+    else if (t >= yest) timeGroups.yesterday.push(c);
+    else timeGroups.earlier.push(c);
   });
 
   const hasAny = all.length > 0;
@@ -47,14 +49,14 @@ export default function ChatSidebar({
           className="hudby-text hudby-border hudby-surface flex flex-[3] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[13px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]"
         >
           <Plus size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-          New
+          {t("sidebar.new")}
         </button>
         <div className="relative flex-[7]">
           <Search size={13} className="hudby-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             value={search}
             onChange={(e) => onSearch(e.target.value)}
-            placeholder="Search"
+            placeholder={t("sidebar.search")}
             className="hudby-text hudby-border hudby-surface-2 w-full rounded-xl border py-2 pl-7 pr-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.6)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
           />
         </div>
@@ -71,24 +73,24 @@ export default function ChatSidebar({
         ) : hasAny ? (
           <>
             {pinned.length > 0 && (
-              <Section label="Pinned" icon={<Pin size={10} />}>
+              <Section label={t("sidebar.pinned")} icon={<Pin size={10} />}>
                 {pinned.map((c) => <ConvRow key={c.id} conv={c} active={activeId === c.id} {...rowProps} />)}
               </Section>
             )}
             {projects.length > 0 && (
               <div className="mb-2">
                 <div className="hudby-muted flex items-center gap-1.5 px-2 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-wider">
-                  <Folder size={10} /> Projects
+                  <Folder size={10} /> {t("sidebar.projects")}
                 </div>
                 {projects.map((p) => (
                   <ProjectFolder key={p.id} project={p} activeId={activeId} {...rowProps} />
                 ))}
               </div>
             )}
-            {Object.entries(timeGroups).map(([section, items]) =>
-              items.length ? (
-                <Section key={section} label={section}>
-                  {items.map((c) => <ConvRow key={c.id} conv={c} active={activeId === c.id} {...rowProps} />)}
+            {["today", "yesterday", "earlier"].map((section) =>
+              timeGroups[section].length ? (
+                <Section key={section} label={t(`sidebar.${section}`)}>
+                  {timeGroups[section].map((c) => <ConvRow key={c.id} conv={c} active={activeId === c.id} {...rowProps} />)}
                 </Section>
               ) : null
             )}
@@ -98,7 +100,7 @@ export default function ChatSidebar({
             <div className="mx-auto mb-2 flex h-8 w-8 items-center justify-center rounded-full" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
               <MessageCircle size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
             </div>
-            <p className="hudby-muted text-[12px] leading-relaxed">No conversations yet.<br />Start a new chat to begin.</p>
+            <p className="hudby-muted text-[12px] leading-relaxed">{t("sidebar.noChats").split("\n").map((line, i) => <span key={i}>{i > 0 && <br />}{line}</span>)}</p>
           </div>
         )}
       </div>
@@ -142,6 +144,7 @@ function ProjectFolder({ project, activeId, ...rowProps }) {
 }
 
 function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAddToProject, onRemoveFromProject, projects }) {
+  const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState(null);
   const [picker, setPicker] = useState(false);
@@ -195,7 +198,7 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
           <button onClick={(e) => { e.stopPropagation(); setRenaming(false); setName(conv.title); }} className="hudby-muted"><X size={13} /></button>
         </div>
       ) : (
-        <span className="flex-1 truncate">{conv.bot_name || conv.title || "New chat"}</span>
+        <span className="flex-1 truncate">{conv.bot_name || conv.title || t("sidebar.newChat")}</span>
       )}
       {!renaming && (
         <button
@@ -203,7 +206,7 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
           className={`hudby-muted hover:hudby-text flex h-6 w-6 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.1)] transition-opacity ${
             menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
-          title="More"
+          title={t("sidebar.more")}
         >
           <MoreHorizontal size={15} />
         </button>
@@ -217,14 +220,14 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
         >
           {!picker ? (
             <>
-              <MenuItem icon={<Pin size={12} />} label={conv.pinned ? "Unpin chat" : "Pin chat"} onClick={() => { setMenuOpen(false); onTogglePin?.(conv); }} />
-              <MenuItem icon={<Edit3 size={12} />} label="Edit title" onClick={() => { setMenuOpen(false); setRenaming(true); }} />
-              <MenuItem icon={<FolderPlus size={12} />} label="Add to project" onClick={() => setPicker(true)} />
+              <MenuItem icon={<Pin size={12} />} label={conv.pinned ? t("sidebar.unpin") : t("sidebar.pin")} onClick={() => { setMenuOpen(false); onTogglePin?.(conv); }} />
+              <MenuItem icon={<Edit3 size={12} />} label={t("sidebar.editTitle")} onClick={() => { setMenuOpen(false); setRenaming(true); }} />
+              <MenuItem icon={<FolderPlus size={12} />} label={t("sidebar.addToProject")} onClick={() => setPicker(true)} />
               {conv.project_id && (
-                <MenuItem icon={<X size={12} />} label="Remove from project" onClick={() => { setMenuOpen(false); onRemoveFromProject?.(conv); }} />
+                <MenuItem icon={<X size={12} />} label={t("sidebar.removeFromProject")} onClick={() => { setMenuOpen(false); onRemoveFromProject?.(conv); }} />
               )}
               <div className="hudby-border my-1 border-t" />
-              <MenuItem icon={<Trash2 size={12} />} label="Delete chat" danger onClick={() => { setMenuOpen(false); onDelete?.(conv); }} />
+              <MenuItem icon={<Trash2 size={12} />} label={t("sidebar.deleteChat")} danger onClick={() => { setMenuOpen(false); onDelete?.(conv); }} />
             </>
           ) : (
             <ProjectPicker
@@ -254,22 +257,23 @@ function MenuItem({ icon, label, onClick, danger }) {
 }
 
 function ProjectPicker({ conv, projects, onPick, onBack }) {
+  const t = useT();
   const [val, setVal] = useState("");
   const existing = projects.filter((p) => p.id !== conv.project_id);
   const submit = () => { if (val.trim()) onPick(val.trim()); };
   return (
     <div>
       <div className="hudby-muted flex items-center gap-1 px-1 pb-1 text-[11px]">
-        <button onClick={onBack} className="hover:hudby-text">‹ Back</button>
+        <button onClick={onBack} className="hover:hudby-text">{t("sidebar.back")}</button>
       </div>
       <div className="flex items-center gap-1 px-1 pb-1">
         <input
           autoFocus value={val} onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
-          placeholder="Project name"
+          placeholder={t("sidebar.projectName")}
           className="hudby-text hudby-surface-3 hudby-border w-full rounded border bg-transparent px-1.5 py-1 text-[12px] focus:outline-none"
         />
-        <button onClick={submit} className="hudby-text hudby-border hudby-surface-3 rounded border px-1.5 py-1 text-[11px]">Add</button>
+        <button onClick={submit} className="hudby-text hudby-border hudby-surface-3 rounded border px-1.5 py-1 text-[11px]">{t("sidebar.add")}</button>
       </div>
       {existing.length > 0 && (
         <div className="hudby-scroll mt-0.5 max-h-32 overflow-y-auto">

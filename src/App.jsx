@@ -1,4 +1,5 @@
 import { Toaster } from "@/components/ui/toaster"
+import { useEffect } from "react"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
@@ -26,6 +27,7 @@ import ResetPassword from '@/pages/ResetPassword';
 import ConnectorCallback from '@/pages/ConnectorCallback';
 import Affiliate from '@/pages/Affiliate';
 import AffiliateRedirect from '@/pages/AffiliateRedirect';
+import { initI18n } from '@/lib/i18n';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked } = useAuth();
@@ -102,6 +104,7 @@ const AuthenticatedApp = () => {
 };
 
 function App() {
+  useEffect(() => { initI18n(); }, []);
   return (
     <AuthProvider>
       <QueryClientProvider client={queryClientInstance}>
