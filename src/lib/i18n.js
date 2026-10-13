@@ -108,7 +108,7 @@ export const STRINGS = {
   "billing.amount": "Amount",
   "billing.billingFrequency": "Billing Frequency",
   "billing.oneTime": "One-time",
-  "billing.daily": "Daily",
+  "billing.weekly": "Weekly",
   "billing.monthly": "Monthly",
   "billing.annual": "Annual",
   "billing.recurringHint": "Credits are awarded after each successful recurring payment.",

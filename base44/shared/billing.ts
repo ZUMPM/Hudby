@@ -145,7 +145,7 @@ export function dollarsToCents(dollars: number): number {
 // Billing frequency options for Whop.
 export const FREQUENCIES = {
   one_time: { label: "One-time", billing_period: null },
-  daily: { label: "Daily", billing_period: 1 },
+  weekly: { label: "Weekly", billing_period: 7 },
   monthly: { label: "Monthly", billing_period: 30 },
   annual: { label: "Annual", billing_period: 365 },
 };

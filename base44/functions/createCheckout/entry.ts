@@ -4,7 +4,7 @@ import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
-const PRODUCT_TITLE = 'Hudby Credits';
+const PRODUCT_TITLE = 'Hudby Refill';
 
 async function whopFetch(path, options = {}) {
   const apiKey = secrets.get('WHOP_API_KEY');
@@ -25,7 +25,7 @@ async function whopFetch(path, options = {}) {
   return data;
 }
 
-// Find or create the "Hudby Credits" product
+// Find or create the "Hudby Refill" product
 async function getOrCreateProduct() {
   // List existing products
   const list = await whopFetch('/products?per_page=100');
@@ -108,11 +108,13 @@ export default async function(req) {
       title: freqConfig.billing_period
         ? `Hudby ${freqConfig.label} $${amountDollars.toFixed(2)}`
         : `Hudby $${amountDollars.toFixed(2)}`,
-      initial_price: amountDollars,
       force_create_new_plan: true,
+      // For renewal plans: initial_price=0 so the customer only pays the
+      // renewal_price at checkout (not initial + first renewal = 2×).
+      // For one-time plans: initial_price is the full charge.
       ...(freqConfig.billing_period
-        ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars }
-        : {}),
+        ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars, initial_price: 0 }
+        : { initial_price: amountDollars }),
     };
 
     const checkoutConfig = await whopFetch('/checkout_configurations', {

@@ -14,7 +14,7 @@ export default function Billing() {
   const t = useT();
   const FREQUENCIES = [
     { id: "one_time", label: t("billing.oneTime") },
-    { id: "daily", label: t("billing.daily") },
+    { id: "weekly", label: t("billing.weekly") },
     { id: "monthly", label: t("billing.monthly") },
     { id: "annual", label: t("billing.annual") },
   ];
