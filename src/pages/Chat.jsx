@@ -398,15 +398,15 @@ export default function Chat() {
                 </motion.div>
                 <motion.p
                   initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}
-                  className="mt-6 text-[14px] font-light"
-                  style={{ color: "#a0a0a0", letterSpacing: "0.02em" }}
+                  className="hudby-muted mt-6 text-[14px] font-light"
+                  style={{ letterSpacing: "0.02em" }}
                 >
                   Welcome! I'm Hudby
                 </motion.p>
                 <motion.h1
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.26, duration: 0.5 }}
-                  className="mt-3 text-center text-[36px] font-semibold tracking-tight text-white"
+                  className="hudby-text-bright mt-3 text-center text-[36px] font-semibold tracking-tight"
                 >
                   How Can I Assist You?
                 </motion.h1>

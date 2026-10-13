@@ -9,14 +9,15 @@ import ConnectorMentionDropdown from "./ConnectorMentionDropdown";
 import BotPicker from "./BotPicker";
 import LinkPicker from "./LinkPicker";
 import VoiceButton from "./VoiceButton";
+import { useTheme } from "./ThemeProvider";
 
 const MODELS = [
   { id: "deepseek-flash", name: "Flash", desc: "Fast & balanced for everyday tasks", icon: Zap },
   { id: "deepseek-v4-pro", name: "Pro", desc: "Most capable, deeper reasoning", icon: Brain },
 ];
 
-// Reference palette — muted dark purple-grey
-const C = {
+// Reference palettes — dark (default) and light
+const C_DARK = {
   bg: "#16131c",
   border: "#2c2738",
   borderLit: "#3d3550",
@@ -31,6 +32,21 @@ const C = {
   footer: "#55505e",
 };
 
+const C_LIGHT = {
+  bg: "#ffffff",
+  border: "#e5e7eb",
+  borderLit: "#c4b5fd",
+  placeholder: "#9ca3af",
+  sparkle: "#7c3aed",
+  icon: "#6b7280",
+  iconActive: "#7c3aed",
+  pillBg: "#f4f5f8",
+  pillBorder: "#e5e7eb",
+  send: "#4a3875",
+  sendLit: "#5b4496",
+  footer: "#9ca3af",
+};
+
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange,
@@ -41,6 +57,8 @@ export default function ChatComposer({
   const [modelOpen, setModelOpen] = useState(false);
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
+  const { theme } = useTheme();
+  const C = theme === "light" ? C_LIGHT : C_DARK;
 
   useEffect(() => {
     base44.entities.ConnectorConnection.filter(
@@ -142,7 +160,7 @@ export default function ChatComposer({
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setMention(null), 150)}
             placeholder={placeholder || "Ask AI anything or write your request..."}
-            className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#e0dce8] placeholder:text-[#7b7585] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[rgb(var(--hudby-text-bright-rgb))] placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           />
           {mention && mentionItems.length > 0 && (
             <ConnectorMentionDropdown
@@ -169,7 +187,7 @@ export default function ChatComposer({
               style={{
                 background: C.pillBg,
                 borderColor: lit ? C.borderLit : C.pillBorder,
-                color: "#cfc9d8",
+                color: "rgb(var(--hudby-text-rgb))",
               }}
             >
               <ModelIcon size={12} style={{ color: C.sparkle }} />
@@ -200,7 +218,7 @@ export default function ChatComposer({
                         >
                           <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />
                           <div className="flex-1">
-                            <div className="text-[13px] font-medium text-white">{m.name}</div>
+                            <div className="hudby-text-bright text-[13px] font-medium">{m.name}</div>
                             <div className="text-[11.5px]" style={{ color: C.placeholder }}>{m.desc}</div>
                           </div>
                           {model.id === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}

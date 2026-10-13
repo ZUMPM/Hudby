@@ -26,10 +26,10 @@ import { base44 } from "@/api/base44Client";
 
 const mainNav = [
   { to: "/chat", label: "Chat", icon: MessageSquare },
-  { to: "/code", label: "Code", icon: Code2 },
   { to: "/bots", label: "Bots", icon: Bot },
-  { to: "/connectors", label: "Connectors", icon: Plug },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
+  { to: "/connectors", label: "Connectors", icon: Plug },
+  { to: "/code", label: "Code", icon: Code2 },
   { to: "/admin", label: "Admin", icon: Users, adminOnly: true },
 ];
 
