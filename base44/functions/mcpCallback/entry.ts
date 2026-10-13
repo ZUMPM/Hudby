@@ -6,14 +6,15 @@ import { forgetDcrClient, markVerified, recordFailure } from '../../shared/oauth
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
-    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { code, state } = await req.json();
     if (!code || !state) return Response.json({ error: 'Missing code or state' }, { status: 400 });
 
+    // Look up the session by state alone — the state is a 32-byte random token that uniquely
+    // identifies the OAuth flow. We don't require the caller to be authenticated because the
+    // browser may not have re-established the auth session yet after returning from the provider.
     const sessionPage = await base44.asServiceRole.entities.OAuthSession.filter(
-      { user_id: user.id, state, status: 'pending' },
+      { state, status: 'pending' },
       { limit: 1 }
     );
     const session = sessionPage.items?.[0];
@@ -61,7 +62,7 @@ export default async function(req) {
     }
 
     const connection = await base44.asServiceRole.entities.ConnectorConnection.create({
-      user_id: user.id,
+      user_id: session.user_id,
       provider_id: session.provider_id,
       provider_name: session.display_name,
       provider_url: session.provider_url,
@@ -81,7 +82,7 @@ export default async function(req) {
       : null;
 
     await base44.asServiceRole.entities.ConnectorCredentials.create({
-      user_id: user.id,
+      user_id: session.user_id,
       connection_id: connection.id,
       access_token: tokenResponse.access_token,
       refresh_token: tokenResponse.refresh_token || '',

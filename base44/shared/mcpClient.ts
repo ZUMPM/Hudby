@@ -91,8 +91,8 @@ function toAuthHeader(token?: string, authHeader?: string): string | undefined {
 
 function parseWwwAuthenticate(value: string) {
   return {
-    metadataUrl: (value.match(/resource_metadata="([^"]+)"/) || [])[1] || null,
-    scope: (value.match(/scope="([^"]+)"/) || [])[1] || '',
+    metadataUrl: (value.match(/resource_metadata="([^"]+)"/) || value.match(/resource_metadata=([^\s,]+)/) || [])[1] || null,
+    scope: (value.match(/scope="([^"]+)"/) || value.match(/scope=([^\s,]+)/) || [])[1] || '',
   };
 }
 
