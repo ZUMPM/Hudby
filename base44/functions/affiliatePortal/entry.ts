@@ -38,6 +38,40 @@ export default async function (req: Request): Promise<Response> {
       return Response.json({ client_id: secrets.get("WHOP_OAUTH_CLIENT_ID") || "" });
     }
 
+    if (action === "exchange_code") {
+      const { code, code_verifier, redirect_uri } = body;
+      if (!code || !code_verifier || !redirect_uri) return Response.json({ error: "Missing code, code_verifier, or redirect_uri." }, { status: 400 });
+      const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
+      const clientSecret = secrets.get("WHOP_OAUTH_CLIENT_SECRET");
+      if (!clientId || !clientSecret) return Response.json({ error: "Affiliate OAuth is not configured." }, { status: 500 });
+      const tokenRes = await fetch(`${WHOP_OAUTH}/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grant_type: "authorization_code", code, redirect_uri, client_id: clientId, client_secret: clientSecret, code_verifier }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const tokens = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok) return Response.json({ error: tokens?.error_description || tokens?.error || `Token exchange failed (${tokenRes.status}).` }, { status: 400 });
+      return Response.json(tokens);
+    }
+
+    if (action === "refresh") {
+      const { refresh_token } = body;
+      if (!refresh_token) return Response.json({ error: "Missing refresh token." }, { status: 400 });
+      const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
+      const clientSecret = secrets.get("WHOP_OAUTH_CLIENT_SECRET");
+      if (!clientId || !clientSecret) return Response.json({ error: "Affiliate OAuth is not configured." }, { status: 500 });
+      const tokenRes = await fetch(`${WHOP_OAUTH}/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grant_type: "refresh_token", refresh_token, client_id: clientId, client_secret: clientSecret }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const tokens = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok) return Response.json({ error: "Session expired. Please reconnect." }, { status: 401 });
+      return Response.json(tokens);
+    }
+
     if (action === "get_portal") {
       const accessToken = body.access_token;
       if (!accessToken) return Response.json({ error: "Missing access token." }, { status: 400 });

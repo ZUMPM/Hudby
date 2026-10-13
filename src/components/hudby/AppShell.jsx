@@ -17,6 +17,7 @@ import {
   Menu,
   X,
   Users,
+  Gift,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import { useTheme } from "./ThemeProvider";
@@ -29,6 +30,7 @@ const navItems = [
   { to: "/connectors", label: "Connectors", icon: Plug },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
   { to: "/billing", label: "Billing", icon: Wallet },
+  { to: "/affiliate", label: "Affiliate", icon: Gift },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/docs", label: "Docs", icon: BookOpen },
   { to: "/admin", label: "Admin", icon: Users, adminOnly: true },

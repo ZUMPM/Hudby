@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Copy, Check, LogOut, Sparkles, TrendingUp, Cookie, Infinity as InfinityIcon } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
+import WhopLogo from "@/components/hudby/WhopLogo";
 import { startWhopOAuth, handleWhopCallback, getValidAccessToken, clearTokens } from "@/lib/whopAuth";
 
 export default function Affiliate() {
@@ -27,13 +28,13 @@ export default function Affiliate() {
       try {
         if (params.get("code") && params.get("state")) {
           setView("loading");
-          await handleWhopCallback(ci, redirectUri);
+          await handleWhopCallback(redirectUri);
           window.history.replaceState({}, "", "/affiliate");
-          await loadPortal(ci);
+          await loadPortal();
           return;
         }
-        const token = ci ? await getValidAccessToken(ci) : null;
-        if (token) await loadPortal(ci);
+        const token = await getValidAccessToken();
+        if (token) await loadPortal();
         else setView("landing");
       } catch (e) {
         setError(e.message || "Something went wrong.");
@@ -42,10 +43,10 @@ export default function Affiliate() {
     })();
   }, []);
 
-  async function loadPortal(ci) {
+  async function loadPortal() {
     setView("loading");
     try {
-      const token = await getValidAccessToken(ci);
+      const token = await getValidAccessToken();
       if (!token) { setView("landing"); return; }
       const res = await base44.functions.invoke("affiliatePortal", { action: "get_portal", access_token: token });
       if (res.data?.error) throw new Error(res.data.error);
@@ -76,7 +77,7 @@ export default function Affiliate() {
   }
 
   return (
-    <div className="hudby-bg relative flex h-screen flex-col items-center justify-center overflow-hidden px-5">
+    <div className="hudby-bg relative flex h-full flex-col items-center justify-center overflow-hidden px-5">
       {/* ambient glow */}
       <div className="pointer-events-none absolute -top-40 right-[-10%] h-[420px] w-[420px] rounded-full blur-[120px]" style={{ background: "rgba(var(--hudby-accent-rgb),0.18)" }} />
       <div className="pointer-events-none absolute -bottom-40 left-[-10%] h-[380px] w-[380px] rounded-full blur-[120px]" style={{ background: "rgba(var(--hudby-accent-deep-rgb),0.14)" }} />
@@ -121,7 +122,7 @@ export default function Affiliate() {
                 disabled={busy}
                 className="hudby-glass-btn mt-7 w-full px-6 py-3.5 text-[15px]"
               >
-                <WhopGlyph /> {busy ? "Redirecting…" : "Continue with Whop"}
+                <WhopLogo size={18} className="text-white" /> {busy ? "Redirecting…" : "Continue with Whop"}
               </button>
               <p className="hudby-muted mt-3 text-[11px]">You'll sign in with Whop to get your unique referral link.</p>
             </div>
@@ -211,13 +212,5 @@ function Perk({ icon, label }) {
       <span style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }}>{icon}</span>
       <span className="hudby-text text-[11px] font-medium leading-tight">{label}</span>
     </div>
-  );
-}
-
-function WhopGlyph() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 2l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1.5L12 2z" fill="currentColor" opacity="0.95" />
-    </svg>
   );
 }

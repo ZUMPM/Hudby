@@ -1,4 +1,7 @@
-// Whop OAuth 2.1 + PKCE helpers (client-side). The token exchange uses PKCE only — no client_secret.
+// Whop OAuth 2.1 + PKCE helpers. The authorize redirect is client-side; the token exchange
+// and refresh happen server-side (the Whop app requires a client_secret).
+import { base44 } from "@/api/base44Client";
+
 const STORAGE_KEY = "whop_oauth_tokens";
 const PKCE_KEY = "whop_oauth_pkce";
 const OAUTH_BASE = "https://api.whop.com/oauth";
@@ -29,7 +32,8 @@ export async function startWhopOAuth(clientId, redirectUri) {
   window.location.href = `${OAUTH_BASE}/authorize?${params}`;
 }
 
-export async function handleWhopCallback(clientId, redirectUri) {
+// Exchanges the callback code for tokens via the backend (which holds the client_secret).
+export async function handleWhopCallback(redirectUri) {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
   const state = params.get("state");
@@ -39,22 +43,15 @@ export async function handleWhopCallback(clientId, redirectUri) {
   const stored = JSON.parse(sessionStorage.getItem(PKCE_KEY) || "null");
   sessionStorage.removeItem(PKCE_KEY);
   if (!stored || state !== stored.state) throw new Error("Invalid OAuth state. Please try again.");
-  const res = await fetch(`${OAUTH_BASE}/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectUri,
-      client_id: clientId,
-      code_verifier: stored.codeVerifier,
-    }),
+  const res = await base44.functions.invoke("affiliatePortal", {
+    action: "exchange_code",
+    code,
+    code_verifier: stored.codeVerifier,
+    redirect_uri: redirectUri,
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error_description || `Token exchange failed (${res.status}).`);
-  }
-  const tokens = await res.json();
+  const tokens = res.data;
+  if (tokens?.error) throw new Error(tokens.error);
+  if (!tokens?.access_token) throw new Error("Whop did not return an access token.");
   const full = { ...tokens, obtained_at: Date.now() };
   storeTokens(full);
   return full;
@@ -71,21 +68,17 @@ export function clearTokens() {
   sessionStorage.removeItem(PKCE_KEY);
 }
 
-// Returns a valid access token, refreshing if needed. Returns null if the user must re-auth.
-export async function getValidAccessToken(clientId) {
+// Returns a valid access token, refreshing server-side if needed. Returns null if the user must re-auth.
+export async function getValidAccessToken() {
   const tokens = getStoredTokens();
   if (!tokens) return null;
   const expiresAt = tokens.obtained_at + (tokens.expires_in || 3600) * 1000;
   if (Date.now() < expiresAt - 5 * 60 * 1000) return tokens.access_token;
   if (!tokens.refresh_token) { clearTokens(); return null; }
   try {
-    const res = await fetch(`${OAUTH_BASE}/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId }),
-    });
-    if (!res.ok) { clearTokens(); return null; }
-    const fresh = await res.json();
+    const res = await base44.functions.invoke("affiliatePortal", { action: "refresh", refresh_token: tokens.refresh_token });
+    const fresh = res.data;
+    if (fresh?.error || !fresh?.access_token) { clearTokens(); return null; }
     const full = { ...fresh, obtained_at: Date.now() };
     storeTokens(full);
     return full.access_token;

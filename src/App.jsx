@@ -45,7 +45,7 @@ const AuthenticatedApp = () => {
   }
 
   // Auth routes — always accessible (password reset links from email, etc.)
-  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/affiliate"];
+  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password"];
   if (authPaths.includes(location.pathname)) {
     return (
       <Routes>
@@ -53,13 +53,23 @@ const AuthenticatedApp = () => {
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/affiliate" element={<Affiliate />} />
       </Routes>
     );
   }
 
   if (authError?.type === 'user_not_registered') return <UserNotRegisteredError />;
-  if (authError?.type === 'auth_required' || (!isAuthenticated && authChecked)) return <AuthModal />;
+  if (authError?.type === 'auth_required' || (!isAuthenticated && authChecked)) {
+    if (location.pathname === "/affiliate") {
+      return (
+        <AppShell>
+          <Routes>
+            <Route path="/affiliate" element={<Affiliate />} />
+          </Routes>
+        </AppShell>
+      );
+    }
+    return <AuthModal />;
+  }
 
   return (
     <AppShell>
@@ -73,6 +83,7 @@ const AuthenticatedApp = () => {
         <Route path="/bots/new" element={<BotBuilder />} />
         <Route path="/bots/:id/edit" element={<BotBuilder />} />
         <Route path="/code" element={<Code />} />
+        <Route path="/affiliate" element={<Affiliate />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/" element={<Chat />} />
         <Route path="*" element={<PageNotFound />} />
