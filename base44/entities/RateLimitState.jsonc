@@ -1,0 +1,54 @@
+{
+  "name": "RateLimitState",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "string",
+      "description": "Counter key, e.g. 'uc:<userId>' (per-user concurrency), 'mc:<model>' (global model concurrency + queue + metrics), 'rpm:<userId>' (per-user request rate)"
+    },
+    "active": {
+      "type": "number",
+      "default": 0,
+      "description": "In-flight requests holding a slot for this scope"
+    },
+    "waiting": {
+      "type": "number",
+      "default": 0,
+      "description": "Requests queued waiting for a slot (model scopes only)"
+    },
+    "count": {
+      "type": "number",
+      "default": 0,
+      "description": "Requests in the current RPM window (rpm scopes only)"
+    },
+    "window_start": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Start of the current RPM window (rpm scopes only)"
+    },
+    "total": {
+      "type": "number",
+      "default": 0,
+      "description": "Lifetime requests attempted for this model"
+    },
+    "errors": {
+      "type": "number",
+      "default": 0,
+      "description": "Lifetime failed requests for this model"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last time a slot was acquired (used to reclaim leaked slots)"
+    }
+  },
+  "required": [
+    "scope"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
