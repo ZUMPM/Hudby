@@ -5,6 +5,7 @@ import {
 } from './billing.ts';
 import { getWallet, chargeUsage } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
+import { deepseekRequest, checkRpm } from './deepseekRequest.ts';
 
 // Same hash as the frontend ApiKeys page — used to look up keys without storing the raw key.
 export function simpleHash(key: string): string {
@@ -84,6 +85,9 @@ export async function handleMessages(req: Request): Promise<Response> {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
 
+    try { await checkRpm(base44, userId); }
+    catch (e: any) { return Response.json({ type: 'error', error: { type: 'rate_limit_error', message: e.message } }, { status: 429 }); }
+
     // ── Bot ──
     if (botId) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
@@ -105,24 +109,20 @@ export async function handleMessages(req: Request): Promise<Response> {
     if (!dsApiKey) return Response.json({ type: 'error', error: { type: 'api_error', message: 'AI service not configured' } }, { status: 503 });
 
     const startTime = Date.now();
-    const dsRes = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${dsApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: apiModel,
-        messages,
-        stream: false,
-        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
+    const r = await deepseekRequest({
+      model: apiModel,
+      messages,
+      stream: false,
+      ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+    }, { budgetMs: 120000, base44, userId });
 
-    if (!dsRes.ok) {
-      const errText = await dsRes.text();
-      return Response.json({ type: 'error', error: { type: 'api_error', message: 'Upstream AI error', details: errText } }, { status: 502 });
+    if (!r.ok) {
+      const status = r.rateLimited ? (r.status || 429) : 502;
+      const type = r.rateLimited ? 'rate_limit_error' : 'api_error';
+      return Response.json({ type: 'error', error: { type, message: r.error || 'Upstream AI error' } }, { status });
     }
 
-    const dsData = await dsRes.json();
+    const dsData = r.data;
     const choice = dsData.choices?.[0];
     const reply = choice?.message?.content || '';
     const usage = extractUsage(dsData.usage);
@@ -204,6 +204,9 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
 
+    try { await checkRpm(base44, userId); }
+    catch (e: any) { return Response.json({ error: 'rate_limit', message: e.message, code: 'rate_limit' }, { status: 429 }); }
+
     // ── Bot: compile system prompt + knowledge ──
     if (botId) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
@@ -225,24 +228,19 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     if (!dsApiKey) return Response.json({ error: 'AI service not configured' }, { status: 503 });
 
     const startTime = Date.now();
-    const dsRes = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${dsApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: apiModel,
-        messages,
-        stream: false,
-        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
+    const r = await deepseekRequest({
+      model: apiModel,
+      messages,
+      stream: false,
+      ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+    }, { budgetMs: 120000, base44, userId });
 
-    if (!dsRes.ok) {
-      const errText = await dsRes.text();
-      return Response.json({ error: 'Upstream AI error', details: errText }, { status: 502 });
+    if (!r.ok) {
+      const status = r.rateLimited ? (r.status || 429) : 502;
+      return Response.json({ error: r.error || 'Upstream AI error', code: r.rateLimited ? 'rate_limit' : 'upstream_error' }, { status });
     }
 
-    const dsData = await dsRes.json();
+    const dsData = r.data;
     const choice = dsData.choices?.[0];
     const reply = choice?.message?.content || '';
     const usage = extractUsage(dsData.usage);

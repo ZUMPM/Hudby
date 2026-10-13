@@ -4,7 +4,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
-import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
+import { chatCompletion, checkRpm, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 async function fetchUrlText(url) {
@@ -68,6 +68,10 @@ export default async function(req) {
       }, { status: 402 });
     }
 
+    // Per-user request-rate gate (one check per message, not per DeepSeek call).
+    try { await checkRpm(base44, user.id); }
+    catch (e: any) { return Response.json({ error: 'rate_limit', message: e.message, code: e.code || 'rate_limit' }, { status: 429 }); }
+
     // --- Bot: compile system prompt + knowledge ---
     let botRecord = null;
     if (botId) {
@@ -121,14 +125,17 @@ export default async function(req) {
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
-      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000 });
+      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id });
     let toolsOn = dsTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
 
     for (let depth = 0; depth <= 5; depth++) {
       const r = await ask(messages, toolsOn && depth < 5 ? dsTools : []);
-      if (!r.ok) return Response.json({ error: AI_BUSY_MESSAGE, details: r.error }, { status: 502 });
+      if (!r.ok) {
+        if (r.rateLimited) return Response.json({ error: 'rate_limit', message: r.error, code: 'rate_limit' }, { status: r.status || 429 });
+        return Response.json({ error: AI_BUSY_MESSAGE, details: r.error }, { status: 502 });
+      }
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
       choice = r.data.choices?.[0];

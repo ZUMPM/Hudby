@@ -8,7 +8,7 @@ export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 // Returns parsed JSON when `json` is set, otherwise the raw text.
 export async function callDeepSeek(
   prompt: string,
-  opts: { json?: boolean; model?: string; maxTokens?: number } = {},
+  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const r = await deepseekRequest({
     model: CODE_MODELS.includes(opts.model || '') ? opts.model : 'deepseek-flash',
@@ -17,7 +17,7 @@ export async function callDeepSeek(
     max_tokens: opts.maxTokens || 16384,
     thinking: { type: 'disabled' },
     ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
-  }, 240000);
+  }, { budgetMs: 240000, base44: opts.base44, userId: opts.userId });
   if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
 
   const data = r.data;

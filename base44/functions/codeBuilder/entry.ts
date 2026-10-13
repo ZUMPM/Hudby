@@ -9,6 +9,7 @@ import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
+import { checkRpm } from '../../shared/deepseekRequest.ts';
 
 // Code builder: GitHub repo → hosting project (Netlify or Cloudflare) linked to the repo → AI writes files → one publish commit.
 // The hosting provider deploys by itself from that GitHub push; Hudby never starts builds.
@@ -131,6 +132,7 @@ export default async function(req) {
         if (!body.prompt) return fail('Type a message first');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e) { return Response.json({ error: e.message, code: e.code || 'rate_limit' }, { status: 429 }); }
         const modelKey = body.model || 'deepseek-flash';
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedPlanIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
@@ -144,7 +146,7 @@ export default async function(req) {
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(planPrompt(body.prompt), { json: true, model: modelKey });
+          const r = await callDeepSeek(planPrompt(body.prompt), { json: true, model: modelKey, base44, userId: user.id });
           plan = r.result;
           usage = r.usage;
         }
@@ -318,6 +320,7 @@ export default async function(req) {
         if (!body.message) return fail('Type a message first');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e) { return Response.json({ error: e.message, code: e.code || 'rate_limit' }, { status: 429 }); }
         const modelKey = body.model || 'deepseek-flash';
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
@@ -346,6 +349,7 @@ export default async function(req) {
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e) { return Response.json({ error: e.message, code: e.code || 'rate_limit' }, { status: 429 }); }
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
@@ -365,6 +369,7 @@ export default async function(req) {
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e) { return Response.json({ error: e.message, code: e.code || 'rate_limit' }, { status: 429 }); }
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds);
@@ -459,6 +464,7 @@ export default async function(req) {
         if (!body.prompt) return fail('Type a message first');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e) { return Response.json({ error: e.message, code: e.code || 'rate_limit' }, { status: 429 }); }
         const files = Array.isArray(body.files) ? body.files : [];
         const modelKey = body.model || 'deepseek-flash';
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
@@ -473,7 +479,7 @@ export default async function(req) {
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: modelKey, maxTokens: 32768 });
+          const r = await callDeepSeek(codeModePrompt(body.prompt, files), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id });
           res = r.result;
           usage = r.usage;
         }
