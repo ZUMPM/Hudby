@@ -35,7 +35,24 @@ async function getOrCreateProduct() {
   const existing = (list.data || []).find(
     (p) => p.title === PRODUCT_TITLE || p.name === PRODUCT_TITLE
   );
-  if (existing) return existing;
+  if (existing) {
+    // Ensure the affiliate rate is 50% (Whop defaults to 30%).
+    if (Number(existing.global_affiliate_percentage) !== 50 || Number(existing.member_affiliate_percentage) !== 50) {
+      try {
+        const updated = await whopFetch(`/products/${existing.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            global_affiliate_percentage: 50,
+            member_affiliate_percentage: 50,
+          }),
+        });
+        return updated;
+      } catch {
+        // If the update fails, return the existing product as-is.
+      }
+    }
+    return existing;
+  }
 
   // Create the product under the same company/account as existing products
   let companyId = list.data?.[0]?.company_id;
@@ -50,6 +67,8 @@ async function getOrCreateProduct() {
       title: PRODUCT_TITLE,
       description: 'Credit top-up for Hudby — $1 = 1 credit',
       company_id: companyId,
+      global_affiliate_percentage: 50,
+      member_affiliate_percentage: 50,
     }),
   });
   return created;
