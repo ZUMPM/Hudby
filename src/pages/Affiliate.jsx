@@ -218,7 +218,7 @@ function DashboardTab({ portal, copied, onCopy }) {
           <p className="hudby-muted text-[11px] font-medium uppercase tracking-wider">Your short links</p>
           <span className="hudby-muted text-[10.5px]">redirects to Whop · tracks clicks</span>
         </div>
-        <div className="space-y-2">
+        <div className="hudby-scroll space-y-2 max-h-[280px] overflow-y-auto pr-1">
           {(portal.links || []).length ? portal.links.map((l, i) => {
             const short = `${window.location.origin}/r/${l.code}`;
             return (

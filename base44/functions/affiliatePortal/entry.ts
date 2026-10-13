@@ -37,6 +37,13 @@ function randomCode(len = 6) {
   return s;
 }
 
+// Whop returns money fields as currency strings like "$0.00" — coerce to a number.
+function parseMoney(v: any): number {
+  if (v == null) return 0;
+  const n = Number(String(v).replace(/[^0-9.\-]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
 export default async function (req: Request): Promise<Response> {
   try {
     const body = await req.json();
@@ -137,9 +144,10 @@ export default async function (req: Request): Promise<Response> {
       let stats: any = affiliate;
       try { stats = await whopGet(`/affiliates/${affiliate.id}`, apiKey); } catch {}
 
-      // 6. Collect external (Whop) referral links from overrides + storefront.
+      // 6. Collect external (Whop) referral links: override direct links + one per product + storefront fallback.
       const rawLinks: { url: string; label: string }[] = [];
       const seen = new Set<string>();
+      const affUsername = whopUser.preferred_username || "";
       for (const o of overrides) {
         const url = o.checkout_direct_link || o.product_direct_link;
         if (url && !seen.has(url)) {
@@ -147,8 +155,22 @@ export default async function (req: Request): Promise<Response> {
           rawLinks.push({ url, label: o.product_id ? "Product referral link" : "Your referral link" });
         }
       }
-      if (!rawLinks.length && account.username) {
-        rawLinks.push({ url: `https://whop.com/@${account.username}?a=${whopUser.preferred_username || ""}`, label: "Your referral link" });
+      // One referral link per product in the account's affiliate program (whop.com/p/<route>?a=<username>).
+      try {
+        const prodList = await whopGet("/products?per_page=100", apiKey);
+        for (const p of asArray(prodList)) {
+          if (p.route) {
+            const url = `https://whop.com/p/${p.route}?a=${encodeURIComponent(affUsername)}`;
+            if (!seen.has(url)) {
+              seen.add(url);
+              rawLinks.push({ url, label: p.title || p.route });
+            }
+          }
+        }
+      } catch {}
+      // Storefront referral link fallback when no product/override links exist.
+      if (!rawLinks.length && account.route) {
+        rawLinks.push({ url: `https://whop.com/${account.route}?a=${encodeURIComponent(affUsername)}`, label: "Your referral link" });
       }
 
       // 7. Upsert short links for each external Whop link — /r/<code> redirects to the Whop link and counts clicks.
@@ -163,19 +185,19 @@ export default async function (req: Request): Promise<Response> {
         links.push({ label: l.label, whop_url: l.url, code: rec.code, clicks: rec.clicks || 0 });
       }
 
-      const earnings = Number(stats.total_referral_earnings_usd || 0);
+      const earnings = parseMoney(stats.total_referral_earnings_usd);
 
       return Response.json({
         user: { id: userId, username: whopUser.preferred_username, name: whopUser.name, email: whopUser.email, picture: whopUser.picture },
-        account: { id: accountId, name: account.name, username: account.username },
+        account: { id: accountId, name: account.title, username: account.route },
         affiliate: {
           id: stats.id,
           status: stats.status,
           created_at: stats.created_at,
           total_referrals_count: stats.total_referrals_count || 0,
           active_members_count: stats.active_members_count || 0,
-          monthly_recurring_revenue_usd: Number(stats.monthly_recurring_revenue_usd || 0),
-          total_revenue_usd: Number(stats.total_revenue_usd || 0),
+          monthly_recurring_revenue_usd: parseMoney(stats.monthly_recurring_revenue_usd),
+          total_revenue_usd: parseMoney(stats.total_revenue_usd),
           customer_retention_rate: stats.customer_retention_rate || "0",
           customer_retention_rate_ninety_days: stats.customer_retention_rate_ninety_days || "0",
           total_overrides_count: stats.total_overrides_count || 0,
