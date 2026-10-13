@@ -6,6 +6,16 @@
       "type": "number",
       "default": 10,
       "description": "Customer charge = actual AI cost (USD) x this multiplier. 10 = 10x."
+    },
+    "maintenance_mode": {
+      "type": "boolean",
+      "default": false,
+      "description": "When true, non-admin users see a maintenance screen after login. Registration stays open."
+    },
+    "maintenance_message": {
+      "type": "string",
+      "default": "",
+      "description": "Optional message shown on the maintenance screen."
     }
   },
   "required": [],

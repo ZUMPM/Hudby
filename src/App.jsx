@@ -19,6 +19,7 @@ import Bots from '@/pages/Bots';
 import BotBuilder from '@/pages/BotBuilder';
 import Code from '@/pages/Code';
 import Admin from '@/pages/Admin';
+import MaintenanceScreen from '@/components/admin/MaintenanceScreen';
 import AuthModal from '@/components/hudby/AuthModal';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
@@ -32,7 +33,7 @@ import { Ban } from 'lucide-react';
 import { initI18n } from '@/lib/i18n';
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked, logout } = useAuth();
+  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked, logout, user, maintenanceMode } = useAuth();
   const location = useLocation();
 
   // A provider sending the user back from a connector sign-in — finished before (and without) the login gate.
@@ -86,6 +87,13 @@ const AuthenticatedApp = () => {
     );
   }
   if (authError?.type === 'user_not_registered') return <UserNotRegisteredError />;
+
+  // Maintenance mode: authenticated non-admin users see the maintenance screen.
+  // Admins always bypass. Registration (login/register) stays accessible.
+  if (isAuthenticated && user?.role !== 'admin' && maintenanceMode) {
+    return <MaintenanceScreen />;
+  }
+
   if (authError?.type === 'auth_required' || (!isAuthenticated && authChecked)) {
     if (location.pathname === "/affiliate") {
       return (

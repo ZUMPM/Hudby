@@ -52,6 +52,22 @@ export default function TermsContent() {
         through your billing portal.
       </Section>
 
+      <Section title="5a. No-Refund Policy">
+        All purchases of credits and subscriptions on the Service are final and
+        non-refundable. You acknowledge and agree that once a payment is processed, you
+        will not receive a refund, credit, or chargeback for any reason, including but not
+        limited to: unused credits remaining in your account, dissatisfaction with
+        AI-generated content, accidental purchases, or discontinued use of the Service.
+        This policy applies to both one-time credit purchases and recurring subscription
+        payments. If you have an active recurring subscription, you are responsible for
+        cancelling it through your billing portal before deleting your account; deleting
+        your account does not automatically cancel active subscriptions, and you may
+        continue to be charged until you cancel. Chargebacks initiated in violation of
+        this policy may result in immediate account suspension. Where required by
+        applicable law, you may be entitled to a refund as specified by that law; nothing
+        in this section limits any statutory rights you may have.
+      </Section>
+
       <Section title="6. AI-Generated Content Disclaimer">
         The Service uses artificial intelligence to generate code, text, and other
         content. AI-generated content may contain errors, bugs, or security

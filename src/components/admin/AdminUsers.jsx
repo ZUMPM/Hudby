@@ -1,8 +1,8 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, Wallet, Loader2, Download, Trash2, ChevronDown, ShieldAlert, Ban,
-  ShieldCheck, User as UserIcon, X,
+  ShieldCheck, User as UserIcon, X, ChevronLeft, ChevronRight, Users, Copy, Check,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 
@@ -13,37 +13,50 @@ const ROLES = [
   { value: "banned", label: "Banned", icon: Ban, color: "var(--hudby-danger-rgb)" },
 ];
 
+const PER_PAGE = 20;
+
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
   const [updatingRole, setUpdatingRole] = useState(null);
   const [exporting, setExporting] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState(null);
   const [flash, setFlash] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
 
-  useEffect(() => { loadUsers(); }, []);
+  useEffect(() => { loadUsers(); }, [page, search]);
 
   const loadUsers = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await base44.functions.invoke("adminAction", { action: "list_users" });
+      const res = await base44.functions.invoke("adminAction", { action: "list_users", page, per_page: PER_PAGE, search });
       setUsers(res.data?.users || []);
+      setTotal(res.data?.total || 0);
+      setTotalPages(res.data?.total_pages || 1);
     } catch (e) {
       setError(e?.response?.data?.error || e?.message || "Failed to load users");
     } finally { setLoading(false); }
   };
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter((u) =>
-      [u.full_name, u.email].some((v) => String(v || "").toLowerCase().includes(q))
-    );
-  }, [users, search]);
+  const submitSearch = (e) => {
+    e.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+  };
+
+  const copyId = (id) => {
+    navigator.clipboard.writeText(id);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   const changeRole = async (userId, role) => {
     setUpdatingRole(userId);
@@ -90,21 +103,34 @@ export default function AdminUsers() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Users</h1>
-        <p className="hudby-muted mt-1 text-[13px]">Manage user roles, export data, and delete accounts.</p>
+      <div className="mb-6 flex items-end justify-between gap-3">
+        <div>
+          <h1 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Users</h1>
+          <p className="hudby-muted mt-1 text-[13px]">Manage user roles, export data, and delete accounts.</p>
+        </div>
+        <div className="hudby-surface hudby-border flex items-center gap-2 rounded-xl border px-3.5 py-2">
+          <Users size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+          <span className="hudby-text-bright text-[15px] font-semibold">{total}</span>
+          <span className="hudby-muted text-[12px]">total</span>
+        </div>
       </div>
 
       {/* Search */}
-      <div className="hudby-surface hudby-border mb-4 flex items-center gap-2 rounded-xl border px-3 py-2">
+      <form onSubmit={submitSearch} className="hudby-surface hudby-border mb-4 flex items-center gap-2 rounded-xl border px-3 py-2">
         <Search size={15} className="hudby-muted" />
         <input
-          value={search} onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name or email..."
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          placeholder="Search by name, email, or user ID..."
           className="hudby-text-bright flex-1 bg-transparent text-[13.5px] outline-none placeholder:hudby-muted"
         />
         {loading && <Loader2 size={14} className="hudby-muted animate-spin" />}
-      </div>
+        {searchInput && (
+          <button type="button" onClick={() => { setSearchInput(""); setSearch(""); setPage(1); }} className="hudby-muted hover:hudby-text">
+            <X size={14} />
+          </button>
+        )}
+      </form>
 
       {error && (
         <div className="mb-4 rounded-lg p-3 text-[12.5px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.08)", color: "rgb(var(--hudby-danger-rgb))" }}>
@@ -114,7 +140,7 @@ export default function AdminUsers() {
 
       {/* User list */}
       <div className="space-y-2.5">
-        {filtered.map((u) => (
+        {users.map((u) => (
           <motion.div key={u.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
             className="hudby-surface hudby-border rounded-xl border p-4">
             <div className="flex items-start justify-between gap-3">
@@ -126,6 +152,21 @@ export default function AdminUsers() {
                 <div className="min-w-0">
                   <div className="hudby-text-bright text-[14px] font-semibold truncate">{u.full_name || u.email?.split("@")[0] || "Unknown"}</div>
                   <div className="hudby-muted truncate text-[12px]">{u.email || "—"}</div>
+                  {/* Identifiers: user ID + join date */}
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <button
+                      onClick={() => copyId(u.id)}
+                      className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors"
+                      style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}
+                      title="Copy user ID"
+                    >
+                      {copiedId === u.id ? <Check size={10} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={10} />}
+                      {u.id.slice(0, 12)}…
+                    </button>
+                    <span className="hudby-muted text-[10.5px]">
+                      Joined {u.created_date ? new Date(u.created_date).toLocaleDateString() : "—"}
+                    </span>
+                  </div>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -137,14 +178,11 @@ export default function AdminUsers() {
 
             {/* Actions row */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {/* Role selector */}
               <RoleSelector
                 value={u.role}
                 onChange={(role) => changeRole(u.id, role)}
                 disabled={updatingRole === u.id}
               />
-
-              {/* Export */}
               <button
                 onClick={() => exportUser(u)}
                 disabled={exporting === u.id}
@@ -153,8 +191,6 @@ export default function AdminUsers() {
                 {exporting === u.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                 Export
               </button>
-
-              {/* Delete */}
               <button
                 onClick={() => setDeleteTarget(u)}
                 className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors"
@@ -172,12 +208,35 @@ export default function AdminUsers() {
           </motion.div>
         ))}
 
-        {!loading && filtered.length === 0 && (
+        {!loading && users.length === 0 && (
           <div className="hudby-muted py-10 text-center text-[13px]">
             {search ? "No users match your search." : "No users found."}
           </div>
         )}
       </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="mt-5 flex items-center justify-center gap-3">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page === 1 || loading}
+            className="hudby-surface hudby-border flex items-center gap-1 rounded-lg border px-3 py-2 text-[12.5px] disabled:opacity-40"
+          >
+            <ChevronLeft size={14} /> Prev
+          </button>
+          <span className="hudby-muted text-[12.5px]">
+            Page <span className="hudby-text font-medium">{page}</span> of {totalPages}
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page === totalPages || loading}
+            className="hudby-surface hudby-border flex items-center gap-1 rounded-lg border px-3 py-2 text-[12.5px] disabled:opacity-40"
+          >
+            Next <ChevronRight size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Delete confirm modal */}
       <AnimatePresence>

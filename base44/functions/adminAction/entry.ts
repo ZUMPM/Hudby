@@ -16,13 +16,14 @@ export default async function(req) {
 
     // ─── Self-service actions (any authenticated user, own data only) ───
     if (action === 'self_export_data') return await exportUserData(base44, user.id);
+    if (action === 'self_check_subscriptions') return await checkSubscriptions(base44, user.id);
     if (action === 'self_delete_data') return await deleteUserData(base44, user.id);
 
     // ─── Admin-only actions ───
     if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
 
     switch (action) {
-      case 'list_users': return await listUsers(base44);
+      case 'list_users': return await listUsers(base44, body);
       case 'update_role': return await updateRole(base44, body, user);
       case 'delete_user_data': return await deleteUserData(base44, body.user_id);
       case 'export_user_data': return await exportUserData(base44, body.user_id);
@@ -38,19 +39,42 @@ export default async function(req) {
   }
 }
 
-// ─── List all users with wallet balances ───
-async function listUsers(base44) {
+// ─── List all users with wallet balances (paginated) ───
+async function listUsers(base44, body) {
   const users = await base44.asServiceRole.entities.User.list();
   const userList = Array.isArray(users) ? users : (users.items || []);
+
+  // Server-side search by id, email, or name
+  const search = (body?.search || '').trim().toLowerCase();
+  let filtered = userList;
+  if (search) {
+    filtered = userList.filter((u) =>
+      String(u.id || '').toLowerCase().includes(search) ||
+      String(u.email || '').toLowerCase().includes(search) ||
+      String(u.full_name || '').toLowerCase().includes(search)
+    );
+  }
+
+  const total = filtered.length;
+  const page = Math.max(1, parseInt(body?.page) || 1);
+  const perPage = Math.min(parseInt(body?.per_page) || 20, 100);
+  const startIdx = (page - 1) * perPage;
+  const pageUsers = filtered.slice(startIdx, startIdx + perPage);
+
   const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
   const wallets = walletPage.items || [];
   const bal = new Map();
   for (const w of wallets) bal.set(w.user_id, w.balance || 0);
+
   return Response.json({
-    users: userList.map((u) => ({
+    users: pageUsers.map((u) => ({
       id: u.id, email: u.email, full_name: u.full_name, role: u.role,
       created_date: u.created_date, balance: bal.get(u.id) || 0,
     })),
+    total,
+    page,
+    per_page: perPage,
+    total_pages: Math.ceil(total / perPage),
   });
 }
 
@@ -142,24 +166,60 @@ async function setBotApproval(base44, botId, status) {
   return Response.json({ success: true, bot_id: botId, approval_status: status });
 }
 
-// ─── Platform settings (payment multiplier) ───
+// ─── Check for active recurring subscriptions (self-service) ───
+async function checkSubscriptions(base44, userId) {
+  const page = await base44.asServiceRole.entities.Payment.filter(
+    { user_id: userId, status: 'succeeded' },
+    { sort: '-created_date', limit: 50 }
+  );
+  const payments = page.items || [];
+  const recurring = payments
+    .filter((p) => p.metadata?.frequency && p.metadata.frequency !== 'one_time')
+    .map((p) => ({
+      amount_cents: p.amount_cents,
+      frequency: p.metadata.frequency,
+      created_date: p.created_date,
+    }));
+  return Response.json({ has_active_subscriptions: recurring.length > 0, subscriptions: recurring });
+}
+
+// ─── Platform settings (payment multiplier + maintenance mode) ───
 async function getSettings(base44) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0];
-  return Response.json({ payment_multiplier: settings?.payment_multiplier || 10, settings_id: settings?.id });
+  return Response.json({
+    payment_multiplier: settings?.payment_multiplier ?? 10,
+    maintenance_mode: settings?.maintenance_mode ?? false,
+    maintenance_message: settings?.maintenance_message || '',
+    settings_id: settings?.id,
+  });
 }
 
 async function updateSettings(base44, body) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const existing = page.items?.[0];
-  const multiplier = body.payment_multiplier;
-  if (typeof multiplier !== 'number' || multiplier <= 0)
-    return Response.json({ error: 'payment_multiplier must be a positive number' }, { status: 400 });
+
+  const updates = {};
+  if (typeof body.payment_multiplier === 'number') {
+    if (body.payment_multiplier <= 0)
+      return Response.json({ error: 'payment_multiplier must be a positive number' }, { status: 400 });
+    updates.payment_multiplier = body.payment_multiplier;
+  }
+  if (typeof body.maintenance_mode === 'boolean') {
+    updates.maintenance_mode = body.maintenance_mode;
+  }
+  if (typeof body.maintenance_message === 'string') {
+    updates.maintenance_message = body.maintenance_message.slice(0, 500);
+  }
 
   if (existing) {
-    await base44.asServiceRole.entities.PlatformSettings.update(existing.id, { payment_multiplier: multiplier });
+    await base44.asServiceRole.entities.PlatformSettings.update(existing.id, updates);
   } else {
-    await base44.asServiceRole.entities.PlatformSettings.create({ payment_multiplier: multiplier });
+    await base44.asServiceRole.entities.PlatformSettings.create({
+      payment_multiplier: updates.payment_multiplier ?? 10,
+      maintenance_mode: updates.maintenance_mode ?? false,
+      maintenance_message: updates.maintenance_message || '',
+    });
   }
-  return Response.json({ success: true, payment_multiplier: multiplier });
+  return Response.json({ success: true, ...updates });
 }

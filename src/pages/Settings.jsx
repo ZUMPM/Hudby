@@ -154,9 +154,30 @@ function DeleteAccountSection() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [done, setDone] = useState(false);
+  const [checkingSubs, setCheckingSubs] = useState(false);
+  const [subscriptions, setSubscriptions] = useState(null);
+  const [confirmText, setConfirmText] = useState("");
+  const [error, setError] = useState(null);
+
+  const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
+
+  const openConfirm = async () => {
+    setShowConfirm(true);
+    setConfirmText("");
+    setError(null);
+    setCheckingSubs(true);
+    try {
+      const res = await base44.functions.invoke("adminAction", { action: "self_check_subscriptions" });
+      setSubscriptions(res.data || { has_active_subscriptions: false, subscriptions: [] });
+    } catch {
+      setSubscriptions({ has_active_subscriptions: false, subscriptions: [] });
+    } finally { setCheckingSubs(false); }
+  };
 
   const handleDelete = async () => {
+    if (confirmText !== "DELETE") return;
     setDeleting(true);
+    setError(null);
     try {
       await base44.functions.invoke("adminAction", { action: "self_delete_data" });
       setDone(true);
@@ -165,8 +186,8 @@ function DeleteAccountSection() {
         window.location.href = "/";
       }, 2000);
     } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Failed to delete account");
       setDeleting(false);
-      setShowConfirm(false);
     }
   };
 
@@ -180,6 +201,8 @@ function DeleteAccountSection() {
       </motion.div>
     );
   }
+
+  const canDelete = confirmText === "DELETE" && !checkingSubs;
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
@@ -199,18 +222,66 @@ function DeleteAccountSection() {
         Payment and usage records are retained for compliance. This action cannot be undone.
       </p>
       {showConfirm ? (
-        <div className="mt-4 flex items-center gap-3">
-          <button onClick={handleDelete} disabled={deleting}
-            className="flex items-center gap-2 rounded-lg bg-[rgb(var(--hudby-danger-rgb))] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50">
-            {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-            Yes, delete my account
-          </button>
-          <button onClick={() => setShowConfirm(false)} className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">
-            Cancel
-          </button>
+        <div className="mt-4 space-y-4">
+          {/* Subscription warning */}
+          {checkingSubs ? (
+            <div className="flex items-center gap-2 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
+              <Loader2 size={14} className="animate-spin hudby-muted" />
+              <span className="hudby-muted text-[12.5px]">Checking for active subscriptions...</span>
+            </div>
+          ) : subscriptions?.has_active_subscriptions ? (
+            <div className="rounded-lg border p-3.5" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.4)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}>
+              <div className="flex items-center gap-2 mb-1.5">
+                <AlertCircle size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
+                <span className="text-[13px] font-semibold" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>Cancel your subscription first</span>
+              </div>
+              <p className="hudby-muted text-[12px] leading-relaxed">
+                You have an active recurring subscription. Deleting your account does not automatically cancel billing.
+                Please cancel your subscription in the Whop billing portal before proceeding, otherwise you may continue
+                to be charged. This is not a refund — you must cancel separately.
+              </p>
+              <a href={WHOP_BILLING_URL} target="_blank" rel="noopener noreferrer"
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors"
+                style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.4)", color: "rgb(var(--hudby-warning-rgb))" }}>
+                <ArrowUpRight size={13} /> Open Whop billing portal
+              </a>
+            </div>
+          ) : null}
+
+          {/* Type-to-confirm safety */}
+          <div>
+            <p className="hudby-muted text-[12.5px] mb-2">
+              To confirm, type <span className="hudby-text-bright font-mono font-semibold">DELETE</span> below:
+            </p>
+            <input
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              placeholder="DELETE"
+              className="hudby-border hudby-surface-2 hudby-text-bright w-full rounded-lg border bg-transparent px-3 py-2.5 text-[14px] font-mono outline-none placeholder:hudby-muted"
+              autoFocus
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-lg p-2.5 text-[12.5px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.08)", color: "rgb(var(--hudby-danger-rgb))" }}>
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            <button onClick={handleDelete} disabled={!canDelete || deleting}
+              className="flex items-center gap-2 rounded-lg bg-[rgb(var(--hudby-danger-rgb))] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">
+              {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+              Delete my account
+            </button>
+            <button onClick={() => { setShowConfirm(false); setConfirmText(""); setSubscriptions(null); }}
+              className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">
+              Cancel
+            </button>
+          </div>
         </div>
       ) : (
-        <button onClick={() => setShowConfirm(true)}
+        <button onClick={openConfirm}
           className="mt-4 flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium transition-colors"
           style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.4)", color: "rgb(var(--hudby-danger-rgb))" }}>
           <Trash2 size={14} /> Delete my account

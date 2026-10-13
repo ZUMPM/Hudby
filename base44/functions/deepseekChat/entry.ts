@@ -75,7 +75,7 @@ export default async function(req) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
       botRecord = botPage.items?.[0];
       if (!botRecord) return Response.json({ error: 'Bot not found' }, { status: 404 });
-      if (botRecord.visibility !== 'public' && botRecord.user_id !== user.id) {
+      if (botRecord.visibility !== 'public' && botRecord.user_id !== user.id && user.role !== 'admin') {
         return Response.json({ error: 'Bot not found' }, { status: 404 });
       }
     }

@@ -12,6 +12,8 @@ export const AuthProvider = ({ children }) => {
   const [authError, setAuthError] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [appPublicSettings, setAppPublicSettings] = useState(null); // Contains only { id, public_settings }
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('');
 
   useEffect(() => {
     checkAppState();
@@ -93,6 +95,14 @@ export const AuthProvider = ({ children }) => {
       setIsAuthenticated(true);
       setIsLoadingAuth(false);
       setAuthChecked(true);
+
+      // Load maintenance mode setting (public read on PlatformSettings)
+      try {
+        const page = await base44.entities.PlatformSettings.filter({}, { limit: 1 });
+        const s = page.items?.[0];
+        setMaintenanceMode(!!s?.maintenance_mode);
+        setMaintenanceMessage(s?.maintenance_message || '');
+      } catch { /* non-critical */ }
     } catch (error) {
       console.error('User auth check failed:', error);
       setIsLoadingAuth(false);
@@ -136,6 +146,8 @@ export const AuthProvider = ({ children }) => {
       authError,
       appPublicSettings,
       authChecked,
+      maintenanceMode,
+      maintenanceMessage,
       logout,
       navigateToLogin,
       checkUserAuth,
