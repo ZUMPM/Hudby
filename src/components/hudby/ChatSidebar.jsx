@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import {
-  Search, Plus, MessageCircle, Pin, Trash2, Circle, Check, X,
+  Search, Plus, MessageCircle, Pin, Trash2, Check, X,
   MoreHorizontal, Folder, ChevronRight, FolderPlus, Edit3,
 } from "lucide-react";
 import BotAvatar from "@/components/bots/BotAvatar";
@@ -44,12 +44,12 @@ export default function ChatSidebar({
       <div className="flex gap-2 px-3 pt-3">
         <button
           onClick={onNew}
-          className="hudby-text hudby-border hudby-surface flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[13px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]"
+          className="hudby-text hudby-border hudby-surface flex flex-[3] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[13px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]"
         >
           <Plus size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
           New
         </button>
-        <div className="relative flex-1">
+        <div className="relative flex-[7]">
           <Search size={13} className="hudby-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             value={search}
@@ -175,18 +175,14 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
     <div
       onClick={() => !renaming && onSelect?.(conv)}
       className={`group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors ${
-        active ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
+        active ? "hudby-text-bright" : "hudby-muted hover:hudby-text hover:bg-[rgba(var(--hudby-accent-rgb),0.05)]"
       }`}
-      style={active ? { background: "rgba(var(--hudby-accent-rgb),0.07)" } : undefined}
+      style={active ? { background: "rgba(var(--hudby-accent-rgb),0.11)" } : undefined}
     >
       {active && (
         <span className="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-full" style={{ background: "rgb(var(--hudby-accent-rgb))" }} />
       )}
-      {conv.bot_image ? (
-        <BotAvatar image_url={conv.bot_image} name={conv.bot_name} size={20} />
-      ) : (
-        <Circle size={8} className="shrink-0" style={{ color: active ? "rgb(var(--hudby-accent-rgb))" : "rgba(var(--hudby-muted-rgb),0.4)" }} />
-      )}
+      {conv.bot_image && <BotAvatar image_url={conv.bot_image} name={conv.bot_name} size={20} />}
       {renaming ? (
         <div className="flex flex-1 items-center gap-1">
           <input
