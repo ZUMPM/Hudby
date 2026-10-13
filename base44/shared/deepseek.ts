@@ -1,6 +1,7 @@
 // Direct DeepSeek API caller for the Code builder — uses our own DEEPSEEK_API_KEY, no Base44 credits.
 import { extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
+import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
 
 export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 
@@ -12,7 +13,7 @@ export async function callDeepSeek(
 ): Promise<{ result: any; usage: TokenUsage }> {
   const r = await deepseekRequest({
     model: CODE_MODELS.includes(opts.model || '') ? opts.model : 'deepseek-flash',
-    messages: [{ role: 'user', content: prompt }],
+    messages: [{ role: 'system', content: HUDBY_IDENTITY }, { role: 'user', content: prompt }],
     stream: false,
     max_tokens: opts.maxTokens || 16384,
     thinking: { type: 'disabled' },

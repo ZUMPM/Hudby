@@ -6,6 +6,7 @@ import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
+import { HUDBY_IDENTITY } from '../../shared/hudbyIdentity.ts';
 
 async function fetchUrlText(url) {
   try {
@@ -123,6 +124,9 @@ export default async function(req) {
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
+
+    // --- Hudby identity (applied to every AI response) ---
+    messages = withSystem(messages, HUDBY_IDENTITY);
 
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();

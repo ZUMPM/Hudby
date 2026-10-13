@@ -5,6 +5,7 @@ import {
 } from './billing.ts';
 import { getWallet, chargeUsage } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
+import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
 
 // Same hash as the frontend ApiKeys page — used to look up keys without storing the raw key.
 export function simpleHash(key: string): string {
@@ -111,6 +112,9 @@ export async function handleMessages(req: Request): Promise<Response> {
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
+
+    // ── Hudby identity (applied to every AI response) ──
+    messages = withSystem(messages, HUDBY_IDENTITY);
 
     // ── Call DeepSeek ──
     const dsApiKey = secrets.get('DEEPSEEK_API_KEY');
@@ -237,6 +241,9 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
+
+    // ── Hudby identity (applied to every AI response) ──
+    messages = withSystem(messages, HUDBY_IDENTITY);
 
     // ── Call DeepSeek ──
     const dsApiKey = secrets.get('DEEPSEEK_API_KEY');

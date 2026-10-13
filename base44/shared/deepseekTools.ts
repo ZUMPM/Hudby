@@ -5,6 +5,7 @@
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
+import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
 
 // ─── Schema sanitization ───
 // DeepSeek (OpenAI-compatible) rejects function names outside [a-zA-Z0-9_-] and
@@ -221,7 +222,7 @@ export async function deepSeekWithTools(
   }
   const model = opts.model || 'deepseek-flash';
   const maxTokens = opts.maxTokens || 32768;
-  const msgs = [...messages];
+  const msgs = [{ role: 'system', content: HUDBY_IDENTITY }, ...messages];
   let toolsOn = dsTools.length > 0;
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let choice: any = null;
