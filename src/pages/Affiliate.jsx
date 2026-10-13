@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Copy, Check, LogOut, Sparkles, TrendingUp, Cookie, Infinity as InfinityIcon, Users, RefreshCw, DollarSign, Activity, BarChart3, Wallet } from "lucide-react";
+import { Copy, Check, LogOut, Sparkles, TrendingUp, Cookie, Infinity as InfinityIcon, Info, BarChart3, Wallet } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import WhopLogo from "@/components/hudby/WhopLogo";
+import AffiliateTraffic from "@/components/hudby/AffiliateTraffic";
 import { startWhopOAuth, handleWhopCallback, getValidAccessToken, clearTokens } from "@/lib/whopAuth";
 
 export default function Affiliate() {
@@ -118,6 +119,7 @@ export default function Affiliate() {
         {view === "portal" && portal && (
           <motion.div key="portal" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="relative z-10 w-full max-w-xl">
             <div className="hudby-surface hudby-hairline mx-auto flex flex-col rounded-3xl border px-7 py-7 shadow-2xl">
+              {/* Welcome */}
               <div className="flex items-center gap-3">
                 {portal.user?.picture ? (
                   <img src={portal.user.picture} alt="" className="h-12 w-12 rounded-full object-cover" />
@@ -127,15 +129,34 @@ export default function Affiliate() {
                   </div>
                 )}
                 <div className="min-w-0">
-                  <p className="hudby-muted text-[11px] font-medium uppercase tracking-wider">Welcome back</p>
-                  <p className="hudby-text-bright truncate text-[17px] font-semibold">{portal.user?.name || portal.user?.username || "Partner"}</p>
+                  <p className="hudby-text-bright truncate text-[16px] font-semibold">Hello{portal.user?.name ? `, ${portal.user.name}` : ""} 👋</p>
+                  <p className="hudby-muted text-[12px]">Welcome to the affiliate program</p>
                 </div>
                 <button onClick={handleLogout} className="hudby-muted hover:hudby-text hudby-border hudby-surface-3 ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors">
                   <LogOut size={12} /> Sign out
                 </button>
               </div>
 
-              <DashboardTab portal={portal} copied={copied} onCopy={copyLink} />
+              {/* Referral short link */}
+              <ReferralLink portal={portal} copied={copied} onCopy={copyLink} />
+
+              {/* Traffic analytics */}
+              <AffiliateTraffic traffic={portal.traffic} signups={portal.signups} />
+
+              {/* Conversion nudge */}
+              <div className="mt-5 rounded-xl border p-3.5" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)", background: "rgba(var(--hudby-accent-rgb),0.06)" }}>
+                <p className="hudby-text text-[12.5px] leading-relaxed">
+                  <span className="hudby-text-bright font-semibold">Want to see how many converted?</span> Check your affiliate dashboard on Whop for conversions and payouts.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <a href={portal.dashboard_url || "https://whop.com/affiliates/dashboard/"} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn px-3 py-2.5 text-[12.5px]">
+                    <BarChart3 size={14} /> Affiliate dashboard
+                  </a>
+                  <a href={portal.payouts_url || "https://whop.com/home/"} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn-ghost px-3 py-2.5 text-[12.5px]">
+                    <Wallet size={14} /> Collect payouts
+                  </a>
+                </div>
+              </div>
             </div>
           </motion.div>
         )}
@@ -154,74 +175,30 @@ export default function Affiliate() {
   );
 }
 
-function DashboardTab({ portal, copied, onCopy }) {
-  const a = portal.affiliate || {};
+function ReferralLink({ portal, copied, onCopy }) {
   const rl = portal.referral_link;
   const short = rl ? `${window.location.origin}/r/${rl.code}` : "";
-
   return (
-    <>
-      {/* Earnings hero */}
-      <div className="mt-5 rounded-2xl border p-5" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.1), rgba(var(--hudby-accent-deep-rgb),0.04))" }}>
-        <p className="hudby-muted text-[11px] font-medium uppercase tracking-wider">Total earnings</p>
-        <p className="hudby-text-bright mt-1 text-[32px] font-semibold tracking-tight">${(portal.earnings || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-        <p className="hudby-muted mt-1 text-[12px]">{portal.commission || 50}% recurring commission · lifetime</p>
-      </div>
-
-      {/* Stats grid */}
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        <Stat icon={<Users size={14} />} label="Total referrals" value={a.total_referrals_count ?? 0} />
-        <Stat icon={<Activity size={14} />} label="Active members" value={a.active_members_count ?? 0} />
-        <Stat icon={<RefreshCw size={14} />} label="MRR" value={`$${(a.monthly_recurring_revenue_usd || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-        <Stat icon={<TrendingUp size={14} />} label="Retention (90d)" value={pct(a.customer_retention_rate_ninety_days)} />
-        <Stat icon={<DollarSign size={14} />} label="Revenue referred" value={`$${(a.total_revenue_usd || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-        <Stat icon={<Cookie size={14} />} label="Short-link clicks" value={rl?.clicks || 0} />
-      </div>
-
-      {/* Referral short link */}
-      <div className="mt-5">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="hudby-muted text-[11px] font-medium uppercase tracking-wider">Your referral link</p>
-          <span className="hudby-muted text-[10.5px]">tracks clicks</span>
+    <div className="mt-5">
+      <p className="hudby-muted mb-2 text-[11px] font-medium uppercase tracking-wider">Your referral link</p>
+      {rl ? (
+        <div className="hudby-border hudby-surface-2 rounded-xl border px-3 py-3">
+          <div className="flex items-center gap-2">
+            <span className="hudby-text hudby-mono flex-1 truncate text-[12px]">{short}</span>
+            <button onClick={() => onCopy(short)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors">
+              {copied ? <><Check size={12} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> Copied</> : <><Copy size={12} /> Copy</>}
+            </button>
+          </div>
+          <p className="hudby-muted mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed">
+            <Info size={12} className="mt-0.5 shrink-0" />
+            <span>Use this link specifically for tracking — don't use any other link, or your clicks and signups won't be counted.</span>
+          </p>
         </div>
-        {rl ? (
-          <div className="hudby-border hudby-surface-2 rounded-xl border px-3 py-3">
-            <div className="flex items-center gap-2">
-              <span className="hudby-text hudby-mono flex-1 truncate text-[12px]">{short}</span>
-              <button onClick={() => onCopy(short)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition-colors">
-                {copied ? <><Check size={12} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> Copied</> : <><Copy size={12} /> Copy</>}
-              </button>
-            </div>
-            <div className="hudby-muted mt-1.5 flex items-center gap-2 text-[10.5px]">
-              <span className="truncate">→ {rl.whop_url}</span>
-              <span className="ml-auto shrink-0 rounded-full px-1.5 py-0.5" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>{rl.clicks || 0} clicks</span>
-            </div>
-          </div>
-        ) : (
-          <div className="hudby-border hudby-surface-2 rounded-xl border px-3 py-3 text-[12px] hudby-muted">
-            Your referral link will appear here once it's configured.
-          </div>
-        )}
-      </div>
-
-      {/* Portal buttons */}
-      <div className="mt-4 grid grid-cols-2 gap-2.5">
-        <a href={portal.dashboard_url || "https://whop.com/affiliates/dashboard/"} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn px-3 py-2.5 text-[12.5px]">
-          <BarChart3 size={14} /> Affiliate dashboard
-        </a>
-        <a href={portal.payouts_url || "https://whop.com/settings/balance"} target="_blank" rel="noopener noreferrer" className="hudby-glass-btn-ghost px-3 py-2.5 text-[12.5px]">
-          <Wallet size={14} /> Collect payouts
-        </a>
-      </div>
-    </>
-  );
-}
-
-function Stat({ icon, label, value }) {
-  return (
-    <div className="hudby-border hudby-surface-2 rounded-xl border px-3 py-2.5">
-      <div className="hudby-muted flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider">{icon} {label}</div>
-      <p className="hudby-text-bright mt-1 text-[17px] font-semibold tracking-tight">{value}</p>
+      ) : (
+        <div className="hudby-border hudby-surface-2 rounded-xl border px-3 py-3 text-[12px] hudby-muted">
+          Your referral link will appear here once it's configured.
+        </div>
+      )}
     </div>
   );
 }
@@ -233,9 +210,4 @@ function Perk({ icon, label }) {
       <span className="hudby-text text-[11px] font-medium leading-tight">{label}</span>
     </div>
   );
-}
-
-function pct(v) {
-  const n = Number(String(v).replace(/[^\d.]/g, ""));
-  return Number.isFinite(n) ? `${n}%` : "—";
 }

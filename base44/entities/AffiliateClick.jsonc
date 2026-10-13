@@ -1,0 +1,39 @@
+{
+  "name": "AffiliateClick",
+  "type": "object",
+  "properties": {
+    "affiliate_user_id": {
+      "type": "string",
+      "description": "Owner affiliate user id (Whop sub)"
+    },
+    "code": {
+      "type": "string",
+      "description": "Short code that was clicked"
+    },
+    "country_code": {
+      "type": "string",
+      "description": "ISO 2-letter country code (empty if unknown)"
+    },
+    "device": {
+      "type": "string",
+      "enum": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "default": "desktop"
+    }
+  },
+  "required": [
+    "affiliate_user_id",
+    "code"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "data.affiliate_user_id": "{{user.id}}"
+    },
+    "update": false,
+    "delete": false
+  }
+}

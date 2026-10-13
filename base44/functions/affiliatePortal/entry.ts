@@ -37,11 +37,29 @@ function randomCode(len = 6) {
   return s;
 }
 
-// Whop returns money fields as currency strings like "$0.00" — coerce to a number.
-function parseMoney(v: any): number {
-  if (v == null) return 0;
-  const n = Number(String(v).replace(/[^0-9.\-]/g, ""));
-  return Number.isFinite(n) ? n : 0;
+// Detect the visitor's country (ISO 2-letter code) from request headers, falling back to an IP geo-lookup.
+async function detectCountryCode(req: Request): Promise<string> {
+  const h = req.headers;
+  const fromHeader = h.get("cf-ipcountry") || h.get("x-vercel-ip-country") || h.get("x-country-code") || h.get("x-geo-country-code") || h.get("x-geo-country") || "";
+  if (fromHeader && /^[A-Za-z]{2}$/.test(fromHeader)) return fromHeader.toUpperCase();
+  const ip = (h.get("x-forwarded-for") || "").split(",")[0].trim();
+  if (ip && ip !== "::1" && !ip.startsWith("127.") && !ip.startsWith("10.") && !ip.startsWith("192.168.")) {
+    try {
+      const r = await fetch(`https://ipapi.co/${ip}/json/`, { signal: AbortSignal.timeout(4000) });
+      if (r.ok) {
+        const j: any = await r.json();
+        if (j && j.country_code && /^[A-Za-z]{2}$/.test(j.country_code)) return j.country_code.toUpperCase();
+      }
+    } catch {}
+  }
+  return "";
+}
+
+// Detect device type from the User-Agent header.
+function detectDevice(ua: string): string {
+  if (/tablet|ipad/i.test(ua)) return "tablet";
+  if (/mobi|android|iphone|ipod/i.test(ua)) return "mobile";
+  return "desktop";
 }
 
 export default async function (req: Request): Promise<Response> {
@@ -140,11 +158,7 @@ export default async function (req: Request): Promise<Response> {
         }
       }
 
-      // 5. Retrieve full affiliate stats (referrals, retention, MRR, revenue).
-      let stats: any = affiliate;
-      try { stats = await whopGet(`/affiliates/${affiliate.id}`, apiKey); } catch {}
-
-      // 6. Build the affiliate's referral link from the admin-configured base + their Whop username.
+      // 5. Read the admin-configured affiliate links.
       const base44 = createClientFromRequest(req);
       let config: any = { base_referral_url: "", dashboard_url: "", payouts_url: "" };
       try {
@@ -152,11 +166,11 @@ export default async function (req: Request): Promise<Response> {
         if (cfgPage.items?.[0]) config = { ...config, ...cfgPage.items[0] };
       } catch {}
 
+      // 6. Build the referral link from the base + the affiliate's Whop username (auto-updates if the username changes).
       const affUsername = whopUser.preferred_username || "";
       const baseRef = (config.base_referral_url || "").replace(/\/+$/, "");
       const referralUrl = baseRef && affUsername ? `${baseRef}/${affUsername}` : "";
 
-      // 7. Upsert a single short link for the referral URL — keep the same code, update the destination if the username changes.
       let referralLink: any = null;
       if (referralUrl) {
         const page = await base44.asServiceRole.entities.AffiliateLink.filter({ user_id: userId, link_type: "referral" }, { limit: 1 });
@@ -171,25 +185,33 @@ export default async function (req: Request): Promise<Response> {
         referralLink = { code: rec.code, whop_url: rec.whop_url, clicks: rec.clicks || 0 };
       }
 
-      const earnings = parseMoney(stats.total_referral_earnings_usd);
+      // 7. Traffic analytics for the short link (countries, devices, daily chart) + attributed free signups.
+      let byCountry: any[] = [];
+      let byDevice: any[] = [];
+      let byDay: any[] = [];
+      let signups = 0;
+      try {
+        const agg = await base44.asServiceRole.entities.AffiliateClick.aggregate({ query: { affiliate_user_id: userId }, groupBy: "country_code", sort: "-count" });
+        byCountry = (agg.rows || []).map((r: any) => ({ code: r.country_code || "", count: r.count }));
+      } catch {}
+      try {
+        const agg = await base44.asServiceRole.entities.AffiliateClick.aggregate({ query: { affiliate_user_id: userId }, groupBy: "device", sort: "-count" });
+        byDevice = (agg.rows || []).map((r: any) => ({ device: r.device || "unknown", count: r.count }));
+      } catch {}
+      try {
+        const since = new Date(Date.now() - 29 * 86400000).toISOString();
+        const agg = await base44.asServiceRole.entities.AffiliateClick.aggregate({ query: { affiliate_user_id: userId, created_date: { $gte: since } }, dateBucket: { field: "created_date", unit: "day" }, sort: "created_date" });
+        byDay = (agg.rows || []).map((r: any) => ({ date: r.created_date, count: r.count }));
+      } catch {}
+      try { signups = await base44.asServiceRole.entities.AffiliateSignup.count({ affiliate_user_id: userId }); } catch {}
+      const totalClicks = byCountry.reduce((s: number, r: any) => s + (r.count || 0), 0);
 
       return Response.json({
         user: { id: userId, username: whopUser.preferred_username, name: whopUser.name, email: whopUser.email, picture: whopUser.picture },
-        account: { id: accountId, name: account.title, username: account.route },
-        affiliate: {
-          id: stats.id,
-          status: stats.status,
-          created_at: stats.created_at,
-          total_referrals_count: stats.total_referrals_count || 0,
-          active_members_count: stats.active_members_count || 0,
-          monthly_recurring_revenue_usd: parseMoney(stats.monthly_recurring_revenue_usd),
-          total_revenue_usd: parseMoney(stats.total_revenue_usd),
-          customer_retention_rate: stats.customer_retention_rate || "0",
-          customer_retention_rate_ninety_days: stats.customer_retention_rate_ninety_days || "0",
-        },
-        earnings,
-        commission: 50,
         referral_link: referralLink,
+        traffic: { total_clicks: totalClicks, by_country: byCountry, by_device: byDevice, by_day: byDay },
+        signups,
+        commission: 50,
         dashboard_url: config.dashboard_url || "",
         payouts_url: config.payouts_url || "",
       });
@@ -202,8 +224,33 @@ export default async function (req: Request): Promise<Response> {
       const page = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
       const link = page.items?.[0];
       if (!link) return Response.json({ error: "Link not found." }, { status: 404 });
-      try { await base44.asServiceRole.entities.AffiliateLink.updateMany({ code }, { $inc: { clicks: 1 }, $currentDate: { last_clicked_at: true } }); } catch {}
+      // Record the click with country + device for analytics.
+      try {
+        const countryCode = await detectCountryCode(req);
+        const device = detectDevice(req.headers.get("user-agent") || "");
+        await base44.asServiceRole.entities.AffiliateClick.create({ affiliate_user_id: link.user_id, code, country_code: countryCode, device });
+      } catch {}
+      try { await base44.asServiceRole.entities.AffiliateLink.update(link.id, { clicks: (link.clicks || 0) + 1, last_clicked_at: new Date().toISOString() }); } catch {}
       return Response.json({ whop_url: link.whop_url });
+    }
+
+    if (action === "record_signup") {
+      const { code } = body;
+      if (!code) return Response.json({ ok: false });
+      const base44 = createClientFromRequest(req);
+      const linkPage = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
+      const link = linkPage.items?.[0];
+      if (!link) return Response.json({ ok: false });
+      let newUserId = "";
+      try { const me = await base44.auth.me(); newUserId = me?.id || ""; } catch {}
+      if (!newUserId) return Response.json({ ok: false });
+      try {
+        const existing = await base44.asServiceRole.entities.AffiliateSignup.filter({ affiliate_user_id: link.user_id, new_user_id: newUserId }, { limit: 1 });
+        if (!existing.items?.length) {
+          await base44.asServiceRole.entities.AffiliateSignup.create({ affiliate_user_id: link.user_id, new_user_id: newUserId, code });
+        }
+      } catch {}
+      return Response.json({ ok: true });
     }
 
     return Response.json({ error: `Unknown action: ${action}` }, { status: 400 });

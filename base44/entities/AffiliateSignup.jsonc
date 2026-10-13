@@ -1,0 +1,30 @@
+{
+  "name": "AffiliateSignup",
+  "type": "object",
+  "properties": {
+    "affiliate_user_id": {
+      "type": "string",
+      "description": "Owner affiliate user id who gets the attribution"
+    },
+    "new_user_id": {
+      "type": "string",
+      "description": "The user who signed up (attributed to the affiliate)"
+    },
+    "code": {
+      "type": "string",
+      "description": "Short code that referred the signup"
+    }
+  },
+  "required": [
+    "affiliate_user_id",
+    "new_user_id"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "data.affiliate_user_id": "{{user.id}}"
+    },
+    "update": false,
+    "delete": false
+  }
+}

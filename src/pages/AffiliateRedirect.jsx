@@ -21,6 +21,7 @@ export default function AffiliateRedirect() {
         setError(res.data?.error || "This link is no longer available.");
         return;
       }
+      document.cookie = `hudby_aff=${code}; max-age=2592000; path=/; samesite=lax`;
       window.location.replace(res.data.whop_url);
     })();
   }, [code]);

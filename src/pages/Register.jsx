@@ -43,6 +43,10 @@ export default function Register() {
       const result = await base44.auth.verifyOtp({ email, otpCode });
       if (result?.access_token) {
         base44.auth.setToken(result.access_token);
+        const m = document.cookie.match(/(?:^|; )hudby_aff=([^;]+)/);
+        if (m) {
+          try { await base44.functions.invoke("affiliatePortal", { action: "record_signup", code: m[1] }); } catch {}
+        }
       }
       window.location.href = safeReturnTo();
     } catch (err) {
