@@ -2,7 +2,7 @@
 // (main chat, code/builder, public API), so every DeepSeek call is billed at
 // the same rate via one server-side function. See billing.ts for pricing.
 import {
-  calcProviderCostUsd, calcCustomerChargeCents, extractUsage,
+  calcProviderCostUsd, calcCustomerChargeCents, extractUsage, getMultiplier,
   type TokenUsage, hasTokens,
 } from './billing.ts';
 
@@ -31,8 +31,9 @@ export async function chargeUsage(
   }
 
   const date = opts.date || new Date();
+  const multiplier = await getMultiplier(base44);
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
 
   // Atomic deduction: $inc is document-level atomic, so concurrent requests
   // accumulate correctly. The old read-then-write lost charges when two

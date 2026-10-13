@@ -15,6 +15,21 @@ export const CENTS_PER_CREDIT = 100;
 // Customer charge = actual DeepSeek API cost (USD) × MULTIPLIER.
 export const MULTIPLIER = 10;
 
+// Get the configurable multiplier from PlatformSettings (cached 60s).
+// Falls back to MULTIPLIER if no settings record exists or the entity is unavailable.
+let _cachedMultiplier: number | null = null;
+let _cacheTime = 0;
+export async function getMultiplier(base44: any): Promise<number> {
+  if (_cachedMultiplier !== null && Date.now() - _cacheTime < 60000) return _cachedMultiplier;
+  try {
+    const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+    const m = page.items?.[0]?.payment_multiplier;
+    _cachedMultiplier = typeof m === 'number' && m > 0 ? m : MULTIPLIER;
+  } catch { _cachedMultiplier = MULTIPLIER; }
+  _cacheTime = Date.now();
+  return _cachedMultiplier;
+}
+
 // DeepSeek model pricing — USD per 1M tokens.
 // Off-peak rates are exactly half of peak rates (per DeepSeek docs).
 //   deepseek-flash  -> DeepSeek-V4.1-Flash
@@ -127,9 +142,9 @@ export function calcProviderCostUsd(model: string, usage: TokenUsage, date: Date
 // Customer charge in cents (what we deduct from the wallet).
 // Decimal cents — NO rounding to whole cents/credits, NO minimum floor.
 // $1 = 1 credit = 100 cents; a $0.0002 request × 10 = 0.002 credits = 0.2 cents.
-export function calcCustomerChargeCents(model: string, usage: TokenUsage, date: Date = new Date()): number {
+export function calcCustomerChargeCents(model: string, usage: TokenUsage, date: Date = new Date(), multiplier: number = MULTIPLIER): number {
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  return providerCostUsd * MULTIPLIER * CENTS_PER_CREDIT;
+  return providerCostUsd * multiplier * CENTS_PER_CREDIT;
 }
 
 // Convert wallet cents to display credits (1 credit = 100 cents).

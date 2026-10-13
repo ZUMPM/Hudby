@@ -25,6 +25,7 @@ export default function AuthModal() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [info, setInfo] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const returnTo = safeReturnTo();
   const switchMode = (m) => { setMode(m); setError(""); setInfo(""); };
@@ -140,8 +141,9 @@ export default function AuthModal() {
               {mode === "login" && (
                 <>
                   <TabSwitcher mode={mode} onSwitch={switchMode} />
-                  <GoogleButton onClick={handleGoogle} />
+                  <GoogleButton onClick={handleGoogle} disabled={!termsAccepted} />
                   <Divider />
+                  <TermsCheckbox checked={termsAccepted} onChange={setTermsAccepted} />
                   {error && <ErrorBanner text={error} />}
                   <form onSubmit={handleLogin} className="space-y-3.5">
                     <FormField icon={Mail} type="email" placeholder="you@example.com" value={email} onChange={setEmail} autoFocus required />
@@ -151,7 +153,7 @@ export default function AuthModal() {
                         Forgot password?
                       </button>
                     </div>
-                    <SubmitButton loading={loading} label="Log in" />
+                    <SubmitButton loading={loading} disabled={!termsAccepted} label="Log in" />
                   </form>
                 </>
               )}
@@ -160,14 +162,15 @@ export default function AuthModal() {
               {mode === "signup" && (
                 <>
                   <TabSwitcher mode={mode} onSwitch={switchMode} />
-                  <GoogleButton onClick={handleGoogle} />
+                  <GoogleButton onClick={handleGoogle} disabled={!termsAccepted} />
                   <Divider />
+                  <TermsCheckbox checked={termsAccepted} onChange={setTermsAccepted} />
                   {error && <ErrorBanner text={error} />}
                   <form onSubmit={handleSignup} className="space-y-3.5">
                     <FormField icon={Mail} type="email" placeholder="you@example.com" value={email} onChange={setEmail} autoFocus required />
                     <FormField icon={Lock} type="password" placeholder="••••••••" value={password} onChange={setPassword} required />
                     <FormField icon={Lock} type="password" placeholder="Confirm password" value={confirmPassword} onChange={setConfirmPassword} required />
-                    <SubmitButton loading={loading} label="Create account" />
+                    <SubmitButton loading={loading} disabled={!termsAccepted} label="Create account" />
                   </form>
                 </>
               )}
@@ -253,15 +256,30 @@ function TabSwitcher({ mode, onSwitch }) {
   );
 }
 
-function GoogleButton({ onClick }) {
+function GoogleButton({ onClick, disabled }) {
   return (
     <button
       onClick={onClick}
-      className="hudby-border hudby-text flex w-full items-center justify-center gap-2.5 rounded-lg border py-2.5 text-[13.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.05)]"
+      disabled={disabled}
+      className="hudby-border hudby-text flex w-full items-center justify-center gap-2.5 rounded-lg border py-2.5 text-[13.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.05)] disabled:opacity-40 disabled:cursor-not-allowed"
     >
       <GoogleIcon className="h-4 w-4" />
       Continue with Google
     </button>
+  );
+}
+
+function TermsCheckbox({ checked, onChange }) {
+  return (
+    <label className="mb-1 flex items-start gap-2 text-[11.5px] hudby-muted cursor-pointer">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 accent-[rgb(var(--hudby-accent-rgb))]" />
+      <span>
+        I agree to the{" "}
+        <a href="/legal#terms" target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>Terms</a>,{" "}
+        <a href="/legal#privacy" target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>Privacy Policy</a>, and{" "}
+        <a href="/legal#cookies" target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>Cookie Policy</a>.
+      </span>
+    </label>
   );
 }
 

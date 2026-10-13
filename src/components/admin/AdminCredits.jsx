@@ -1,0 +1,120 @@
+import { useState, useEffect, useMemo } from "react";
+import { motion } from "framer-motion";
+import { Search, Wallet, Loader2, ArrowRight, Check } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+
+export default function AdminCredits() {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [adjusting, setAdjusting] = useState(null);
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState(null);
+  const [flash, setFlash] = useState(null);
+
+  useEffect(() => { loadUsers(); }, []);
+
+  const loadUsers = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await base44.functions.invoke("adjustCredits", { action: "list_users" });
+      setUsers(res.data?.users || []);
+    } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Failed to load users");
+    } finally { setLoading(false); }
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) =>
+      [u.full_name, u.email].some((v) => String(v || "").toLowerCase().includes(q))
+    );
+  }, [users, search]);
+
+  const addCredits = async (u) => {
+    const dollars = parseFloat(amount);
+    if (!dollars || isNaN(dollars) || dollars === 0) return;
+    setAdjusting(u.id);
+    setError(null);
+    try {
+      const res = await base44.functions.invoke("adjustCredits", {
+        user_id: u.id, amount_cents: Math.round(dollars * 100),
+        description: note.trim() || undefined,
+      });
+      const newBalance = res.data?.new_balance;
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, balance: newBalance ?? x.balance } : x)));
+      setFlash({ id: u.id, msg: `Added ${Math.abs(dollars).toFixed(2)} credits — new balance ${((newBalance ?? 0) / 100).toFixed(2)} credits` });
+      setAmount(""); setNote("");
+      setTimeout(() => setFlash((f) => (f?.id === u.id ? null : f)), 4000);
+    } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Failed to adjust credits");
+    } finally { setAdjusting(null); }
+  };
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="hudby-text-bright text-[22px] font-semibold tracking-tight">User credits</h1>
+        <p className="hudby-muted mt-1 text-[13px]">Search for a user by name or email, then add credits to their wallet.</p>
+      </div>
+
+      <div className="hudby-surface hudby-border mb-4 flex items-center gap-2 rounded-xl border px-3 py-2">
+        <Search size={15} className="hudby-muted" />
+        <input value={search} onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by name or email..."
+          className="hudby-text-bright flex-1 bg-transparent text-[13.5px] outline-none placeholder:hudby-muted" />
+        {loading && <Loader2 size={14} className="hudby-muted animate-spin" />}
+      </div>
+
+      {error && (
+        <div className="mb-4 rounded-lg p-3 text-[12.5px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.08)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</div>
+      )}
+
+      <div className="space-y-2.5">
+        {filtered.map((u) => (
+          <motion.div key={u.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+            className="hudby-surface hudby-border rounded-xl border p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[12px] font-semibold text-white"
+                  style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>
+                  {(u.full_name?.[0] || u.email?.[0] || "U").toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="hudby-text-bright text-[14px] font-semibold truncate">{u.full_name || u.email?.split("@")[0] || "Unknown"}</div>
+                  <div className="hudby-muted truncate text-[12px]">{u.email || "—"}</div>
+                </div>
+              </div>
+              <span className="hudby-muted flex items-center gap-1 text-[12px]"><Wallet size={12} /> {((u.balance || 0) / 100).toFixed(2)} cr</span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5" style={{ borderColor: "rgb(var(--hudby-border-rgb))" }}>
+                <span className="hudby-muted text-[11px]">cr</span>
+                <input type="number" step="0.01" value={adjusting === u.id ? amount : ""}
+                  onChange={(e) => { setAmount(e.target.value); setAdjusting(u.id); }}
+                  placeholder="0.00" className="hudby-text-bright w-20 bg-transparent text-[12.5px] outline-none placeholder:hudby-muted" />
+              </div>
+              <input value={adjusting === u.id ? note : ""}
+                onChange={(e) => { setNote(e.target.value); setAdjusting(u.id); }}
+                placeholder="Note (optional)"
+                className="hudby-text hudby-surface-2 hudby-border min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-[12.5px] outline-none placeholder:hudby-muted" />
+              <button onClick={() => addCredits(u)} disabled={adjusting === u.id ? (!amount || parseFloat(amount) <= 0) : false}
+                className="hudby-glass-btn px-3 py-1.5 text-[12px]">
+                {adjusting === u.id ? <Loader2 size={13} className="animate-spin" /> : <ArrowRight size={13} />} Add credits
+              </button>
+            </div>
+            {flash?.id === u.id && (
+              <div className="mt-2 flex items-center gap-1.5 text-[12px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}><Check size={13} /> {flash.msg}</div>
+            )}
+          </motion.div>
+        ))}
+        {!loading && filtered.length === 0 && (
+          <div className="hudby-muted py-10 text-center text-[13px]">{search ? "No users match your search." : "No users found."}</div>
+        )}
+      </div>
+    </div>
+  );
+}

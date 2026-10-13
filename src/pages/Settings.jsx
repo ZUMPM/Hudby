@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   Wallet, ArrowUpRight, AlertCircle, Receipt, TrendingDown, Sparkles, Link as LinkIcon,
+  Trash2, Loader2, Check,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
@@ -141,8 +142,81 @@ export default function Settings() {
             <LinkProjectsManager />
           </div>
         </motion.div>
+
+        {/* Delete account */}
+        <DeleteAccountSection />
       </div>
     </div>
+  );
+}
+
+function DeleteAccountSection() {
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await base44.functions.invoke("adminAction", { action: "self_delete_data" });
+      setDone(true);
+      setTimeout(() => {
+        base44.auth.logout();
+        window.location.href = "/";
+      }, 2000);
+    } catch (e) {
+      setDeleting(false);
+      setShowConfirm(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+        className="hudby-surface hudby-border mt-4 rounded-xl border p-5 text-center">
+        <Check size={24} className="mx-auto mb-2" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+        <h3 className="hudby-text-bright text-[15px] font-semibold">Your data has been deleted</h3>
+        <p className="hudby-muted mt-1 text-[13px]">Redirecting...</p>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+      className="mt-4 rounded-xl border p-5"
+      style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.25)", background: "rgba(var(--hudby-danger-rgb),0.04)" }}>
+      <div className="flex items-center gap-2 mb-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
+          <Trash2 size={15} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+        </div>
+        <div>
+          <h3 className="hudby-text-bright text-[15px] font-semibold">Delete Account</h3>
+          <p className="hudby-muted text-[12.5px]">Permanently remove all your personal data from Hudby</p>
+        </div>
+      </div>
+      <p className="hudby-muted mt-3 text-[13px] leading-relaxed">
+        This deletes your conversations, generated code, bots, API keys, and connector connections.
+        Payment and usage records are retained for compliance. This action cannot be undone.
+      </p>
+      {showConfirm ? (
+        <div className="mt-4 flex items-center gap-3">
+          <button onClick={handleDelete} disabled={deleting}
+            className="flex items-center gap-2 rounded-lg bg-[rgb(var(--hudby-danger-rgb))] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50">
+            {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+            Yes, delete my account
+          </button>
+          <button onClick={() => setShowConfirm(false)} className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button onClick={() => setShowConfirm(true)}
+          className="mt-4 flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium transition-colors"
+          style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.4)", color: "rgb(var(--hudby-danger-rgb))" }}>
+          <Trash2 size={14} /> Delete my account
+        </button>
+      )}
+    </motion.div>
   );
 }
 

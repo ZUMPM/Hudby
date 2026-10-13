@@ -1,0 +1,165 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+
+// ============================================================================
+// Admin & account management — user roles, data export/delete, bot approval,
+// platform settings (payment multiplier).
+// ============================================================================
+
+export default async function(req) {
+  try {
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const body = await req.json().catch(() => ({}));
+    const action = body.action;
+
+    // ─── Self-service actions (any authenticated user, own data only) ───
+    if (action === 'self_export_data') return await exportUserData(base44, user.id);
+    if (action === 'self_delete_data') return await deleteUserData(base44, user.id);
+
+    // ─── Admin-only actions ───
+    if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
+
+    switch (action) {
+      case 'list_users': return await listUsers(base44);
+      case 'update_role': return await updateRole(base44, body, user);
+      case 'delete_user_data': return await deleteUserData(base44, body.user_id);
+      case 'export_user_data': return await exportUserData(base44, body.user_id);
+      case 'list_pending_bots': return await listPendingBots(base44);
+      case 'approve_bot': return await setBotApproval(base44, body.bot_id, 'approved');
+      case 'reject_bot': return await setBotApproval(base44, body.bot_id, 'rejected');
+      case 'get_settings': return await getSettings(base44);
+      case 'update_settings': return await updateSettings(base44, body);
+      default: return Response.json({ error: 'Unknown action' }, { status: 400 });
+    }
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// ─── List all users with wallet balances ───
+async function listUsers(base44) {
+  const users = await base44.asServiceRole.entities.User.list();
+  const userList = Array.isArray(users) ? users : (users.items || []);
+  const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
+  const wallets = walletPage.items || [];
+  const bal = new Map();
+  for (const w of wallets) bal.set(w.user_id, w.balance || 0);
+  return Response.json({
+    users: userList.map((u) => ({
+      id: u.id, email: u.email, full_name: u.full_name, role: u.role,
+      created_date: u.created_date, balance: bal.get(u.id) || 0,
+    })),
+  });
+}
+
+// ─── Update a user's role ───
+async function updateRole(base44, body, adminUser) {
+  const { user_id, role } = body;
+  if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
+  if (!['admin', 'user', 'high_risk', 'banned'].includes(role))
+    return Response.json({ error: 'Invalid role' }, { status: 400 });
+  if (user_id === adminUser.id && role !== 'admin')
+    return Response.json({ error: 'You cannot remove your own admin role' }, { status: 400 });
+  await base44.asServiceRole.entities.User.update(user_id, { role });
+  return Response.json({ success: true, user_id, role });
+}
+
+// ─── Export all data for a user (returns JSON) ───
+async function exportUserData(base44, userId) {
+  const [
+    users, conversations, messages, bots, botVotes, codeProjects, codeTasks,
+    apiKeys, connectors, userSettings, transactions, usageRecords, apiRequests,
+    payments, affLinks, affClicks, affSignups,
+  ] = await Promise.all([
+    base44.asServiceRole.entities.User.list().then(r => Array.isArray(r) ? r : r.items || []),
+    base44.asServiceRole.entities.Conversation.filter({ created_by_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.Message.filter({ created_by_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.Bot.filter({ user_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.BotVote.filter({ user_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.CodeProject.filter({ created_by_id: userId }, { limit: 100 }).then(r => r.items || []),
+    base44.asServiceRole.entities.CodeTask.filter({ user_id: userId }, { limit: 200 }).then(r => r.items || []),
+    base44.asServiceRole.entities.ApiKey.filter({ created_by_id: userId }, { limit: 200 }).then(r => r.items || []),
+    base44.asServiceRole.entities.ConnectorConnection.filter({ user_id: userId }, { limit: 200 }).then(r => r.items || []),
+    base44.asServiceRole.entities.UserSettings.filter({ created_by_id: userId }, { limit: 10 }).then(r => r.items || []),
+    base44.asServiceRole.entities.Transaction.filter({ user_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.UsageRecord.filter({ user_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.ApiRequest.filter({ user_id: userId }, { limit: 500 }).then(r => r.items || []),
+    base44.asServiceRole.entities.Payment.filter({ user_id: userId }, { limit: 200 }).then(r => r.items || []),
+    base44.asServiceRole.entities.AffiliateLink.filter({ user_id: userId }, { limit: 100 }).then(r => r.items || []),
+    base44.asServiceRole.entities.AffiliateClick.filter({ affiliate_user_id: userId }, { limit: 200 }).then(r => r.items || []),
+    base44.asServiceRole.entities.AffiliateSignup.filter({ affiliate_user_id: userId }, { limit: 200 }).then(r => r.items || []),
+  ]);
+
+  const u = users.find((x) => x.id === userId) || {};
+  return Response.json({
+    exported_at: new Date().toISOString(),
+    user: { id: u.id, email: u.email, full_name: u.full_name, role: u.role, created_date: u.created_date },
+    data: {
+      conversations, messages, bots, botVotes, codeProjects, codeTasks,
+      apiKeys, connectors, userSettings, transactions, usageRecords, apiRequests,
+      payments, affLinks, affClicks, affSignups,
+    },
+  });
+}
+
+// ─── Delete a user's personal data (keeps payment/usage records) ───
+async function deleteUserData(base44, userId) {
+  // Delete personal entities — chats, bots, projects, keys, settings, etc.
+  // Financial records (Wallet, Transaction, UsageRecord, ApiRequest, Payment) are kept.
+  const ops = [
+    base44.asServiceRole.entities.Conversation.deleteMany({ created_by_id: userId }),
+    base44.asServiceRole.entities.Message.deleteMany({ created_by_id: userId }),
+    base44.asServiceRole.entities.Bot.deleteMany({ user_id: userId }),
+    base44.asServiceRole.entities.BotVote.deleteMany({ user_id: userId }),
+    base44.asServiceRole.entities.CodeProject.deleteMany({ created_by_id: userId }),
+    base44.asServiceRole.entities.CodeTask.deleteMany({ user_id: userId }),
+    base44.asServiceRole.entities.ApiKey.deleteMany({ created_by_id: userId }),
+    base44.asServiceRole.entities.ConnectorConnection.deleteMany({ user_id: userId }),
+    base44.asServiceRole.entities.UserSettings.deleteMany({ created_by_id: userId }),
+    base44.asServiceRole.entities.AffiliateLink.deleteMany({ user_id: userId }),
+    base44.asServiceRole.entities.AffiliateClick.deleteMany({ affiliate_user_id: userId }),
+    base44.asServiceRole.entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId }),
+  ];
+  await Promise.all(ops).catch(() => {});
+  return Response.json({ success: true, user_id: userId, message: 'Personal data deleted. Payment and usage records retained.' });
+}
+
+// ─── Bot approval ───
+async function listPendingBots(base44) {
+  const page = await base44.asServiceRole.entities.Bot.filter(
+    { approval_status: 'pending' }, { sort: '-created_date', limit: 100 }
+  );
+  return Response.json({ bots: page.items || [] });
+}
+
+async function setBotApproval(base44, botId, status) {
+  if (!botId) return Response.json({ error: 'bot_id is required' }, { status: 400 });
+  const update = { approval_status: status };
+  if (status === 'rejected') update.visibility = 'private'; // send back to private
+  await base44.asServiceRole.entities.Bot.update(botId, update);
+  return Response.json({ success: true, bot_id: botId, approval_status: status });
+}
+
+// ─── Platform settings (payment multiplier) ───
+async function getSettings(base44) {
+  const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+  const settings = page.items?.[0];
+  return Response.json({ payment_multiplier: settings?.payment_multiplier || 10, settings_id: settings?.id });
+}
+
+async function updateSettings(base44, body) {
+  const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+  const existing = page.items?.[0];
+  const multiplier = body.payment_multiplier;
+  if (typeof multiplier !== 'number' || multiplier <= 0)
+    return Response.json({ error: 'payment_multiplier must be a positive number' }, { status: 400 });
+
+  if (existing) {
+    await base44.asServiceRole.entities.PlatformSettings.update(existing.id, { payment_multiplier: multiplier });
+  } else {
+    await base44.asServiceRole.entities.PlatformSettings.create({ payment_multiplier: multiplier });
+  }
+  return Response.json({ success: true, payment_multiplier: multiplier });
+}

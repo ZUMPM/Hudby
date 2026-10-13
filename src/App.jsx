@@ -27,10 +27,12 @@ import ResetPassword from '@/pages/ResetPassword';
 import ConnectorCallback from '@/pages/ConnectorCallback';
 import Affiliate from '@/pages/Affiliate';
 import AffiliateRedirect from '@/pages/AffiliateRedirect';
+import Legal from '@/pages/Legal';
+import { Ban } from 'lucide-react';
 import { initI18n } from '@/lib/i18n';
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked } = useAuth();
+  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked, logout } = useAuth();
   const location = useLocation();
 
   // A provider sending the user back from a connector sign-in — finished before (and without) the login gate.
@@ -56,7 +58,7 @@ const AuthenticatedApp = () => {
     );
   }
 
-  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password"];
+  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/legal"];
   if (authPaths.includes(location.pathname)) {
     return (
       <Routes>
@@ -64,10 +66,25 @@ const AuthenticatedApp = () => {
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/legal" element={<Legal />} />
       </Routes>
     );
   }
 
+  if (authError?.type === 'banned') {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))] p-4">
+        <div className="max-w-sm text-center">
+          <Ban size={40} className="mx-auto mb-4" style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+          <h2 className="hudby-text-bright text-[20px] font-semibold">Account Banned</h2>
+          <p className="hudby-muted mt-2 text-[14px]">Your account has been banned. If you believe this is an error, please contact support.</p>
+          <button onClick={() => { logout(false); window.location.href = '/'; }} className="hudby-glass-btn mt-6 px-5 py-2.5 text-[13px]">
+            Log out
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (authError?.type === 'user_not_registered') return <UserNotRegisteredError />;
   if (authError?.type === 'auth_required' || (!isAuthenticated && authChecked)) {
     if (location.pathname === "/affiliate") {

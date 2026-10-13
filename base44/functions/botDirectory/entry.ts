@@ -53,7 +53,7 @@ export default async function(req) {
         if (!ranked.length) return Response.json({ bots: [] });
 
         const page = await base44.asServiceRole.entities.Bot.filter(
-          { id: { $in: ranked.map(r => r.id) }, visibility: 'public' },
+          { id: { $in: ranked.map(r => r.id) }, visibility: 'public', approval_status: 'approved' },
           { limit: 200, fields: [...PUBLIC_FIELDS, 'user_id'] }
         );
         let bots = (page.items || []).map(b => {
@@ -73,7 +73,7 @@ export default async function(req) {
       }
 
       // All-time: rank by the cumulative upvotes field.
-      const query: any = { visibility: 'public' };
+      const query: any = { visibility: 'public', approval_status: 'approved' };
       if (search) {
         query.$or = [
           { name: { $regex: search, $options: 'i' } },
@@ -95,7 +95,7 @@ export default async function(req) {
     // ─── My: only the bots this user created (private or public) ───
     if (action === 'my') {
       const page = await base44.asServiceRole.entities.Bot.filter(
-        { user_id: user.id }, { sort: '-created_date', limit: 100, fields: [...PUBLIC_FIELDS, 'user_id', 'visibility'] }
+        { user_id: user.id }, { sort: '-created_date', limit: 100, fields: [...PUBLIC_FIELDS, 'user_id', 'visibility', 'approval_status'] }
       );
       const bots = (page.items || []).map(b => {
         const pub = toPublicBot(b);
@@ -115,7 +115,7 @@ export default async function(req) {
       if (!ids.length) return Response.json({ bots: [] });
 
       const page = await base44.asServiceRole.entities.Bot.filter(
-        { id: { $in: ids }, visibility: 'public' },
+        { id: { $in: ids }, visibility: 'public', approval_status: 'approved' },
         { limit: 100, fields: [...PUBLIC_FIELDS, 'user_id'] }
       );
       const order = new Map(ids.map((id, i) => [id, i]));
@@ -188,11 +188,20 @@ export default async function(req) {
         if (bot.user_id !== user.id && user.role !== 'admin') {
           return Response.json({ error: 'Forbidden' }, { status: 403 });
         }
+        // Approval flow: going public requires admin approval.
+        // Going back to private resets to approved (private bots don't need review).
+        if (payload.visibility === 'public' && (bot.visibility !== 'public' || bot.approval_status === 'rejected')) {
+          payload.approval_status = 'pending';
+        } else if (payload.visibility === 'private') {
+          payload.approval_status = 'approved';
+        }
         await base44.asServiceRole.entities.Bot.update(bot_id, payload);
         return Response.json({ success: true, bot_id });
       } else {
+        // New public bots start pending; private bots are auto-approved.
+        const approval_status = payload.visibility === 'public' ? 'pending' : 'approved';
         const created = await base44.asServiceRole.entities.Bot.create({
-          ...payload, user_id: user.id, upvotes: 0, downvotes: 0, chat_count: 0,
+          ...payload, user_id: user.id, upvotes: 0, downvotes: 0, chat_count: 0, approval_status,
         });
         return Response.json({ success: true, bot_id: created.id });
       }
