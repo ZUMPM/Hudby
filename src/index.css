@@ -148,22 +148,27 @@
   }
 }
 
-/* Global subtle scrollbar — matches the Hudby theme across every page */
-*::-webkit-scrollbar { width: 8px; height: 8px; }
+/* Global minimal scrollbar — thin, transparent track, light-grey pill thumb. Same style across every page. */
+*::-webkit-scrollbar { width: 6px; height: 6px; }
 *::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb { background: rgba(var(--hudby-muted-rgb), 0.22); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(var(--hudby-accent-rgb), 0.35); border: 2px solid transparent; background-clip: padding-box; }
-* { scrollbar-width: thin; scrollbar-color: rgba(var(--hudby-muted-rgb), 0.22) transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(150,150,160,0.45); border-radius: 999px; border: 1px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(150,150,160,0.7); border: 1px solid transparent; background-clip: padding-box; }
+* { scrollbar-width: thin; scrollbar-color: rgba(150,150,160,0.45) transparent; }
 
-/* HUDby scroll — minimal, themed */
+/* Dark theme: lighter grey pill to match the reference against dark surfaces */
+.dark *::-webkit-scrollbar-thumb { background: rgba(189,189,189,0.5); }
+.dark *::-webkit-scrollbar-thumb:hover { background: rgba(189,189,189,0.8); }
+.dark * { scrollbar-color: rgba(189,189,189,0.5) transparent; }
+
+/* HUDby scroll — identical minimal style so every scroll area matches */
 .hudby-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
 .hudby-scroll::-webkit-scrollbar-track { background: transparent; }
-.hudby-scroll::-webkit-scrollbar-thumb {
-  background: rgba(var(--hudby-accent-rgb), 0.15);
-  border-radius: 999px;
-}
-.hudby-scroll::-webkit-scrollbar-thumb:hover { background: rgba(var(--hudby-accent-rgb), 0.3); }
-.hudby-scroll { scrollbar-width: thin; scrollbar-color: rgba(var(--hudby-accent-rgb), 0.15) transparent; }
+.hudby-scroll::-webkit-scrollbar-thumb { background: rgba(150,150,160,0.45); border-radius: 999px; border: 1px solid transparent; background-clip: padding-box; }
+.hudby-scroll::-webkit-scrollbar-thumb:hover { background: rgba(150,150,160,0.7); border: 1px solid transparent; background-clip: padding-box; }
+.hudby-scroll { scrollbar-width: thin; scrollbar-color: rgba(150,150,160,0.45) transparent; }
+.dark .hudby-scroll::-webkit-scrollbar-thumb { background: rgba(189,189,189,0.5); }
+.dark .hudby-scroll::-webkit-scrollbar-thumb:hover { background: rgba(189,189,189,0.8); }
+.dark .hudby-scroll { scrollbar-color: rgba(189,189,189,0.5) transparent; }
 
 /* HUDby surfaces */
 .hudby-bg { background-color: rgb(var(--hudby-bg-rgb)); color: rgb(var(--hudby-text-rgb)); }
