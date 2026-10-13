@@ -25,6 +25,7 @@ import ForgotPassword from '@/pages/ForgotPassword';
 import ResetPassword from '@/pages/ResetPassword';
 import ConnectorCallback from '@/pages/ConnectorCallback';
 import Affiliate from '@/pages/Affiliate';
+import AffiliateRedirect from '@/pages/AffiliateRedirect';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked } = useAuth();
@@ -45,6 +46,14 @@ const AuthenticatedApp = () => {
   }
 
   // Auth routes — always accessible (password reset links from email, etc.)
+  if (location.pathname.startsWith("/r/")) {
+    return (
+      <Routes>
+        <Route path="/r/:code" element={<AffiliateRedirect />} />
+      </Routes>
+    );
+  }
+
   const authPaths = ["/login", "/register", "/forgot-password", "/reset-password"];
   if (authPaths.includes(location.pathname)) {
     return (

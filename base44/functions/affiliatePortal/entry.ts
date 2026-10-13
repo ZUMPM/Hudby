@@ -1,6 +1,7 @@
 // Affiliate portal: verifies a Whop user (via their OAuth access token), enrolls them as
 // a 50% recurring rev-share affiliate for the business, and returns their portal data.
 import { secrets } from "base44:runtime";
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 
 const WHOP_API = "https://api.whop.com/api/v1";
 const WHOP_OAUTH = "https://api.whop.com/oauth";
@@ -28,6 +29,13 @@ async function whopPost(path: string, token: string, body: any) {
 }
 
 const asArray = (r: any) => (Array.isArray(r) ? r : (r?.data || []));
+
+function randomCode(len = 6) {
+  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+  let s = "";
+  for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
 
 export default async function (req: Request): Promise<Response> {
   try {
@@ -125,36 +133,83 @@ export default async function (req: Request): Promise<Response> {
         }
       }
 
-      // 5. Collect referral links + earnings from overrides.
-      const links: any[] = [];
+      // 5. Retrieve full affiliate stats (referrals, retention, MRR, revenue).
+      let stats: any = affiliate;
+      try { stats = await whopGet(`/affiliates/${affiliate.id}`, apiKey); } catch {}
+
+      // 6. Collect external (Whop) referral links from overrides + storefront.
+      const rawLinks: { url: string; label: string }[] = [];
       const seen = new Set<string>();
       for (const o of overrides) {
         const url = o.checkout_direct_link || o.product_direct_link;
         if (url && !seen.has(url)) {
           seen.add(url);
-          links.push({ url, label: o.product_id ? "Product referral link" : "Your referral link" });
+          rawLinks.push({ url, label: o.product_id ? "Product referral link" : "Your referral link" });
         }
       }
-      const earnings = overrides.reduce((sum: number, o: any) => sum + Number(o.total_referral_earnings_usd || 0), 0);
-
-      // 6. Best-effort storefront link when overrides don't carry one.
-      if (!links.length && account.username) {
-        links.push({ url: `https://whop.com/@${account.username}?a=${whopUser.preferred_username || ""}`, label: "Your referral link" });
+      if (!rawLinks.length && account.username) {
+        rawLinks.push({ url: `https://whop.com/@${account.username}?a=${whopUser.preferred_username || ""}`, label: "Your referral link" });
       }
 
+      // 7. Upsert short links for each external Whop link — /r/<code> redirects to the Whop link and counts clicks.
+      const base44 = createClientFromRequest(req);
+      const links: any[] = [];
+      for (const l of rawLinks) {
+        const page = await base44.asServiceRole.entities.AffiliateLink.filter({ user_id: userId, whop_url: l.url }, { limit: 1 });
+        let rec: any = page.items?.[0];
+        if (!rec) {
+          rec = await base44.asServiceRole.entities.AffiliateLink.create({ user_id: userId, code: randomCode(), whop_url: l.url, label: l.label, account_id: accountId, clicks: 0 });
+        }
+        links.push({ label: l.label, whop_url: l.url, code: rec.code, clicks: rec.clicks || 0 });
+      }
+
+      const earnings = Number(stats.total_referral_earnings_usd || 0);
+
       return Response.json({
-        user: {
-          id: userId,
-          username: whopUser.preferred_username,
-          name: whopUser.name,
-          email: whopUser.email,
-          picture: whopUser.picture,
-        },
+        user: { id: userId, username: whopUser.preferred_username, name: whopUser.name, email: whopUser.email, picture: whopUser.picture },
         account: { id: accountId, name: account.name, username: account.username },
+        affiliate: {
+          id: stats.id,
+          status: stats.status,
+          created_at: stats.created_at,
+          total_referrals_count: stats.total_referrals_count || 0,
+          active_members_count: stats.active_members_count || 0,
+          monthly_recurring_revenue_usd: Number(stats.monthly_recurring_revenue_usd || 0),
+          total_revenue_usd: Number(stats.total_revenue_usd || 0),
+          customer_retention_rate: stats.customer_retention_rate || "0",
+          customer_retention_rate_ninety_days: stats.customer_retention_rate_ninety_days || "0",
+          total_overrides_count: stats.total_overrides_count || 0,
+        },
         earnings,
-        links,
         commission: 50,
+        links,
       });
+    }
+
+    if (action === "resolve_link") {
+      const { code } = body;
+      if (!code) return Response.json({ error: "Missing code." }, { status: 400 });
+      const base44 = createClientFromRequest(req);
+      const page = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
+      const link = page.items?.[0];
+      if (!link) return Response.json({ error: "Link not found." }, { status: 404 });
+      try { await base44.asServiceRole.entities.AffiliateLink.updateMany({ code }, { $inc: { clicks: 1 }, $currentDate: { last_clicked_at: true } }); } catch {}
+      return Response.json({ whop_url: link.whop_url });
+    }
+
+    if (action === "get_payouts") {
+      const accessToken = body.access_token;
+      if (!accessToken) return Response.json({ error: "Missing access token." }, { status: 400 });
+      const data = await whopGet("/payouts?per_page=50", accessToken);
+      const payouts = asArray(data).map((p: any) => ({
+        id: p.id,
+        amount: Number(p.amount ?? p.gross_amount ?? 0),
+        status: p.status,
+        created_at: p.created_at,
+        currency: (p.currency || "usd").toLowerCase(),
+        method: p.payout_method?.type || p.payout_method?.label || p.method || "",
+      }));
+      return Response.json({ payouts });
     }
 
     return Response.json({ error: `Unknown action: ${action}` }, { status: 400 });

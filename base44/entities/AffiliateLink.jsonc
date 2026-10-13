@@ -1,0 +1,44 @@
+{
+  "name": "AffiliateLink",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "description": "Whop user id (sub) who owns this short link"
+    },
+    "code": {
+      "type": "string",
+      "description": "Short code used in the /r/:code redirect"
+    },
+    "whop_url": {
+      "type": "string",
+      "description": "Destination Whop affiliate link the short link redirects to"
+    },
+    "label": {
+      "type": "string"
+    },
+    "clicks": {
+      "type": "number",
+      "default": 0,
+      "description": "Clicks counted on this short link"
+    },
+    "account_id": {
+      "type": "string"
+    },
+    "last_clicked_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "user_id",
+    "code",
+    "whop_url"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
