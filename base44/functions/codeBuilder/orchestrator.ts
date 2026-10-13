@@ -50,7 +50,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
       plan = parseJsonContent(r.content);
       usage = r.usage;
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true, model: opts.model, base44, userId });
+      const r = await callDeepSeek(taskPlanPrompt(project, paths, message, history), { json: true, model: opts.model });
       plan = r.result;
       usage = r.usage;
     }
@@ -96,7 +96,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 16384, base44, userId: task.user_id },
+      { model, maxTokens: 16384 },
     );
     raw = res.result;
     usage = res.usage;
@@ -146,7 +146,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     res = parseJsonContent(r.content);
     usage = r.usage;
   } else {
-    const r = await callDeepSeek(implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request }), { json: true, model, maxTokens: 32768, base44, userId: task.user_id });
+    const r = await callDeepSeek(implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request }), { json: true, model, maxTokens: 32768 });
     res = r.result;
     usage = r.usage;
   }

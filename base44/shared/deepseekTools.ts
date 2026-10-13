@@ -227,7 +227,7 @@ export async function deepSeekWithTools(
   let choice: any = null;
 
   for (let depth = 0; depth < 8; depth++) {
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: 240000, base44, userId });
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: 240000 });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
