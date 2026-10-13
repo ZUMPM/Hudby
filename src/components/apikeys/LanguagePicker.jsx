@@ -5,7 +5,7 @@ import { LANGUAGES } from "@/lib/languageStore";
 
 // Compact language dropdown for API key creation. Matches the BotPicker style.
 // `value` is the language display name (e.g. "Spanish") or "" for Auto.
-export default function LanguagePicker({ value, onChange }) {
+export default function LanguagePicker({ value, onChange, compact = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const selected = LANGUAGES.find((l) => l.label === value) || LANGUAGES[0];
@@ -21,11 +21,11 @@ export default function LanguagePicker({ value, onChange }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="hudby-border hudby-surface-2 hudby-text flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+        className={`hudby-border hudby-surface-2 hudby-text flex w-full items-center rounded-lg border text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)] ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13.5px]"}`}
       >
-        <Globe size={16} className="hudby-muted shrink-0" />
-        <span className="flex-1 truncate text-[13.5px] font-medium">{selected.label}</span>
-        <ChevronDown size={14} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        <Globe size={compact ? 14 : 16} className="hudby-muted shrink-0" />
+        <span className={`truncate ${compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
+        <ChevronDown size={compact ? 14 : 16} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
 
       <AnimatePresence>

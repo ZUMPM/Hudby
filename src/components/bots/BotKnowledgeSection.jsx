@@ -84,22 +84,20 @@ export default function BotKnowledgeSection({ docs, onUpdate, knowledgeLinks, on
           </div>
         </div>
       ) : (
-        <>
+        <div className="flex items-center gap-2">
           <button
             onClick={() => setShowAdd(true)}
-            className="hudby-border hudby-surface-2 hudby-text flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.3)]"
+            className="hudby-border hudby-surface-2 hudby-text flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.3)]"
           >
             <Plus size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> Add text
           </button>
-
-          {/* Link projects + Language switcher side by side */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex-1">
             <BotLinkPicker value={knowledgeLinks || []} onChange={onLinksChange} />
-            <div className="min-w-[140px] flex-1 sm:max-w-[200px]">
-              <LanguagePicker value={language || ""} onChange={onLanguageChange} />
-            </div>
           </div>
-        </>
+          <div className="flex-1">
+            <LanguagePicker value={language || ""} onChange={onLanguageChange} compact />
+          </div>
+        </div>
       )}
     </div>
   );

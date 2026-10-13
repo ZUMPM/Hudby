@@ -82,7 +82,7 @@ export default function BotLinkPicker({ value = [], onChange }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="hudby-border hudby-surface-2 hudby-text flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.3)]"
+        className="hudby-border hudby-surface-2 hudby-text flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.3)]"
         style={activeCount ? { borderColor: "rgba(var(--hudby-accent-rgb),0.4)", background: "rgba(var(--hudby-accent-rgb),0.06)" } : {}}
       >
         <LinkIcon size={14} style={{ color: activeCount ? "rgb(var(--hudby-accent-rgb))" : undefined }} />

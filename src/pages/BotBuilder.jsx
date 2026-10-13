@@ -111,18 +111,20 @@ export default function BotBuilder() {
                       className={inputCls}
                     />
                   </div>
-                  <div>
-                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Connectors</label>
-                    <BotConnectorPicker value={config.connector_ids || []} onChange={(ids) => update({ connector_ids: ids })} />
-                  </div>
-                  <div>
-                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Profile image URL (optional)</label>
-                    <input
-                      value={config.image_url}
-                      onChange={(e) => update({ image_url: e.target.value })}
-                      placeholder="https://..."
-                      className={inputCls}
-                    />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Connectors</label>
+                      <BotConnectorPicker value={config.connector_ids || []} onChange={(ids) => update({ connector_ids: ids })} />
+                    </div>
+                    <div>
+                      <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Profile image URL</label>
+                      <input
+                        value={config.image_url}
+                        onChange={(e) => update({ image_url: e.target.value })}
+                        placeholder="https://..."
+                        className={inputCls}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
