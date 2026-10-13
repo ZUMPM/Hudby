@@ -6,16 +6,18 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
+import { useT } from "@/lib/i18n";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
-const FREQUENCIES = [
-  { id: "one_time", label: "One-time" },
-  { id: "daily", label: "Daily" },
-  { id: "monthly", label: "Monthly" },
-  { id: "annual", label: "Annual" },
-];
 
 export default function Billing() {
+  const t = useT();
+  const FREQUENCIES = [
+    { id: "one_time", label: t("billing.oneTime") },
+    { id: "daily", label: t("billing.daily") },
+    { id: "monthly", label: t("billing.monthly") },
+    { id: "annual", label: t("billing.annual") },
+  ];
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -105,8 +107,8 @@ export default function Billing() {
       <div className="mx-auto max-w-5xl px-6 py-8 lg:px-8">
         {/* Header */}
         <div className="mb-6">
-          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Billing</h1>
-          <p className="hudby-muted mt-1 text-[13.5px]">Manage your credits and payment history</p>
+          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("billing.title")}</h1>
+          <p className="hudby-muted mt-1 text-[13.5px]">{t("billing.subtitle")}</p>
         </div>
 
         {/* Success banner */}
@@ -119,8 +121,8 @@ export default function Billing() {
             >
               <Check size={17} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
               <div className="flex-1">
-                <div className="hudby-text-bright text-[13px] font-medium">Payment received</div>
-                <div className="hudby-muted text-[12px]">Your balance is being updated. This may take a few seconds.</div>
+                <div className="hudby-text-bright text-[13px] font-medium">{t("billing.paymentReceived")}</div>
+                <div className="hudby-muted text-[12px]">{t("billing.paymentReceivedDesc")}</div>
               </div>
               <Loader2 size={14} className="animate-spin hudby-muted" />
             </motion.div>
@@ -136,13 +138,13 @@ export default function Billing() {
             <div>
               <div className="hudby-muted flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-wider">
                 <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                Current Balance
+                {t("billing.currentBalance")}
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-[32px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
                   {balanceCredits.toFixed(2)}
                 </span>
-                <span className="hudby-muted text-[14px] font-medium">credits</span>
+                <span className="hudby-muted text-[14px] font-medium">{t("billing.credits")}</span>
               </div>
             </div>
             <button
@@ -161,14 +163,14 @@ export default function Billing() {
           {/* Purchase panel */}
           <div className="lg:col-span-3">
             <div className="hudby-surface hudby-border rounded-xl border p-5">
-              <h3 className="hudby-text-bright text-[15px] font-semibold">Purchase Credits</h3>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">{t("billing.purchaseCredits")}</h3>
               <p className="hudby-muted mt-1 text-[12.5px] leading-relaxed">
-                $1 = 1 credit. You're charged 10× the actual AI cost per request, so credits last longer with shorter messages.
+                {t("billing.purchaseDesc")}
               </p>
 
               {/* Amount input */}
               <div className="mt-5">
-                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Amount</label>
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("billing.amount")}</label>
                 <div className="flex items-center gap-2">
                   <div className="hudby-surface-2 hudby-border flex items-center rounded-lg border px-3 flex-1">
                     <span className="hudby-muted text-[15px] font-medium">$</span>
@@ -198,14 +200,14 @@ export default function Billing() {
                 </div>
                 {amountNum > 0 && !valid && (
                   <p className="mt-1.5 text-[12px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>
-                    Amount must be between $1 and $2,000
+                    {t("billing.amountError")}
                   </p>
                 )}
               </div>
 
               {/* Frequency */}
               <div className="mt-5">
-                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Billing Frequency</label>
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("billing.billingFrequency")}</label>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {FREQUENCIES.map((f) => (
                     <button
@@ -221,7 +223,7 @@ export default function Billing() {
                 {frequency !== "one_time" && (
                   <p className="hudby-muted mt-1.5 flex items-center gap-1 text-[11.5px]">
                     <Info size={11} />
-                    Credits are awarded after each successful recurring payment.
+                    {t("billing.recurringHint")}
                   </p>
                 )}
               </div>
@@ -229,15 +231,15 @@ export default function Billing() {
               {/* Summary */}
               <div className="hudby-border mt-5 border-t pt-4">
                 <div className="flex items-center justify-between py-1">
-                  <span className="hudby-muted text-[13px]">You'll receive</span>
-                  <span className="hudby-text-bright text-[15px] font-semibold">{credits.toFixed(2)} credits</span>
+                  <span className="hudby-muted text-[13px]">{t("billing.youReceive")}</span>
+                  <span className="hudby-text-bright text-[15px] font-semibold">{credits.toFixed(2)} {t("billing.credits")}</span>
                 </div>
                 <div className="flex items-center justify-between py-1">
-                  <span className="hudby-muted text-[13px]">Total charge</span>
+                  <span className="hudby-muted text-[13px]">{t("billing.totalCharge")}</span>
                   <span className="hudby-text-bright hudby-mono text-[15px] font-semibold">${amountNum.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center justify-between py-1">
-                  <span className="hudby-muted text-[13px]">Frequency</span>
+                  <span className="hudby-muted text-[13px]">{t("billing.frequency")}</span>
                   <span className="hudby-text text-[13px] font-medium capitalize">{FREQUENCIES.find(f => f.id === frequency)?.label}</span>
                 </div>
               </div>
@@ -245,9 +247,9 @@ export default function Billing() {
               {/* Checkout button */}
               <button onClick={handleCheckout} disabled={!valid || checkoutLoading} className="hudby-glass-btn group mt-5 w-full py-3 text-[14px]">
                 {checkoutLoading ? (
-                  <><Loader2 size={16} className="animate-spin" /> Creating checkout...</>
+                  <><Loader2 size={16} className="animate-spin" /> {t("billing.creatingCheckout")}</>
                 ) : (
-                  <>Checkout <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></>
+                  <>{t("billing.checkout")} <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" /></>
                 )}
               </button>
 
@@ -266,7 +268,7 @@ export default function Billing() {
           {/* Transaction history */}
           <div className="lg:col-span-2">
             <div className="hudby-surface hudby-border rounded-xl border p-4">
-              <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Transaction History</h3>
+              <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">{t("billing.transactionHistory")}</h3>
               {transactions.length ? (
                 <div className="space-y-0.5">
                   {transactions.map((t) => (
@@ -292,8 +294,8 @@ export default function Billing() {
                   <div className="hudby-muted mb-2 flex h-10 w-10 items-center justify-center rounded-full hudby-surface-3">
                     <Zap size={18} />
                   </div>
-                  <p className="hudby-text text-[13px] font-medium">No transactions yet</p>
-                  <p className="hudby-muted mt-0.5 text-[12px]">Purchase credits to get started</p>
+                  <p className="hudby-text text-[13px] font-medium">{t("billing.noTransactions")}</p>
+                  <p className="hudby-muted mt-0.5 text-[12px]">{t("billing.noTransactionsDesc")}</p>
                 </div>
               )}
             </div>
@@ -316,14 +318,14 @@ export default function Billing() {
               <div className="hudby-border flex items-center justify-between border-b px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Sparkles size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                  <span className="hudby-text-bright text-[14px] font-semibold">Complete your payment</span>
+                  <span className="hudby-text-bright text-[14px] font-semibold">{t("billing.completePayment")}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => { setCheckoutUrl(null); load(); }}
                     className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
                   >
-                    <Check size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> I've paid
+                    <Check size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> {t("billing.ivePaid")}
                   </button>
                   <button
                     onClick={() => setCheckoutUrl(null)}

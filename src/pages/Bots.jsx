@@ -4,8 +4,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Bot as BotIcon, Flame, Clock, CalendarDays, Heart } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotCard from "@/components/bots/BotCard";
+import { useT } from "@/lib/i18n";
 
 export default function Bots() {
+  const t = useT();
   const navigate = useNavigate();
   const [tab, setTab] = useState("discover");
   const [period, setPeriod] = useState("all");
@@ -95,15 +97,15 @@ export default function Bots() {
     : likedBots;
 
   const tabs = [
-    { key: "discover", label: "Discover" },
-    { key: "your", label: "Your bots" },
-    { key: "liked", label: "Liked" },
+    { key: "discover", label: t("bots.discover") },
+    { key: "your", label: t("bots.yourBots") },
+    { key: "liked", label: t("bots.liked") },
   ];
 
   const periods = [
-    { key: "all", label: "All time", icon: Flame },
-    { key: "week", label: "This week", icon: CalendarDays },
-    { key: "today", label: "Today", icon: Clock },
+    { key: "all", label: t("bots.allTime"), icon: Flame },
+    { key: "week", label: t("bots.thisWeek"), icon: CalendarDays },
+    { key: "today", label: t("bots.today"), icon: Clock },
   ];
 
   return (
@@ -115,7 +117,7 @@ export default function Bots() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search bots"
+            placeholder={t("bots.search")}
             className="hudby-text hudby-border hudby-surface-2 w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
           />
         </div>
@@ -159,7 +161,7 @@ export default function Bots() {
           </div>
         )}
         <button onClick={() => navigate("/bots/new")} className="hudby-glass-btn group ml-auto px-4 py-2 text-[13px]">
-          <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create bot
+          <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> {t("bots.createBot")}
         </button>
       </div>
 
@@ -235,11 +237,11 @@ export default function Bots() {
               onClick={(e) => e.stopPropagation()}
               className="hudby-surface hudby-border w-full max-w-sm rounded-2xl border p-5"
             >
-              <h3 className="hudby-text-bright text-[15px] font-semibold">Delete "{confirmDelete.name}"?</h3>
-              <p className="hudby-muted mt-1.5 text-[13px]">This will permanently delete the bot and all its votes. This cannot be undone.</p>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">{t("bots.deleteTitle")} "{confirmDelete.name}"?</h3>
+              <p className="hudby-muted mt-1.5 text-[13px]">{t("bots.deleteConfirm")}</p>
               <div className="mt-4 flex justify-end gap-2">
-                <button onClick={() => setConfirmDelete(null)} className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">Cancel</button>
-                <button onClick={deleteBot} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-white" style={{ background: "rgb(var(--hudby-danger-rgb))" }}>Delete</button>
+                <button onClick={() => setConfirmDelete(null)} className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">{t("bots.cancel")}</button>
+                <button onClick={deleteBot} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-white" style={{ background: "rgb(var(--hudby-danger-rgb))" }}>{t("bots.delete")}</button>
               </div>
             </motion.div>
           </motion.div>
@@ -260,14 +262,15 @@ function SkeletonGrid({ n }) {
 }
 
 function EmptyState({ search, isOwner, isLiked }) {
+  const t = useT();
   if (isOwner && !search) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
           <BotIcon size={28} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
         </div>
-        <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">Create your first bot</h3>
-        <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">Build a custom AI assistant with custom instructions, knowledge, and personality.</p>
+        <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">{t("bots.createFirst")}</h3>
+        <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">{t("bots.createFirstDesc")}</p>
       </div>
     );
   }
@@ -277,8 +280,8 @@ function EmptyState({ search, isOwner, isLiked }) {
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
           <Heart size={28} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
         </div>
-        <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">No liked bots yet</h3>
-        <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">Tap the heart on a bot in Discover to save it here.</p>
+        <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">{t("bots.noLiked")}</h3>
+        <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">{t("bots.noLikedDesc")}</p>
       </div>
     );
   }
@@ -286,7 +289,7 @@ function EmptyState({ search, isOwner, isLiked }) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Search size={28} className="hudby-muted" />
-        <p className="hudby-muted mt-3 text-[14px]">No bots found for "{search}"</p>
+        <p className="hudby-muted mt-3 text-[14px]">{t("bots.noResults")} "{search}"</p>
       </div>
     );
   }
@@ -295,8 +298,8 @@ function EmptyState({ search, isOwner, isLiked }) {
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
         <BotIcon size={28} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
       </div>
-      <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">No public bots yet</h3>
-      <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">Be the first to share a bot with the community.</p>
+      <h3 className="hudby-text-bright mt-4 text-[16px] font-semibold">{t("bots.noPublic")}</h3>
+      <p className="hudby-muted mt-1.5 max-w-xs text-[13px]">{t("bots.noPublicDesc")}</p>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 import GlassButton from "@/components/connectors/GlassButton";
 import { openAuthUrl } from "@/lib/openAuthUrl";
+import { useT } from "@/lib/i18n";
 
 // The curated one-click catalog: exactly the connectors that were live and working.
 // Any connector not in this set is hidden from Discover.
@@ -36,6 +37,7 @@ const ONE_CLICK_IDS = new Set([
 const ONE_CLICK = CATALOG.filter((p) => ONE_CLICK_IDS.has(p.id));
 
 export default function Connectors() {
+  const t = useT();
   const [tab, setTab] = useState("discover");
   const [search, setSearch] = useState("");
   const [connections, setConnections] = useState([]);
@@ -221,8 +223,8 @@ export default function Connectors() {
     <div className="hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
         <div className="mb-6">
-          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Connectors</h1>
-          <p className="hudby-muted mt-1 text-[13.5px]">Connect external services to your AI — tools are available in chat automatically</p>
+          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("connectors.title")}</h1>
+          <p className="hudby-muted mt-1 text-[13.5px]">{t("connectors.subtitle")}</p>
         </div>
 
         <AnimatePresence>
@@ -234,8 +236,8 @@ export default function Connectors() {
                 <Loader2 size={16} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div className="min-w-0">
-                <p className="hudby-text-bright text-[13px] font-semibold">{callbackState.title || "Completing authorization"}</p>
-                <p className="hudby-muted text-[11.5px]">{callbackState.message || "Connecting your account securely..."}</p>
+                <p className="hudby-text-bright text-[13px] font-semibold">{callbackState.title || t("connectors.completingAuth")}</p>
+                <p className="hudby-muted text-[11.5px]">{callbackState.message || t("connectors.connectingAccount")}</p>
               </div>
             </motion.div>
           )}
@@ -247,7 +249,7 @@ export default function Connectors() {
                 <Check size={16} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
               </div>
               <div className="min-w-0">
-                <p className="hudby-text-bright text-[13px] font-semibold">Connected</p>
+                <p className="hudby-text-bright text-[13px] font-semibold">{t("connectors.connected")}</p>
                 <p className="hudby-muted text-[11.5px]">{callbackState.message}</p>
               </div>
             </motion.div>
@@ -260,7 +262,7 @@ export default function Connectors() {
                 <AlertCircle size={16} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
               </div>
               <div className="min-w-0">
-                <p className="hudby-text-bright text-[13px] font-semibold">Connection failed</p>
+                <p className="hudby-text-bright text-[13px] font-semibold">{t("connectors.connectionFailed")}</p>
                 <p className="hudby-muted text-[11.5px]">{callbackState.message}</p>
               </div>
             </motion.div>
@@ -276,13 +278,13 @@ export default function Connectors() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search integrations..."
+                placeholder={t("connectors.search")}
                 className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
               />
             </div>
             <GlassButton onClick={() => setShowCustom(true)} className="shrink-0 px-3.5 py-2 text-[12.5px]">
               <Plus size={14} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
-              Add your own
+              {t("connectors.addYourOwn")}
             </GlassButton>
           </div>
         </div>
@@ -290,7 +292,7 @@ export default function Connectors() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
             <Loader2 size={24} className="animate-spin hudby-muted" />
-            <p className="hudby-muted mt-3 text-[13px]">Loading connectors...</p>
+            <p className="hudby-muted mt-3 text-[13px]">{t("connectors.loading")}</p>
           </div>
         ) : tab === "discover" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -309,7 +311,7 @@ export default function Connectors() {
             ))}
             {filteredCatalog.length === 0 && (
               <div className="col-span-full py-12 text-center">
-                <p className="hudby-muted text-[13px]">No integrations match your search</p>
+                <p className="hudby-muted text-[13px]">{t("connectors.noResults")}</p>
               </div>
             )}
           </div>
@@ -324,8 +326,8 @@ export default function Connectors() {
                 <Sparkles size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div className="flex-1">
-                <p className="hudby-text-bright text-[13.5px] font-semibold">Add custom connector</p>
-                <p className="hudby-muted mt-0.5 text-[12px]">Connect any MCP server with an access token or OAuth</p>
+                <p className="hudby-text-bright text-[13.5px] font-semibold">{t("connectors.addCustom")}</p>
+                <p className="hudby-muted mt-0.5 text-[12px]">{t("connectors.addCustomDesc")}</p>
               </div>
               <Plus size={18} className="hudby-muted transition-colors group-hover:text-[rgb(var(--hudby-accent-rgb))]" />
             </button>
@@ -354,8 +356,8 @@ export default function Connectors() {
                   <div className="hudby-muted mb-3 flex h-12 w-12 items-center justify-center rounded-full hudby-surface-3">
                     <Plug size={22} />
                   </div>
-                  <p className="hudby-text text-[14px] font-medium">No connectors yet</p>
-                  <p className="hudby-muted mt-1 text-[12.5px]">Browse the Discover tab to connect your first integration</p>
+                  <p className="hudby-text text-[14px] font-medium">{t("connectors.noConnectors")}</p>
+                  <p className="hudby-muted mt-1 text-[12.5px]">{t("connectors.noConnectorsDesc")}</p>
                 </div>
               )
             )}
@@ -394,9 +396,10 @@ export default function Connectors() {
 }
 
 function Switcher({ tab, setTab, yoursCount }) {
+  const t = useT();
   const items = [
-    { key: "discover", label: "Discover" },
-    { key: "yours", label: "Yours", count: yoursCount },
+    { key: "discover", label: t("connectors.discover") },
+    { key: "yours", label: t("connectors.yours"), count: yoursCount },
   ];
   return (
     <div className="inline-flex items-center gap-1 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-1">

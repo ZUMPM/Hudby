@@ -7,6 +7,7 @@ import {
 import { base44 } from "@/api/base44Client";
 import BotPicker from "@/components/apikeys/BotPicker";
 import BotAvatar from "@/components/bots/BotAvatar";
+import { useT } from "@/lib/i18n";
 
 const KEY_PREFIX = "hudby_live_";
 const APP_URL = "https://echo-ai-copy-4a59f7b3.base44.app";
@@ -31,6 +32,7 @@ function simpleHash(key) {
 }
 
 export default function ApiKeys() {
+  const t = useT();
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -105,19 +107,19 @@ export default function ApiKeys() {
       <div className="mx-auto max-w-4xl px-6 py-8 lg:px-8">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">API Keys</h1>
-            <p className="hudby-muted mt-1 text-[13.5px]">Create keys to use the Hudby API in your applications</p>
+            <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("apiKeys.title")}</h1>
+            <p className="hudby-muted mt-1 text-[13.5px]">{t("apiKeys.subtitle")}</p>
           </div>
           <button onClick={() => setShowCreate(true)} className="hudby-glass-btn group px-3.5 py-2 text-[13px]">
-            <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create Key
+            <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> {t("apiKeys.createKey")}
           </button>
         </div>
 
         {/* Stats */}
         <div className="mb-5 grid grid-cols-3 gap-3">
-          <StatMini icon={Activity} label="API Requests" value={apiRequestCount.toLocaleString()} />
-          <StatMini icon={KeyRound} label="Active Keys" value={activeCount} />
-          <StatMini icon={Zap} label="Total Keys" value={keys.length} />
+          <StatMini icon={Activity} label={t("apiKeys.apiRequests")} value={apiRequestCount.toLocaleString()} />
+          <StatMini icon={KeyRound} label={t("apiKeys.activeKeys")} value={activeCount} />
+          <StatMini icon={Zap} label={t("apiKeys.totalKeys")} value={keys.length} />
         </div>
 
         {/* Keys list */}
@@ -126,11 +128,11 @@ export default function ApiKeys() {
         ) : keys.length ? (
           <div className="hudby-surface hudby-border overflow-hidden rounded-xl border">
             <div className="hudby-border grid grid-cols-12 gap-2 border-b px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-wider hudby-muted">
-              <div className="col-span-4">Name</div>
-              <div className="col-span-2 hidden sm:block">Model</div>
-              <div className="col-span-3 hidden sm:block">Bot</div>
-              <div className="col-span-3 sm:col-span-2 text-right">Status</div>
-              <div className="col-span-1 hidden sm:block text-right">Reqs</div>
+              <div className="col-span-4">{t("apiKeys.name")}</div>
+              <div className="col-span-2 hidden sm:block">{t("apiKeys.model")}</div>
+              <div className="col-span-3 hidden sm:block">{t("apiKeys.bot")}</div>
+              <div className="col-span-3 sm:col-span-2 text-right">{t("apiKeys.status")}</div>
+              <div className="col-span-1 hidden sm:block text-right">{t("apiKeys.requests")}</div>
             </div>
             {keys.map((k) => (
               <motion.div
@@ -179,12 +181,12 @@ export default function ApiKeys() {
             <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.08)" }}>
               <KeyRound size={26} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
             </div>
-            <h3 className="hudby-text-bright text-[15px] font-semibold">No API keys yet</h3>
+            <h3 className="hudby-text-bright text-[15px] font-semibold">{t("apiKeys.noKeys")}</h3>
             <p className="hudby-muted mt-1 max-w-sm text-[13px]">
-              Create your first API key to start using the Hudby API.
+              {t("apiKeys.noKeysDesc")}
             </p>
             <button onClick={() => setShowCreate(true)} className="hudby-glass-btn group mt-5 px-4 py-2 text-[13px]">
-              <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> Create your first API key
+              <Plus size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /> {t("apiKeys.createFirst")}
             </button>
           </div>
         )}
@@ -194,7 +196,7 @@ export default function ApiKeys() {
           <div className="hudby-surface hudby-border mt-5 rounded-xl border p-5">
             <div className="flex items-center gap-2">
               <Code size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-              <h3 className="hudby-text-bright text-[14px] font-semibold">Using your API</h3>
+              <h3 className="hudby-text-bright text-[14px] font-semibold">{t("apiKeys.usingApi")}</h3>
             </div>
             <p className="hudby-muted mt-2 text-[12.5px] leading-relaxed">
               The API supports both OpenAI and Claude/Anthropic formats. Use your API key in the <code className="hudby-mono hudby-text">Authorization: Bearer</code> or <code className="hudby-mono hudby-text">x-api-key</code> header.
@@ -240,23 +242,23 @@ export default function ApiKeys() {
         <AnimatePresence>
           {showCreate && (
             <Dialog onClose={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }}>
-              <h3 className="hudby-text-bright text-[16px] font-semibold">Create new API key</h3>
-              <p className="hudby-muted mt-1 text-[13px]">Configure your key, then use it to call the Hudby API.</p>
+              <h3 className="hudby-text-bright text-[16px] font-semibold">{t("apiKeys.createNew")}</h3>
+              <p className="hudby-muted mt-1 text-[13px]">{t("apiKeys.createNewDesc")}</p>
 
               {/* Key name */}
               <div className="mt-5">
-                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Key name</label>
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("apiKeys.keyName")}</label>
                 <input
                   autoFocus value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && createKey()}
-                  placeholder="e.g. Production server"
+                  placeholder={t("apiKeys.keyNamePlaceholder")}
                   className="hudby-text hudby-border hudby-surface-2 w-full rounded-lg border px-3 py-2.5 text-[14px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
                 />
               </div>
 
               {/* Model selector — mandatory */}
               <div className="mt-4">
-                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Model <span className="text-[rgb(var(--hudby-danger-rgb))]">*</span></label>
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("apiKeys.model")} <span className="text-[rgb(var(--hudby-danger-rgb))]">*</span></label>
                 <div className="grid grid-cols-2 gap-2">
                   {MODELS.map((m) => (
                     <button
@@ -279,17 +281,17 @@ export default function ApiKeys() {
 
               {/* Bot picker — optional */}
               <div className="mt-4">
-                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">Bot <span className="hudby-muted/60 font-normal">(optional)</span></label>
+                <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("apiKeys.botOptional")}</label>
                 <BotPicker value={newBot?.id || null} onChange={(b) => setNewBot(b)} />
                 <p className="hudby-muted mt-1.5 text-[11.5px]">
-                  Attach a bot to give this key a custom personality and knowledge base.
+                  {t("apiKeys.botHint")}
                 </p>
               </div>
 
               <div className="mt-6 flex justify-end gap-2">
-                <button onClick={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">Cancel</button>
+                <button onClick={() => { setShowCreate(false); setNewKeyName(""); setNewBot(null); setNewModel("deepseek-flash"); }} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors">{t("apiKeys.cancel")}</button>
                 <button onClick={createKey} disabled={!newKeyName.trim() || creating} className="hudby-glass-btn group px-4 py-2 text-[13px]">
-                  {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Create key
+                  {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t("apiKeys.createKey")}
                 </button>
               </div>
             </Dialog>
@@ -304,12 +306,12 @@ export default function ApiKeys() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-success-rgb),0.1)" }}>
                   <Check size={17} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                 </div>
-                <h3 className="hudby-text-bright text-[16px] font-semibold">API key created</h3>
+                <h3 className="hudby-text-bright text-[16px] font-semibold">{t("apiKeys.keyCreated")}</h3>
               </div>
               <div className="mt-3 flex items-start gap-2 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.3)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}>
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
                 <p className="hudby-text text-[12.5px] leading-relaxed">
-                  Copy your key now. For security, it won't be shown again.
+                  {t("apiKeys.copyWarning")}
                 </p>
               </div>
               <div className="mt-4">
@@ -327,7 +329,7 @@ export default function ApiKeys() {
               </div>
               <div className="mt-6 flex justify-end">
                 <button onClick={() => { setCreatedKey(null); setRevealed(false); }} className="hudby-glass-btn px-4 py-2 text-[13px]">
-                  Done
+                  {t("apiKeys.done")}
                 </button>
               </div>
             </Dialog>
@@ -342,16 +344,16 @@ export default function ApiKeys() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
                   <AlertTriangle size={17} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
                 </div>
-                <h3 className="hudby-text-bright text-[16px] font-semibold">Revoke API key</h3>
+                <h3 className="hudby-text-bright text-[16px] font-semibold">{t("apiKeys.revokeKey")}</h3>
               </div>
               <p className="hudby-muted mt-3 text-[13px]">
-                Revoking <span className="hudby-text font-medium">{deleteTarget.name}</span> will immediately disable it. Any applications using this key will stop working. This cannot be undone.
+                {t("apiKeys.revokeConfirm")} <span className="hudby-text font-medium">{deleteTarget.name}</span> {t("apiKeys.revokeWarning")}
               </p>
               <div className="mt-6 flex justify-end gap-2">
-                <button onClick={() => setDeleteTarget(null)} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium">Cancel</button>
+                <button onClick={() => setDeleteTarget(null)} className="hudby-muted hover:hudby-text rounded-lg px-3.5 py-2 text-[13px] font-medium">{t("apiKeys.cancel")}</button>
                 <button onClick={() => revokeKey(deleteTarget)} disabled={revoking === deleteTarget.id}
                   className="flex items-center gap-2 rounded-lg bg-[rgb(var(--hudby-danger-rgb))] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50">
-                  {revoking === deleteTarget.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Revoke key
+                  {revoking === deleteTarget.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} {t("apiKeys.revoke")}
                 </button>
               </div>
             </Dialog>
@@ -392,10 +394,11 @@ function ModelBadge({ model }) {
 }
 
 function StatusBadge({ status }) {
+  const t = useT();
   const map = {
-    active: { label: "Active", color: "rgb(var(--hudby-success-rgb))", bg: "rgba(var(--hudby-success-rgb),0.1)" },
-    revoked: { label: "Revoked", color: "rgb(var(--hudby-muted-rgb))", bg: "rgba(var(--hudby-muted-rgb),0.1)" },
-    expired: { label: "Expired", color: "rgb(var(--hudby-warning-rgb))", bg: "rgba(var(--hudby-warning-rgb),0.1)" },
+    active: { label: t("apiKeys.active"), color: "rgb(var(--hudby-success-rgb))", bg: "rgba(var(--hudby-success-rgb),0.1)" },
+    revoked: { label: t("apiKeys.revoked"), color: "rgb(var(--hudby-muted-rgb))", bg: "rgba(var(--hudby-muted-rgb),0.1)" },
+    expired: { label: t("apiKeys.expired"), color: "rgb(var(--hudby-warning-rgb))", bg: "rgba(var(--hudby-warning-rgb),0.1)" },
   };
   const s = map[status] || map.active;
   return (

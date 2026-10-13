@@ -10,8 +10,10 @@ import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
+import { useT } from "@/lib/i18n";
 
 export default function Code() {
+  const t = useT();
   const [connections, setConnections] = useState(null);
   const [projects, setProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -407,14 +409,14 @@ export default function Code() {
           className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "chat" ? "hudby-text-bright" : "hudby-muted"}`}
           style={mobileTab === "chat" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
         >
-          <MessageSquare size={15} /> Chat
+          <MessageSquare size={15} /> {t("code.chat")}
         </button>
         <button
           onClick={() => setMobileTab("preview")}
           className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
           style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
         >
-          <Eye size={15} /> Preview
+          <Eye size={15} /> {t("code.preview")}
         </button>
       </div>
 
@@ -501,14 +503,14 @@ export default function Code() {
               className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "chat" ? "hudby-text-bright" : "hudby-muted"}`}
               style={mobileTab === "chat" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
             >
-              <MessageSquare size={15} /> Chat
+              <MessageSquare size={15} /> {t("code.chat")}
             </button>
             <button
               onClick={() => setMobileTab("preview")}
               className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
               style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
             >
-              <Eye size={15} /> Code
+              <Eye size={15} /> {t("code.code")}
             </button>
           </div>
           <div className="flex min-h-0 flex-1">

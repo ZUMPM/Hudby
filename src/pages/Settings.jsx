@@ -6,10 +6,12 @@ import {
 import { base44 } from "@/api/base44Client";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
+import { useT } from "@/lib/i18n";
 
 const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
 
 export default function Settings() {
+  const t = useT();
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
 
@@ -32,8 +34,8 @@ export default function Settings() {
     <div className="hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-4xl px-6 py-8 lg:px-8">
         <div className="mb-6">
-          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Settings</h1>
-          <p className="hudby-muted mt-1 text-[13.5px]">Manage your credits, billing, and account</p>
+          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
+          <p className="hudby-muted mt-1 text-[13.5px]">{t("settings.subtitle")}</p>
         </div>
 
         {/* Credit balance + Usage breakdown — single card */}
@@ -45,25 +47,25 @@ export default function Settings() {
             <div>
               <div className="hudby-muted flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-wider">
                 <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                Credit Balance
+                {t("settings.creditBalance")}
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-[34px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
                   {(balanceCents / 100).toFixed(2)}
                 </span>
-                <span className="hudby-muted text-[14px] font-medium">credits remaining</span>
+                <span className="hudby-muted text-[14px] font-medium">{t("settings.creditsRemaining")}</span>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <div className="text-right">
                 <div className="hudby-muted flex items-center justify-end gap-1 text-[10.5px] font-medium uppercase tracking-wider">
-                  <TrendingDown size={11} /> Used
+                  <TrendingDown size={11} /> {t("settings.used")}
                 </div>
                 <div className="hudby-text-bright text-[15px] font-semibold">{(totalSpent / 100).toFixed(2)}</div>
               </div>
               <div className="text-right">
                 <div className="hudby-muted flex items-center justify-end gap-1 text-[10.5px] font-medium uppercase tracking-wider">
-                  <Sparkles size={11} /> Added
+                  <Sparkles size={11} /> {t("settings.added")}
                 </div>
                 <div className="hudby-text-bright text-[15px] font-semibold">{(totalCredits / 100).toFixed(2)}</div>
               </div>
@@ -81,8 +83,8 @@ export default function Settings() {
           >
             <AlertCircle size={17} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
             <div className="flex-1">
-              <div className="hudby-text-bright text-[13px] font-medium">Low balance</div>
-              <div className="hudby-muted text-[12px]">Add credits to keep your requests flowing.</div>
+              <div className="hudby-text-bright text-[13px] font-medium">{t("settings.lowBalance")}</div>
+              <div className="hudby-muted text-[12px]">{t("settings.lowBalanceDesc")}</div>
             </div>
           </motion.div>
         )}
@@ -98,13 +100,13 @@ export default function Settings() {
               <Receipt size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
             </div>
             <div>
-              <h3 className="hudby-text-bright text-[15px] font-semibold">Billing & Purchases</h3>
-              <p className="hudby-muted text-[12.5px]">View your payment history, receipts, and manage subscriptions</p>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">{t("settings.billingPurchases")}</h3>
+              <p className="hudby-muted text-[12.5px]">{t("settings.billingDesc")}</p>
             </div>
           </div>
 
           <p className="hudby-muted mt-3 text-[13px] leading-relaxed">
-            Your purchases and billing are managed securely through Whop. Visit your billing portal to view past payments, download receipts, and manage your subscriptions.
+            {t("settings.billingBody")}
           </p>
 
           <a
@@ -113,10 +115,10 @@ export default function Settings() {
             rel="noopener noreferrer"
             className="hudby-glass-btn group mt-4 w-full py-3 text-[14px]"
           >
-            View Billing Portal <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            {t("settings.viewBilling")} <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </a>
           <p className="hudby-muted mt-2 text-center text-[11.5px]">
-            Opens your personal Whop billing page in a new tab
+            {t("settings.billingHint")}
           </p>
         </motion.div>
 
@@ -131,8 +133,8 @@ export default function Settings() {
               <LinkIcon size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
             </div>
             <div>
-              <h3 className="hudby-text-bright text-[15px] font-semibold">Documentation</h3>
-              <p className="hudby-muted text-[12.5px]">Link projects the AI can read during your chats</p>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">{t("settings.documentation")}</h3>
+              <p className="hudby-muted text-[12.5px]">{t("settings.docsDesc")}</p>
             </div>
           </div>
           <div className="mt-4">

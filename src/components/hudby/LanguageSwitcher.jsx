@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from "react";
-import { Globe, Check, ChevronDown } from "lucide-react";
+import { Globe, Check, ChevronDown, Loader2 } from "lucide-react";
 import { getLanguage, setLanguage, subscribeLanguage, loadLanguage, LANGUAGES } from "@/lib/languageStore";
+import { useTranslating } from "@/lib/i18n";
 
 // Compact language picker for the sidebar. Opens upward (it sits at the bottom).
 export default function LanguageSwitcher({ collapsed = false }) {
   const [lang, setLang] = useState(getLanguage());
   const [open, setOpen] = useState(false);
+  const translating = useTranslating();
   const ref = useRef(null);
 
   useEffect(() => {
@@ -34,10 +36,10 @@ export default function LanguageSwitcher({ collapsed = false }) {
         title={`Language: ${current.label}`}
       >
         <span className="flex items-center gap-2">
-          <Globe size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+          {translating ? <Loader2 size={14} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Globe size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
           {!collapsed && <span className="hudby-text truncate text-[12px] font-medium">{current.label}</span>}
         </span>
-        {!collapsed && <ChevronDown size={12} className="hudby-muted shrink-0" />}
+        {!collapsed && (translating ? <Loader2 size={12} className="animate-spin hudby-muted shrink-0" /> : <ChevronDown size={12} className="hudby-muted shrink-0" />)}
       </button>
 
       {open && (
