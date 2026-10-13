@@ -119,6 +119,18 @@
       },
       "default": []
     },
+    "knowledge_links": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "URLs from the user's link projects selected as reference context for this bot"
+    },
+    "language": {
+      "type": "string",
+      "description": "Preferred response language (display name, e.g. 'Spanish'). Empty = Auto."
+    },
     "upvotes": {
       "type": "number",
       "default": 0

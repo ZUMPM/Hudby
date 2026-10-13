@@ -16,7 +16,7 @@ const EMPTY_CONFIG = {
   preferred_workflow: "", response_style: "", output_format: "",
   rules_limitations: "", additional_instructions: "", good_examples: "",
   things_to_avoid: "", ambiguous_handling: "", follow_up_questions: "",
-  main_instructions: "", knowledge_docs: [], connector_ids: [],
+  main_instructions: "", knowledge_docs: [], knowledge_links: [], language: "", connector_ids: [],
 };
 
 export default function BotBuilder() {
@@ -137,6 +137,10 @@ export default function BotBuilder() {
               <BotKnowledgeSection
                 docs={config.knowledge_docs || []}
                 onUpdate={(docs) => update({ knowledge_docs: docs })}
+                knowledgeLinks={config.knowledge_links || []}
+                onLinksChange={(links) => update({ knowledge_links: links })}
+                language={config.language || ""}
+                onLanguageChange={(lang) => update({ language: lang })}
               />
             </div>
 

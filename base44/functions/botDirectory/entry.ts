@@ -178,6 +178,8 @@ export default async function(req) {
         follow_up_questions: body.follow_up_questions || '',
         main_instructions: body.main_instructions || '',
         knowledge_docs: Array.isArray(body.knowledge_docs) ? body.knowledge_docs : [],
+        knowledge_links: Array.isArray(body.knowledge_links) ? body.knowledge_links : [],
+        language: body.language || '',
         connector_ids: Array.isArray(body.connector_ids) ? body.connector_ids : [],
       };
 
