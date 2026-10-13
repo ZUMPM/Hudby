@@ -5,7 +5,9 @@
       "description": "The role of the user in the app",
       "enum": [
         "admin",
-        "user"
+        "user",
+        "high_risk",
+        "banned"
       ]
     }
   },
