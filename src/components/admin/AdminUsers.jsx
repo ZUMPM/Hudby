@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, Wallet, Loader2, Download, Trash2, ChevronDown, ShieldAlert, Ban,
-  ShieldCheck, User as UserIcon, X, ChevronLeft, ChevronRight, Users, Copy, Check,
+  ShieldCheck, User as UserIcon, X, ChevronLeft, ChevronRight, Users, Copy, Check, RotateCcw,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 
@@ -30,6 +30,7 @@ export default function AdminUsers() {
   const [error, setError] = useState(null);
   const [flash, setFlash] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [togglingDeleted, setTogglingDeleted] = useState(null);
 
   useEffect(() => { loadUsers(); }, [page, search]);
 
@@ -85,6 +86,19 @@ export default function AdminUsers() {
     } catch (e) {
       setError(e?.response?.data?.error || e?.message || "Failed to export user data");
     } finally { setExporting(null); }
+  };
+
+  const toggleDeleted = async (u) => {
+    setTogglingDeleted(u.id);
+    setError(null);
+    try {
+      await base44.functions.invoke("adminAction", { action: "toggle_deleted", user_id: u.id, deleted: !u.deleted });
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, deleted: !u.deleted } : x)));
+      setFlash({ id: u.id, msg: u.deleted ? "Account restored" : "Account marked deleted" });
+      setTimeout(() => setFlash((f) => (f?.id === u.id ? null : f)), 3000);
+    } catch (e) {
+      setError(e?.response?.data?.error || e?.message || "Failed to update account status");
+    } finally { setTogglingDeleted(null); }
   };
 
   const deleteUser = async () => {
@@ -170,6 +184,11 @@ export default function AdminUsers() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                {u.deleted && (
+                  <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
+                    <Trash2 size={10} /> Deleted
+                  </span>
+                )}
                 <span className="hudby-muted flex items-center gap-1 text-[12px]">
                   <Wallet size={12} /> {((u.balance || 0) / 100).toFixed(2)} cr
                 </span>
@@ -190,6 +209,18 @@ export default function AdminUsers() {
               >
                 {exporting === u.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                 Export
+              </button>
+              <button
+                onClick={() => toggleDeleted(u)}
+                disabled={togglingDeleted === u.id}
+                className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] transition-colors disabled:opacity-50"
+                style={u.deleted
+                  ? { borderColor: "rgba(var(--hudby-success-rgb),0.3)", color: "rgb(var(--hudby-success-rgb))" }
+                  : { borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}
+                title={u.deleted ? "Restore account access" : "Mark account as deleted"}
+              >
+                {togglingDeleted === u.id ? <Loader2 size={13} className="animate-spin" /> : u.deleted ? <RotateCcw size={13} /> : <Trash2 size={13} />}
+                {u.deleted ? "Restore" : "Mark deleted"}
               </button>
               <button
                 onClick={() => setDeleteTarget(u)}

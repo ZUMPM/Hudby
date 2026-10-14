@@ -9,6 +9,11 @@
         "high_risk",
         "banned"
       ]
+    },
+    "deleted": {
+      "type": "boolean",
+      "default": false,
+      "description": "When true, the user has deleted their account. They cannot log in or use the app. An admin can toggle this back to false to restore access."
     }
   },
   "required": [

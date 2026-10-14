@@ -28,7 +28,7 @@ import ConnectorCallback from '@/pages/ConnectorCallback';
 import Affiliate from '@/pages/Affiliate';
 import AffiliateRedirect from '@/pages/AffiliateRedirect';
 import Legal from '@/pages/Legal';
-import { Ban } from 'lucide-react';
+import { Ban, Trash2 } from 'lucide-react';
 import { initI18n } from '@/lib/i18n';
 
 const AuthenticatedApp = () => {
@@ -81,6 +81,20 @@ const AuthenticatedApp = () => {
           <p className="hudby-muted mt-2 text-[14px]">Your account has been banned. If you believe this is an error, please contact support.</p>
           <button onClick={() => { logout(false); window.location.href = '/'; }} className="hudby-glass-btn mt-6 px-5 py-2.5 text-[13px]">
             Log out
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (authError?.type === 'deleted') {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))] p-4">
+        <div className="max-w-sm text-center">
+          <Trash2 size={40} className="mx-auto mb-4" style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+          <h2 className="hudby-text-bright text-[20px] font-semibold">Account Deleted</h2>
+          <p className="hudby-muted mt-2 text-[14px]">This account has been deleted and can no longer be accessed. If you believe this is an error, please contact support.</p>
+          <button onClick={() => { logout(false); window.location.href = '/login'; }} className="hudby-glass-btn mt-6 px-5 py-2.5 text-[13px]">
+            Back to login
           </button>
         </div>
       </div>

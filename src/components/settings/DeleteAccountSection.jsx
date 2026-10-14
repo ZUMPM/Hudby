@@ -1,7 +1,10 @@
-import { Check, Trash2 } from "lucide-react";
+import { Check, Trash2, ArrowUpRight, Unplug } from "lucide-react";
 import WhopLogo from "@/components/hudby/WhopLogo";
 import AccountDeletionConfirmation from "@/components/settings/AccountDeletionConfirmation";
 import useAccountDeletion from "@/components/settings/useAccountDeletion";
+
+const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
+const WHOP_SETTINGS_URL = "https://whop.com/@me/settings/";
 
 export default function DeleteAccountSection() {
   const deletion = useAccountDeletion();
@@ -25,11 +28,49 @@ export default function DeleteAccountSection() {
         {!deletion.showConfirm && <button onClick={deletion.openConfirm} className="settings-danger-action h-9 shrink-0 px-4 text-[12px]"><Trash2 size={13} /> Delete account</button>}
       </div>
       <p className="hudby-muted mt-4 text-[12px] leading-relaxed">Conversations, generated code, bots, API keys and connector connections are permanently removed. Usage records and your registered email are retained for compliance. <span className="hudby-text font-medium">This cannot be undone.</span></p>
-      <div className="settings-inset mt-4 flex items-start gap-2.5 rounded-xl px-3.5 py-3">
-        <WhopLogo size={20} className="hudby-muted mt-1 shrink-0" />
-        <p className="hudby-muted text-[12px] leading-relaxed"><span className="hudby-text font-medium">Cancel active Whop subscriptions first.</span> Deleting your account does not cancel billing or issue a refund.</p>
+
+      {/* Pre-deletion checklist — Whop subscriptions + connector disconnects */}
+      <div className="mt-4 space-y-2.5">
+        <DeletionNotice
+          icon={<WhopLogo size={18} className="mt-0.5 shrink-0" />}
+          title="Cancel active Whop subscriptions"
+          text="Deleting your account does not cancel billing or issue a refund. Cancel any active subscriptions and turn off billing notifications in your Whop account."
+          actions={[
+            { label: "Cancel subscriptions", href: WHOP_BILLING_URL },
+            { label: "Notification settings", href: WHOP_SETTINGS_URL },
+          ]}
+        />
+        <DeletionNotice
+          icon={<Unplug size={16} className="mt-0.5 shrink-0 hudby-muted" />}
+          title="Disconnect your connectors"
+          text="You cannot disconnect linked accounts from here. Log in to each connected service (Google, GitHub, Slack, etc.) and remove Hudby's access from their settings."
+        />
       </div>
+
       {deletion.showConfirm && <AccountDeletionConfirmation {...deletion} />}
     </section>
+  );
+}
+
+function DeletionNotice({ icon, title, text, actions = [] }) {
+  return (
+    <div className="settings-inset rounded-xl px-3.5 py-3">
+      <div className="flex items-start gap-2.5">
+        {icon}
+        <div className="min-w-0 flex-1">
+          <h4 className="hudby-text text-[12px] font-semibold">{title}</h4>
+          <p className="hudby-muted mt-1 text-[12px] leading-relaxed">{text}</p>
+          {actions.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {actions.map((a) => (
+                <a key={a.label} href={a.href} target="_blank" rel="noopener noreferrer" className="settings-action h-7 px-2.5 text-[11px]">
+                  {a.label} <ArrowUpRight size={11} />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -91,6 +91,15 @@ export const AuthProvider = ({ children }) => {
         setAuthChecked(true);
         return;
       }
+      if (currentUser.deleted) {
+        setAuthError({ type: 'deleted', message: 'Your account has been deleted' });
+        setIsAuthenticated(false);
+        setIsLoadingAuth(false);
+        setAuthChecked(true);
+        // Clear the token so the deleted screen doesn't loop on re-init.
+        base44.auth.logout();
+        return;
+      }
       setUser(currentUser);
       setIsAuthenticated(true);
       setIsLoadingAuth(false);

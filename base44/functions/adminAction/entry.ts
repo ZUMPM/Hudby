@@ -25,6 +25,7 @@ export default async function(req) {
     switch (action) {
       case 'list_users': return await listUsers(base44, body);
       case 'update_role': return await updateRole(base44, body, user);
+      case 'toggle_deleted': return await toggleDeleted(base44, body);
       case 'delete_user_data': return await deleteUserData(base44, body.user_id);
       case 'export_user_data': return await exportUserData(base44, body.user_id);
       case 'list_pending_bots': return await listPendingBots(base44);
@@ -69,7 +70,7 @@ async function listUsers(base44, body) {
   return Response.json({
     users: pageUsers.map((u) => ({
       id: u.id, email: u.email, full_name: u.full_name, role: u.role,
-      created_date: u.created_date, balance: bal.get(u.id) || 0,
+      created_date: u.created_date, balance: bal.get(u.id) || 0, deleted: !!u.deleted,
     })),
     total,
     page,
@@ -147,7 +148,18 @@ async function deleteUserData(base44, userId) {
     base44.asServiceRole.entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId }),
   ];
   await Promise.all(ops).catch(() => {});
-  return Response.json({ success: true, user_id: userId, message: 'Personal data deleted. Payment and usage records retained.' });
+  // Mark the user account as deleted — blocks future logins until an admin restores it.
+  try { await base44.asServiceRole.entities.User.update(userId, { deleted: true }); } catch {}
+  return Response.json({ success: true, user_id: userId, message: 'Personal data deleted. Account marked as deleted. Payment and usage records retained.' });
+}
+
+// ─── Toggle a user's deleted status (admin restore / soft-delete) ───
+async function toggleDeleted(base44, body) {
+  const { user_id, deleted } = body;
+  if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
+  if (typeof deleted !== 'boolean') return Response.json({ error: 'deleted (boolean) is required' }, { status: 400 });
+  await base44.asServiceRole.entities.User.update(user_id, { deleted });
+  return Response.json({ success: true, user_id, deleted });
 }
 
 // ─── Bot approval ───
