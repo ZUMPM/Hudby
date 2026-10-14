@@ -74,7 +74,7 @@ export default function ConnectorDetail({ connection, onClose, onUpdate, onDisco
                 </div>
               </div>
             </div>
-            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md hover:bg-[rgb(var(--hudby-accent-rgb)/0.08)]">
               <X size={16} />
             </button>
           </div>
@@ -85,12 +85,12 @@ export default function ConnectorDetail({ connection, onClose, onUpdate, onDisco
               <div className="flex items-center gap-2">
                 {connection.status === "connected" ? (
                   <span className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium"
-                    style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
+                    style={{ background: "rgb(var(--hudby-success-rgb) / 0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
                     <Check size={12} /> Connected
                   </span>
                 ) : (
                   <span className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium"
-                    style={{ background: "rgba(var(--hudby-warning-rgb),0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
+                    style={{ background: "rgb(var(--hudby-warning-rgb) / 0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
                     <AlertCircle size={12} /> {connection.status}
                   </span>
                 )}
@@ -104,7 +104,7 @@ export default function ConnectorDetail({ connection, onClose, onUpdate, onDisco
               <button
                 onClick={handleTest}
                 disabled={testing}
-                className="hudby-border hudby-text flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)] disabled:opacity-50"
+                className="hudby-border hudby-text flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgb(var(--hudby-accent-rgb)/0.06)] disabled:opacity-50"
               >
                 {testing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
                 Test
@@ -140,12 +140,12 @@ export default function ConnectorDetail({ connection, onClose, onUpdate, onDisco
                               <span className="hudby-text-bright text-[12.5px] font-medium">{tool.name}</span>
                               {isReadOnly ? (
                                 <span className="flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-medium"
-                                  style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
+                                  style={{ background: "rgb(var(--hudby-success-rgb) / 0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
                                   <Eye size={8} /> Read
                                 </span>
                               ) : (
                                 <span className="flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-medium"
-                                  style={{ background: "rgba(var(--hudby-warning-rgb),0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
+                                  style={{ background: "rgb(var(--hudby-warning-rgb) / 0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
                                   <Pencil size={8} /> Write
                                 </span>
                               )}
@@ -177,7 +177,7 @@ export default function ConnectorDetail({ connection, onClose, onUpdate, onDisco
               onClick={handleDisconnect}
               disabled={disconnecting}
               className="flex w-full items-center justify-center gap-1.5 rounded-lg border py-2.5 text-[12.5px] font-medium transition-colors disabled:opacity-50"
-              style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))", background: "rgba(var(--hudby-danger-rgb),0.04)" }}
+              style={{ borderColor: "rgb(var(--hudby-danger-rgb) / 0.3)", color: "rgb(var(--hudby-danger-rgb))", background: "rgb(var(--hudby-danger-rgb) / 0.04)" }}
             >
               {disconnecting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
               Disconnect

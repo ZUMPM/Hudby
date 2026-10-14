@@ -48,13 +48,13 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
           initial={{ scale: 0.96, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.96, opacity: 0, y: 8 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           className="relative w-full max-w-md overflow-hidden rounded-2xl border shadow-2xl"
-          style={{ background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgba(var(--hudby-border-rgb),0.7)" }}
+          style={{ background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgb(var(--hudby-border-rgb) / 0.7)" }}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header with gradient accent */}
-          <div className="relative flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+          <div className="relative flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgb(var(--hudby-border-rgb) / 0.6)" }}>
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.2), rgba(var(--hudby-accent-deep-rgb),0.1))", boxShadow: "0 4px 12px -4px rgba(var(--hudby-accent-rgb),0.3)" }}>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.2), rgb(var(--hudby-accent-deep-rgb) / 0.1))", boxShadow: "0 4px 12px -4px rgb(var(--hudby-accent-rgb) / 0.3)" }}>
                 <Sparkles size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div>
@@ -62,7 +62,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                 <p className="hudby-muted text-[11.5px]">Connect any MCP server to your AI</p>
               </div>
             </div>
-            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[rgb(var(--hudby-accent-rgb)/0.08)]">
               <X size={16} />
             </button>
           </div>
@@ -75,15 +75,15 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="My MCP Server"
-                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.5)]"
-                style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgba(var(--hudby-border-rgb),0.6)", color: "rgb(var(--hudby-text-rgb))" }}
+                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb)/0.5)]"
+                style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgb(var(--hudby-border-rgb) / 0.6)", color: "rgb(var(--hudby-text-rgb))" }}
               />
             </div>
 
             {/* Server URL */}
             <div>
               <label className="hudby-muted mb-1.5 block text-[11.5px] font-medium">Server URL</label>
-              <div className="flex items-center rounded-xl border px-3.5 transition-colors focus-within:border-[rgba(var(--hudby-accent-rgb),0.5)]" style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+              <div className="flex items-center rounded-xl border px-3.5 transition-colors focus-within:border-[rgb(var(--hudby-accent-rgb)/0.5)]" style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgb(var(--hudby-border-rgb) / 0.6)" }}>
                 <Globe size={14} className="hudby-muted shrink-0" />
                 <input
                   value={serverUrl}
@@ -107,11 +107,11 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                       onClick={() => setMethod(m.id)}
                       className="flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-all duration-200"
                       style={active ? {
-                        borderColor: "rgba(var(--hudby-accent-rgb),0.5)",
-                        background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.1), rgba(var(--hudby-accent-deep-rgb),0.04))",
+                        borderColor: "rgb(var(--hudby-accent-rgb) / 0.5)",
+                        background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.1), rgb(var(--hudby-accent-deep-rgb) / 0.04))",
                         color: "rgb(var(--hudby-accent-bright-rgb))",
-                        boxShadow: "0 0 0 1px rgba(var(--hudby-accent-rgb),0.2), 0 4px 12px -6px rgba(var(--hudby-accent-rgb),0.3)",
-                      } : { borderColor: "rgba(var(--hudby-border-rgb),0.6)", background: "rgb(var(--hudby-surface-2-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
+                        boxShadow: "0 0 0 1px rgb(var(--hudby-accent-rgb) / 0.2), 0 4px 12px -6px rgb(var(--hudby-accent-rgb) / 0.3)",
+                      } : { borderColor: "rgb(var(--hudby-border-rgb) / 0.6)", background: "rgb(var(--hudby-surface-2-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
                     >
                       <Icon size={16} />
                       <span className="text-[12px] font-semibold">{m.label}</span>
@@ -135,7 +135,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
             {/* OAuth hint */}
             {method === "oauth" && (
               <div className="flex gap-2.5 rounded-xl border p-3 text-[11.5px] leading-relaxed" style={{
-                borderColor: "rgba(var(--hudby-accent-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.06), rgba(var(--hudby-accent-deep-rgb),0.02))", color: "rgb(var(--hudby-text-rgb))",
+                borderColor: "rgb(var(--hudby-accent-rgb) / 0.2)", background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.06), rgb(var(--hudby-accent-deep-rgb) / 0.02))", color: "rgb(var(--hudby-text-rgb))",
               }}>
                 <ShieldCheck size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
                 <span>We'll probe the server and redirect you to sign in. For public servers needing no auth, tools are discovered instantly.</span>
@@ -149,15 +149,15 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="What does this connector do?"
-                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.5)]"
-                style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgba(var(--hudby-border-rgb),0.6)", color: "rgb(var(--hudby-text-rgb))" }}
+                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb)/0.5)]"
+                style={{ background: "rgb(var(--hudby-surface-2-rgb))", borderColor: "rgb(var(--hudby-border-rgb) / 0.6)", color: "rgb(var(--hudby-text-rgb))" }}
               />
             </div>
 
             {/* Error */}
             {error && (
               <div className="flex items-center gap-2 rounded-xl border p-3 text-[12px]" style={{
-                borderColor: "rgba(var(--hudby-danger-rgb),0.3)", background: "rgba(var(--hudby-danger-rgb),0.06)", color: "rgb(var(--hudby-danger-rgb))",
+                borderColor: "rgb(var(--hudby-danger-rgb) / 0.3)", background: "rgb(var(--hudby-danger-rgb) / 0.06)", color: "rgb(var(--hudby-danger-rgb))",
               }}>
                 <span>{error}</span>
               </div>
@@ -165,7 +165,7 @@ export default function CustomConnectorModal({ onClose, onConnectOAuth, onConnec
           </div>
 
           {/* Footer */}
-          <div className="hudby-border border-t px-5 py-4" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+          <div className="hudby-border border-t px-5 py-4" style={{ borderColor: "rgb(var(--hudby-border-rgb) / 0.6)" }}>
             <GlassButton onClick={handleConnect} disabled={busy || !canSubmit} className="w-full py-3 text-[13px]">
               {busy ? <><Loader2 size={15} className="animate-spin" /> Connecting...</> : <>Connect <ArrowUp size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" /></>}
             </GlassButton>

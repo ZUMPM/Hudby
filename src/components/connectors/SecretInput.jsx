@@ -19,14 +19,14 @@ export default function SecretInput({ value, onChange, placeholder = "Paste your
         />
         <div className="absolute right-1.5 flex items-center gap-1">
           {value && !show && (
-            <span className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium" style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
+            <span className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium" style={{ background: "rgb(var(--hudby-success-rgb) / 0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
               <ShieldCheck size={10} /> Hidden
             </span>
           )}
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="hudby-muted hover:hudby-text flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
+            className="hudby-muted hover:hudby-text flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgb(var(--hudby-accent-rgb)/0.08)]"
             tabIndex={-1}
           >
             {show ? <EyeOff size={13} /> : <Eye size={13} />}

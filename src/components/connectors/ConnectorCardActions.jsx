@@ -18,8 +18,8 @@ export default function ConnectorCardActions({ provider, connection, audit, isAd
           <Settings size={13} /> Configure
         </GlassButton>
         <button onClick={disconnect} disabled={disconnecting}
-          className="flex items-center justify-center gap-1.5 rounded-[10px] border px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.08)] disabled:opacity-50"
-          style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>
+          className="flex items-center justify-center gap-1.5 rounded-[10px] border px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-[rgb(var(--hudby-danger-rgb)/0.08)] disabled:opacity-50"
+          style={{ borderColor: "rgb(var(--hudby-danger-rgb) / 0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>
           {disconnecting ? <Loader2 size={13} className="animate-spin" /> : <Unplug size={13} />} Disconnect
         </button>
       </div>

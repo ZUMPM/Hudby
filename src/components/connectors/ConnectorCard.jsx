@@ -38,7 +38,7 @@ export default function ConnectorCard(props) {
       <div className="flex items-start justify-between">
         <Favicon domain={provider?.domain} url={provider?.favicon_url || connection?.favicon_url} size={36} />
         <span className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-          style={{ background: `rgba(var(${statusTone}),0.1)`, color: `rgb(var(${statusTone}))` }}>
+          style={{ background: `rgb(var(${statusTone}) / 0.1)`, color: `rgb(var(${statusTone}))` }}>
           {t(statusKey)}
         </span>
       </div>

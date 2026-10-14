@@ -52,12 +52,12 @@ export default function ToolApprovalCard({ toolCall, connection, onApprove, onDe
             <span className="hudby-muted ml-1.5 text-[11px]">via {connection?.provider_name}</span>
           </div>
           <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-            style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
+            style={{ background: "rgb(var(--hudby-success-rgb) / 0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
             <Check size={10} /> Executed
           </span>
         </div>
         {result && (
-          <div className="mt-2.5 rounded-lg p-2.5" style={{ background: "rgba(var(--hudby-success-rgb),0.06)" }}>
+          <div className="mt-2.5 rounded-lg p-2.5" style={{ background: "rgb(var(--hudby-success-rgb) / 0.06)" }}>
             <pre className="hudby-text hudby-mono hudby-scroll overflow-x-auto text-[11px] leading-relaxed max-h-40">
               {typeof result === "string" ? result : JSON.stringify(result, null, 2)}
             </pre>
@@ -78,7 +78,7 @@ export default function ToolApprovalCard({ toolCall, connection, onApprove, onDe
             <span className="hudby-muted ml-1.5 text-[11px]">via {connection?.provider_name}</span>
           </div>
           <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-            style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
+            style={{ background: "rgb(var(--hudby-danger-rgb) / 0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
             <X size={10} /> Denied
           </span>
         </div>
@@ -97,12 +97,12 @@ export default function ToolApprovalCard({ toolCall, connection, onApprove, onDe
             <span className="hudby-muted ml-1.5 text-[11px]">via {connection?.provider_name}</span>
           </div>
           <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-            style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
+            style={{ background: "rgb(var(--hudby-danger-rgb) / 0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
             <X size={10} /> Error
           </span>
         </div>
         {error && (
-          <div className="mt-2.5 rounded-lg p-2.5 text-[11px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.06)", color: "rgb(var(--hudby-danger-rgb))" }}>
+          <div className="mt-2.5 rounded-lg p-2.5 text-[11px]" style={{ background: "rgb(var(--hudby-danger-rgb) / 0.06)", color: "rgb(var(--hudby-danger-rgb))" }}>
             {error}
           </div>
         )}
@@ -127,7 +127,7 @@ export default function ToolApprovalCard({ toolCall, connection, onApprove, onDe
           </div>
         </div>
         <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-          style={{ background: "rgba(var(--hudby-warning-rgb),0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
+          style={{ background: "rgb(var(--hudby-warning-rgb) / 0.1)", color: "rgb(var(--hudby-warning-rgb))" }}>
           <ShieldCheck size={10} /> Approval
         </span>
       </div>

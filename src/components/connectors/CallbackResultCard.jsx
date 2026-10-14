@@ -18,7 +18,7 @@ export default function CallbackResultCard({ result }) {
   return (
     <div className="hudby-surface hudby-border w-full max-w-md rounded-2xl border p-6">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `rgba(var(${tone}),0.12)` }}>
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `rgb(var(${tone}) / 0.12)` }}>
           <Icon size={18} className={result.status === "processing" ? "animate-spin" : ""} style={{ color: `rgb(var(${tone}))` }} />
         </div>
         <div className="min-w-0">

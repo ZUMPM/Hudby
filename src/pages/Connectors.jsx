@@ -231,8 +231,8 @@ export default function Connectors() {
           {callbackState?.status === "processing" && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
-              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.08), rgba(var(--hudby-accent-deep-rgb),0.03))" }}>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
+              style={{ borderColor: "rgb(var(--hudby-accent-rgb) / 0.25)", background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.08), rgb(var(--hudby-accent-deep-rgb) / 0.03))" }}>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgb(var(--hudby-accent-rgb) / 0.12)" }}>
                 <Loader2 size={16} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div className="min-w-0">
@@ -244,8 +244,8 @@ export default function Connectors() {
           {callbackState?.status === "success" && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
-              style={{ borderColor: "rgba(var(--hudby-success-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-success-rgb),0.08), rgba(var(--hudby-success-rgb),0.03))" }}>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-success-rgb),0.12)" }}>
+              style={{ borderColor: "rgb(var(--hudby-success-rgb) / 0.25)", background: "linear-gradient(135deg, rgb(var(--hudby-success-rgb) / 0.08), rgb(var(--hudby-success-rgb) / 0.03))" }}>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgb(var(--hudby-success-rgb) / 0.12)" }}>
                 <Check size={16} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
               </div>
               <div className="min-w-0">
@@ -257,8 +257,8 @@ export default function Connectors() {
           {callbackState?.status === "error" && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
-              style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-danger-rgb),0.08), rgba(var(--hudby-danger-rgb),0.03))" }}>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-danger-rgb),0.12)" }}>
+              style={{ borderColor: "rgb(var(--hudby-danger-rgb) / 0.25)", background: "linear-gradient(135deg, rgb(var(--hudby-danger-rgb) / 0.08), rgb(var(--hudby-danger-rgb) / 0.03))" }}>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgb(var(--hudby-danger-rgb) / 0.12)" }}>
                 <AlertCircle size={16} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
               </div>
               <div className="min-w-0">
@@ -319,10 +319,10 @@ export default function Connectors() {
           <div>
             <button
               onClick={() => setShowCustom(true)}
-              className="group mb-4 flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-all hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
-              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.25)" }}
+              className="group mb-4 flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-all hover:bg-[rgb(var(--hudby-accent-rgb)/0.04)]"
+              style={{ borderColor: "rgb(var(--hudby-accent-rgb) / 0.25)" }}
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105" style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.15), rgba(var(--hudby-accent-deep-rgb),0.08))" }}>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105" style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.15), rgb(var(--hudby-accent-deep-rgb) / 0.08))" }}>
                 <Sparkles size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div className="flex-1">
@@ -423,7 +423,7 @@ function Switcher({ tab, setTab, yoursCount }) {
             <span className="relative flex items-center gap-1.5">
               {it.label}
               {it.count > 0 && (
-                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgba(var(--hudby-accent-rgb),0.2)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "rgb(var(--hudby-surface-2-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}>
+                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={active ? { background: "rgb(var(--hudby-accent-rgb) / 0.2)", color: "rgb(var(--hudby-accent-bright-rgb))" } : { background: "rgb(var(--hudby-surface-2-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}>
                   {it.count}
                 </span>
               )}

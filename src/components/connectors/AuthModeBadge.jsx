@@ -14,7 +14,7 @@ export default function AuthModeBadge({ audit }) {
     <span
       title={audit?.missing || hint}
       className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
-      style={{ background: `rgba(var(${tone}),0.1)`, color: `rgb(var(${tone}))` }}
+      style={{ background: `rgb(var(${tone}) / 0.1)`, color: `rgb(var(${tone}))` }}
     >
       <Icon size={10} /> {label}
     </span>

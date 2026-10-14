@@ -62,7 +62,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
             <h2 className="hudby-text-bright text-[15px] font-semibold">
               {mode === "app" ? `Set up ${provider?.name}` : `Connect ${provider?.name}`}
             </h2>
-            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+            <button onClick={onClose} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md hover:bg-[rgb(var(--hudby-accent-rgb)/0.08)]">
               <X size={16} />
             </button>
           </div>
@@ -70,7 +70,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
           <div className="hudby-scroll max-h-[70vh] space-y-4 overflow-y-auto px-5 py-5">
             {authInfo?.missing && (
               <div className="flex gap-2 rounded-lg border p-3 text-[12px] leading-relaxed" style={{
-                borderColor: "rgba(var(--hudby-warning-rgb),0.3)", background: "rgba(var(--hudby-warning-rgb),0.06)", color: "rgb(var(--hudby-text-rgb))",
+                borderColor: "rgb(var(--hudby-warning-rgb) / 0.3)", background: "rgb(var(--hudby-warning-rgb) / 0.06)", color: "rgb(var(--hudby-text-rgb))",
               }}>
                 <AlertTriangle size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
                 <span>{authInfo.missing}</span>
@@ -79,7 +79,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
 
             {mode === "key" && authInfo?.setup_instructions && (
               <div className="rounded-lg border p-3 text-[12px] leading-relaxed" style={{
-                borderColor: "rgba(var(--hudby-accent-rgb),0.2)", background: "rgba(var(--hudby-accent-rgb),0.04)", color: "rgb(var(--hudby-text-rgb))",
+                borderColor: "rgb(var(--hudby-accent-rgb) / 0.2)", background: "rgb(var(--hudby-accent-rgb) / 0.04)", color: "rgb(var(--hudby-text-rgb))",
               }}>
                 {authInfo.setup_instructions}
               </div>
@@ -142,7 +142,7 @@ export default function ConnectorAuthModal({ provider, authInfo, onClose, onConn
 
             {error && (
               <div className="rounded-lg border p-2.5 text-[12px]" style={{
-                borderColor: "rgba(var(--hudby-danger-rgb),0.3)", background: "rgba(var(--hudby-danger-rgb),0.06)", color: "rgb(var(--hudby-danger-rgb))",
+                borderColor: "rgb(var(--hudby-danger-rgb) / 0.3)", background: "rgb(var(--hudby-danger-rgb) / 0.06)", color: "rgb(var(--hudby-danger-rgb))",
               }}>
                 {error}
               </div>

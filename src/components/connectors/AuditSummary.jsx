@@ -27,7 +27,7 @@ export default function AuditSummary({ providers, audits, group, onGroup, isAdmi
           title={c.hint}
           onClick={() => onGroup(c.key)}
           className={`rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${group === c.key ? "hudby-text-bright" : "hudby-muted hudby-border hover:hudby-text"}`}
-          style={group === c.key ? { borderColor: "rgba(var(--hudby-accent-rgb),0.35)", background: "rgba(var(--hudby-accent-rgb),0.1)" } : undefined}
+          style={group === c.key ? { borderColor: "rgb(var(--hudby-accent-rgb) / 0.35)", background: "rgb(var(--hudby-accent-rgb) / 0.1)" } : undefined}
         >
           {c.label} <span className="hudby-muted ml-0.5">{c.count}</span>
         </button>
@@ -38,7 +38,7 @@ export default function AuditSummary({ providers, audits, group, onGroup, isAdmi
           <button
             onClick={onRecheck}
             disabled={rechecking}
-            className="hudby-border hudby-text flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)] disabled:opacity-60"
+            className="hudby-border hudby-text flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgb(var(--hudby-accent-rgb)/0.06)] disabled:opacity-60"
           >
             {rechecking ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
             {rechecking ? "Checking providers…" : "Re-check all"}

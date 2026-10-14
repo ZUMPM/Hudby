@@ -20,7 +20,7 @@ export default function PermissionSwitcher({ mode, onChange }) {
             className="flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all"
             style={active ? {
               borderColor: "rgb(var(--hudby-accent-rgb))",
-              background: "rgba(var(--hudby-accent-rgb),0.08)",
+              background: "rgb(var(--hudby-accent-rgb) / 0.08)",
             } : {
               borderColor: "rgb(var(--hudby-border-rgb))",
               background: "transparent",
