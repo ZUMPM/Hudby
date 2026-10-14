@@ -76,9 +76,11 @@ export default async function(req) {
       // All-time: rank by the cumulative upvotes field.
       const query: any = { visibility: 'public', approval_status: 'approved' };
       if (search) {
+        // Escape regex metacharacters so user input is treated as literal text, not a live regex.
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         query.$or = [
-          { name: { $regex: search, $options: 'i' } },
-          { description: { $regex: search, $options: 'i' } },
+          { name: { $regex: escaped, $options: 'i' } },
+          { description: { $regex: escaped, $options: 'i' } },
         ];
       }
       const page = await base44.asServiceRole.entities.Bot.filter(
