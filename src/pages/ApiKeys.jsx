@@ -115,16 +115,15 @@ export default function ApiKeys() {
         <div className="mb-4 flex flex-wrap gap-2">
           <StatPill icon={Activity} label={t("apiKeys.apiRequests")} value={apiRequestCount.toLocaleString()} />
           <StatPill icon={KeyRound} label={t("apiKeys.totalKeys")} value={totalKeys} />
-          <StatPill icon={KeyRound} label="Active" value={totalKeys} />
         </div>
 
         {/* Two-column layout: keys box | instructions */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           {/* Keys box — left, 3/5 width */}
           <div className="lg:col-span-3">
-            <div className="hudby-surface hudby-border flex h-full flex-col overflow-hidden rounded-2xl border">
+            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))]">
               {/* Keys header */}
-              <div className="hudby-border flex items-center justify-between border-b px-3.5 py-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
+              <div className="flex items-center justify-between border-b border-[rgb(var(--hudby-surface-3-rgb))] px-4 py-3">
                 <div className="flex items-center gap-2">
                   <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
                     <KeyRound size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
@@ -167,7 +166,7 @@ export default function ApiKeys() {
 
               {/* Pagination */}
               {(page > 0 || hasMore) && !loading && keys.length > 0 && (
-                <div className="hudby-border flex items-center justify-between border-t px-3.5 py-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
+                <div className="flex items-center justify-between border-t border-[rgb(var(--hudby-surface-3-rgb))] px-4 py-2.5">
                   <button
                     onClick={() => goToPage(page - 1)}
                     disabled={page === 0 || pageLoading}
@@ -299,7 +298,7 @@ export default function ApiKeys() {
 
 function StatPill({ icon: Icon, label, value }) {
   return (
-    <div className="hudby-surface hudby-border flex items-center gap-2 rounded-lg border px-3 py-1.5">
+    <div className="flex items-center gap-2 rounded-lg border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] px-3 py-1.5">
       <Icon size={13} className="hudby-muted" />
       <span className="hudby-muted text-[11px]">{label}</span>
       <span className="hudby-text-bright text-[13px] font-semibold tabular-nums">{value}</span>
