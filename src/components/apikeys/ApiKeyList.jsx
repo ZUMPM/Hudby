@@ -12,13 +12,14 @@ export default function ApiKeyList({ keys, loading, totalKeys, page, hasMore, pa
     ? <ApiKeyPagination page={page} hasMore={hasMore} loading={pageLoading} onPage={onPage} /> : null;
   return (
     <SurfacePanel icon={KeyRound} title="Your API keys" subtitle={`${totalKeys} total — delete to revoke`}
+      className="lg:h-[460px]" scrollClassName="max-h-[320px] overflow-y-auto pr-1 lg:max-h-none lg:flex-1"
       action={pageLoading ? <Loader2 size={14} className="hudby-muted animate-spin" /> : null} footer={footer}>
       {loading ? (
         <div className="space-y-2" aria-label="Loading API keys">
           {[0, 1, 2, 3].map(index => <div key={index} className="hudby-surface-2 h-14 animate-pulse rounded-xl" />)}
         </div>
       ) : keys.length ? (
-        <div className="hudby-scroll max-h-[320px] space-y-2 overflow-y-auto pr-1">
+        <div className="space-y-2">
           <AnimatePresence>{keys.map(key => <ApiKeyCard key={key.id} k={key} onDelete={onDelete} deleting={deleting} />)}</AnimatePresence>
         </div>
       ) : (

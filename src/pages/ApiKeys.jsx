@@ -97,7 +97,7 @@ export default function ApiKeys() {
     <div className="hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
         <ApiKeysToolbar requestCount={apiRequestCount} keyCount={totalKeys} onCreate={() => setShowCreate(true)} />
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5 lg:items-stretch">
           <div className="min-w-0 lg:col-span-3">
             <ApiKeyList keys={keys} loading={loading} totalKeys={totalKeys} page={page} hasMore={hasMore} pageLoading={pageLoading}
               onPage={goToPage} onCreate={() => setShowCreate(true)} onDelete={setDeleteTarget} deleting={deleting} />

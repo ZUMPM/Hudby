@@ -64,7 +64,7 @@ export default function BotPicker({ value, onChange }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="settings-divider hudby-surface-2 hudby-text flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+        className="api-soft-inset hudby-text flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left"
       >
         {selectedBot ? (
           <>
@@ -89,10 +89,10 @@ export default function BotPicker({ value, onChange }) {
         {open && (
           <motion.div
             initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-            className="hudby-surface hudby-border absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-surface api-popover absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border shadow-xl"
           >
             {/* Search */}
-            <div className="hudby-border border-b p-2.5">
+            <div className="api-divider border-b p-2.5">
               <div className="relative">
                 <Search size={13} className="hudby-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -100,13 +100,13 @@ export default function BotPicker({ value, onChange }) {
                   value={search}
                   onChange={(e) => onSearch(e.target.value)}
                   placeholder="Search bots..."
-                  className="hudby-text hudby-surface-2 hudby-border w-full rounded-lg border py-1.5 pl-8 pr-3 text-[13px] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+                  className="hudby-text api-soft-inset w-full rounded-lg border py-1.5 pl-8 pr-3 text-[13px] focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Tab switcher */}
-            <div className="hudby-border flex border-b">
+            <div className="api-divider flex border-b">
               {[
                 { id: "mine", label: "Your Bots" },
                 { id: "discover", label: "Discover" },
@@ -139,7 +139,7 @@ export default function BotPicker({ value, onChange }) {
                   <button
                     key={b.id}
                     onClick={() => { onChange({ id: b.id, name: b.name }); setOpen(false); }}
-                    className="hudby-border flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+                    className="api-divider flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
                   >
                     <BotAvatar image_url={b.image_url} name={b.name} size={28} />
                     <div className="min-w-0 flex-1">

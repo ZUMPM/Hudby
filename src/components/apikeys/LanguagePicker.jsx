@@ -21,7 +21,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`settings-divider hudby-surface-2 hudby-text flex w-full items-center rounded-xl border text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)] ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}
+        className={`api-soft-inset hudby-text flex w-full items-center rounded-xl border text-left ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}
       >
         <Globe size={compact ? 14 : 16} className="hudby-muted shrink-0" />
         <span className={`truncate ${compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
@@ -33,7 +33,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
           <motion.div
             initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}
-            className="hudby-surface hudby-border absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-surface api-popover absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border shadow-xl"
           >
             <div className="hudby-scroll max-h-[240px] overflow-y-auto">
               {LANGUAGES.map((l) => {
@@ -42,7 +42,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
                   <button
                     key={l.code}
                     onClick={() => { onChange(l.code === "auto" ? "" : l.label); setOpen(false); }}
-                    className="hudby-border flex w-full items-center justify-between border-b px-3 py-2.5 text-left text-[13px] transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+                    className="api-divider flex w-full items-center justify-between border-b px-3 py-2.5 text-left text-[13px] transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
                     style={{ color: isSelected ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-text-rgb))", fontWeight: isSelected ? 600 : 400 }}
                   >
                     {l.label}

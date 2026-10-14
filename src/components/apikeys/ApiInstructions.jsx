@@ -22,7 +22,7 @@ export default function ApiInstructions() {
   };
   return (
     <SurfacePanel icon={Code2} title="Using the API" subtitle="OpenAI & Anthropic compatible"
-      scrollClassName="lg:max-h-[320px] lg:overflow-y-auto lg:pr-1"
+      className="api-guide-panel lg:h-[460px]" scrollClassName="lg:flex-1 lg:overflow-y-auto lg:pr-1"
       footer={<div className="hudby-muted flex flex-wrap gap-1.5 text-[11px]">
         {["OpenAI format", "Anthropic format", "Models list"].map(format => <span key={format} className="hudby-surface-3 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5"><CheckCircle2 size={11} />{format}</span>)}
       </div>}>
