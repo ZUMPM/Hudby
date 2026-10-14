@@ -1,0 +1,24 @@
+{
+  "name": "KnowledgeFile",
+  "type": "object",
+  "properties": {
+    "file_uri": {
+      "type": "string",
+      "description": "Private storage file URI from UploadPrivateFile"
+    },
+    "user_id": {
+      "type": "string",
+      "description": "Owner user ID \u2014 set by backend since service role creates records"
+    }
+  },
+  "required": [
+    "file_uri",
+    "user_id"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

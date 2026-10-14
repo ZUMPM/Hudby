@@ -64,13 +64,13 @@ export async function handleWhopCallback(redirectUri) {
 }
 
 export function storeTokens(tokens) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
 }
 export function getStoredTokens() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
+  try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
 }
 export function clearTokens() {
-  localStorage.removeItem(STORAGE_KEY);
+  sessionStorage.removeItem(STORAGE_KEY);
   sessionStorage.removeItem(PKCE_KEY);
 }
 

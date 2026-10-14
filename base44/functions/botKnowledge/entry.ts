@@ -9,19 +9,41 @@ export default async function(req) {
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
-    const { file_uri, filename } = body;
+    const { action } = body;
 
+    // ─── Upload a knowledge file: server-side upload + ownership record ───
+    // Files are uploaded through the backend so ownership is tracked server-side
+    // in the KnowledgeFile entity, not in the client-editable knowledge_docs array.
+    if (action === 'upload_file') {
+      const { file_data, filename, mime_type } = body;
+      if (!file_data || !filename) return Response.json({ error: 'file_data and filename are required' }, { status: 400 });
+
+      // Decode base64 → Blob for UploadPrivateFile.
+      const b64 = String(file_data).includes(',') ? String(file_data).split(',')[1] : String(file_data);
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const file = new Blob([bytes], { type: mime_type || 'application/octet-stream' });
+
+      const uploadRes = await base44.asServiceRole.integrations.Core.UploadPrivateFile({ file });
+      const file_uri = uploadRes.file_uri;
+
+      // Record ownership server-side — this is the trust boundary, not knowledge_docs.
+      await base44.asServiceRole.entities.KnowledgeFile.create({ file_uri, user_id: user.id });
+
+      return Response.json({ file_uri });
+    }
+
+    // ─── Read a knowledge file: ownership verified via KnowledgeFile entity ───
+    const { file_uri, filename } = body;
     if (!file_uri) return Response.json({ error: 'file_uri is required' }, { status: 400 });
 
-    // Verify the user owns a bot that has this file in its knowledge docs.
-    // Without this, any authenticated user could read any other user's uploaded files.
-    const botPage = await base44.asServiceRole.entities.Bot.filter({ user_id: user.id }, { limit: 100 });
-    const ownsFile = (botPage.items || []).some((bot: any) =>
-      Array.isArray(bot.knowledge_docs) && bot.knowledge_docs.some((doc: any) =>
-        doc.source_type === 'file' && doc.content === file_uri
-      )
+    // Verify ownership via the server-managed KnowledgeFile entity, NOT the
+    // client-editable knowledge_docs array (which can be fabricated via botDirectory save).
+    const kfPage = await base44.asServiceRole.entities.KnowledgeFile.filter(
+      { file_uri, user_id: user.id }, { limit: 1 }
     );
-    if (!ownsFile) return Response.json({ error: 'File not found or not owned by you' }, { status: 403 });
+    if (!kfPage.items?.length) return Response.json({ error: 'File not found or not owned by you' }, { status: 403 });
 
     const name = (filename || file_uri).toLowerCase();
     const isText = name.endsWith('.txt') || name.endsWith('.md') || name.endsWith('.markdown');
