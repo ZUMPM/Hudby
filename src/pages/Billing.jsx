@@ -303,8 +303,9 @@ export default function Billing() {
             )}
           </div>
 
-          {/* Transaction history panel — stretches to match the purchase panel */}
-          <div className="hudby-surface hudby-border flex h-full min-h-[420px] flex-col rounded-xl border p-4">
+          {/* The purchase panel determines the desktop row height. */}
+          <div className="relative min-w-0">
+          <div className="hudby-surface hudby-border flex h-[560px] min-h-0 flex-col overflow-hidden rounded-xl border p-4 lg:absolute lg:inset-0 lg:h-auto">
             {/* Header with buttons */}
             <div className="flex items-center justify-between gap-2">
               <h3 className="hudby-text-bright text-[14px] font-semibold">{t("billing.transactionHistory")}</h3>
@@ -392,6 +393,7 @@ export default function Billing() {
                 <XCircle size={13} /> Cancel subscriptions
               </a>
             </div>
+          </div>
           </div>
         </div>
 
