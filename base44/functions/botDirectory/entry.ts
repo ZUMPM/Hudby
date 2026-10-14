@@ -190,9 +190,10 @@ export default async function(req) {
         if (bot.user_id !== user.id && user.role !== 'admin') {
           return Response.json({ error: 'Forbidden' }, { status: 403 });
         }
-        // Approval flow: going public requires admin approval.
-        // Going back to private resets to approved (private bots don't need review).
-        if (payload.visibility === 'public' && (bot.visibility !== 'public' || bot.approval_status === 'rejected')) {
+        // Approval flow: any save to a public bot requires (re)review — new public bots
+        // start pending, and content changes to already-approved public bots must be
+        // re-reviewed to prevent approved bots from being silently rewritten.
+        if (payload.visibility === 'public') {
           payload.approval_status = 'pending';
         } else if (payload.visibility === 'private') {
           payload.approval_status = 'approved';
