@@ -150,9 +150,12 @@ export default async function(req) {
     messages = withSystem(messages, HUDBY_IDENTITY);
 
     // --- Per-user rate limit (prevents credit abuse via rapid-fire requests) ---
+    // Best-effort: a platform entity API error here must never block the chat
+    // or surface as "Rate limit exceeded" to the user. Only our own RateLimitError
+    // (code: 'rate_limit') returns a 429; everything else is logged and skipped.
     try { await checkRpm(base44, user.id); } catch (e: any) {
       if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });
-      throw e;
+      console.warn('[deepseekChat] checkRpm skipped:', e?.message);
     }
 
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
@@ -229,9 +232,23 @@ export default async function(req) {
     }
 
     // --- Calculate costs and charge (one deduction per successful request) ---
-    const { balance_cents: newBalance, customer_charge_cents: deductAmount, provider_cost_usd: providerCostUsd } = await chargeUsage(
-      base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', { latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${modelKey}` },
-    );
+    // Best-effort: a platform entity API error here must never block the response
+    // or surface as "Rate limit exceeded" to the user. The charge is skipped on
+    // failure (the user gets a free request, which is better than a crashed one).
+    let newBalance = wallet.balance;
+    let deductAmount = 0;
+    let providerCostUsd = 0;
+    try {
+      const charged = await chargeUsage(
+        base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat',
+        { latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${modelKey}` },
+      );
+      newBalance = charged.balance_cents;
+      deductAmount = charged.customer_charge_cents;
+      providerCostUsd = charged.provider_cost_usd;
+    } catch (e) {
+      console.warn('[deepseekChat] chargeUsage skipped:', e?.message);
+    }
 
     return Response.json({
       reply,
@@ -249,6 +266,11 @@ export default async function(req) {
       balance_cents: newBalance,
     });
   } catch (error) {
+    // A platform entity API rate limit ("Rate limit exceeded") must never surface
+    // as a raw 500 to the user — return the same AI-busy message as a DeepSeek failure.
+    if (error?.message === 'Rate limit exceeded' || error?.status === 429) {
+      return Response.json({ error: AI_BUSY_MESSAGE, details: error.message }, { status: 502 });
+    }
     return Response.json({ error: error.message }, { status: 500 });
   }
 }
