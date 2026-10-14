@@ -41,6 +41,16 @@ const AuthenticatedApp = () => {
     return <ConnectorCallback />;
   }
 
+  // Public affiliate short-link redirect — works without login so logged-out users
+  // still get redirected to the Whop destination.
+  if (location.pathname.startsWith("/r/")) {
+    return (
+      <Routes>
+        <Route path="/r/:code" element={<AffiliateRedirect />} />
+      </Routes>
+    );
+  }
+
   if (isLoadingPublicSettings || isLoadingAuth) {
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))]">
@@ -103,7 +113,6 @@ const AuthenticatedApp = () => {
         <Route path="/code" element={<Code />} />
         <Route path="/affiliate" element={<Affiliate />} />
         <Route path="/admin" element={<Admin />} />
-        <Route path="/r/:code" element={<AffiliateRedirect />} />
         <Route path="/" element={<Chat />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>
