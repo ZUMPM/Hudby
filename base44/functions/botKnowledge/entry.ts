@@ -13,6 +13,16 @@ export default async function(req) {
 
     if (!file_uri) return Response.json({ error: 'file_uri is required' }, { status: 400 });
 
+    // Verify the user owns a bot that has this file in its knowledge docs.
+    // Without this, any authenticated user could read any other user's uploaded files.
+    const botPage = await base44.asServiceRole.entities.Bot.filter({ user_id: user.id }, { limit: 100 });
+    const ownsFile = (botPage.items || []).some((bot: any) =>
+      Array.isArray(bot.knowledge_docs) && bot.knowledge_docs.some((doc: any) =>
+        doc.source_type === 'file' && doc.content === file_uri
+      )
+    );
+    if (!ownsFile) return Response.json({ error: 'File not found or not owned by you' }, { status: 403 });
+
     const name = (filename || file_uri).toLowerCase();
     const isText = name.endsWith('.txt') || name.endsWith('.md') || name.endsWith('.markdown');
     const isPdf = name.endsWith('.pdf');

@@ -9,6 +9,7 @@ import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
+import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
@@ -149,6 +150,10 @@ export default async function(req) {
         if (!body.prompt) return fail('Type a message first');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
         const modelKey = body.model || 'deepseek-flash';
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
@@ -163,7 +168,7 @@ export default async function(req) {
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(planPrompt(body.prompt) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey });
+          const r = await callDeepSeek(planPrompt(body.prompt) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
           plan = r.result;
           usage = r.usage;
         }
@@ -337,6 +342,10 @@ export default async function(req) {
         if (!body.message) return fail('Type a message first');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
         const modelKey = body.model || 'deepseek-flash';
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
@@ -366,6 +375,10 @@ export default async function(req) {
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
@@ -385,6 +398,10 @@ export default async function(req) {
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
@@ -480,6 +497,10 @@ export default async function(req) {
         if (!body.prompt) return fail('Type a message first');
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
         const files = Array.isArray(body.files) ? body.files : [];
         const modelKey = body.model || 'deepseek-flash';
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
@@ -495,7 +516,7 @@ export default async function(req) {
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(body.prompt, files) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768 });
+          const r = await callDeepSeek(codeModePrompt(body.prompt, files) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id });
           res = r.result;
           usage = r.usage;
         }

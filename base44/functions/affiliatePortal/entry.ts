@@ -108,6 +108,9 @@ export default async function (req: Request): Promise<Response> {
     if (action === "get_portal") {
       const accessToken = body.access_token;
       if (!accessToken) return Response.json({ error: "Missing access token." }, { status: 400 });
+      const base44Auth = createClientFromRequest(req);
+      const appUser = await base44Auth.auth.me();
+      if (!appUser) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
       // 1. Verify the user with Whop userinfo.
       const userInfoRes = await fetch(`${WHOP_OAUTH}/userinfo`, {
@@ -247,7 +250,7 @@ export default async function (req: Request): Promise<Response> {
 
     if (action === "resolve_link") {
       const { code } = body;
-      if (!code) return Response.json({ error: "Missing code." }, { status: 400 });
+      if (!code || !/^[a-z0-9]{6}$/i.test(code)) return Response.json({ error: "Invalid code." }, { status: 400 });
       const base44 = createClientFromRequest(req);
       const page = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
       const link = page.items?.[0];
@@ -287,19 +290,21 @@ export default async function (req: Request): Promise<Response> {
 
     if (action === "record_signup") {
       const { code } = body;
-      if (!code) return Response.json({ ok: false });
+      // Validate code format — prevents injection and abuse.
+      if (!code || !/^[a-z0-9]{6}$/i.test(code)) return Response.json({ ok: false });
       const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
       const linkPage = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
       const link = linkPage.items?.[0];
       if (!link) return Response.json({ ok: false });
-      let newUserId = "";
-      try { const me = await base44.auth.me(); newUserId = me?.id || ""; } catch {}
-      if (!newUserId) return Response.json({ ok: false });
+      // Prevent re-attribution: a user can only be attributed to one affiliate, ever.
+      // This stops an attacker from inflating multiple affiliates' signup counts by
+      // calling record_signup with different codes.
       try {
-        const existing = await base44.asServiceRole.entities.AffiliateSignup.filter({ affiliate_user_id: link.user_id, new_user_id: newUserId }, { limit: 1 });
-        if (!existing.items?.length) {
-          await base44.asServiceRole.entities.AffiliateSignup.create({ affiliate_user_id: link.user_id, new_user_id: newUserId, code });
-        }
+        const existing = await base44.asServiceRole.entities.AffiliateSignup.filter({ new_user_id: user.id }, { limit: 1 });
+        if (existing.items?.length) return Response.json({ ok: true });
+        await base44.asServiceRole.entities.AffiliateSignup.create({ affiliate_user_id: link.user_id, new_user_id: user.id, code });
       } catch {}
       return Response.json({ ok: true });
     }

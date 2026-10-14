@@ -5,6 +5,7 @@ import {
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
+import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { HUDBY_IDENTITY } from '../../shared/hudbyIdentity.ts';
 import { isUrlSafe } from '../../shared/mcpClient.ts';
@@ -157,10 +158,16 @@ export default async function(req) {
     // --- Hudby identity (applied to every AI response) ---
     messages = withSystem(messages, HUDBY_IDENTITY);
 
+    // --- Per-user rate limit (prevents credit abuse via rapid-fire requests) ---
+    try { await checkRpm(base44, user.id); } catch (e: any) {
+      if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });
+      throw e;
+    }
+
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
-      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000 });
+      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id });
     let toolsOn = dsTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
