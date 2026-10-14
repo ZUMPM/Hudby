@@ -22,31 +22,46 @@ function isFetchUrlSafe(url) {
     if (/^0x[0-9a-f]+/.test(host)) return false;
     // Block any host that resolves to a bare IP (IPv4 or IPv6).
     if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || /^[0-9a-f:]+$/i.test(host)) return false;
+    // Block IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1) — contains both colons and dots.
+    if (host.includes(':') && host.includes('.')) return false;
     return true;
   } catch { return false; }
 }
 
+// Fetch a URL safely: follows redirects manually, re-validating every hop against
+// the SSRF blocklist. Blocks scheme downgrades (https→http) and limits to 5 hops.
 async function fetchUrlText(url) {
-  if (!isFetchUrlSafe(url)) return null;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "follow" });
-    if (!res.ok) return null;
-    let html = await res.text();
-    html = html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
-      .replace(/<footer[\s\S]*?<\/footer>/gi, " ");
-    const text = html
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/\s+/g, " ")
-      .trim();
-    return text.slice(0, 3000);
-  } catch { return null; }
+  let currentUrl = url;
+  for (let hop = 0; hop < 5; hop++) {
+    if (!isFetchUrlSafe(currentUrl)) return null;
+    try {
+      const res = await fetch(currentUrl, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+      // 3xx redirect — follow manually after re-validating the next hop.
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location) return null;
+        try { currentUrl = new URL(location, currentUrl).href; } catch { return null; }
+        continue;
+      }
+      if (!res.ok) return null;
+      let html = await res.text();
+      html = html
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+        .replace(/<footer[\s\S]*?<\/footer>/gi, " ");
+      const text = html
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/\s+/g, " ")
+        .trim();
+      return text.slice(0, 3000);
+    } catch { return null; }
+  }
+  return null;
 }
 
 // Appends text to the leading system message (or adds one).

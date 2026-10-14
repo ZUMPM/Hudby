@@ -93,11 +93,15 @@ export async function handleMessages(req: Request): Promise<Response> {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
 
-    // ── Bot ──
+    // ── Bot (only inject if the key owner owns the bot or it's public+approved) ──
     if (botId) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
       const botRecord = botPage.items?.[0];
-      if (botRecord) {
+      const canUseBot = botRecord && (
+        botRecord.user_id === userId ||
+        (botRecord.visibility === 'public' && botRecord.approval_status === 'approved')
+      );
+      if (canUseBot) {
         const compiledPrompt = compileBotPrompt(botRecord);
         const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
         const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
@@ -222,11 +226,15 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
 
-    // ── Bot: compile system prompt + knowledge ──
+    // ── Bot: compile system prompt + knowledge (only if key owner owns it or it's public+approved) ──
     if (botId) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
       const botRecord = botPage.items?.[0];
-      if (botRecord) {
+      const canUseBot = botRecord && (
+        botRecord.user_id === userId ||
+        (botRecord.visibility === 'public' && botRecord.approval_status === 'approved')
+      );
+      if (canUseBot) {
         const compiledPrompt = compileBotPrompt(botRecord);
         const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
         const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;

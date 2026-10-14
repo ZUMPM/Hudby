@@ -7,6 +7,7 @@
 // translated concurrently — the round-trip is ~3× faster than a single call.
 import { secrets } from "base44:runtime";
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { checkRpm } from '../../shared/rateLimiter.ts';
 
 const DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
 
@@ -21,6 +22,12 @@ export default async function (req: Request): Promise<Response> {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+    // Per-user rate limit — prevents unbounded app-funded DeepSeek spending.
+    try { await checkRpm(base44, user.id); } catch (e: any) {
+      if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });
+      throw e;
+    }
 
     const body = await req.json();
     const language = body?.language;
