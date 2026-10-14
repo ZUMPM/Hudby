@@ -118,10 +118,10 @@ export default function ApiKeys() {
         </div>
 
         {/* Two-column layout: keys box | instructions */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
           {/* Keys box — left, 3/5 width */}
-          <div className="lg:col-span-3">
-            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))]">
+          <div className="min-w-0 lg:col-span-3">
+            <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))]">
               {/* Keys header */}
               <div className="flex items-center justify-between border-b border-[rgb(var(--hudby-surface-3-rgb))] px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -138,11 +138,11 @@ export default function ApiKeys() {
 
               {/* Scrollable keys list */}
               {loading ? (
-                <div className="hudby-scroll max-h-[420px] overflow-y-auto p-2.5">
+                <div className="hudby-scroll max-h-[320px] overflow-y-auto p-2">
                   <div className="space-y-1.5">{[0,1,2,3].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-[rgba(var(--hudby-accent-rgb),0.04)]" />)}</div>
                 </div>
               ) : keys.length ? (
-                <div className="hudby-scroll max-h-[420px] overflow-y-auto p-2.5">
+                <div className="hudby-scroll max-h-[320px] overflow-y-auto p-2">
                   <div className="space-y-1.5">
                     <AnimatePresence>
                       {keys.map((k) => (
@@ -188,7 +188,7 @@ export default function ApiKeys() {
           </div>
 
           {/* Instructions — right, 2/5 width */}
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             <ApiInstructions />
           </div>
         </div>
