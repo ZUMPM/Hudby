@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link2, Loader2, Globe } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 
-// Scrollable list of the user's connected integrations, shown beside Documentation on Settings.
+// Scrollable list of the user's connected integrations, styled like connector cards.
 export default function ConnectedConnectors() {
   const [connectors, setConnectors] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,24 +41,27 @@ export default function ConnectedConnectors() {
   }
 
   return (
-    <div className="hudby-scroll max-h-[260px] min-h-0 flex-1 overflow-y-auto pr-1">
-      <div className="space-y-1">
+    <div className="hudby-scroll max-h-[280px] min-h-0 flex-1 overflow-y-auto pr-1">
+      <div className="space-y-2">
         {connectors.map((c) => (
-          <div key={c.id} className="hudby-border flex items-center gap-2.5 rounded-lg border p-2.5">
+          <div
+            key={c.id}
+            className="flex items-center gap-3 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-3 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]"
+          >
             {c.favicon_url ? (
-              <img src={c.favicon_url} alt={c.provider_name} width={26} height={26} className="rounded-lg" style={{ width: 26, height: 26, objectFit: "contain" }} />
+              <img src={c.favicon_url} alt={c.provider_name} width={32} height={32} className="rounded-lg" style={{ width: 32, height: 32, objectFit: "contain" }} />
             ) : (
-              <div className="flex h-[26px] w-[26px] items-center justify-center rounded-lg hudby-surface-3">
-                <Globe size={13} className="hudby-muted" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg hudby-surface-3">
+                <Globe size={14} className="hudby-muted" />
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="hudby-text truncate text-[12.5px] font-medium">{c.provider_name}</div>
-              <div className="hudby-muted truncate text-[11px]">
+              <div className="hudby-text-bright truncate text-[13px] font-semibold">{c.provider_name}</div>
+              <div className="hudby-muted truncate text-[11.5px]">
                 {c.tools?.length ? `${c.tools.length} tools` : c.category || "Connected"}
               </div>
             </div>
-            <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
+            <span className="rounded-full px-2 py-0.5 text-[10.5px] font-medium" style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
               Connected
             </span>
           </div>

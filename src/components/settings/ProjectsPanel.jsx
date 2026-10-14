@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Folder, Loader2, ArrowUpRight, Globe, Code2, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -6,6 +6,7 @@ import { base44 } from "@/api/base44Client";
 const PAGE_SIZE = 8;
 
 // Projects panel with a Webapp / Code switcher, scrollable list, and next/back pagination.
+// Styled to match the connector page card aesthetic.
 export default function ProjectsPanel() {
   const [tab, setTab] = useState("builder");
   const [projects, setProjects] = useState([]);
@@ -52,19 +53,25 @@ export default function ProjectsPanel() {
     <div className="flex flex-col">
       {/* Switcher + count */}
       <div className="mb-3 flex items-center justify-between">
-        <div className="hudby-switcher">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-1">
           <button
             onClick={() => switchTab("builder")}
-            className={`hudby-switcher-item relative ${tab === "builder" ? "is-active" : ""}`}
+            className="relative rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors"
+            style={tab === "builder" ? { color: "rgb(var(--hudby-text-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
           >
-            {tab === "builder" && <span className="hudby-switcher-pill" />}
+            {tab === "builder" && (
+              <span className="absolute inset-0 rounded-lg" style={{ background: "rgb(var(--hudby-surface-3-rgb))", border: "1px solid rgb(var(--hudby-border-rgb))" }} />
+            )}
             <span className="relative flex items-center gap-1.5"><Globe size={12} /> Webapps</span>
           </button>
           <button
             onClick={() => switchTab("code")}
-            className={`hudby-switcher-item relative ${tab === "code" ? "is-active" : ""}`}
+            className="relative rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors"
+            style={tab === "code" ? { color: "rgb(var(--hudby-text-bright-rgb))" } : { color: "rgb(var(--hudby-muted-rgb))" }}
           >
-            {tab === "code" && <span className="hudby-switcher-pill" />}
+            {tab === "code" && (
+              <span className="absolute inset-0 rounded-lg" style={{ background: "rgb(var(--hudby-surface-3-rgb))", border: "1px solid rgb(var(--hudby-border-rgb))" }} />
+            )}
             <span className="relative flex items-center gap-1.5"><Code2 size={12} /> Code</span>
           </button>
         </div>
@@ -90,18 +97,21 @@ export default function ProjectsPanel() {
             <p className="hudby-muted mt-0.5 text-[12px]">Head to the Code page to start building.</p>
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {pageItems.map((p) => (
               <Link
                 key={p.id}
                 to="/code"
-                className="hudby-border group flex items-center gap-3 rounded-lg border p-2.5 transition-all hover:bg-[rgba(var(--hudby-accent-rgb),0.05)] hover:border-[rgba(var(--hudby-accent-rgb),0.3)]"
+                className="group flex items-center gap-3 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-3 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.08)" }}>
+                <div
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                  style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.15), rgba(var(--hudby-accent-deep-rgb),0.08))" }}
+                >
                   {p.mode === "builder" ? <Globe size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Code2 size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="hudby-text truncate text-[13px] font-medium">{p.title}</div>
+                  <div className="hudby-text-bright truncate text-[13px] font-semibold">{p.title}</div>
                   <div className="hudby-muted flex items-center gap-1.5 text-[11px]">
                     <span className="capitalize">{p.status?.replace(/_/g, " ") || "idle"}</span>
                     {p.updated_date && (

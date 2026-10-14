@@ -51,9 +51,14 @@ export default function Settings() {
         >
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div className="hudby-muted flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em]">
-                <Wallet size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                {t("settings.creditBalance")}
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="flex h-9 w-9 items-center justify-center rounded-xl"
+                  style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.15), rgba(var(--hudby-accent-deep-rgb),0.08))" }}
+                >
+                  <Wallet size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                </div>
+                <span className="hudby-muted text-[11px] font-semibold uppercase tracking-[0.08em]">{t("settings.creditBalance")}</span>
               </div>
               <div className="mt-2.5 flex items-baseline gap-2">
                 <span className="text-[38px] font-semibold leading-none tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
@@ -197,7 +202,10 @@ export default function Settings() {
 function SectionHeader({ icon: Icon, title, subtitle }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+      <div
+        className="flex h-9 w-9 items-center justify-center rounded-xl"
+        style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.15), rgba(var(--hudby-accent-deep-rgb),0.08))" }}
+      >
         <Icon size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
       </div>
       <div>
