@@ -91,29 +91,47 @@ async function dedup(base44: any, items: any[]): Promise<any> {
   return keep;
 }
 
+// Increments/decrements the active counter. Does NOT touch updated_at — that field
+// tracks the last *successful* acquisition, so failed attempts don't keep stale
+// counters alive (which would permanently block the stale-slot reclamation).
 async function incActive(base44: any, scope: string, delta: number): Promise<void> {
   await base44.asServiceRole.entities.RateLimitState.updateMany(
-    { scope }, { $inc: { active: delta }, $set: { updated_at: nowIso() } },
+    { scope }, { $inc: { active: delta } },
   );
 }
 
-// Attempts to claim one concurrency slot. Increment-then-check: a brief race can
-// over-count by one under heavy contention, which is conservative (a request may
-// be told to wait when it could have fit) and self-corrects on the next poll.
+// Attempts to claim one concurrency slot. Stale slots from crashed/timed-out
+// requests are reclaimed BEFORE the increment (updated_at tracks the last
+// successful acquire, not every attempt, so failed tries don't keep stale
+// counters alive). Then increment-then-check; a brief race can over-count by one
+// under heavy contention, which is conservative and self-corrects on the next
+// poll. A safety valve force-resets a corrupted counter (active far above the
+// limit) so a user is never permanently locked out by leaked slots.
 async function tryAcquire(base44: any, scope: string, limit: number): Promise<boolean> {
-  await incActive(base44, scope, 1);
-  const state = await getState(base44, scope);
-  let active = state?.active ?? 0;
-  if (active <= limit) return true;
-  // Over the cap — maybe leaked slots. Reclaim stale ones and re-check once.
+  // Reclaim leaked slots before trying: if no slot was acquired in the last
+  // STALE_MS, the active counter is leftover from crashed/timed-out requests.
   const staleCutoff = new Date(Date.now() - STALE_MS).toISOString();
   await base44.asServiceRole.entities.RateLimitState.updateMany(
     { scope, updated_at: { $lt: staleCutoff } },
-    { $set: { active: 0, updated_at: nowIso() } },
+    { $set: { active: 0 } },
   );
-  const state2 = await getState(base44, scope);
-  active = state2?.active ?? 0;
-  if (active <= limit) return true;
+  // Increment-then-check.
+  await incActive(base44, scope, 1);
+  const state = await getState(base44, scope);
+  let active = state?.active ?? 0;
+  if (active <= limit) {
+    await base44.asServiceRole.entities.RateLimitState.updateMany({ scope }, { $set: { updated_at: nowIso() } });
+    return true;
+  }
+  // Safety valve: counter is corrupted from leaked slots that stale reclamation
+  // couldn't clear (e.g. successful acquisitions kept updated_at fresh). Reset
+  // so the user isn't permanently locked out.
+  if (active > limit * 2) {
+    await base44.asServiceRole.entities.RateLimitState.updateMany(
+      { scope }, { $set: { active: 1, updated_at: nowIso() } },
+    );
+    return true;
+  }
   await incActive(base44, scope, -1);
   return false;
 }
@@ -160,6 +178,12 @@ export async function withConcurrency(base44: any, userId: string, model: string
 
   // Enter the queue (waiting counter on the model doc = queue depth).
   await ensureState(base44, mc);
+  // Reclaim stale waiting counter from crashed/timed-out requests before incrementing.
+  const staleCutoff = new Date(Date.now() - STALE_MS).toISOString();
+  await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope: mc, updated_at: { $lt: staleCutoff } },
+    { $set: { waiting: 0 } },
+  );
   await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: mc }, { $inc: { waiting: 1 } });
   const mcState = await getState(base44, mc);
   if ((mcState?.waiting ?? 0) > LIMITS.maxQueueSize) {
