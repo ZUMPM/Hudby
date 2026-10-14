@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
+import LanguageInitializer from "@/components/hudby/LanguageInitializer";
 import { useTheme } from "./ThemeProvider";
 import { base44 } from "@/api/base44Client";
 import { useT } from "@/lib/i18n";
@@ -57,6 +58,7 @@ export default function AppShell({ children }) {
 
   return (
     <div className="hudby-bg flex h-screen w-screen overflow-hidden">
+      <LanguageInitializer />
       {/* Desktop sidebar */}
       <motion.aside
         initial={false}

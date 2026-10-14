@@ -288,7 +288,7 @@ const uiStore = createTranslationStore(STRINGS, "hudby_i18n_cache_v2");
 const catalogStrings = Object.fromEntries(CATALOG.filter((provider) => provider.description).map((provider) => [provider.description, provider.description]));
 const catalogStore = createTranslationStore(catalogStrings, "hudby_catalog_i18n_cache_v2");
 let catalogEnabled = false;
-let initialized = false;
+let unsubscribeLanguage = null;
 
 function applyLanguage(language) {
   uiStore.select(language);
@@ -296,11 +296,13 @@ function applyLanguage(language) {
 }
 
 export function initI18n() {
-  if (initialized) return;
-  initialized = true;
-  subscribeLanguage(applyLanguage);
+  if (!unsubscribeLanguage) unsubscribeLanguage = subscribeLanguage(applyLanguage);
   applyLanguage(getLanguage());
   loadLanguage();
+  return () => {
+    unsubscribeLanguage?.();
+    unsubscribeLanguage = null;
+  };
 }
 
 export function useT() {

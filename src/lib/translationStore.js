@@ -4,12 +4,18 @@ import { base44 } from "@/api/base44Client";
 export default function createTranslationStore(strings, cacheKey) {
   const keys = Object.keys(strings);
   const source = JSON.stringify(strings);
+  const valid = (dict) => Object.fromEntries(keys.filter((key) => typeof dict?.[key] === "string" && dict[key].trim()).map((key) => [key, dict[key]]));
   let cache = {};
   try {
     const saved = JSON.parse(localStorage.getItem(cacheKey) || "null");
     if (saved?.source === source && saved.languages) cache = saved.languages;
+    // Retain working translations from the previous format, but not its
+    // English fallbacks. Those missing entries are translated again.
+    const legacy = JSON.parse(localStorage.getItem(cacheKey.replace(/_v2$/, "")) || "{}");
+    for (const [language, dictionary] of Object.entries(legacy)) {
+      if (!cache[language]) cache[language] = Object.fromEntries(Object.entries(valid(dictionary)).filter(([key, text]) => text !== strings[key]));
+    }
   } catch { /* Storage may be unavailable; in-memory switching still works. */ }
-  const valid = (dict) => Object.fromEntries(keys.filter((key) => typeof dict?.[key] === "string" && dict[key].trim()).map((key) => [key, dict[key]]));
   const pending = new Map();
   const listeners = new Set();
   let selection = 0;
@@ -17,19 +23,38 @@ export default function createTranslationStore(strings, cacheKey) {
   const publish = (next) => { snapshot = next; listeners.forEach((notify) => notify()); };
 
   async function fetchMissing(language, dictionary, missing) {
-    const response = await base44.functions.invoke("translateUi", {
-      language, strings: Object.fromEntries(missing.map((key) => [key, strings[key]])),
-    });
-    if (response.data?.error) throw new Error(response.data.error);
-    const received = valid(response.data?.translations);
-    if (!Object.keys(received).length) throw new Error("No translations returned");
-    cache[language] = { ...dictionary, ...received };
-    try { localStorage.setItem(cacheKey, JSON.stringify({ source, languages: cache })); } catch { /* Keep the in-memory cache. */ }
-    return cache[language];
+    const queue = [];
+    for (let index = 0; index < missing.length; index += 30) queue.push(missing.slice(index, index + 30));
+    let translated = dictionary;
+    let lastError;
+    // Small requests return visible labels without waiting for every page.
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (queue.length) {
+        const batch = queue.shift();
+        try {
+          const response = await base44.functions.invoke("translateUi", {
+            language, strings: Object.fromEntries(batch.map((key) => [key, strings[key]])),
+          });
+          if (response.data?.error) throw new Error(response.data.error);
+          const received = valid(response.data?.translations);
+          if (!Object.keys(received).length) throw new Error("No translations returned");
+          translated = { ...translated, ...received };
+          cache[language] = translated;
+          try { localStorage.setItem(cacheKey, JSON.stringify({ source, languages: cache })); } catch { /* Keep the in-memory cache. */ }
+          if (snapshot.language === language) publish({ ...snapshot, dictionary: translated });
+        } catch (error) {
+          lastError = error;
+          console.warn("Language translation request failed", { language, status: error?.response?.status || error?.status });
+        }
+      }
+    }));
+    if (!Object.keys(translated).length) throw lastError || new Error("No translations returned");
+    return translated;
   }
 
   function select(language) {
     const target = !language || language === "Auto" || language === "English" ? "" : language;
+    if (snapshot.language === target && snapshot.loading && pending.has(target)) return;
     const request = ++selection;
     const dictionary = target ? valid(cache[target]) : {};
     const missing = target ? keys.filter((key) => !dictionary[key]) : [];
