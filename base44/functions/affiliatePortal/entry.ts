@@ -42,7 +42,7 @@ async function detectCountryCode(req: Request): Promise<string> {
   const h = req.headers;
   const fromHeader = h.get("cf-ipcountry") || h.get("x-vercel-ip-country") || h.get("x-country-code") || h.get("x-geo-country-code") || h.get("x-geo-country") || "";
   if (fromHeader && /^[A-Za-z]{2}$/.test(fromHeader)) return fromHeader.toUpperCase();
-  const ip = (h.get("x-forwarded-for") || "").split(",")[0].trim();
+  const ip = getClientIp(req);
   if (ip && ip !== "::1" && !ip.startsWith("127.") && !ip.startsWith("10.") && !ip.startsWith("192.168.")) {
     try {
       const r = await fetch(`https://ipapi.co/${ip}/json/`, { signal: AbortSignal.timeout(4000) });
@@ -60,6 +60,22 @@ function detectDevice(ua: string): string {
   if (/tablet|ipad/i.test(ua)) return "tablet";
   if (/mobi|android|iphone|ipod/i.test(ua)) return "mobile";
   return "desktop";
+}
+
+// Derive the client IP from platform-controlled headers, not the client-supplied
+// leftmost X-Forwarded-For entry (which is spoofable). Prefers dedicated real-IP
+// headers set by the CDN/proxy edge, then falls back to the rightmost XFF entry
+// (the last trusted proxy's observation of the real client IP).
+function getClientIp(req: Request): string {
+  const h = req.headers;
+  const cf = h.get("cf-connecting-ip");
+  if (cf && cf.trim()) return cf.trim();
+  const real = h.get("x-real-ip");
+  if (real && real.trim()) return real.trim();
+  const xff = h.get("x-forwarded-for") || "";
+  const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length) return parts[parts.length - 1];
+  return "unknown";
 }
 
 // ─── PKCE + token helpers (server-side) ───
@@ -189,7 +205,7 @@ export default async function (req: Request): Promise<Response> {
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+      const ip = getClientIp(req);
       if (!(await checkOAuthRateLimit(base44, ip))) {
         return Response.json({ error: "Too many requests. Please try again later." }, { status: 429 });
       }
@@ -246,7 +262,7 @@ export default async function (req: Request): Promise<Response> {
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+      const ip = getClientIp(req);
       if (!(await checkOAuthRateLimit(base44, ip))) {
         return Response.json({ error: "Too many requests. Please try again later." }, { status: 429 });
       }
@@ -434,7 +450,7 @@ export default async function (req: Request): Promise<Response> {
       if (!link) return Response.json({ error: "Link not found." }, { status: 404 });
 
       // Per-IP rate limit: cap click recording at 10 per minute per IP to prevent inflation.
-      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+      const ip = getClientIp(req);
       const rlScope = `affclick:${ip}`;
       let recordClick = true;
       try {

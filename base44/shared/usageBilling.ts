@@ -3,6 +3,7 @@
 // the same rate via one server-side function. See billing.ts for pricing.
 import {
   calcProviderCostUsd, calcCustomerChargeCents, extractUsage, getMultiplier,
+  getRates, MULTIPLIER, CENTS_PER_CREDIT,
   type TokenUsage, hasTokens,
 } from './billing.ts';
 
@@ -10,6 +11,41 @@ import {
 export async function getWallet(base44: any, userId: string) {
   const page = await base44.asServiceRole.entities.Wallet.filter({ user_id: userId }, { limit: 1 });
   return page.items?.[0] || null;
+}
+
+// Estimate the maximum cost in cents for a request, using peak rates (worst case).
+// Used to reserve credits atomically before an AI call — the difference is reconciled
+// after the actual usage is known. inputChars is the total message content length
+// (rough proxy: ~4 chars per token). maxOutputTokens should match the max_tokens
+// sent to DeepSeek so the estimate covers the real ceiling.
+export function estimateMaxCostCents(model: string, inputChars: number, maxOutputTokens = 8192): number {
+  const rates = getRates(model); // peak rates (worst case)
+  const estimatedInputTokens = Math.ceil(inputChars / 4);
+  const maxProviderCostUsd = (estimatedInputTokens * rates.cache_miss + maxOutputTokens * rates.output) / 1_000_000;
+  return Math.max(1, Math.ceil(maxProviderCostUsd * MULTIPLIER * CENTS_PER_CREDIT));
+}
+
+// Atomically reserve credits before an AI call. Returns true if the reservation succeeded.
+// Uses a conditional updateMany: only decrements if balance >= reserveAmount, so
+// concurrent requests can't all pass a stale balance check (TOCTOU fix).
+export async function reserveCredits(base44: any, userId: string, reserveAmountCents: number): Promise<boolean> {
+  if (reserveAmountCents <= 0) return true;
+  const result = await base44.asServiceRole.entities.Wallet.updateMany(
+    { user_id: userId, balance: { $gte: reserveAmountCents } },
+    { $inc: { balance: -reserveAmountCents } },
+  );
+  return result.updated > 0;
+}
+
+// Refund a reservation back to the wallet (used when the AI call fails or produces no tokens).
+export async function refundReservation(base44: any, userId: string, cents: number): Promise<void> {
+  if (cents <= 0) return;
+  try {
+    await base44.asServiceRole.entities.Wallet.updateMany(
+      { user_id: userId },
+      { $inc: { balance: cents } },
+    );
+  } catch { /* non-critical — balance may be slightly over, reconciled on next request */ }
 }
 
 // Deducts credits for one billable request and records the transaction + usage.
@@ -23,10 +59,13 @@ export async function chargeUsage(
   model: string,
   usage: TokenUsage,
   source: string,
-  opts: { description?: string; latencyMs?: number; date?: Date } = {},
+  opts: { description?: string; latencyMs?: number; date?: Date; reservedCents?: number } = {},
 ) {
-  // Nothing to bill (e.g. a reused plan with no AI call) — no ledger entry.
+  const reservedCents = opts.reservedCents || 0;
+
+  // Nothing to bill (e.g. a reused plan with no AI call) — refund the full reservation.
   if (!hasTokens(usage)) {
+    if (reservedCents > 0) await refundReservation(base44, userId, reservedCents);
     return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
   }
 
@@ -35,13 +74,12 @@ export async function chargeUsage(
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
   const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
 
-  // Atomic deduction: $inc is document-level atomic, so concurrent requests
-  // accumulate correctly. The old read-then-write lost charges when two
-  // requests read the same stale balance and the second update overwrote
-  // the first — that was the "inconsistent / delayed" usage you saw.
+  // Reconcile the pre-call reservation: the wallet was already debited by reservedCents.
+  // Net effect on balance: -reservedCents + (reservedCents - customerChargeCents) = -customerChargeCents.
+  // $inc is document-level atomic, so concurrent reconciliations accumulate correctly.
   await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId },
-    { $inc: { balance: -customerChargeCents, total_spent: customerChargeCents } },
+    { $inc: { balance: reservedCents - customerChargeCents, total_spent: customerChargeCents } },
   );
 
   // Compute from the pre-call wallet read (deterministic). We don't re-read

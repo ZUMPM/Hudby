@@ -3,9 +3,10 @@ import { secrets } from 'base44:runtime';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage,
 } from './billing.ts';
-import { getWallet, chargeUsage } from './usageBilling.ts';
+import { getWallet, chargeUsage, reserveCredits, refundReservation, estimateMaxCostCents } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
+import { checkRpm } from './rateLimiter.ts';
 
 // SHA-256 hash of the API key — used to look up keys without storing the raw key.
 // Uses Web Crypto API (available in both browser and Deno/backend runtimes).
@@ -34,8 +35,11 @@ export async function handleModels(_req: Request): Promise<Response> {
 // ── Anthropic Messages API format (Claude-style) ──
 // Translates /v1/messages requests to our internal DeepSeek call and returns the Anthropic response shape.
 export async function handleMessages(req: Request): Promise<Response> {
+  let base44: any = null;
+  let userId = '';
+  let reservedCents = 0;
   try {
-    const base44 = createClientFromRequest(req);
+    base44 = createClientFromRequest(req);
 
     // Auth — same multi-header approach as the OpenAI endpoint.
     const authHeader = req.headers.get('authorization') || '';
@@ -52,7 +56,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     const keyRecord = keyPage.items?.[0];
     if (!keyRecord) return Response.json({ type: 'error', error: { type: 'authentication_error', message: 'Invalid or revoked API key.' } }, { status: 401 });
 
-    const userId = keyRecord.created_by_id;
+    userId = keyRecord.created_by_id;
 
     // ── Parse Anthropic Messages request ──
     const body = await req.json().catch(() => ({}));
@@ -87,9 +91,22 @@ export async function handleMessages(req: Request): Promise<Response> {
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const botId = keyRecord.bot_id || null;
 
-    // ── Wallet ──
+    // ── Rate limit (per-user RPM) ──
+    try { await checkRpm(base44, userId); } catch (e: any) {
+      if (e.code === 'rate_limit') return Response.json({ type: 'error', error: { type: 'rate_limit_error', message: e.message } }, { status: 429 });
+      throw e;
+    }
+
+    // ── Wallet: read for chargeUsage, then atomically reserve max estimated cost ──
     const wallet = await getWallet(base44, userId);
-    if (!wallet || wallet.balance <= 0) {
+    if (!wallet) {
+      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
+    }
+    const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
+    reservedCents = estimateMaxCostCents(modelKey, inputChars);
+    const reserved = await reserveCredits(base44, userId, reservedCents);
+    if (!reserved) {
+      reservedCents = 0;
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
 
@@ -133,6 +150,7 @@ export async function handleMessages(req: Request): Promise<Response> {
       body: JSON.stringify({
         model: apiModel,
         messages,
+        max_tokens: 8192,
         stream: false,
         ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
       }),
@@ -140,6 +158,8 @@ export async function handleMessages(req: Request): Promise<Response> {
     });
 
     if (!dsRes.ok) {
+      await refundReservation(base44, userId, reservedCents);
+      reservedCents = 0;
       const errText = await dsRes.text();
       return Response.json({ type: 'error', error: { type: 'api_error', message: 'Upstream AI error', details: errText } }, { status: 502 });
     }
@@ -153,7 +173,8 @@ export async function handleMessages(req: Request): Promise<Response> {
     const latencyMs = Date.now() - startTime;
 
     // ── Billing ──
-    await chargeUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${modelKey}` });
+    await chargeUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${modelKey}`, reservedCents });
+    reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
     // ── Log ──
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -181,13 +202,17 @@ export async function handleMessages(req: Request): Promise<Response> {
       usage: { input_tokens: inputTokens, output_tokens: outputTokens },
     });
   } catch (error) {
+    if (reservedCents > 0 && base44 && userId) await refundReservation(base44, userId, reservedCents);
     return Response.json({ type: 'error', error: { type: 'api_error', message: error.message } }, { status: 500 });
   }
 }
 
 export async function handleChatCompletion(req: Request): Promise<Response> {
+  let base44: any = null;
+  let userId = '';
+  let reservedCents = 0;
   try {
-    const base44 = createClientFromRequest(req);
+    base44 = createClientFromRequest(req);
 
     // ── API-key authentication ──
     // Accept the key from Authorization: Bearer (OpenAI standard), api-key (Azure), or x-api-key (generic).
@@ -205,7 +230,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     const keyRecord = keyPage.items?.[0];
     if (!keyRecord) return Response.json({ error: 'Invalid or revoked API key.' }, { status: 401 });
 
-    const userId = keyRecord.created_by_id;
+    userId = keyRecord.created_by_id;
 
     // ── Parse request body ──
     const body = await req.json().catch(() => ({}));
@@ -220,9 +245,22 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const botId = keyRecord.bot_id || null;
 
-    // ── Wallet balance check ──
+    // ── Rate limit (per-user RPM) ──
+    try { await checkRpm(base44, userId); } catch (e: any) {
+      if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });
+      throw e;
+    }
+
+    // ── Wallet: read for chargeUsage, then atomically reserve max estimated cost ──
     const wallet = await getWallet(base44, userId);
-    if (!wallet || wallet.balance <= 0) {
+    if (!wallet) {
+      return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
+    }
+    const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
+    reservedCents = estimateMaxCostCents(modelKey, inputChars);
+    const reserved = await reserveCredits(base44, userId, reservedCents);
+    if (!reserved) {
+      reservedCents = 0;
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
 
@@ -266,6 +304,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       body: JSON.stringify({
         model: apiModel,
         messages,
+        max_tokens: 8192,
         stream: false,
         ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
       }),
@@ -273,6 +312,8 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     });
 
     if (!dsRes.ok) {
+      await refundReservation(base44, userId, reservedCents);
+      reservedCents = 0;
       const errText = await dsRes.text();
       return Response.json({ error: 'Upstream AI error', details: errText }, { status: 502 });
     }
@@ -288,8 +329,9 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
 
     // ── Billing: deduct credits (one shared function, same rates as chat) ──
     const { balance_cents: newBalance } = await chargeUsage(
-      base44, userId, wallet, modelKey, usage, 'api', { latencyMs: latencyMs, description: `API request — ${modelKey}` },
+      base44, userId, wallet, modelKey, usage, 'api', { latencyMs: latencyMs, description: `API request — ${modelKey}`, reservedCents },
     );
+    reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     await base44.asServiceRole.entities.ApiRequest.create({
@@ -330,6 +372,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       balance_cents: newBalance,
     });
   } catch (error) {
+    if (reservedCents > 0 && base44 && userId) await refundReservation(base44, userId, reservedCents);
     return Response.json({ error: error.message }, { status: 500 });
   }
 }
