@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { checkRpm } from '../../shared/rateLimiter.ts';
 
 // One active vote per bot per user — but it's not locked.
 // Clicking the same vote again removes it (undo); clicking the opposite switches it.
@@ -7,6 +8,11 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    try { await checkRpm(base44, user.id); } catch (e) {
+      if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });
+      throw e;
+    }
 
     const body = await req.json();
     const { bot_id, vote } = body;

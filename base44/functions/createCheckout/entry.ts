@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { secrets } from 'base44:runtime';
 import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
+import { checkRpm } from '../../shared/rateLimiter.ts';
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
@@ -106,6 +107,11 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    try { await checkRpm(base44, user.id); } catch (e) {
+      if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });
+      throw e;
+    }
 
     const body = await req.json();
     const amountDollars = parseFloat(body.amount);
