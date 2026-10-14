@@ -163,8 +163,8 @@ export default async function(req) {
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
 
-    for (let depth = 0; depth <= 5; depth++) {
-      const r = await ask(messages, toolsOn && depth < 5 ? dsTools : []);
+    for (let depth = 0; depth <= 3; depth++) {
+      const r = await ask(messages, toolsOn && depth < 3 ? dsTools : []);
       if (!r.ok) return Response.json({ error: AI_BUSY_MESSAGE, details: r.error }, { status: 502 });
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
