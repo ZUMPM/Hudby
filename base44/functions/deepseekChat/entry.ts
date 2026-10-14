@@ -112,12 +112,25 @@ export default async function(req) {
     }
 
     // --- Reference URLs: fetch content and inject into the system prompt ---
+    // When the user enables link projects in chat, these are their PRIMARY sources.
+    // The AI must read them first, answer from them, search them for relevant info,
+    // and cite details from them — exactly like a connector or bot context works.
     const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 5) : [];
     if (refUrls.length) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
       const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
       if (valid.length) {
-        messages = withSystem(messages, `Reference documentation provided by the user (use this as context for the conversation):\n\n${valid.join("\n\n")}`);
+        messages = withSystem(messages,
+          `The user has enabled the following reference sources for this conversation. ` +
+          `You MUST read and prioritize these sources above all else. ` +
+          `Answer the user's questions using the information from these sources first — ` +
+          `search through this content to find relevant details, base your responses on what they contain, ` +
+          `and cite specific information from them when answering. ` +
+          `Only supplement with your own knowledge when these sources do not cover what was asked, ` +
+          `and make it clear when you are doing so. ` +
+          `These are the user's chosen sources for this conversation, treated with the same priority as an active connector or bot.\n\n` +
+          `Reference sources (read these first and answer from them):\n\n${valid.join("\n\n")}`
+        );
       }
     }
 
