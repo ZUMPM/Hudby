@@ -7,11 +7,13 @@ import { getWallet, chargeUsage } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
 
-// Same hash as the frontend ApiKeys page — used to look up keys without storing the raw key.
-export function simpleHash(key: string): string {
-  let h = 0;
-  for (let i = 0; i < key.length; i++) { h = ((h << 5) - h) + key.charCodeAt(i); h |= 0; }
-  return `hash_${Math.abs(h).toString(16)}`;
+// SHA-256 hash of the API key — used to look up keys without storing the raw key.
+// Uses Web Crypto API (available in both browser and Deno/backend runtimes).
+export async function sha256Hash(key: string): Promise<string> {
+  const data = new TextEncoder().encode(key);
+  const hashBuf = await crypto.subtle.digest('SHA-256', data);
+  const hex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  return `sha256_${hex}`;
 }
 
 // Appends text to the leading system message (or adds one).
@@ -42,7 +44,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     if (!apiKey) apiKey = (req.headers.get('api-key') || '').trim();
     if (!apiKey) return Response.json({ type: 'error', error: { type: 'authentication_error', message: 'Missing API key.' } }, { status: 401 });
 
-    const hash = simpleHash(apiKey);
+    const hash = await sha256Hash(apiKey);
     const keyPage = await base44.asServiceRole.entities.ApiKey.filter(
       { key_hash: hash, status: 'active' },
       { limit: 1 }
@@ -191,7 +193,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     if (!apiKey) apiKey = (req.headers.get('x-api-key') || '').trim();
     if (!apiKey) return Response.json({ error: 'Missing API key. Use the Authorization: Bearer <key> header.' }, { status: 401 });
 
-    const hash = simpleHash(apiKey);
+    const hash = await sha256Hash(apiKey);
     const keyPage = await base44.asServiceRole.entities.ApiKey.filter(
       { key_hash: hash, status: 'active' },
       { limit: 1 }

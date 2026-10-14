@@ -13,12 +13,17 @@ import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
 // Returns '' when no bot is selected, so the flow stays identical when unused.
-async function getBotSuffix(base44: any, botId: string | undefined): Promise<string> {
+async function getBotSuffix(base44: any, botId: string | undefined, userId: string): Promise<string> {
   if (!botId) return '';
   try {
     const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
     const bot = botPage.items?.[0];
     if (!bot) return '';
+    // Ownership/visibility check: only use the bot's prompt if it's public+approved
+    // or owned by the calling user. This mirrors deepseekChat's access control.
+    const isOwner = bot.user_id === userId;
+    const isPublic = bot.visibility === 'public' && bot.approval_status === 'approved';
+    if (!isOwner && !isPublic) return '';
     return compileBotPrompt(bot) + formatKnowledge(bot.knowledge_docs || []);
   } catch { return ''; }
 }
@@ -145,7 +150,7 @@ export default async function(req) {
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const modelKey = body.model || 'deepseek-flash';
-        const botSuffix = await getBotSuffix(base44, body.bot_id);
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedPlanIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
         if (mentionedPlanIds.length) {
@@ -336,7 +341,7 @@ export default async function(req) {
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const botSuffix = await getBotSuffix(base44, body.bot_id);
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
@@ -382,7 +387,7 @@ export default async function(req) {
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const modelKey = body.model || 'deepseek-flash';
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const botSuffix = await getBotSuffix(base44, body.bot_id);
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
@@ -477,7 +482,7 @@ export default async function(req) {
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         const files = Array.isArray(body.files) ? body.files : [];
         const modelKey = body.model || 'deepseek-flash';
-        const botSuffix = await getBotSuffix(base44, body.bot_id);
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedChatIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
         if (mentionedChatIds.length) {

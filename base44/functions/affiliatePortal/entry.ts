@@ -252,13 +252,36 @@ export default async function (req: Request): Promise<Response> {
       const page = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
       const link = page.items?.[0];
       if (!link) return Response.json({ error: "Link not found." }, { status: 404 });
-      // Record the click with country + device for analytics.
+
+      // Per-IP rate limit: cap click recording at 10 per minute per IP to prevent inflation.
+      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+      const rlScope = `affclick:${ip}`;
+      let recordClick = true;
       try {
-        const countryCode = await detectCountryCode(req);
-        const device = detectDevice(req.headers.get("user-agent") || "");
-        await base44.asServiceRole.entities.AffiliateClick.create({ affiliate_user_id: link.user_id, code, country_code: countryCode, device });
+        const rlPage = await base44.asServiceRole.entities.RateLimitState.filter({ scope: rlScope }, { limit: 1 });
+        const rl = rlPage.items?.[0];
+        const now = Date.now();
+        const windowMs = 60000;
+        if (rl && rl.window_start && new Date(rl.window_start).getTime() + windowMs > now) {
+          if ((rl.count || 0) >= 10) recordClick = false;
+          else await base44.asServiceRole.entities.RateLimitState.update(rl.id, { $inc: { count: 1 } });
+        } else {
+          if (rl) {
+            await base44.asServiceRole.entities.RateLimitState.update(rl.id, { count: 1, window_start: new Date(now).toISOString() });
+          } else {
+            await base44.asServiceRole.entities.RateLimitState.create({ scope: rlScope, count: 1, window_start: new Date(now).toISOString() });
+          }
+        }
       } catch {}
-      try { await base44.asServiceRole.entities.AffiliateLink.update(link.id, { clicks: (link.clicks || 0) + 1, last_clicked_at: new Date().toISOString() }); } catch {}
+
+      if (recordClick) {
+        try {
+          const countryCode = await detectCountryCode(req);
+          const device = detectDevice(req.headers.get("user-agent") || "");
+          await base44.asServiceRole.entities.AffiliateClick.create({ affiliate_user_id: link.user_id, code, country_code: countryCode, device });
+        } catch {}
+        try { await base44.asServiceRole.entities.AffiliateLink.update(link.id, { clicks: (link.clicks || 0) + 1, last_clicked_at: new Date().toISOString() }); } catch {}
+      }
       return Response.json({ whop_url: link.whop_url });
     }
 

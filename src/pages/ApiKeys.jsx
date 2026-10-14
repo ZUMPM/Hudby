@@ -21,15 +21,18 @@ const MODELS = [
 
 function generateApiKey() {
   const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const bytes = new Uint8Array(48);
+  crypto.getRandomValues(bytes);
   let key = KEY_PREFIX;
-  for (let i = 0; i < 48; i++) key += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 48; i++) key += chars[bytes[i] % chars.length];
   return key;
 }
 
-function simpleHash(key) {
-  let h = 0;
-  for (let i = 0; i < key.length; i++) { h = ((h << 5) - h) + key.charCodeAt(i); h |= 0; }
-  return `hash_${Math.abs(h).toString(16)}`;
+async function sha256Hash(key) {
+  const data = new TextEncoder().encode(key);
+  const hashBuf = await crypto.subtle.digest("SHA-256", data);
+  const hex = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `sha256_${hex}`;
 }
 
 export default function ApiKeys() {
@@ -70,10 +73,11 @@ export default function ApiKeys() {
     setCreating(true);
     try {
       const fullKey = generateApiKey();
+      const hash = await sha256Hash(fullKey);
       await base44.entities.ApiKey.create({
         name: newKeyName.trim(),
         key_prefix: fullKey.slice(0, 18) + "...",
-        key_hash: simpleHash(fullKey),
+        key_hash: hash,
         model: newModel,
         bot_id: newBot?.id || "",
         bot_name: newBot?.name || "",

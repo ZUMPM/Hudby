@@ -6,11 +6,22 @@
 // To keep the switch fast, strings are split into 3 parallel batches and
 // translated concurrently — the round-trip is ~3× faster than a single call.
 import { secrets } from "base44:runtime";
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 
 const DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
 
+// Maximum total characters across all input strings — prevents unbounded LLM spend.
+const MAX_TOTAL_CHARS = 20000;
+// Maximum number of keys to translate per request.
+const MAX_KEYS = 200;
+
 export default async function (req: Request): Promise<Response> {
   try {
+    // Require authentication — prevents anonymous unbounded DeepSeek spending.
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await req.json();
     const language = body?.language;
     const strings = body?.strings;
@@ -23,9 +34,14 @@ export default async function (req: Request): Promise<Response> {
     const keys = Object.keys(strings);
     if (!keys.length) return Response.json({ translations: {} });
 
-    // Split keys into parallel batches for translation.
-    // More strings → more batches (capped at 10) to keep each batch small and fast.
-    const batchCount = Math.min(10, Math.max(3, Math.ceil(keys.length / 25)));
+    // Cap total input size to prevent abuse.
+    const totalChars = keys.reduce((sum, k) => sum + (typeof strings[k] === "string" ? strings[k].length : 0), 0);
+    if (totalChars > MAX_TOTAL_CHARS || keys.length > MAX_KEYS) {
+      return Response.json({ error: "Too many strings to translate" }, { status: 413 });
+    }
+
+    // Split keys into parallel batches for translation (capped at 5 to limit parallel LLM calls).
+    const batchCount = Math.min(5, Math.max(2, Math.ceil(keys.length / 40)));
     const batches: string[][] = Array.from({ length: batchCount }, () => []);
     keys.forEach((k, i) => batches[i % batchCount].push(k));
 

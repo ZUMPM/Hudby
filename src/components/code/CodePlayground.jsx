@@ -82,7 +82,7 @@ export default function CodePlayground({ files, view, setView, activeFile, setAc
           srcDoc={srcDoc}
           title="preview"
           className="flex-1 border-0 bg-white"
-          sandbox="allow-scripts allow-modals allow-forms allow-popups allow-same-origin"
+          sandbox="allow-scripts allow-modals allow-forms allow-popups"
         />
       )}
 

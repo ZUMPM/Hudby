@@ -7,8 +7,26 @@ import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } fro
 import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { HUDBY_IDENTITY } from '../../shared/hudbyIdentity.ts';
+import { isUrlSafe } from '../../shared/mcpClient.ts';
+
+// Validate a URL before fetching: https-only, no private/internal hosts, no raw-IP tricks.
+function isFetchUrlSafe(url) {
+  if (!isUrlSafe(url)) return false;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    // Block decimal (e.g. 3232235521) and hex (e.g. 0x7f.0x0.0x0.0x1) IP encodings.
+    if (/^\d+$/.test(host)) return false;
+    if (/^0x[0-9a-f]+/.test(host)) return false;
+    // Block any host that resolves to a bare IP (IPv4 or IPv6).
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || /^[0-9a-f:]+$/i.test(host)) return false;
+    return true;
+  } catch { return false; }
+}
 
 async function fetchUrlText(url) {
+  if (!isFetchUrlSafe(url)) return null;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "follow" });
     if (!res.ok) return null;

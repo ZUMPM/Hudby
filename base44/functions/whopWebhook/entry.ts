@@ -155,9 +155,10 @@ export default async function(req) {
     let event;
 
     if (!webhookSecret) {
-      // Development mode: skip verification (log warning)
-      console.warn('[whopWebhook] WHOP_WEBHOOK_SECRET not set — skipping verification');
-      try { event = JSON.parse(rawBody); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
+      // Fail closed: without the webhook secret we cannot verify the signature,
+      // so we must not process the event — otherwise anyone can forge credit grants.
+      console.error('[whopWebhook] WHOP_WEBHOOK_SECRET not set — rejecting webhook (fail closed)');
+      return Response.json({ error: 'Webhook secret not configured' }, { status: 503 });
     } else {
       event = await verifySignature(rawBody, req.headers, webhookSecret);
       if (!event) {
