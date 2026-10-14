@@ -62,6 +62,83 @@ function detectDevice(ua: string): string {
   return "desktop";
 }
 
+// ─── PKCE + token helpers (server-side) ───
+
+function b64url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function sha256B64url(str: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return b64url(new Uint8Array(hash));
+}
+
+// Get a valid Whop access token for the user, refreshing server-side if needed.
+// Returns null if the user has no active Whop session.
+async function getValidWhopToken(base44: any, userId: string): Promise<string | null> {
+  const page = await base44.asServiceRole.entities.OAuthSession.filter(
+    { provider_id: "whop_affiliate", user_id: userId, status: "completed" },
+    { limit: 1, sort: "-updated_date" },
+  );
+  const session = page.items?.[0];
+  if (!session?.auth_metadata?.access_token) return null;
+
+  const meta = session.auth_metadata;
+  const expiresAt = (meta.obtained_at || 0) + (meta.expires_in || 3600) * 1000;
+  if (Date.now() < expiresAt - 5 * 60 * 1000) return meta.access_token;
+
+  // Need refresh
+  if (!meta.refresh_token) return null;
+  const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
+  const clientSecret = secrets.get("WHOP_OAUTH_CLIENT_SECRET");
+  if (!clientId || !clientSecret) return null;
+
+  try {
+    const tokenRes = await fetch(`${WHOP_OAUTH}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grant_type: "refresh_token", refresh_token: meta.refresh_token, client_id: clientId, client_secret: clientSecret }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const tokens = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tokens.access_token) {
+      await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: "expired" });
+      return null;
+    }
+    await base44.asServiceRole.entities.OAuthSession.update(session.id, {
+      auth_metadata: { ...tokens, obtained_at: Date.now() },
+      expires_at: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
+    });
+    return tokens.access_token;
+  } catch {
+    return null;
+  }
+}
+
+// Per-IP rate limit for OAuth token endpoints (10/min).
+async function checkOAuthRateLimit(base44: any, ip: string): Promise<boolean> {
+  const scope = `whopoauth:${ip}`;
+  try {
+    const rlPage = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1 });
+    const rl = rlPage.items?.[0];
+    const now = Date.now();
+    const windowMs = 60000;
+    if (rl && rl.window_start && new Date(rl.window_start).getTime() + windowMs > now) {
+      if ((rl.count || 0) >= 10) return false;
+      await base44.asServiceRole.entities.RateLimitState.update(rl.id, { $inc: { count: 1 } });
+    } else {
+      if (rl) {
+        await base44.asServiceRole.entities.RateLimitState.update(rl.id, { count: 1, window_start: new Date(now).toISOString() });
+      } else {
+        await base44.asServiceRole.entities.RateLimitState.create({ scope, count: 1, window_start: new Date(now).toISOString() });
+      }
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export default async function (req: Request): Promise<Response> {
   try {
     const body = await req.json();
@@ -71,46 +148,146 @@ export default async function (req: Request): Promise<Response> {
       return Response.json({ client_id: secrets.get("WHOP_OAUTH_CLIENT_ID") || "" });
     }
 
+    // Generate PKCE verifier + state server-side. The client only receives the authorize URL.
+    if (action === "start_oauth") {
+      const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
+      if (!clientId) return Response.json({ error: "Affiliate OAuth is not configured." }, { status: 500 });
+
+      const codeVerifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const codeChallenge = await sha256B64url(codeVerifier);
+      const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const redirectUri = `${new URL(req.url).origin}/affiliate`;
+
+      await base44.asServiceRole.entities.OAuthSession.create({
+        user_id: user.id,
+        provider_id: "whop_affiliate",
+        state,
+        code_verifier: codeVerifier,
+        code_challenge: codeChallenge,
+        redirect_uri: redirectUri,
+        status: "pending",
+        expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      });
+
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: "openid profile email",
+        state,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+      });
+      return Response.json({ authorize_url: `${WHOP_OAUTH}/authorize?${params}` });
+    }
+
     if (action === "exchange_code") {
-      const { code, code_verifier, redirect_uri } = body;
-      if (!code || !code_verifier || !redirect_uri) return Response.json({ error: "Missing code, code_verifier, or redirect_uri." }, { status: 400 });
+      const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+      if (!(await checkOAuthRateLimit(base44, ip))) {
+        return Response.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+      }
+
+      const { code, state } = body;
+      if (!code || !state) return Response.json({ error: "Missing code or state." }, { status: 400 });
+
+      // Look up the PKCE session by state — the verifier never leaves the server.
+      const sessionPage = await base44.asServiceRole.entities.OAuthSession.filter(
+        { provider_id: "whop_affiliate", state, status: "pending" },
+        { limit: 1 },
+      );
+      const session = sessionPage.items?.[0];
+      if (!session) return Response.json({ error: "Invalid or expired OAuth session." }, { status: 400 });
+      if (session.user_id !== user.id) return Response.json({ error: "OAuth session mismatch." }, { status: 403 });
+      if (session.expires_at && new Date(session.expires_at).getTime() < Date.now()) {
+        await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: "expired" });
+        return Response.json({ error: "OAuth session expired. Please try again." }, { status: 400 });
+      }
+
       const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
       const clientSecret = secrets.get("WHOP_OAUTH_CLIENT_SECRET");
       if (!clientId || !clientSecret) return Response.json({ error: "Affiliate OAuth is not configured." }, { status: 500 });
+
+      // redirect_uri is pinned server-side — the client cannot override it.
       const tokenRes = await fetch(`${WHOP_OAUTH}/token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grant_type: "authorization_code", code, redirect_uri, client_id: clientId, client_secret: clientSecret, code_verifier }),
+        body: JSON.stringify({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: session.redirect_uri,
+          client_id: clientId,
+          client_secret: clientSecret,
+          code_verifier: session.code_verifier,
+        }),
         signal: AbortSignal.timeout(15000),
       });
       const tokens = await tokenRes.json().catch(() => ({}));
       if (!tokenRes.ok) return Response.json({ error: tokens?.error_description || tokens?.error || `Token exchange failed (${tokenRes.status}).` }, { status: 400 });
-      return Response.json(tokens);
+
+      // Store tokens server-side — only the short-lived access_token goes to the client.
+      await base44.asServiceRole.entities.OAuthSession.update(session.id, {
+        status: "completed",
+        auth_metadata: { ...tokens, obtained_at: Date.now() },
+        expires_at: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
+      });
+
+      return Response.json({ access_token: tokens.access_token });
     }
 
     if (action === "refresh") {
-      const { refresh_token } = body;
-      if (!refresh_token) return Response.json({ error: "Missing refresh token." }, { status: 400 });
-      const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
-      const clientSecret = secrets.get("WHOP_OAUTH_CLIENT_SECRET");
-      if (!clientId || !clientSecret) return Response.json({ error: "Affiliate OAuth is not configured." }, { status: 500 });
-      const tokenRes = await fetch(`${WHOP_OAUTH}/token`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grant_type: "refresh_token", refresh_token, client_id: clientId, client_secret: clientSecret }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const tokens = await tokenRes.json().catch(() => ({}));
-      if (!tokenRes.ok) return Response.json({ error: "Session expired. Please reconnect." }, { status: 401 });
-      return Response.json(tokens);
+      const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
+      const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+      if (!(await checkOAuthRateLimit(base44, ip))) {
+        return Response.json({ error: "Too many requests. Please try again later." }, { status: 429 });
+      }
+
+      // Uses the stored refresh token — never accepts it from the client.
+      const accessToken = await getValidWhopToken(base44, user.id);
+      if (!accessToken) return Response.json({ error: "Session expired. Please reconnect." }, { status: 401 });
+      return Response.json({ access_token: accessToken });
+    }
+
+    // Returns a valid access token for the current page session (in-memory only on the client).
+    if (action === "get_token") {
+      const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      const accessToken = await getValidWhopToken(base44, user.id);
+      if (!accessToken) return Response.json({ error: "no_session" }, { status: 401 });
+      return Response.json({ access_token: accessToken });
+    }
+
+    // Clears all Whop OAuth sessions for the authenticated user.
+    if (action === "logout") {
+      const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ ok: true });
+      const page = await base44.asServiceRole.entities.OAuthSession.filter(
+        { provider_id: "whop_affiliate", user_id: user.id, status: "completed" },
+        { limit: 10 },
+      );
+      for (const s of (page.items || [])) {
+        await base44.asServiceRole.entities.OAuthSession.update(s.id, { status: "expired" });
+      }
+      return Response.json({ ok: true });
     }
 
     if (action === "get_portal") {
-      const accessToken = body.access_token;
-      if (!accessToken) return Response.json({ error: "Missing access token." }, { status: 400 });
       const base44Auth = createClientFromRequest(req);
       const appUser = await base44Auth.auth.me();
       if (!appUser) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      const accessToken = await getValidWhopToken(base44Auth, appUser.id);
+      if (!accessToken) return Response.json({ error: "Your Whop session expired. Please reconnect." }, { status: 401 });
 
       // 1. Verify the user with Whop userinfo.
       const userInfoRes = await fetch(`${WHOP_OAUTH}/userinfo`, {

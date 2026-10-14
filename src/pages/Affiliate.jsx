@@ -31,7 +31,7 @@ export default function Affiliate() {
       try {
         if (params.get("code") && params.get("state")) {
           setView("loading");
-          await handleWhopCallback(redirectUri);
+          await handleWhopCallback();
           window.history.replaceState({}, "", "/affiliate");
           await loadPortal();
           return;
@@ -64,7 +64,7 @@ export default function Affiliate() {
   async function handleJoin() {
     if (!clientId) { setError(t("affiliate.notConfigured")); setView("error"); return; }
     setBusy(true);
-    try { await startWhopOAuth(clientId, redirectUri); } catch (e) { setBusy(false); setError(e.message); setView("error"); }
+    try { await startWhopOAuth(); } catch (e) { setBusy(false); setError(e.message); setView("error"); }
   }
 
   function handleLogout() {
