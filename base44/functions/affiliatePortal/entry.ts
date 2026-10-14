@@ -445,6 +445,8 @@ export default async function (req: Request): Promise<Response> {
       const { code } = body;
       if (!code || !/^[a-z0-9]{6}$/i.test(code)) return Response.json({ error: "Invalid code." }, { status: 400 });
       const base44 = createClientFromRequest(req);
+      const user = await base44.auth.me();
+      if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
       const page = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
       const link = page.items?.[0];
       if (!link) return Response.json({ error: "Link not found." }, { status: 404 });

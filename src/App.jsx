@@ -49,15 +49,6 @@ const AuthenticatedApp = () => {
     );
   }
 
-  // Auth routes — always accessible (password reset links from email, etc.)
-  if (location.pathname.startsWith("/r/")) {
-    return (
-      <Routes>
-        <Route path="/r/:code" element={<AffiliateRedirect />} />
-      </Routes>
-    );
-  }
-
   const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/legal"];
   if (authPaths.includes(location.pathname)) {
     return (
@@ -112,6 +103,7 @@ const AuthenticatedApp = () => {
         <Route path="/code" element={<Code />} />
         <Route path="/affiliate" element={<Affiliate />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/r/:code" element={<AffiliateRedirect />} />
         <Route path="/" element={<Chat />} />
         <Route path="*" element={<PageNotFound />} />
       </Routes>
