@@ -175,6 +175,7 @@ export default async function (req: Request): Promise<Response> {
       const codeVerifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
       const codeChallenge = await sha256B64url(codeVerifier);
       const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
       // The client sends its own origin (the public app URL or custom domain),
       // because req.url inside a backend function resolves to the internal
       // platform dispatcher, not the public URL registered in Whop.
@@ -194,6 +195,7 @@ export default async function (req: Request): Promise<Response> {
         user_id: user.id,
         provider_id: "whop_affiliate",
         state,
+        nonce,
         code_verifier: codeVerifier,
         code_challenge: codeChallenge,
         redirect_uri: redirectUri,
@@ -207,6 +209,7 @@ export default async function (req: Request): Promise<Response> {
         redirect_uri: redirectUri,
         scope: "openid profile email",
         state,
+        nonce,
         code_challenge: codeChallenge,
         code_challenge_method: "S256",
       });
