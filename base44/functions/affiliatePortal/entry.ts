@@ -175,7 +175,20 @@ export default async function (req: Request): Promise<Response> {
       const codeVerifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
       const codeChallenge = await sha256B64url(codeVerifier);
       const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
-      const redirectUri = `${new URL(req.url).origin}/affiliate`;
+      // The client sends its own origin (the public app URL or custom domain),
+      // because req.url inside a backend function resolves to the internal
+      // platform dispatcher, not the public URL registered in Whop.
+      const redirectUri = body.redirect_uri || `${new URL(req.url).origin}/affiliate`;
+      // Validate: must be https (or localhost for dev) and end with /affiliate.
+      try {
+        const parsed = new URL(redirectUri);
+        const isLocalhost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+        if ((parsed.protocol !== "https:" && !(isLocalhost && parsed.protocol === "http:")) || !parsed.pathname.endsWith("/affiliate")) {
+          return Response.json({ error: "Invalid redirect URI." }, { status: 400 });
+        }
+      } catch {
+        return Response.json({ error: "Invalid redirect URI." }, { status: 400 });
+      }
 
       await base44.asServiceRole.entities.OAuthSession.create({
         user_id: user.id,

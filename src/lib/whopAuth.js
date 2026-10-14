@@ -8,7 +8,8 @@ let memoryAccessToken = null;
 // Starts the OAuth flow server-side: the backend generates the PKCE verifier + state
 // and returns the authorize URL. The client never sees the verifier.
 export async function startWhopOAuth() {
-  const res = await base44.functions.invoke("affiliatePortal", { action: "start_oauth" });
+  const redirect_uri = `${window.location.origin}/affiliate`;
+  const res = await base44.functions.invoke("affiliatePortal", { action: "start_oauth", redirect_uri });
   if (res.data?.error) throw new Error(res.data.error);
   if (!res.data?.authorize_url) throw new Error("Could not start OAuth flow.");
   window.location.href = res.data.authorize_url;
