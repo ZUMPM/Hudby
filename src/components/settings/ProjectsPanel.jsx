@@ -1,13 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Folder, Loader2, ArrowUpRight, Globe, Code2 } from "lucide-react";
+import { Folder, Loader2, ArrowUpRight, Globe, Code2, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 
-// Projects panel with a Webapp / Code switcher. Clicking a project navigates to the Code page.
+const PAGE_SIZE = 8;
+
+// Projects panel with a Webapp / Code switcher, scrollable list, and next/back pagination.
 export default function ProjectsPanel() {
   const [tab, setTab] = useState("builder");
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -23,34 +26,63 @@ export default function ProjectsPanel() {
   }, []);
 
   const filtered = projects.filter((p) => p.mode === tab);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages - 1);
+  const start = currentPage * PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
+  const switchTab = (newTab) => {
+    setTab(newTab);
+    setPage(0);
+  };
+
+  const fmtDate = (d) => {
+    if (!d) return "";
+    const date = new Date(d);
+    const now = new Date();
+    const diff = (now - date) / 1000;
+    if (diff < 60) return "just now";
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  };
 
   return (
     <div className="flex flex-col">
-      {/* Switcher */}
-      <div className="hudby-switcher mb-3 self-start">
-        <button
-          onClick={() => setTab("builder")}
-          className={`hudby-switcher-item relative ${tab === "builder" ? "is-active" : ""}`}
-        >
-          {tab === "builder" && <span className="hudby-switcher-pill" />}
-          <span className="relative flex items-center gap-1.5"><Globe size={12} /> Webapps</span>
-        </button>
-        <button
-          onClick={() => setTab("code")}
-          className={`hudby-switcher-item relative ${tab === "code" ? "is-active" : ""}`}
-        >
-          {tab === "code" && <span className="hudby-switcher-pill" />}
-          <span className="relative flex items-center gap-1.5"><Code2 size={12} /> Code</span>
-        </button>
+      {/* Switcher + count */}
+      <div className="mb-3 flex items-center justify-between">
+        <div className="hudby-switcher">
+          <button
+            onClick={() => switchTab("builder")}
+            className={`hudby-switcher-item relative ${tab === "builder" ? "is-active" : ""}`}
+          >
+            {tab === "builder" && <span className="hudby-switcher-pill" />}
+            <span className="relative flex items-center gap-1.5"><Globe size={12} /> Webapps</span>
+          </button>
+          <button
+            onClick={() => switchTab("code")}
+            className={`hudby-switcher-item relative ${tab === "code" ? "is-active" : ""}`}
+          >
+            {tab === "code" && <span className="hudby-switcher-pill" />}
+            <span className="relative flex items-center gap-1.5"><Code2 size={12} /> Code</span>
+          </button>
+        </div>
+        {!loading && filtered.length > 0 && (
+          <span className="hudby-muted text-[11.5px] font-medium">
+            {filtered.length} {filtered.length === 1 ? "project" : "projects"}
+          </span>
+        )}
       </div>
 
-      <div className="hudby-scroll max-h-[260px] min-h-0 flex-1 overflow-y-auto pr-1">
+      {/* Scrollable list — shows PAGE_SIZE items before scroll */}
+      <div className="hudby-scroll max-h-[420px] min-h-0 flex-1 overflow-y-auto pr-1">
         {loading ? (
-          <div className="flex items-center justify-center py-8">
+          <div className="flex items-center justify-center py-10">
             <Loader2 size={16} className="animate-spin hudby-muted" />
           </div>
         ) : !filtered.length ? (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
+          <div className="flex flex-col items-center justify-center py-10 text-center">
             <div className="hudby-muted mb-2 flex h-10 w-10 items-center justify-center rounded-full hudby-surface-3">
               <Folder size={18} />
             </div>
@@ -58,26 +90,69 @@ export default function ProjectsPanel() {
             <p className="hudby-muted mt-0.5 text-[12px]">Head to the Code page to start building.</p>
           </div>
         ) : (
-          <div className="space-y-1">
-            {filtered.map((p) => (
+          <div className="space-y-1.5">
+            {pageItems.map((p) => (
               <Link
                 key={p.id}
                 to="/code"
-                className="hudby-border group flex items-center gap-2.5 rounded-lg border p-2.5 transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.05)]"
+                className="hudby-border group flex items-center gap-3 rounded-lg border p-2.5 transition-all hover:bg-[rgba(var(--hudby-accent-rgb),0.05)] hover:border-[rgba(var(--hudby-accent-rgb),0.3)]"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.08)" }}>
-                  {p.mode === "builder" ? <Globe size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Code2 size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.08)" }}>
+                  {p.mode === "builder" ? <Globe size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Code2 size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="hudby-text truncate text-[12.5px] font-medium">{p.title}</div>
-                  <div className="hudby-muted truncate text-[11px] capitalize">{p.status?.replace(/_/g, " ") || "idle"}</div>
+                  <div className="hudby-text truncate text-[13px] font-medium">{p.title}</div>
+                  <div className="hudby-muted flex items-center gap-1.5 text-[11px]">
+                    <span className="capitalize">{p.status?.replace(/_/g, " ") || "idle"}</span>
+                    {p.updated_date && (
+                      <>
+                        <span>·</span>
+                        <span>{fmtDate(p.updated_date)}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <ArrowUpRight size={13} className="hudby-muted opacity-0 transition-opacity group-hover:opacity-100" />
+                {p.deployment_url && (
+                  <a
+                    href={p.deployment_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="hudby-muted hover:text-[rgb(var(--hudby-accent-rgb))] flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
+                    title="Open live site"
+                  >
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+                <ArrowUpRight size={14} className="hudby-muted shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
               </Link>
             ))}
           </div>
         )}
       </div>
+
+      {/* Pagination — next/back buttons */}
+      {!loading && filtered.length > PAGE_SIZE && (
+        <div className="hudby-border mt-3 flex items-center justify-between border-t pt-3">
+          <button
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={currentPage === 0}
+            className="hudby-glass-btn-ghost flex items-center gap-1 px-3 py-1.5 text-[12px] disabled:opacity-30"
+          >
+            <ChevronLeft size={13} /> Prev
+          </button>
+          <span className="hudby-muted text-[11.5px] font-medium">
+            Page {currentPage + 1} of {totalPages}
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            disabled={currentPage >= totalPages - 1}
+            className="hudby-glass-btn-ghost flex items-center gap-1 px-3 py-1.5 text-[12px] disabled:opacity-30"
+          >
+            Next <ChevronRight size={13} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
