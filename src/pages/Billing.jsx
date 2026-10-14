@@ -303,8 +303,8 @@ export default function Billing() {
             )}
           </div>
 
-          {/* Transaction history panel — capped height, scrollable */}
-          <div className="hudby-surface hudby-border flex max-h-[560px] flex-col rounded-xl border p-4">
+          {/* Transaction history panel — stretches to match the purchase panel */}
+          <div className="hudby-surface hudby-border flex h-full min-h-[420px] flex-col rounded-xl border p-4">
             {/* Header with buttons */}
             <div className="flex items-center justify-between gap-2">
               <h3 className="hudby-text-bright text-[14px] font-semibold">{t("billing.transactionHistory")}</h3>
