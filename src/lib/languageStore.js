@@ -41,6 +41,8 @@ export const LANGUAGES = [
 const KEY = "hudby_language";
 let current = "";
 let loaded = false;
+let selectionRevision = 0;
+let saving = Promise.resolve();
 const listeners = new Set();
 
 try { current = localStorage.getItem(KEY) || ""; } catch {}
@@ -58,10 +60,11 @@ export function subscribeLanguage(listener) {
 export async function loadLanguage() {
   if (loaded) return;
   loaded = true;
+  const revision = selectionRevision;
   try {
     const page = await base44.entities.UserSettings.filter({}, { limit: 1 });
     const s = page.items?.[0];
-    if (s?.language) {
+    if (revision === selectionRevision && typeof s?.language === "string") {
       current = s.language;
       try { localStorage.setItem(KEY, current); } catch {}
       listeners.forEach((l) => l(current));
@@ -71,14 +74,16 @@ export async function loadLanguage() {
 
 // Sets the language everywhere: in-memory, localStorage, and persisted to UserSettings.
 export function setLanguage(lang) {
-  current = lang || "";
+  const selected = lang || "";
+  selectionRevision++;
+  current = selected;
   try { localStorage.setItem(KEY, current); } catch {}
   listeners.forEach((l) => l(current));
-  base44.entities.UserSettings.filter({}, { limit: 1 })
-    .then(async (page) => {
-      const s = page.items?.[0];
-      if (s) await base44.entities.UserSettings.update(s.id, { language: current });
-      else await base44.entities.UserSettings.create({ language: current });
-    })
-    .catch(() => {});
+  // Serialize saves so rapid switches cannot persist an older selection last.
+  saving = saving.then(async () => {
+    const page = await base44.entities.UserSettings.filter({}, { limit: 1 });
+    const settings = page.items?.[0];
+    if (settings) await base44.entities.UserSettings.update(settings.id, { language: selected });
+    else await base44.entities.UserSettings.create({ language: selected });
+  }).catch(() => {});
 }

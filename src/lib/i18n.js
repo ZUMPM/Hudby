@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
-import { getLanguage, subscribeLanguage, loadLanguage } from "./languageStore";
-import { CATALOG } from "./connectorCatalog";
+import { useEffect, useSyncExternalStore } from "react";
+import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
+import { CATALOG } from "@/lib/connectorCatalog";
+import createTranslationStore from "@/lib/translationStore";
 
 // Base English UI strings. Keys are stable identifiers used across the app.
 // When the user picks a language, these are translated once via the
@@ -283,192 +283,50 @@ export const STRINGS = {
   "code.suggest.bookingPrompt": "Create a booking app with a calendar view, time slot selection, and a confirmation flow.",
 };
 
-const CACHE_KEY = "hudby_i18n_cache";
-
-function readCache() {
-  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}"); } catch { return {}; }
-}
-function writeCache(c) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {} }
-
-let currentDict = {};
-let currentLang = "";
-let fetching = false;
-let fetchingLang = "";
-let translating = false;
-const listeners = new Set();
-const translatingListeners = new Set();
-
-function isPlainEnglish(lang) {
-  return !lang || lang === "Auto" || lang === "English";
-}
-
-function applyLang(lang) {
-  currentLang = lang || "";
-  if (isPlainEnglish(currentLang)) {
-    currentDict = {};
-    listeners.forEach((l) => l());
-    return;
-  }
-  const cache = readCache();
-  const cached = cache[currentLang];
-  // Only use cache if it has actual translations — an empty object means a
-  // previous fetch failed and cached nothing; don't let it block re-fetching.
-  if (cached && Object.keys(cached).length > 0) {
-    currentDict = cached;
-    listeners.forEach((l) => l());
-    return;
-  }
-  // If a fetch is in progress for a DIFFERENT language, cancel its relevance:
-  // we track the target language so the stale fetch won't overwrite currentDict.
-  if (fetching && fetchingLang === currentLang) return;
-  fetching = true;
-  fetchingLang = currentLang;
-  translating = true;
-  translatingListeners.forEach((l) => l(true));
-  const targetLang = currentLang;
-  base44.functions.invoke("translateUi", { language: targetLang, strings: STRINGS })
-    .then((res) => {
-      // Ignore stale responses from a previous language selection.
-      if (fetchingLang !== targetLang) return;
-      const t = res?.data?.translations;
-      if (t && typeof t === "object" && Object.keys(t).length > 0) {
-        currentDict = t;
-        const c = readCache();
-        c[targetLang] = t;
-        writeCache(c);
-        listeners.forEach((l) => l());
-      }
-    })
-    .catch(() => {})
-    .finally(() => {
-      if (fetchingLang === targetLang) {
-        fetching = false;
-        fetchingLang = "";
-      }
-      translating = false;
-      translatingListeners.forEach((l) => l(false));
-    });
-}
-
-export function useTranslating() {
-  const [isTranslating, setTranslating] = useState(translating);
-  useEffect(() => {
-    const u = (v) => setTranslating(v);
-    translatingListeners.add(u);
-    return () => translatingListeners.delete(u);
-  }, []);
-  return isTranslating;
-}
-
-// One-time cleanup: remove any empty cached translations from previous failed
-// fetches, so those languages get re-fetched instead of permanently stuck on English.
-function purgeEmptyCache() {
-  let changed = false;
-  const c = readCache();
-  for (const lang of Object.keys(c)) {
-    if (!c[lang] || Object.keys(c[lang]).length === 0) { delete c[lang]; changed = true; }
-  }
-  if (changed) writeCache(c);
-  const cc = readCatalogCache();
-  let changed2 = false;
-  for (const lang of Object.keys(cc)) {
-    if (!cc[lang] || Object.keys(cc[lang]).length === 0) { delete cc[lang]; changed2 = true; }
-  }
-  if (changed2) writeCatalogCache(cc);
-}
-
+// A fresh cache format retires old entries that silently stored English fallbacks.
+const uiStore = createTranslationStore(STRINGS, "hudby_i18n_cache_v2");
+const catalogStrings = Object.fromEntries(CATALOG.filter((provider) => provider.description).map((provider) => [provider.description, provider.description]));
+const catalogStore = createTranslationStore(catalogStrings, "hudby_catalog_i18n_cache_v2");
+let catalogEnabled = false;
 let initialized = false;
+
+function applyLanguage(language) {
+  uiStore.select(language);
+  if (catalogEnabled) catalogStore.select(language);
+}
+
 export function initI18n() {
   if (initialized) return;
   initialized = true;
-  purgeEmptyCache();
+  subscribeLanguage(applyLanguage);
+  applyLanguage(getLanguage());
   loadLanguage();
-  applyLang(getLanguage());
-  subscribeLanguage((lang) => applyLang(lang));
 }
 
 export function useT() {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const u = () => setTick((t) => t + 1);
-    listeners.add(u);
-    return () => listeners.delete(u);
-  }, []);
-  return (key) => currentDict[key] || STRINGS[key] || key;
+  const { dictionary } = useSyncExternalStore(uiStore.subscribe, uiStore.getSnapshot);
+  return (key) => dictionary[key] || STRINGS[key] || key;
 }
 
-// ── Catalog (connector descriptions) translation ──
-// Lazily translates all CATALOG descriptions when a non-English language is active.
-// Cached separately under "hudby_catalog_i18n_cache" so it doesn't block UI string translation.
-const CATALOG_CACHE_KEY = "hudby_catalog_i18n_cache";
-let catalogDict = {};
-let catalogLang = "";
-let catalogFetching = false;
-let catalogFetchingLang = "";
-const catalogListeners = new Set();
-
-function readCatalogCache() {
-  try { return JSON.parse(localStorage.getItem(CATALOG_CACHE_KEY) || "{}"); } catch { return {}; }
-}
-function writeCatalogCache(c) { try { localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(c)); } catch {} }
-
-// Build a {description: description} dict from the CATALOG for translation.
-function getCatalogStrings() {
-  const out = {};
-  CATALOG.forEach((p) => { if (p.description) out[p.description] = p.description; });
-  return out;
+export function useTranslationStatus() {
+  const ui = useSyncExternalStore(uiStore.subscribe, uiStore.getSnapshot);
+  const catalog = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
+  return { loading: ui.loading || catalog.loading, error: ui.error || catalog.error };
 }
 
-function applyCatalogLang(lang) {
-  catalogLang = lang || "";
-  if (isPlainEnglish(catalogLang)) {
-    catalogDict = {};
-    catalogListeners.forEach((l) => l());
-    return;
-  }
-  const cache = readCatalogCache();
-  const cached = cache[catalogLang];
-  if (cached && Object.keys(cached).length > 0) {
-    catalogDict = cached;
-    catalogListeners.forEach((l) => l());
-    return;
-  }
-  if (catalogFetching && catalogFetchingLang === catalogLang) return;
-  catalogFetching = true;
-  catalogFetchingLang = catalogLang;
-  const targetLang = catalogLang;
-  base44.functions.invoke("translateUi", { language: targetLang, strings: getCatalogStrings() })
-    .then((res) => {
-      if (catalogFetchingLang !== targetLang) return;
-      const t = res?.data?.translations;
-      if (t && typeof t === "object" && Object.keys(t).length > 0) {
-        catalogDict = t;
-        const c = readCatalogCache();
-        c[targetLang] = t;
-        writeCatalogCache(c);
-        catalogListeners.forEach((l) => l());
-      }
-    })
-    .catch(() => {})
-    .finally(() => {
-      if (catalogFetchingLang === targetLang) {
-        catalogFetching = false;
-        catalogFetchingLang = "";
-      }
-    });
+export function useTranslating() {
+  return useTranslationStatus().loading;
 }
 
-// Returns a function that translates a connector description string.
+export function retryTranslation() {
+  applyLanguage(getLanguage());
+}
+
 export function useCatalogDict() {
-  const [, setTick] = useState(0);
+  const { dictionary } = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
   useEffect(() => {
-    const u = () => setTick((t) => t + 1);
-    catalogListeners.add(u);
-    return () => catalogListeners.delete(u);
+    catalogEnabled = true;
+    catalogStore.select(getLanguage());
   }, []);
-  useEffect(() => {
-    applyCatalogLang(getLanguage());
-    return subscribeLanguage(applyCatalogLang);
-  }, []);
-  return (text) => catalogDict[text] || text;
+  return (text) => dictionary[text] || text;
 }

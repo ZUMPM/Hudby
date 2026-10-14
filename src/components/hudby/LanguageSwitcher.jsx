@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { getLanguage, setLanguage, subscribeLanguage, loadLanguage, LANGUAGES } from "@/lib/languageStore";
 import { useTranslating } from "@/lib/i18n";
+import LanguageLoadError from "@/components/hudby/LanguageLoadError";
 
 // Compact language picker for the sidebar. Opens upward (it sits at the bottom).
 export default function LanguageSwitcher({ collapsed = false }) {
@@ -41,6 +42,7 @@ export default function LanguageSwitcher({ collapsed = false }) {
         </span>
         {!collapsed && (translating ? <Loader2 size={12} className="animate-spin hudby-muted shrink-0" /> : <ChevronDown size={12} className="hudby-muted shrink-0" />)}
       </button>
+      <LanguageLoadError collapsed={collapsed} />
 
       {open && (
         <div className="hudby-border hudby-surface hudby-scroll absolute bottom-full left-0 z-50 mb-1.5 max-h-64 w-48 overflow-y-auto rounded-lg border p-1 shadow-xl">

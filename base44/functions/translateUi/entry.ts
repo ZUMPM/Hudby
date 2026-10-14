@@ -1,19 +1,18 @@
-// Translates the app's static UI strings into the user's chosen language using
-// DeepSeek (the app's existing provider). Returns a JSON map keyed identically
-// to the input. Results are cached client-side per language, so each language
-// is translated at most once per device.
-//
-// To keep the switch fast, strings are split into 3 parallel batches and
-// translated concurrently — the round-trip is ~3× faster than a single call.
+// Translates bounded static UI dictionaries using the app's existing provider.
 import { secrets } from "base44:runtime";
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import translateBatch from './translateBatch.ts';
 
-const DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
-
-// Maximum total characters across all input strings — prevents unbounded LLM spend.
-const MAX_TOTAL_CHARS = 20000;
-// Maximum number of keys to translate per request.
-const MAX_KEYS = 200;
+// The UI has 243 strings and the connector catalog has 267 descriptions.
+const MAX_TOTAL_CHARS = 40000;
+const MAX_KEYS = 400;
+const LANGUAGES = new Set([
+  "English", "Spanish", "French", "German", "Portuguese", "Italian", "Dutch",
+  "Russian", "Ukrainian", "Polish", "Czech", "Romanian", "Turkish", "Arabic",
+  "Hebrew", "Persian", "Hindi", "Bengali", "Urdu", "Chinese", "Japanese",
+  "Korean", "Vietnamese", "Thai", "Indonesian", "Malay", "Swedish", "Danish",
+  "Finnish", "Norwegian", "Greek", "Hungarian",
+]);
 
 export default async function (req: Request): Promise<Response> {
   try {
@@ -22,16 +21,11 @@ export default async function (req: Request): Promise<Response> {
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-    // Note: no per-user RPM check here — translation is a one-time operation per
-    // language (cached client-side), not a recurring chat request. Applying the
-    // chat RPM cap (10/min) here would cause language switches to fail silently
-    // whenever the user has been chatting, with no way to retry.
-
     const body = await req.json();
     const language = body?.language;
     const strings = body?.strings;
-    if (!language || !strings || typeof strings !== "object") {
-      return Response.json({ error: "Missing language or strings" }, { status: 400 });
+    if (!LANGUAGES.has(language) || !strings || typeof strings !== "object" || Array.isArray(strings)) {
+      return Response.json({ error: "Invalid language or strings" }, { status: 400 });
     }
     const apiKey = secrets.get("DEEPSEEK_API_KEY");
     if (!apiKey) return Response.json({ error: "Translation unavailable" }, { status: 500 });
@@ -39,69 +33,31 @@ export default async function (req: Request): Promise<Response> {
     const keys = Object.keys(strings);
     if (!keys.length) return Response.json({ translations: {} });
 
-    // Cap total input size to prevent abuse.
-    const totalChars = keys.reduce((sum, k) => sum + (typeof strings[k] === "string" ? strings[k].length : 0), 0);
+    if (keys.some((key) => typeof strings[key] !== "string" || !strings[key].trim() || strings[key].length > 2000 || key.length > 2000)) {
+      return Response.json({ error: "Invalid translation text" }, { status: 400 });
+    }
+    const totalChars = keys.reduce((sum, key) => sum + strings[key].length + key.length, 0);
     if (totalChars > MAX_TOTAL_CHARS || keys.length > MAX_KEYS) {
       return Response.json({ error: "Too many strings to translate" }, { status: 413 });
     }
+    if (language === "English") return Response.json({ translations: strings, complete: true, missing_keys: [] });
 
-    // Split keys into parallel batches for translation (capped at 5 to limit parallel LLM calls).
-    // Smaller batches (max ~30 keys) keep each JSON response well within token limits,
-    // which is critical for non-Latin scripts (CJK, Arabic, etc.) that produce more tokens.
-    const batchCount = Math.min(5, Math.max(2, Math.ceil(keys.length / 30)));
-    const batches: string[][] = Array.from({ length: batchCount }, () => []);
-    keys.forEach((k, i) => batches[i % batchCount].push(k));
-
-    const translateBatch = async (batchKeys: string[]): Promise<Record<string, string>> => {
-      const batchStrings: Record<string, string> = {};
-      batchKeys.forEach((k) => { batchStrings[k] = strings[k]; });
-
-      const prompt =
-        `Translate the following software UI strings into ${language}. ` +
-        `Return ONLY a valid JSON object mapping each input key to its translation. ` +
-        `Keep translations concise and natural for a software UI. ` +
-        `Do NOT translate brand names: "Hudby", "Echo AI", "Whop", "GitHub", "API". ` +
-        `Preserve any {placeholders} and the characters "‹" exactly. ` +
-        `Keep the same number of lines where a string has multiple lines.\n\n` +
-        JSON.stringify(batchStrings);
-
-      const res = await fetch(DEEPSEEK_API, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "deepseek-flash",
-          messages: [
-            { role: "system", content: "You translate UI strings. Output ONLY valid JSON — no markdown, no prose." },
-            { role: "user", content: prompt },
-          ],
-          response_format: { type: "json_object" },
-          max_tokens: 8192,
-          stream: false,
-        }),
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!res.ok) throw new Error("batch_failed");
-      const data: any = await res.json().catch(() => null);
-      const content: string = data?.choices?.[0]?.message?.content || "{}";
-      let parsed: any = {};
-      try { parsed = JSON.parse(content); } catch {
-        const m = content.match(/\{[\s\S]*\}/);
-        if (m) { try { parsed = JSON.parse(m[0]); } catch {} }
+    // Hard-sized batches avoid truncation in token-heavy scripts. At most five
+    // provider calls run together, including on the full-size dictionaries.
+    const batches = [];
+    for (let index = 0; index < keys.length; index += 30) batches.push(keys.slice(index, index + 30));
+    const translations = Object.create(null);
+    for (let index = 0; index < batches.length; index += 5) {
+      const results = await Promise.allSettled(batches.slice(index, index + 5).map((batch) => translateBatch(apiKey, language, strings, batch)));
+      for (const result of results) {
+        if (result.status === "fulfilled") Object.assign(translations, result.value);
       }
-      const out: Record<string, string> = {};
-      for (const k of batchKeys) out[k] = typeof parsed[k] === "string" ? parsed[k] : strings[k];
-      return out;
-    };
-
-    // Use allSettled so a single batch failure doesn't discard the entire language.
-    // Failed batches fall back to English (the original string), which is better than
-    // showing no translation at all.
-    const results = await Promise.allSettled(batches.map(translateBatch));
-    const merged: Record<string, string> = {};
-    for (const r of results) {
-      if (r.status === "fulfilled") Object.assign(merged, r.value);
     }
-    return Response.json({ translations: merged });
+    const missingKeys = keys.filter((key) => !translations[key]);
+    if (missingKeys.length === keys.length) {
+      return Response.json({ error: "Translation is temporarily unavailable. Please try again." }, { status: 502 });
+    }
+    return Response.json({ translations, complete: missingKeys.length === 0, missing_keys: missingKeys });
   } catch (e: any) {
     return Response.json({ error: e?.message || "Translation failed" }, { status: 500 });
   }
