@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Globe, Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { LANGUAGES } from "@/lib/languageStore";
 
 // Compact language dropdown for API key creation. Matches the BotPicker style.
@@ -23,7 +23,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
         onClick={() => setOpen((o) => !o)}
         className={`api-soft-inset hudby-text flex w-full items-center rounded-xl border text-left ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}
       >
-        <Globe size={compact ? 14 : 16} className="hudby-muted shrink-0" />
+        <span className="text-[15px] leading-none shrink-0">{selected.flag}</span>
         <span className={`truncate ${compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
         <ChevronDown size={compact ? 14 : 16} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
@@ -45,7 +45,10 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
                     className="api-divider flex w-full items-center justify-between border-b px-3 py-2.5 text-left text-[13px] transition-colors last:border-0 hover:bg-[rgb(var(--hudby-accent-rgb)/0.04)]"
                     style={{ color: isSelected ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-text-rgb))", fontWeight: isSelected ? 600 : 400 }}
                   >
-                    {l.label}
+                    <span className="flex items-center gap-2">
+                      <span className="text-[15px] leading-none">{l.flag}</span>
+                      {l.label}
+                    </span>
                     {isSelected && <Check size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
                   </button>
                 );

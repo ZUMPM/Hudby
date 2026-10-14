@@ -48,7 +48,9 @@ export default async function (req: Request): Promise<Response> {
     }
 
     // Split keys into parallel batches for translation (capped at 5 to limit parallel LLM calls).
-    const batchCount = Math.min(5, Math.max(2, Math.ceil(keys.length / 40)));
+    // Smaller batches (max ~30 keys) keep each JSON response well within token limits,
+    // which is critical for non-Latin scripts (CJK, Arabic, etc.) that produce more tokens.
+    const batchCount = Math.min(5, Math.max(2, Math.ceil(keys.length / 30)));
     const batches: string[][] = Array.from({ length: batchCount }, () => []);
     keys.forEach((k, i) => batches[i % batchCount].push(k));
 
@@ -75,7 +77,7 @@ export default async function (req: Request): Promise<Response> {
             { role: "user", content: prompt },
           ],
           response_format: { type: "json_object" },
-          max_tokens: 4096,
+          max_tokens: 8192,
           stream: false,
         }),
         signal: AbortSignal.timeout(60000),
@@ -93,9 +95,14 @@ export default async function (req: Request): Promise<Response> {
       return out;
     };
 
-    const results = await Promise.all(batches.map(translateBatch));
+    // Use allSettled so a single batch failure doesn't discard the entire language.
+    // Failed batches fall back to English (the original string), which is better than
+    // showing no translation at all.
+    const results = await Promise.allSettled(batches.map(translateBatch));
     const merged: Record<string, string> = {};
-    for (const r of results) Object.assign(merged, r);
+    for (const r of results) {
+      if (r.status === "fulfilled") Object.assign(merged, r.value);
+    }
     return Response.json({ translations: merged });
   } catch (e: any) {
     return Response.json({ error: e?.message || "Translation failed" }, { status: 500 });
