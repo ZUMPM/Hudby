@@ -112,10 +112,10 @@ export default function ApiKeys() {
         </div>
 
         {/* Stats */}
-        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <StatMini icon={Activity} label={t("apiKeys.apiRequests")} value={apiRequestCount.toLocaleString()} />
-          <StatMini icon={KeyRound} label={t("apiKeys.totalKeys")} value={totalKeys} />
-          <div className="hidden sm:block"><StatMini icon={KeyRound} label="Active" value={keys.filter(k => k.status === "active").length} /></div>
+        <div className="mb-4 flex flex-wrap gap-2">
+          <StatPill icon={Activity} label={t("apiKeys.apiRequests")} value={apiRequestCount.toLocaleString()} />
+          <StatPill icon={KeyRound} label={t("apiKeys.totalKeys")} value={totalKeys} />
+          <StatPill icon={KeyRound} label="Active" value={totalKeys} />
         </div>
 
         {/* Two-column layout: keys box | instructions */}
@@ -124,27 +124,27 @@ export default function ApiKeys() {
           <div className="lg:col-span-3">
             <div className="hudby-surface hudby-border flex h-full flex-col overflow-hidden rounded-2xl border">
               {/* Keys header */}
-              <div className="hudby-border flex items-center justify-between border-b px-4 py-3.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
-                    <KeyRound size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              <div className="hudby-border flex items-center justify-between border-b px-3.5 py-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+                    <KeyRound size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
                   </div>
                   <div>
-                    <h3 className="hudby-text-bright text-[14px] font-semibold">Your API keys</h3>
-                    <p className="hudby-muted text-[11.5px]">{totalKeys} total — delete to revoke</p>
+                    <h3 className="hudby-text-bright text-[13px] font-semibold leading-tight">Your API keys</h3>
+                    <p className="hudby-muted text-[10.5px]">{totalKeys} total — delete to revoke</p>
                   </div>
                 </div>
-                {pageLoading && <Loader2 size={14} className="animate-spin hudby-muted" />}
+                {pageLoading && <Loader2 size={13} className="animate-spin hudby-muted" />}
               </div>
 
               {/* Scrollable keys list */}
               {loading ? (
-                <div className="hudby-scroll max-h-[480px] overflow-y-auto p-3">
-                  <div className="space-y-2">{[0,1,2,3].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-[rgba(var(--hudby-accent-rgb),0.04)]" />)}</div>
+                <div className="hudby-scroll max-h-[420px] overflow-y-auto p-2.5">
+                  <div className="space-y-1.5">{[0,1,2,3].map((i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-[rgba(var(--hudby-accent-rgb),0.04)]" />)}</div>
                 </div>
               ) : keys.length ? (
-                <div className="hudby-scroll max-h-[480px] overflow-y-auto p-3">
-                  <div className="space-y-2">
+                <div className="hudby-scroll max-h-[420px] overflow-y-auto p-2.5">
+                  <div className="space-y-1.5">
                     <AnimatePresence>
                       {keys.map((k) => (
                         <ApiKeyCard key={k.id} k={k} onDelete={setDeleteTarget} deleting={deleting} />
@@ -167,7 +167,7 @@ export default function ApiKeys() {
 
               {/* Pagination */}
               {(page > 0 || hasMore) && !loading && keys.length > 0 && (
-                <div className="hudby-border flex items-center justify-between border-t px-4 py-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+                <div className="hudby-border flex items-center justify-between border-t px-3.5 py-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
                   <button
                     onClick={() => goToPage(page - 1)}
                     disabled={page === 0 || pageLoading}
@@ -297,16 +297,12 @@ export default function ApiKeys() {
   );
 }
 
-function StatMini({ icon: Icon, label, value }) {
+function StatPill({ icon: Icon, label, value }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
-      className="hudby-surface hudby-border rounded-xl border p-3.5"
-    >
-      <div className="hudby-muted flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider">
-        <Icon size={12} /> {label}
-      </div>
-      <div className="mt-1 text-[20px] font-semibold tracking-tight hudby-text-bright">{value}</div>
-    </motion.div>
+    <div className="hudby-surface hudby-border flex items-center gap-2 rounded-lg border px-3 py-1.5">
+      <Icon size={13} className="hudby-muted" />
+      <span className="hudby-muted text-[11px]">{label}</span>
+      <span className="hudby-text-bright text-[13px] font-semibold tabular-nums">{value}</span>
+    </div>
   );
 }

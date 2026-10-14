@@ -1,17 +1,14 @@
 import { useState } from "react";
-import { Code, Copy, Check, Terminal, CheckCircle2, ArrowRight } from "lucide-react";
+import { Copy, Check, CheckCircle2, Code2 } from "lucide-react";
 
 const APP_URL = "https://echo-ai-copy-4a59f7b3.base44.app";
 const BASE_URL = `${APP_URL}/functions`;
 const ENDPOINT = `${APP_URL}/functions/apiChat`;
 
-// Enhanced API instructions panel — idiot-proof, step-by-step, laid out perfectly.
+// Compact, polished API instructions panel — matches the site's card aesthetic.
 export default function ApiInstructions() {
-  const [copiedUrl, setCopiedUrl] = useState(false);
-  const [copiedEndpoint, setCopiedEndpoint] = useState(false);
-  const [copiedCurl, setCopiedCurl] = useState(false);
-
-  const copy = (text, setter) => { navigator.clipboard.writeText(text); setter(true); setTimeout(() => setter(false), 2000); };
+  const [copied, setCopied] = useState(null);
+  const copy = (id, text) => { navigator.clipboard.writeText(text); setCopied(id); setTimeout(() => setCopied(null), 2000); };
 
   const curlExample = `curl ${ENDPOINT} \\
   -H "Authorization: Bearer hudby_live_..." \\
@@ -19,121 +16,101 @@ export default function ApiInstructions() {
   -d '{"messages":[{"role":"user","content":"Hello!"}]}'`;
 
   return (
-    <div className="hudby-surface hudby-border flex h-full flex-col overflow-hidden rounded-2xl border">
+    <div className="hudby-surface hudby-border flex h-full flex-col overflow-hidden rounded-xl border">
       {/* Header */}
-      <div className="hudby-border flex items-center gap-2.5 border-b px-4 py-3.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
-          <Code size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+      <div className="hudby-border flex items-center gap-2 border-b px-3.5 py-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+          <Code2 size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
         </div>
         <div>
-          <h3 className="hudby-text-bright text-[14px] font-semibold">Using the API</h3>
-          <p className="hudby-muted text-[11.5px]">OpenAI &amp; Anthropic compatible</p>
+          <h3 className="hudby-text-bright text-[13px] font-semibold leading-tight">Using the API</h3>
+          <p className="hudby-muted text-[10.5px]">OpenAI &amp; Anthropic compatible</p>
         </div>
       </div>
 
-      <div className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
-        {/* Quick start steps */}
-        <div className="space-y-2.5">
-          <StepRow num={1} title="Copy your base URL" desc="Paste it into your chat app or tool" />
-          <StepRow num={2} title="Enter your API key" desc="Use the key you created above" />
-          <StepRow num={3} title="Start sending requests" desc="That's it — the API handles the rest" />
+      <div className="hudby-scroll flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
+        {/* Quick start */}
+        <div className="space-y-1.5">
+          {[
+            { n: 1, t: "Copy your base URL", d: "Paste it into your chat app or tool" },
+            { n: 2, t: "Enter your API key", d: "Use the key you created on the left" },
+            { n: 3, t: "Start sending requests", d: "That's it — the API handles the rest" },
+          ].map((s) => (
+            <div key={s.n} className="flex items-center gap-2">
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)", color: "rgb(var(--hudby-accent-rgb))" }}>{s.n}</span>
+              <span className="hudby-text text-[11.5px] font-medium">{s.t}</span>
+              <span className="hudby-muted truncate text-[10.5px]">— {s.d}</span>
+            </div>
+          ))}
         </div>
 
         {/* Base URL */}
-        <div className="mt-4">
-          <Label>Base URL</Label>
-          <CopyRow text={BASE_URL} copied={copiedUrl} onCopy={() => copy(BASE_URL, setCopiedUrl)} />
-          <p className="hudby-muted mt-1.5 text-[11px] leading-relaxed">
-            Chat apps (NextChat, LibreChat, n8n) append <code className="hudby-mono hudby-text">/v1/chat/completions</code> automatically.
-          </p>
-        </div>
+        <CopyField label="Base URL" id="url" text={BASE_URL} copied={copied === "url"} onCopy={() => copy("url", BASE_URL)} />
+        <p className="hudby-muted -mt-1.5 text-[10px] leading-relaxed">
+          Chat apps append <code className="hudby-mono hudby-text">/v1/chat/completions</code> automatically.
+        </p>
 
         {/* Full endpoint */}
-        <div className="mt-3.5">
-          <Label>Full endpoint</Label>
-          <CopyRow text={ENDPOINT} copied={copiedEndpoint} onCopy={() => copy(ENDPOINT, setCopiedEndpoint)} />
-        </div>
+        <CopyField label="Full endpoint" id="ep" text={ENDPOINT} copied={copied === "ep"} onCopy={() => copy("ep", ENDPOINT)} />
 
-        {/* Auth headers */}
-        <div className="mt-3.5 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)", background: "rgba(var(--hudby-surface-2-rgb),0.5)" }}>
-          <Label>Authentication</Label>
-          <div className="space-y-1.5">
-            <HeaderRow header="Authorization: Bearer hudby_live_..." label="OpenAI standard" />
-            <HeaderRow header="x-api-key: hudby_live_..." label="Anthropic / generic" />
+        {/* Auth */}
+        <div className="rounded-lg border p-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.4)", background: "rgba(var(--hudby-surface-2-rgb),0.4)" }}>
+          <div className="hudby-muted mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.08em]">Authentication</div>
+          <div className="space-y-1">
+            <AuthRow header="Authorization: Bearer hudby_live_..." label="OpenAI" />
+            <AuthRow header="x-api-key: hudby_live_..." label="Anthropic" />
           </div>
         </div>
 
         {/* Example */}
-        <div className="mt-3.5">
-          <Label>Example request</Label>
-          <div className="relative rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)", background: "rgba(var(--hudby-surface-2-rgb),0.5)" }}>
+        <div>
+          <div className="hudby-muted mb-1.5 text-[9.5px] font-semibold uppercase tracking-[0.08em]">Example request</div>
+          <div className="relative rounded-lg border p-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.4)", background: "rgba(var(--hudby-surface-2-rgb),0.4)" }}>
             <button
-              onClick={() => copy(curlExample, setCopiedCurl)}
-              className="hudby-muted hover:hudby-text absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
+              onClick={() => copy("curl", curlExample)}
+              className="hudby-muted hover:hudby-text absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
             >
-              {copiedCurl ? <Check size={12} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={12} />}
+              {copied === "curl" ? <Check size={10} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={10} />}
             </button>
-            <pre className="hudby-mono hudby-scroll overflow-x-auto pr-7 text-[10.5px] leading-relaxed hudby-text">
+            <pre className="hudby-mono hudby-scroll overflow-x-auto pr-6 text-[9.5px] leading-relaxed hudby-text">
 {curlExample}
             </pre>
           </div>
         </div>
 
         {/* Compatibility */}
-        <div className="mt-3.5 space-y-1.5">
-          <Label>Supported formats</Label>
-          <CompatRow text="OpenAI — /v1/chat/completions" />
-          <CompatRow text="Anthropic — /v1/messages & /messages" />
-          <CompatRow text="Models — /v1/models" />
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          {["OpenAI format", "Anthropic format", "Models list"].map((f) => (
+            <div key={f} className="flex items-center gap-1">
+              <CheckCircle2 size={11} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+              <span className="hudby-text text-[10.5px]">{f}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>
   );
 }
 
-function StepRow({ num, title, desc }) {
+function CopyField({ label, id, text, copied, onCopy }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)", color: "rgb(var(--hudby-accent-rgb))" }}>
-        {num}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="hudby-text text-[12.5px] font-medium">{title}</div>
-        <div className="hudby-muted text-[11px]">{desc}</div>
+    <div>
+      <div className="hudby-muted mb-1 text-[9.5px] font-semibold uppercase tracking-[0.08em]">{label}</div>
+      <div className="hudby-surface-2 hudby-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.4)" }}>
+        <code className="hudby-mono hudby-text flex-1 truncate text-[10.5px]">{text}</code>
+        <button onClick={onCopy} className="flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
+          {copied ? <Check size={11} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={11} className="hudby-muted" />}
+        </button>
       </div>
     </div>
   );
 }
 
-function Label({ children }) {
-  return <div className="hudby-muted mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em]">{children}</div>;
-}
-
-function CopyRow({ text, copied, onCopy }) {
-  return (
-    <div className="hudby-surface-2 hudby-border flex items-center gap-2 rounded-lg border px-3 py-2">
-      <code className="hudby-mono hudby-text flex-1 truncate text-[11.5px]">{text}</code>
-      <button onClick={onCopy} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]">
-        {copied ? <Check size={12} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> : <Copy size={12} className="hudby-muted" />}
-      </button>
-    </div>
-  );
-}
-
-function HeaderRow({ header, label }) {
+function AuthRow({ header, label }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <code className="hudby-mono hudby-text truncate text-[10.5px]">{header}</code>
-      <span className="hudby-muted shrink-0 text-[10px]">{label}</span>
-    </div>
-  );
-}
-
-function CompatRow({ text }) {
-  return (
-    <div className="flex items-center gap-2">
-      <CheckCircle2 size={13} className="shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-      <span className="hudby-text text-[11.5px]">{text}</span>
+      <code className="hudby-mono hudby-text truncate text-[10px]">{header}</code>
+      <span className="hudby-muted shrink-0 text-[9.5px]">{label}</span>
     </div>
   );
 }
