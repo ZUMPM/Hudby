@@ -1,15 +1,19 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, AlertCircle, Receipt, TrendingDown, Sparkles, Link as LinkIcon,
-  Trash2, Loader2, Check,
+  Trash2, Loader2, Check, XCircle, Mail, ShieldCheck, Plug, Folder,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
+import ConnectedConnectors from "@/components/settings/ConnectedConnectors";
+import ProjectsPanel from "@/components/settings/ProjectsPanel";
 import { useT } from "@/lib/i18n";
 
 const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
+const WHOP_SETTINGS_URL = "https://whop.com/@me/settings/";
 
 export default function Settings() {
   const t = useT();
@@ -33,7 +37,7 @@ export default function Settings() {
 
   return (
     <div className="hudby-scroll h-full overflow-y-auto">
-      <div className="mx-auto max-w-4xl px-6 py-8 lg:px-8">
+      <div className="mx-auto max-w-5xl px-6 py-8 lg:px-8">
         <div className="mb-6">
           <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
           <p className="hudby-muted mt-1 text-[13.5px]">{t("settings.subtitle")}</p>
@@ -106,40 +110,129 @@ export default function Settings() {
             </div>
           </div>
 
-          <p className="hudby-muted mt-3 text-[13px] leading-relaxed">
-            {t("settings.billingBody")}
-          </p>
+          {/* Compact balance summary */}
+          <div className="mt-4 flex items-center justify-between rounded-lg border p-3.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)", background: "rgba(var(--hudby-accent-rgb),0.04)" }}>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+                <Wallet size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <div>
+                <div className="hudby-muted text-[10.5px] font-medium uppercase tracking-wider">Current Balance</div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[20px] font-semibold tracking-tight" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
+                    {(balanceCents / 100).toFixed(2)}
+                  </span>
+                  <span className="hudby-muted text-[12px] font-medium">credits</span>
+                </div>
+              </div>
+            </div>
+            <Link to="/billing" className="hudby-glass-btn group flex items-center gap-1.5 px-3.5 py-2 text-[12.5px]">
+              Buy credits <ArrowUpRight size={13} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </Link>
+          </div>
 
-          <a
-            href={WHOP_BILLING_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hudby-glass-btn group mt-4 w-full py-3 text-[14px]"
-          >
-            {t("settings.viewBilling")} <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </a>
-          <p className="hudby-muted mt-2 text-center text-[11.5px]">
-            {t("settings.billingHint")}
-          </p>
+          {/* Action buttons */}
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a
+              href={WHOP_BILLING_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hudby-glass-btn group flex items-center justify-center gap-1.5 py-2.5 text-[13px]"
+            >
+              <Receipt size={14} /> View Billing & Invoices
+              <ArrowUpRight size={14} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </a>
+            <a
+              href={WHOP_BILLING_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hudby-glass-btn-ghost flex items-center justify-center gap-1.5 py-2.5 text-[13px]"
+            >
+              <XCircle size={14} /> Cancel Subscriptions
+            </a>
+          </div>
+
+          {/* Whop billing email statement */}
+          <div className="mt-4 flex items-start gap-2.5 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+            <Mail size={14} className="mt-0.5 shrink-0 hudby-muted" />
+            <p className="hudby-muted text-[11.5px] leading-relaxed">
+              Whop may contact you for billing-related notifications. To stop receiving these, turn them off inside your{" "}
+              <a href={WHOP_SETTINGS_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
+                Whop account settings
+              </a>
+              .
+            </p>
+          </div>
+
+          {/* Login-only communications note */}
+          <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
+            <ShieldCheck size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+            <p className="hudby-muted text-[11.5px] leading-relaxed">
+              You will only ever receive login authentication emails from us, and messages on Whop. No other email communications exist — beyond these, no replies.
+            </p>
+          </div>
         </motion.div>
 
-        {/* Documentation links */}
+        {/* Documentation | Connectors — side by side, each scrollable */}
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Documentation */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="hudby-surface hudby-border flex flex-col rounded-xl border p-5"
+          >
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+                <LinkIcon size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <div>
+                <h3 className="hudby-text-bright text-[15px] font-semibold">{t("settings.documentation")}</h3>
+                <p className="hudby-muted text-[12.5px]">{t("settings.docsDesc")}</p>
+              </div>
+            </div>
+            <div className="mt-4 min-h-0 flex-1">
+              <LinkProjectsManager />
+            </div>
+          </motion.div>
+
+          {/* Connected connectors */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 }}
+            className="hudby-surface hudby-border flex flex-col rounded-xl border p-5"
+          >
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+                <Plug size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <div>
+                <h3 className="hudby-text-bright text-[15px] font-semibold">Connectors</h3>
+                <p className="hudby-muted text-[12.5px]">Services you've connected to your AI</p>
+              </div>
+            </div>
+            <div className="mt-4 min-h-0 flex-1">
+              <ConnectedConnectors />
+            </div>
+          </motion.div>
+        </div>
+
+        {/* Projects — webapp/code switcher */}
         <motion.div
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
+          transition={{ delay: 0.2 }}
           className="hudby-surface hudby-border mt-4 rounded-xl border p-5"
         >
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
-              <LinkIcon size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              <Folder size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
             </div>
             <div>
-              <h3 className="hudby-text-bright text-[15px] font-semibold">{t("settings.documentation")}</h3>
-              <p className="hudby-muted text-[12.5px]">{t("settings.docsDesc")}</p>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">Projects</h3>
+              <p className="hudby-muted text-[12.5px]">Your webapps and code projects — click to open</p>
             </div>
           </div>
           <div className="mt-4">
-            <LinkProjectsManager />
+            <ProjectsPanel />
           </div>
         </motion.div>
 
@@ -218,8 +311,9 @@ function DeleteAccountSection() {
         </div>
       </div>
       <p className="hudby-muted mt-3 text-[13px] leading-relaxed">
-        This deletes your conversations, generated code, bots, API keys, and connector connections.
-        Payment and usage records are retained for compliance. This action cannot be undone.
+        This deletes everything — your conversations, generated code, bots, API keys, and connector connections are permanently removed.
+        We retain a record of usage and your registered email for compliance, but all sensitive data is removed from our platform.
+        This action cannot be undone.
       </p>
       {showConfirm ? (
         <div className="mt-4 space-y-4">
