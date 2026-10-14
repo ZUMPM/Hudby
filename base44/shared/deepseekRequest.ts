@@ -150,8 +150,10 @@ export async function chatCompletion(
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
-  if (withTools && rejected(r)) {
-    console.warn('[deepseek] tools rejected, retrying without tools:', r.error);
+  // DeepSeek 429 with tools: the tool definitions add thousands of input tokens that can
+  // blow past the TPM limit. Retry without tools so the user still gets a text answer.
+  if (withTools && (rejected(r) || r.status === 429)) {
+    console.warn('[deepseek] tools rejected or rate-limited, retrying without tools:', r.error);
     r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
     if (r.ok) return { ...r, toolsUsed: false };
     if (r.rateLimited) return r;

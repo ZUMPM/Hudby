@@ -118,7 +118,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   const toolMap: any = {};
   const dsTools: any[] = [];
   const usedNames = new Set<string>();
-  const MAX_TOOLS = 64;
+  const MAX_TOOLS = 20;
   const contextLines: string[] = [];
 
   outer:
