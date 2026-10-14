@@ -8,33 +8,26 @@
 // 2500 for deepseek-flash and 500 for deepseek-v4-pro; our global caps sit well
 // below those to leave headroom.
 //
-// Limits are configurable via secrets (set in the dashboard):
-//   RATELIMIT_USER_CONCURRENCY (default 2)  — max in-flight requests per user
-//   RATELIMIT_USER_RPM         (default 10) — max requests per minute per user
-//   RATELIMIT_GLOBAL_FLASH     (default 200) — global in-flight cap for flash
-//   RATELIMIT_GLOBAL_PRO       (default 80)  — global in-flight cap for v4-pro
-//   RATELIMIT_QUEUE_SIZE       (default 50)  — max requests waiting globally per model
-//   RATELIMIT_QUEUE_TIMEOUT_MS (default 30000) — how long a request waits before failing
+// Limits (hardcoded — tuning knobs, not credentials):
+//   perUserConcurrency (2)   — max in-flight requests per user
+//   perUserRpm         (10)  — max requests per minute per user
+//   global.flash       (200) — global in-flight cap for flash
+//   global.pro         (80)  — global in-flight cap for v4-pro
+//   maxQueueSize       (50)  — max requests waiting globally per model
+//   queueTimeoutMs     (30000) — how long a request waits before failing
 // ============================================================================
 
-import { secrets } from 'base44:runtime';
 import { DEFAULT_MODEL } from './billing.ts';
 
-const num = (s: string, f: number): number => {
-  const v = secrets.get(s);
-  const n = v ? parseInt(v, 10) : NaN;
-  return Number.isFinite(n) && n > 0 ? n : f;
-};
-
 export const LIMITS = {
-  perUserConcurrency: num('RATELIMIT_USER_CONCURRENCY', 2),
-  perUserRpm: num('RATELIMIT_USER_RPM', 10),
+  perUserConcurrency: 2,
+  perUserRpm: 10,
   global: {
-    'deepseek-flash': num('RATELIMIT_GLOBAL_FLASH', 200),
-    'deepseek-v4-pro': num('RATELIMIT_GLOBAL_PRO', 80),
+    'deepseek-flash': 200,
+    'deepseek-v4-pro': 80,
   } as Record<string, number>,
-  maxQueueSize: num('RATELIMIT_QUEUE_SIZE', 50),
-  queueTimeoutMs: num('RATELIMIT_QUEUE_TIMEOUT_MS', 30000),
+  maxQueueSize: 50,
+  queueTimeoutMs: 30000,
 };
 
 const STALE_MS = 180000;     // reclaim a leaked slot after 3 min with no acquire
