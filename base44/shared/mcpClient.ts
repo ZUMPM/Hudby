@@ -53,6 +53,94 @@ export function isUrlSafe(url: string): boolean {
   }
 }
 
+// ─── SSRF protection: DNS resolution + IP validation ───
+
+// Checks if an IP address is in a private, loopback, link-local, or cloud-metadata range.
+function isPrivateIp(ip: string): boolean {
+  const clean = ip.replace(/^\[|\]$/g, '');
+  // IPv4
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(clean)) {
+    const p = clean.split('.').map(Number);
+    if (p[0] === 10) return true;                              // 10.0.0.0/8
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true; // 172.16.0.0/12
+    if (p[0] === 192 && p[1] === 168) return true;             // 192.168.0.0/16
+    if (p[0] === 127) return true;                             // 127.0.0.0/8 loopback
+    if (p[0] === 169 && p[1] === 254) return true;             // 169.254.0.0/16 link-local + cloud metadata
+    if (p[0] === 0) return true;                               // 0.0.0.0/8
+    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true; // 100.64.0.0/10 CGNAT
+    return false;
+  }
+  // IPv6
+  const lower = clean.toLowerCase();
+  if (lower === '::1' || lower === '::') return true;
+  if (lower.startsWith('fe80:')) return true;                  // link-local
+  if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA fc00::/7
+  const v4Mapped = lower.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/); // IPv4-mapped IPv6
+  if (v4Mapped) return isPrivateIp(v4Mapped[1]);
+  return false;
+}
+
+// Resolves a hostname to IP addresses using Deno's DNS resolver, falling back to DNS-over-HTTPS.
+async function resolveHostIps(hostname: string): Promise<string[]> {
+  // Raw IP — return as-is for direct validation.
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(hostname) || hostname.includes(':')) {
+    return [hostname.replace(/^\[|\]$/g, '')];
+  }
+  let ips: string[] = [];
+  try {
+    if (typeof Deno !== 'undefined' && typeof Deno.resolveDns === 'function') {
+      const [a, aaaa] = await Promise.all([
+        Deno.resolveDns(hostname, 'A').catch(() => []),
+        Deno.resolveDns(hostname, 'AAAA').catch(() => []),
+      ]);
+      ips = [...(a || []), ...(aaaa || [])];
+    }
+  } catch {}
+  if (!ips.length) {
+    try {
+      const [aRes, aaaaRes] = await Promise.all([
+        fetch(`https://dns.google/resolve?name=${encodeURIComponent(hostname)}&type=A`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null),
+        fetch(`https://dns.google/resolve?name=${encodeURIComponent(hostname)}&type=AAAA`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null),
+      ]);
+      ips = [
+        ...((aRes?.Answer || []).filter((a: any) => a.type === 1).map((a: any) => a.data)),
+        ...((aaaaRes?.Answer || []).filter((a: any) => a.type === 28).map((a: any) => a.data)),
+      ];
+    } catch {}
+  }
+  return ips;
+}
+
+// Validates that a URL's hostname resolves only to public IP addresses.
+async function validateUrlResolved(url: string): Promise<void> {
+  const parsed = new URL(url);
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const ips = await resolveHostIps(hostname);
+  if (!ips.length) throw new Error(`Could not resolve hostname: ${hostname}`);
+  for (const ip of ips) {
+    if (isPrivateIp(ip)) throw new Error(`Blocked private/internal IP ${ip} for ${hostname}`);
+  }
+}
+
+// Safe fetch: validates URL string + resolved IPs, follows redirects manually with re-validation per hop.
+async function safeFetch(url: string, init: RequestInit = {}, maxHops = 5): Promise<Response> {
+  let currentUrl = url;
+  for (let hop = 0; hop < maxHops; hop++) {
+    if (!isUrlSafe(currentUrl)) throw new Error(`Blocked URL: ${new URL(currentUrl).hostname}`);
+    await validateUrlResolved(currentUrl);
+    const response = await fetch(currentUrl, { ...init, redirect: 'manual' });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      response.body?.cancel().catch(() => {});
+      if (!location) throw new Error('Redirect without location');
+      try { currentUrl = new URL(location, currentUrl).href; } catch { throw new Error('Invalid redirect URL'); }
+      continue;
+    }
+    return response;
+  }
+  throw new Error('Too many redirects');
+}
+
 // ─── MCP response parsing (JSON or SSE; returns the first JSON-RPC response) ───
 
 async function parseMcpResponse(response: Response): Promise<any> {
@@ -106,7 +194,7 @@ function parseWwwAuthenticate(value: string) {
 // ─── MCP initialize (also used as the auth probe) ───
 
 export async function mcpInitialize(serverUrl: string, token?: string, timeoutMs = 30000): Promise<any> {
-  const response = await fetch(serverUrl, {
+  const response = await safeFetch(serverUrl, {
     method: 'POST',
     headers: baseHeaders(toAuthHeader(token)),
     body: JSON.stringify({
@@ -133,7 +221,7 @@ export async function mcpInitialize(serverUrl: string, token?: string, timeoutMs
 // Opens an MCP session (initialize → notifications/initialized) and returns headers for follow-up calls.
 async function openSession(serverUrl: string, authHeader?: string): Promise<Record<string, string>> {
   const headers = baseHeaders(authHeader);
-  const response = await fetch(serverUrl, {
+  const response = await safeFetch(serverUrl, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -150,7 +238,7 @@ async function openSession(serverUrl: string, authHeader?: string): Promise<Reco
   const init = await parseMcpResponse(response).catch(() => null);
   if (sessionId) headers['Mcp-Session-Id'] = sessionId;
   if (init?.result?.protocolVersion) headers['MCP-Protocol-Version'] = init.result.protocolVersion;
-  await fetch(serverUrl, {
+  await safeFetch(serverUrl, {
     method: 'POST',
     headers,
     body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
@@ -160,7 +248,7 @@ async function openSession(serverUrl: string, authHeader?: string): Promise<Reco
 }
 
 async function rpc(serverUrl: string, headers: Record<string, string>, method: string, params: any, timeoutMs: number) {
-  const response = await fetch(serverUrl, {
+  const response = await safeFetch(serverUrl, {
     method: 'POST',
     headers,
     body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
@@ -179,7 +267,7 @@ async function rpc(serverUrl: string, headers: Record<string, string>, method: s
 
 async function fetchJson(url: string, timeoutMs = 8000): Promise<any> {
   try {
-    const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    const r = await safeFetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) return null;
     return await r.json();
   } catch {
@@ -250,7 +338,7 @@ export function pickTokenAuthMethod(metadata: any, hasSecret = true): string {
 }
 
 async function registerOnce(endpoint: string, redirectUri: string, method: string, clientUri: string) {
-  const response = await fetch(endpoint, {
+  const response = await safeFetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
@@ -311,7 +399,7 @@ async function tokenRequest(metadata: any, params: Record<string, string>, clien
     body.client_id = clientId;
     if (clientSecret && method !== 'none') body.client_secret = clientSecret;
   }
-  const response = await fetch(metadata.token_endpoint, {
+  const response = await safeFetch(metadata.token_endpoint, {
     method: 'POST', headers, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000),
   });
   const text = await response.text();
