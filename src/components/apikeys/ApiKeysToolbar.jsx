@@ -16,7 +16,7 @@ export default function ApiKeysToolbar({ requestCount, keyCount, onCreate }) {
             { icon: Activity, label: t("apiKeys.apiRequests"), value: requestCount.toLocaleString() },
             { icon: KeyRound, label: t("apiKeys.totalKeys"), value: keyCount },
           ].map(({ icon: Icon, label, value }) => (
-            <div key={label} className="hudby-surface hudby-border flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px]">
+            <div key={label} className="api-stat-pill flex items-center gap-2 rounded-lg px-3 py-2 text-[12px]">
               <Icon size={13} className="hudby-muted" /><span className="hudby-muted">{label}</span><span className="hudby-text-bright font-semibold tabular-nums">{value}</span>
             </div>
           ))}

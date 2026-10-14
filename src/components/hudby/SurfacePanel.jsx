@@ -1,6 +1,6 @@
 export default function SurfacePanel({ icon: Icon, title, subtitle, action, footer, children, scrollClassName = "", className = "" }) {
   return (
-    <section className={`settings-card flex min-w-0 flex-col rounded-2xl p-5 ${className}`}>
+    <section className={`settings-card api-surface flex min-w-0 flex-col rounded-2xl p-5 ${className}`}>
       <div className="flex shrink-0 items-center gap-2.5">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
           style={{ background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.15), rgba(var(--hudby-accent-deep-rgb),0.08))" }}>

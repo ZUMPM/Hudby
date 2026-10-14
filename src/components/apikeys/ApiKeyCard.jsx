@@ -8,7 +8,7 @@ export default function ApiKeyCard({ k, onDelete, deleting }) {
   const hasTotal = (k.total_credit_limit || 0) > 0;
   return (
     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}
-      className="min-w-0 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] px-3 py-2 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
+      className="api-surface-hover min-w-0 rounded-xl bg-[rgb(var(--hudby-surface-rgb))] px-3 py-2">
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
