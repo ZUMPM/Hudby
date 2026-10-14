@@ -53,6 +53,26 @@ export function isUrlSafe(url: string): boolean {
   }
 }
 
+// Validates that an OAuth endpoint URL uses https: (or http: for localhost dev)
+// and optionally that its origin matches the expected issuer origin. Prevents
+// javascript:, data:, and other dangerous schemes from being used as redirect
+// targets, and blocks open-redirect to attacker-controlled domains.
+export function validateOAuthEndpoint(urlStr: string, expectedOrigin?: string): void {
+  let parsed: URL;
+  try { parsed = new URL(urlStr); } catch { throw new Error('Invalid OAuth endpoint URL'); }
+  const isLocalhost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '0.0.0.0';
+  if (parsed.protocol !== 'https:' && !(isLocalhost && parsed.protocol === 'http:')) {
+    throw new Error(`OAuth endpoint must use https: ${urlStr}`);
+  }
+  if (expectedOrigin) {
+    let expected: URL;
+    try { expected = new URL(expectedOrigin); } catch { throw new Error('Invalid OAuth issuer URL'); }
+    if (parsed.origin !== expected.origin) {
+      throw new Error(`OAuth endpoint origin mismatch: ${parsed.origin} vs ${expected.origin}`);
+    }
+  }
+}
+
 // ─── SSRF protection: DNS resolution + IP validation ───
 
 // Checks if an IP address is in a private, loopback, link-local, or cloud-metadata range.
@@ -374,6 +394,7 @@ export async function dynamicClientRegister(endpoint: string, redirectUri: strin
 // ─── Authorization URL builder ───
 
 export function buildAuthUrl(metadata: any, clientId: string, redirectUri: string, state: string, codeChallenge: string, scopes?: string): string {
+  validateOAuthEndpoint(metadata.authorization_endpoint, metadata.issuer);
   const url = new URL(metadata.authorization_endpoint);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', clientId);
@@ -399,6 +420,7 @@ async function tokenRequest(metadata: any, params: Record<string, string>, clien
     body.client_id = clientId;
     if (clientSecret && method !== 'none') body.client_secret = clientSecret;
   }
+  validateOAuthEndpoint(metadata.token_endpoint);
   const response = await safeFetch(metadata.token_endpoint, {
     method: 'POST', headers, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000),
   });
