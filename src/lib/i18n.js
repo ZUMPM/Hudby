@@ -293,6 +293,7 @@ function writeCache(c) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)
 let currentDict = {};
 let currentLang = "";
 let fetching = false;
+let fetchingLang = "";
 let translating = false;
 const listeners = new Set();
 const translatingListeners = new Set();
@@ -309,29 +310,41 @@ function applyLang(lang) {
     return;
   }
   const cache = readCache();
-  if (cache[currentLang]) {
-    currentDict = cache[currentLang];
+  const cached = cache[currentLang];
+  // Only use cache if it has actual translations — an empty object means a
+  // previous fetch failed and cached nothing; don't let it block re-fetching.
+  if (cached && Object.keys(cached).length > 0) {
+    currentDict = cached;
     listeners.forEach((l) => l());
     return;
   }
-  if (fetching) return;
+  // If a fetch is in progress for a DIFFERENT language, cancel its relevance:
+  // we track the target language so the stale fetch won't overwrite currentDict.
+  if (fetching && fetchingLang === currentLang) return;
   fetching = true;
+  fetchingLang = currentLang;
   translating = true;
   translatingListeners.forEach((l) => l(true));
-  base44.functions.invoke("translateUi", { language: currentLang, strings: STRINGS })
+  const targetLang = currentLang;
+  base44.functions.invoke("translateUi", { language: targetLang, strings: STRINGS })
     .then((res) => {
+      // Ignore stale responses from a previous language selection.
+      if (fetchingLang !== targetLang) return;
       const t = res?.data?.translations;
-      if (t && typeof t === "object") {
+      if (t && typeof t === "object" && Object.keys(t).length > 0) {
         currentDict = t;
         const c = readCache();
-        c[currentLang] = t;
+        c[targetLang] = t;
         writeCache(c);
         listeners.forEach((l) => l());
       }
     })
     .catch(() => {})
     .finally(() => {
-      fetching = false;
+      if (fetchingLang === targetLang) {
+        fetching = false;
+        fetchingLang = "";
+      }
       translating = false;
       translatingListeners.forEach((l) => l(false));
     });
@@ -347,10 +360,28 @@ export function useTranslating() {
   return isTranslating;
 }
 
+// One-time cleanup: remove any empty cached translations from previous failed
+// fetches, so those languages get re-fetched instead of permanently stuck on English.
+function purgeEmptyCache() {
+  let changed = false;
+  const c = readCache();
+  for (const lang of Object.keys(c)) {
+    if (!c[lang] || Object.keys(c[lang]).length === 0) { delete c[lang]; changed = true; }
+  }
+  if (changed) writeCache(c);
+  const cc = readCatalogCache();
+  let changed2 = false;
+  for (const lang of Object.keys(cc)) {
+    if (!cc[lang] || Object.keys(cc[lang]).length === 0) { delete cc[lang]; changed2 = true; }
+  }
+  if (changed2) writeCatalogCache(cc);
+}
+
 let initialized = false;
 export function initI18n() {
   if (initialized) return;
   initialized = true;
+  purgeEmptyCache();
   loadLanguage();
   applyLang(getLanguage());
   subscribeLanguage((lang) => applyLang(lang));
@@ -373,6 +404,7 @@ const CATALOG_CACHE_KEY = "hudby_catalog_i18n_cache";
 let catalogDict = {};
 let catalogLang = "";
 let catalogFetching = false;
+let catalogFetchingLang = "";
 const catalogListeners = new Set();
 
 function readCatalogCache() {
@@ -395,26 +427,35 @@ function applyCatalogLang(lang) {
     return;
   }
   const cache = readCatalogCache();
-  if (cache[catalogLang]) {
-    catalogDict = cache[catalogLang];
+  const cached = cache[catalogLang];
+  if (cached && Object.keys(cached).length > 0) {
+    catalogDict = cached;
     catalogListeners.forEach((l) => l());
     return;
   }
-  if (catalogFetching) return;
+  if (catalogFetching && catalogFetchingLang === catalogLang) return;
   catalogFetching = true;
-  base44.functions.invoke("translateUi", { language: catalogLang, strings: getCatalogStrings() })
+  catalogFetchingLang = catalogLang;
+  const targetLang = catalogLang;
+  base44.functions.invoke("translateUi", { language: targetLang, strings: getCatalogStrings() })
     .then((res) => {
+      if (catalogFetchingLang !== targetLang) return;
       const t = res?.data?.translations;
-      if (t && typeof t === "object") {
+      if (t && typeof t === "object" && Object.keys(t).length > 0) {
         catalogDict = t;
         const c = readCatalogCache();
-        c[catalogLang] = t;
+        c[targetLang] = t;
         writeCatalogCache(c);
         catalogListeners.forEach((l) => l());
       }
     })
     .catch(() => {})
-    .finally(() => { catalogFetching = false; });
+    .finally(() => {
+      if (catalogFetchingLang === targetLang) {
+        catalogFetching = false;
+        catalogFetchingLang = "";
+      }
+    });
 }
 
 // Returns a function that translates a connector description string.
