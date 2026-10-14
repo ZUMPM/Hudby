@@ -17,7 +17,7 @@ export default async function(req) {
     const botPage = await base44.asServiceRole.entities.Bot.filter({ id: bot_id }, { limit: 1 });
     const bot = botPage.items?.[0];
     if (!bot) return Response.json({ error: 'Bot not found' }, { status: 404 });
-    if (bot.visibility !== 'public') return Response.json({ error: 'Bot not found' }, { status: 404 });
+    if (bot.visibility !== 'public' || bot.approval_status !== 'approved') return Response.json({ error: 'Bot not found' }, { status: 404 });
     if (bot.user_id === user.id) {
       return Response.json({ error: "You can't vote on your own bot" }, { status: 400 });
     }

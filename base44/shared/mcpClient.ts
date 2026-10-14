@@ -36,6 +36,13 @@ export function isUrlSafe(url: string): boolean {
     const parsed = new URL(url);
     if (!['https:', 'http:'].includes(parsed.protocol)) return false;
     const host = parsed.hostname.toLowerCase();
+    // Block all raw IP addresses in any encoding — prevents SSRF to internal/cloud-metadata endpoints.
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) return false;       // IPv4
+    if (host.includes(':') && /^[0-9a-f:]+$/i.test(host)) return false;  // IPv6
+    if (host.includes(':') && host.includes('.')) return false;  // IPv4-mapped IPv6 (::ffff:127.0.0.1)
+    if (/^\d+$/.test(host)) return false;                         // Decimal IP (e.g. 3232235521)
+    if (/^0x[0-9a-f]+/i.test(host)) return false;                  // Hex IP (e.g. 0x7f.0x0.0x0.0x1)
+    // Block known private/loopback/link-local hosts.
     if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(host)) return false;
     if (host.startsWith('192.168.') || host.startsWith('10.') || host.startsWith('172.')) return false;
     if (host === '169.254.169.254' || host === 'metadata.google.internal') return false;

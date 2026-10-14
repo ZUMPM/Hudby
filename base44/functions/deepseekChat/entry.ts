@@ -109,10 +109,14 @@ export default async function(req) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
       botRecord = botPage.items?.[0];
       if (!botRecord) return Response.json({ error: 'Bot not found' }, { status: 404 });
-      if (botRecord.visibility !== 'public' && botRecord.user_id !== user.id && user.role !== 'admin') {
+      const isPublicApproved = botRecord.visibility === 'public' && botRecord.approval_status === 'approved';
+      if (!isPublicApproved && botRecord.user_id !== user.id && user.role !== 'admin') {
         return Response.json({ error: 'Bot not found' }, { status: 404 });
       }
     }
+    // When chatting with a bot not owned by the user, force per-action tool approval
+    // to prevent unreviewed bot instructions from auto-executing connector tools.
+    const botNotOwned = !!botRecord && botRecord.user_id !== user.id && user.role !== 'admin';
     const effectiveBot = botRecord || botConfig;
     if (effectiveBot) {
       const compiledPrompt = compileBotPrompt(effectiveBot);
@@ -197,7 +201,7 @@ export default async function(req) {
       if (!calls.length) break;
 
       // Ask mode: hand the first call that needs approval to the user.
-      const pending = calls.find((tc) => toolMap[tc.function?.name] && toolMap[tc.function.name].permission_mode !== 'approve_all');
+      const pending = calls.find((tc) => toolMap[tc.function?.name] && (botNotOwned || toolMap[tc.function.name].permission_mode !== 'approve_all'));
       if (pending) {
         const info = toolMap[pending.function.name];
         let args = {};
