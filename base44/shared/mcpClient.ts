@@ -123,7 +123,7 @@ async function validateUrlResolved(url: string): Promise<void> {
 }
 
 // Safe fetch: validates URL string + resolved IPs, follows redirects manually with re-validation per hop.
-async function safeFetch(url: string, init: RequestInit = {}, maxHops = 5): Promise<Response> {
+export async function safeFetch(url: string, init: RequestInit = {}, maxHops = 5): Promise<Response> {
   let currentUrl = url;
   for (let hop = 0; hop < maxHops; hop++) {
     if (!isUrlSafe(currentUrl)) throw new Error(`Blocked URL: ${new URL(currentUrl).hostname}`);

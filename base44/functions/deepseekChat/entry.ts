@@ -8,60 +8,32 @@ import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { HUDBY_IDENTITY } from '../../shared/hudbyIdentity.ts';
-import { isUrlSafe } from '../../shared/mcpClient.ts';
+import { safeFetch } from '../../shared/mcpClient.ts';
 
-// Validate a URL before fetching: https-only, no private/internal hosts, no raw-IP tricks.
-function isFetchUrlSafe(url) {
-  if (!isUrlSafe(url)) return false;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    // Block decimal (e.g. 3232235521) and hex (e.g. 0x7f.0x0.0x0.0x1) IP encodings.
-    if (/^\d+$/.test(host)) return false;
-    if (/^0x[0-9a-f]+/.test(host)) return false;
-    // Block any host that resolves to a bare IP (IPv4 or IPv6).
-    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || /^[0-9a-f:]+$/i.test(host)) return false;
-    // Block IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1) — contains both colons and dots.
-    if (host.includes(':') && host.includes('.')) return false;
-    return true;
-  } catch { return false; }
-}
-
-// Fetch a URL safely: follows redirects manually, re-validating every hop against
-// the SSRF blocklist. Blocks scheme downgrades (https→http) and limits to 5 hops.
+// Fetch a URL safely: https-only, with DNS resolution and IP validation on every hop
+// (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
+// redirects manually and re-validates each hop.
 async function fetchUrlText(url) {
-  let currentUrl = url;
-  for (let hop = 0; hop < 5; hop++) {
-    if (!isFetchUrlSafe(currentUrl)) return null;
-    try {
-      const res = await fetch(currentUrl, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
-      // 3xx redirect — follow manually after re-validating the next hop.
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get('location');
-        if (!location) return null;
-        try { currentUrl = new URL(location, currentUrl).href; } catch { return null; }
-        continue;
-      }
-      if (!res.ok) return null;
-      let html = await res.text();
-      html = html
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
-        .replace(/<footer[\s\S]*?<\/footer>/gi, " ");
-      const text = html
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&nbsp;/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/\s+/g, " ")
-        .trim();
-      return text.slice(0, 3000);
-    } catch { return null; }
-  }
-  return null;
+  if (!url.startsWith('https://')) return null;
+  try {
+    const res = await safeFetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    let html = await res.text();
+    html = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+      .replace(/<footer[\s\S]*?<\/footer>/gi, " ");
+    const text = html
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/\s+/g, " ")
+      .trim();
+    return text.slice(0, 3000);
+  } catch { return null; }
 }
 
 // Appends text to the leading system message (or adds one).
