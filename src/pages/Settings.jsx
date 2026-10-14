@@ -3,13 +3,14 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
-  Plug, Folder,
+  Plug, Folder, KeyRound,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 import ConnectedConnectors from "@/components/settings/ConnectedConnectors";
 import ProjectsPanel from "@/components/settings/ProjectsPanel";
+import ApiKeysPanel from "@/components/settings/ApiKeysPanel";
 import SettingsBillingPanel from "@/components/settings/SettingsBillingPanel";
 import SettingsTransactionHistory from "@/components/settings/SettingsTransactionHistory";
 import DeleteAccountSection from "@/components/settings/DeleteAccountSection";
@@ -136,17 +137,30 @@ export default function Settings() {
           </motion.div>
         </div>
 
-        {/* Projects — webapp/code switcher with pagination */}
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="hudby-surface hudby-border mt-4 rounded-2xl border p-5"
-        >
-          <SectionHeader icon={Folder} title="Projects" subtitle="Your webapps and code projects — click to open" />
-          <div className="mt-4">
-            <ProjectsPanel />
-          </div>
-        </motion.div>
+        {/* Projects + API Keys — side by side */}
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="hudby-surface hudby-border flex flex-col rounded-2xl border p-5"
+          >
+            <SectionHeader icon={Folder} title="Projects" subtitle="Your webapps and code projects — click to open" />
+            <div className="mt-4 min-h-0 flex-1">
+              <ProjectsPanel />
+            </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+            className="hudby-surface hudby-border flex flex-col rounded-2xl border p-5"
+          >
+            <SectionHeader icon={KeyRound} title="API Keys" subtitle="Manage your API keys — delete to revoke" />
+            <div className="mt-4 min-h-0 flex-1">
+              <ApiKeysPanel />
+            </div>
+          </motion.div>
+        </div>
 
         {/* Delete account */}
         <DeleteAccountSection />

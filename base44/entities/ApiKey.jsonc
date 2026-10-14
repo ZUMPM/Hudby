@@ -54,6 +54,7 @@
       "type": "string",
       "enum": [
         "active",
+        "paused",
         "revoked",
         "expired"
       ],
@@ -74,6 +75,21 @@
     "rate_limit_per_minute": {
       "type": "number",
       "description": "Per-key RPM override (0 = use account default)"
+    },
+    "daily_credit_limit": {
+      "type": "number",
+      "default": 0,
+      "description": "Maximum credits (1 credit = $1) this key can spend per day. 0 = unlimited. When the daily usage reaches this limit the key is automatically paused until the next day."
+    },
+    "daily_usage_cents": {
+      "type": "number",
+      "default": 0,
+      "description": "Total credits spent today (in cents) \u2014 resets when daily_usage_date changes"
+    },
+    "daily_usage_date": {
+      "type": "string",
+      "format": "date",
+      "description": "The date for which daily_usage_cents applies. When this doesn't match today, the counter resets."
     },
     "request_count": {
       "type": "number",
