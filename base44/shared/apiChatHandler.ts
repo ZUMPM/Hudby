@@ -23,70 +23,89 @@ function withSystem(messages: any[], extra: string): any[] {
   return [{ role: 'system', content: extra }, ...messages];
 }
 
-// ── Daily credit limit: check before a request ──
-// Returns { blocked, message? }. Resets the counter on a new day and auto-resumes
-// paused keys. When the daily spend reaches daily_credit_limit (in credits = dollars),
-// the key is set to 'paused' and the request is blocked until tomorrow.
-async function checkDailyLimit(base44: any, keyRecord: any): Promise<{ blocked: boolean; message?: string }> {
-  const limit = keyRecord.daily_credit_limit || 0;
-  if (limit <= 0) return { blocked: false };
+// ── Key credit limits: check before a request ──
+// Checks both the daily credit limit (pauses until tomorrow) and the total
+// credit cap (permanently revokes the key). Resets the daily counter on a new
+// day and auto-resumes paused keys.
+async function checkKeyLimits(base44: any, keyRecord: any): Promise<{ blocked: boolean; message?: string }> {
+  const dailyLimit = keyRecord.daily_credit_limit || 0;
+  const totalLimit = keyRecord.total_credit_limit || 0;
 
-  const today = new Date().toISOString().slice(0, 10);
-  const usageDate = keyRecord.daily_usage_date || '';
-
-  // New day — reset counter and auto-resume if paused
-  if (usageDate !== today) {
-    await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, {
-      daily_usage_cents: 0,
-      daily_usage_date: today,
-      status: 'active',
-    });
-    keyRecord.daily_usage_cents = 0;
-    keyRecord.daily_usage_date = today;
-    keyRecord.status = 'active';
-    return { blocked: false };
+  // Total credit cap (lifetime) — revoke when reached
+  if (totalLimit > 0) {
+    const totalUsedCents = keyRecord.total_usage_cents || 0;
+    if (totalUsedCents >= totalLimit * 100) {
+      if (keyRecord.status !== 'revoked') {
+        await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, { status: 'revoked' });
+        keyRecord.status = 'revoked';
+      }
+      return { blocked: true, message: `Total credit cap reached (${totalLimit} credits). This key has been revoked.` };
+    }
   }
 
-  // Same day — check if limit exceeded
-  const usedCents = keyRecord.daily_usage_cents || 0;
-  const limitCents = limit * 100;
-  if (usedCents >= limitCents) {
-    if (keyRecord.status !== 'paused') {
-      await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, { status: 'paused' });
-      keyRecord.status = 'paused';
+  // Daily credit limit — pause until tomorrow
+  if (dailyLimit > 0) {
+    const today = new Date().toISOString().slice(0, 10);
+    const usageDate = keyRecord.daily_usage_date || '';
+
+    if (usageDate !== today) {
+      await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, {
+        daily_usage_cents: 0,
+        daily_usage_date: today,
+        status: 'active',
+      });
+      keyRecord.daily_usage_cents = 0;
+      keyRecord.daily_usage_date = today;
+      keyRecord.status = 'active';
+    } else {
+      const usedCents = keyRecord.daily_usage_cents || 0;
+      if (usedCents >= dailyLimit * 100) {
+        if (keyRecord.status !== 'paused') {
+          await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, { status: 'paused' });
+          keyRecord.status = 'paused';
+        }
+        return { blocked: true, message: `Daily credit limit reached (${dailyLimit} credits/day). This key is paused until tomorrow.` };
+      }
     }
-    return { blocked: true, message: `Daily credit limit reached (${limit} credits/day). This key is paused until tomorrow.` };
   }
 
   return { blocked: false };
 }
 
-// ── Daily credit limit: update after a successful charge ──
-// Adds the charge to the key's daily usage counter and pauses the key if the
-// limit has been reached.
-async function updateDailyUsage(base44: any, keyRecord: any, chargeCents: number): Promise<void> {
-  const limit = keyRecord.daily_credit_limit || 0;
-  if (limit <= 0 || chargeCents <= 0) return;
+// ── Key credit limits: update after a successful charge ──
+// Adds the charge to both the daily and total usage counters, and pauses or
+// revokes the key when a limit is reached.
+async function updateKeyUsage(base44: any, keyRecord: any, chargeCents: number): Promise<void> {
+  const dailyLimit = keyRecord.daily_credit_limit || 0;
+  const totalLimit = keyRecord.total_credit_limit || 0;
+  if ((dailyLimit <= 0 && totalLimit <= 0) || chargeCents <= 0) return;
 
   const today = new Date().toISOString().slice(0, 10);
   const usageDate = keyRecord.daily_usage_date || today;
-  const newUsage = usageDate === today
+  const newDailyUsage = usageDate === today
     ? (keyRecord.daily_usage_cents || 0) + chargeCents
     : chargeCents;
+  const newTotalUsage = (keyRecord.total_usage_cents || 0) + chargeCents;
 
   const update: any = {
-    daily_usage_cents: newUsage,
+    daily_usage_cents: newDailyUsage,
     daily_usage_date: today,
+    total_usage_cents: newTotalUsage,
   };
 
-  if (newUsage >= limit * 100) {
+  if (dailyLimit > 0 && newDailyUsage >= dailyLimit * 100) {
     update.status = 'paused';
     keyRecord.status = 'paused';
   }
+  if (totalLimit > 0 && newTotalUsage >= totalLimit * 100) {
+    update.status = 'revoked';
+    keyRecord.status = 'revoked';
+  }
 
   await base44.asServiceRole.entities.ApiKey.update(keyRecord.id, update);
-  keyRecord.daily_usage_cents = newUsage;
+  keyRecord.daily_usage_cents = newDailyUsage;
   keyRecord.daily_usage_date = today;
+  keyRecord.total_usage_cents = newTotalUsage;
 }
 
 export const API_MODELS = [
@@ -125,7 +144,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     userId = keyRecord.created_by_id;
 
     // ── Daily credit limit check ──
-    const dailyCheck = await checkDailyLimit(base44, keyRecord);
+    const dailyCheck = await checkKeyLimits(base44, keyRecord);
     if (dailyCheck.blocked) {
       return Response.json({ type: 'error', error: { type: 'rate_limit_error', message: dailyCheck.message } }, { status: 429 });
     }
@@ -250,7 +269,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
     // ── Daily credit limit: update usage counter ──
-    await updateDailyUsage(base44, keyRecord, dailyChargeCents);
+    await updateKeyUsage(base44, keyRecord, dailyChargeCents);
 
     // ── Log ──
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -309,7 +328,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     userId = keyRecord.created_by_id;
 
     // ── Daily credit limit check ──
-    const dailyCheck = await checkDailyLimit(base44, keyRecord);
+    const dailyCheck = await checkKeyLimits(base44, keyRecord);
     if (dailyCheck.blocked) {
       return Response.json({ error: dailyCheck.message, code: 'daily_limit_exceeded' }, { status: 429 });
     }
@@ -417,7 +436,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
     // ── Daily credit limit: update usage counter ──
-    await updateDailyUsage(base44, keyRecord, dailyChargeCents);
+    await updateKeyUsage(base44, keyRecord, dailyChargeCents);
 
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     await base44.asServiceRole.entities.ApiRequest.create({

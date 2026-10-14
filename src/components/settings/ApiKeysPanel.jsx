@@ -14,7 +14,7 @@ export default function ApiKeysPanel() {
     try {
       const page = await base44.entities.ApiKey.filter(
         {},
-        { sort: "-created_date", limit: 8, fields: ["name", "key_prefix", "status", "model", "daily_credit_limit", "daily_usage_cents", "daily_usage_date"] }
+        { sort: "-created_date", limit: 8, fields: ["name", "key_prefix", "status", "model", "daily_credit_limit", "daily_usage_cents", "daily_usage_date", "total_credit_limit", "total_usage_cents"] }
       );
       setKeys(page.items || []);
     } catch { setKeys([]); }

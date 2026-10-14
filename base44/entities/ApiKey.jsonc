@@ -79,17 +79,27 @@
     "daily_credit_limit": {
       "type": "number",
       "default": 0,
-      "description": "Maximum credits (1 credit = $1) this key can spend per day. 0 = unlimited. When the daily usage reaches this limit the key is automatically paused until the next day."
+      "description": "Maximum credits (1 credit = $1) this key can spend per day. 0 = unlimited. When reached, the key is paused until the next day."
     },
     "daily_usage_cents": {
       "type": "number",
       "default": 0,
-      "description": "Total credits spent today (in cents) \u2014 resets when daily_usage_date changes"
+      "description": "Credits spent today (in cents) \u2014 resets when daily_usage_date changes"
     },
     "daily_usage_date": {
       "type": "string",
       "format": "date",
-      "description": "The date for which daily_usage_cents applies. When this doesn't match today, the counter resets."
+      "description": "The date for which daily_usage_cents applies"
+    },
+    "total_credit_limit": {
+      "type": "number",
+      "default": 0,
+      "description": "Maximum total credits (1 credit = $1) this key can ever spend. 0 = unlimited. When reached, the key is permanently revoked."
+    },
+    "total_usage_cents": {
+      "type": "number",
+      "default": 0,
+      "description": "Total credits spent over the key's lifetime (in cents)"
     },
     "request_count": {
       "type": "number",
