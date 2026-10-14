@@ -21,7 +21,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`hudby-border hudby-surface-2 hudby-text flex w-full items-center rounded-lg border text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)] ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13.5px]"}`}
+        className={`settings-divider hudby-surface-2 hudby-text flex w-full items-center rounded-xl border text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)] ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}
       >
         <Globe size={compact ? 14 : 16} className="hudby-muted shrink-0" />
         <span className={`truncate ${compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>

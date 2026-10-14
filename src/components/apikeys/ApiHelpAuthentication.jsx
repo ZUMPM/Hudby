@@ -1,8 +1,8 @@
 export default function ApiHelpAuthentication() {
   return (
     <div>
-      <div className="hudby-muted mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em]">Authentication · use either header</div>
-      <div className="hudby-surface-2 space-y-2 rounded-lg px-2.5 py-2">
+      <div className="hudby-muted mb-1.5 text-[11.5px] font-medium">Authentication · use either header</div>
+      <div className="hudby-surface-2 settings-divider space-y-2 rounded-xl border px-3 py-2.5">
         {[
           ["OpenAI", "Authorization: Bearer hudby_live_..."],
           ["Anthropic", "x-api-key: hudby_live_..."],

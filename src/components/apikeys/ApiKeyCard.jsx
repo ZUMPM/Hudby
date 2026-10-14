@@ -8,11 +8,11 @@ export default function ApiKeyCard({ k, onDelete, deleting }) {
   const hasTotal = (k.total_credit_limit || 0) > 0;
   return (
     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}
-      className="min-w-0 rounded-lg border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] px-3 py-2 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
+      className="min-w-0 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] px-3 py-2 transition-colors duration-300 hover:border-[rgb(var(--hudby-border-rgb))] hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h3 className="hudby-text-bright truncate text-[12.5px] font-semibold" title={k.name}>{k.name}</h3>
+            <h3 className="hudby-text-bright truncate text-[13px] font-semibold" title={k.name}>{k.name}</h3>
             <ApiKeyStatus status={k.status} />
           </div>
           <div className="hudby-muted mt-0.5 flex min-w-0 items-center gap-2 text-[11px]">

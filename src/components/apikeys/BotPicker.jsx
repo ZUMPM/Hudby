@@ -64,12 +64,12 @@ export default function BotPicker({ value, onChange }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="hudby-border hudby-surface-2 hudby-text flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+        className="settings-divider hudby-surface-2 hudby-text flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)]"
       >
         {selectedBot ? (
           <>
             <BotAvatar image_url={selectedBot.image_url} name={selectedBot.name} size={24} />
-            <span className="flex-1 truncate text-[13.5px] font-medium">{selectedBot.name}</span>
+            <span className="flex-1 truncate text-[13px] font-medium">{selectedBot.name}</span>
             <span
               onClick={(e) => { e.stopPropagation(); onChange(null); }}
               className="hudby-muted hover:text-[rgb(var(--hudby-danger-rgb))] flex h-5 w-5 items-center justify-center rounded"
@@ -80,7 +80,7 @@ export default function BotPicker({ value, onChange }) {
         ) : (
           <>
             <BotIcon size={16} className="hudby-muted" />
-            <span className="hudby-muted flex-1 text-[13.5px]">Optional — attach a bot to this key</span>
+            <span className="hudby-muted flex-1 text-[13px]">Optional — attach a bot to this key</span>
           </>
         )}
       </button>
