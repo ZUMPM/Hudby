@@ -23,7 +23,7 @@ export default function ApiKeyCard({ k, onDelete, deleting }) {
           </div>
         </div>
         <button type="button" onClick={() => onDelete(k)} disabled={deleting === k.id} aria-label={`Delete ${k.name}`} title="Delete key"
-          className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)] hover:text-[rgb(var(--hudby-danger-rgb))] disabled:opacity-50">
+          className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[rgb(var(--hudby-danger-rgb)/0.1)] hover:text-[rgb(var(--hudby-danger-rgb))] disabled:opacity-50">
           {deleting === k.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
         </button>
       </div>

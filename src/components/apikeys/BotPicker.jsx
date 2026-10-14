@@ -139,7 +139,7 @@ export default function BotPicker({ value, onChange }) {
                   <button
                     key={b.id}
                     onClick={() => { onChange({ id: b.id, name: b.name }); setOpen(false); }}
-                    className="api-divider flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+                    className="api-divider flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[rgb(var(--hudby-accent-rgb)/0.04)]"
                   >
                     <BotAvatar image_url={b.image_url} name={b.name} size={28} />
                     <div className="min-w-0 flex-1">

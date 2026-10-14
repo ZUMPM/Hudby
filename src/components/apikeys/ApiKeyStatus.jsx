@@ -9,7 +9,7 @@ export default function ApiKeyStatus({ status }) {
   const state = STATUS[status] || STATUS.active;
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-      style={{ color: `rgb(var(${state.tone}))`, background: `rgba(var(${state.tone}),0.1)` }}>
+      style={{ color: `rgb(var(${state.tone}))`, background: `rgb(var(${state.tone}) / 0.1)` }}>
       <span className="h-1 w-1 rounded-full bg-current" />{state.label}
     </span>
   );

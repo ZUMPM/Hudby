@@ -13,7 +13,7 @@ export default function ApiKeyFormFields({ name, setName, model, setModel, bot, 
       <ApiKeyFormSection label="Key name">
         <input autoFocus value={name} onChange={event => setName(event.target.value)} onKeyDown={event => event.key === "Enter" && onCreate()}
           aria-label="Key name" placeholder="e.g. Production, Testing, n8n"
-          className="hudby-text api-soft-inset w-full rounded-xl border px-3.5 py-2.5 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none" />
+          className="hudby-text api-soft-inset w-full rounded-xl border px-3.5 py-2.5 text-[13px] placeholder:text-[rgb(var(--hudby-muted-rgb)/0.5)] focus:outline-none" />
       </ApiKeyFormSection>
       <ApiKeyFormSection label="Model"><ApiKeyModelPicker value={model} onChange={setModel} /></ApiKeyFormSection>
       <div className="api-divider border-t pt-4">

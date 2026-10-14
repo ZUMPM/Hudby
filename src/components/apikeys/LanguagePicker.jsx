@@ -42,7 +42,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
                   <button
                     key={l.code}
                     onClick={() => { onChange(l.code === "auto" ? "" : l.label); setOpen(false); }}
-                    className="api-divider flex w-full items-center justify-between border-b px-3 py-2.5 text-left text-[13px] transition-colors last:border-0 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
+                    className="api-divider flex w-full items-center justify-between border-b px-3 py-2.5 text-left text-[13px] transition-colors last:border-0 hover:bg-[rgb(var(--hudby-accent-rgb)/0.04)]"
                     style={{ color: isSelected ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-text-rgb))", fontWeight: isSelected ? 600 : 400 }}
                   >
                     {l.label}
