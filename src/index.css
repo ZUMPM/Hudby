@@ -289,3 +289,23 @@
   background: rgb(var(--hudby-surface-3-rgb));
   border: 1px solid rgb(var(--hudby-border-rgb));
 }
+
+/* Settings billing and account actions: quiet surfaces, compact controls. */
+.settings-card { background: rgb(var(--hudby-surface-rgb)); border: 1px solid rgba(var(--hudby-border-rgb), 0.7); }
+.settings-divider { border-color: rgba(var(--hudby-border-rgb), 0.7); }
+.settings-accent-icon { background: rgba(var(--hudby-accent-rgb), 0.09); color: rgb(var(--hudby-accent-rgb)); }
+.settings-accent-text { color: rgb(var(--hudby-accent-rgb)); }
+.settings-danger-icon { background: rgba(var(--hudby-danger-rgb), 0.08); color: rgb(var(--hudby-danger-rgb)); }
+.settings-inset { background: rgb(var(--hudby-surface-2-rgb)); }
+.settings-action, .settings-danger-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+  border-radius: 10px; border: 1px solid rgba(var(--hudby-border-rgb), 0.7);
+  background: rgb(var(--hudby-surface-2-rgb)); color: rgb(var(--hudby-text-rgb)); font-weight: 600;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.settings-action:hover { background: rgb(var(--hudby-surface-3-rgb)); }
+.settings-danger-action { background: rgba(var(--hudby-danger-rgb), 0.08); border-color: rgba(var(--hudby-danger-rgb), 0.16); color: rgb(var(--hudby-danger-rgb)); }
+.settings-danger-action:hover { background: rgba(var(--hudby-danger-rgb), 0.14); border-color: rgba(var(--hudby-danger-rgb), 0.28); }
+.settings-action:focus-visible, .settings-danger-action:focus-visible { outline: 2px solid rgb(var(--hudby-accent-rgb)); outline-offset: 3px; }
+.settings-action:disabled, .settings-danger-action:disabled { opacity: 0.4; cursor: default; }
+.settings-warning-note { background: rgba(var(--hudby-warning-rgb), 0.08); color: rgb(var(--hudby-warning-rgb)); }

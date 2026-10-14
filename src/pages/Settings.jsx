@@ -2,18 +2,18 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
-  Wallet, ArrowUpRight, AlertCircle, Receipt, TrendingDown, Sparkles, Link as LinkIcon,
-  Trash2, Loader2, Check, XCircle, Mail, ShieldCheck, Plug, Folder,
+  Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
+  Plug, Folder,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 import ConnectedConnectors from "@/components/settings/ConnectedConnectors";
 import ProjectsPanel from "@/components/settings/ProjectsPanel";
+import SettingsBillingPanel from "@/components/settings/SettingsBillingPanel";
+import SettingsTransactionHistory from "@/components/settings/SettingsTransactionHistory";
+import DeleteAccountSection from "@/components/settings/DeleteAccountSection";
 import { useT } from "@/lib/i18n";
-
-const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
-const WHOP_SETTINGS_URL = "https://whop.com/@me/settings/";
 
 export default function Settings() {
   const t = useT();
@@ -105,65 +105,11 @@ export default function Settings() {
           </motion.div>
         )}
 
-        {/* Billing & Purchases */}
-        <motion.div
-          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="hudby-surface hudby-border mt-4 rounded-2xl border p-5"
-        >
-          <SectionHeader icon={Receipt} title={t("settings.billingPurchases")} subtitle={t("settings.billingDesc")} />
-
-          {/* Action buttons */}
-          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <a
-              href={WHOP_BILLING_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hudby-glass-btn group flex items-center justify-center gap-1.5 py-2.5 text-[13px]"
-            >
-              <Receipt size={14} /> View Billing & Invoices
-              <ArrowUpRight size={14} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </a>
-            <a
-              href={WHOP_BILLING_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hudby-glass-btn-ghost flex items-center justify-center gap-1.5 py-2.5 text-[13px]"
-            >
-              <XCircle size={14} /> Cancel Subscriptions
-            </a>
-          </div>
-
-          {/* Info notes — subtle gradient cards like connector page banners */}
-          <div className="mt-4 space-y-2.5">
-            <div
-              className="flex items-start gap-2.5 rounded-xl border p-3.5"
-              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.06), rgba(var(--hudby-accent-deep-rgb),0.02))" }}
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
-                <Mail size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-              </div>
-              <p className="hudby-muted pt-0.5 text-[11.5px] leading-relaxed">
-                Whop may contact you for billing-related notifications. To stop receiving these, turn them off inside your{" "}
-                <a href={WHOP_SETTINGS_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
-                  Whop account settings
-                </a>
-                .
-              </p>
-            </div>
-            <div
-              className="flex items-start gap-2.5 rounded-xl border p-3.5"
-              style={{ borderColor: "rgba(var(--hudby-success-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-success-rgb),0.06), rgba(var(--hudby-success-rgb),0.02))" }}
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-success-rgb),0.12)" }}>
-                <ShieldCheck size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-              </div>
-              <p className="hudby-muted pt-0.5 text-[11.5px] leading-relaxed">
-                You will only ever receive login authentication emails from us, and messages on Whop. No other email communications exist — beyond these, no replies.
-              </p>
-            </div>
-          </div>
-        </motion.div>
+        {/* Billing management and transaction history */}
+        <div className="mt-4 grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
+          <SettingsBillingPanel />
+          <SettingsTransactionHistory />
+        </div>
 
         {/* Documentation | Connectors — side by side */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -223,147 +169,6 @@ function SectionHeader({ icon: Icon, title, subtitle }) {
         <p className="hudby-muted text-[12px]">{subtitle}</p>
       </div>
     </div>
-  );
-}
-
-function DeleteAccountSection() {
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [done, setDone] = useState(false);
-  const [checkingSubs, setCheckingSubs] = useState(false);
-  const [subscriptions, setSubscriptions] = useState(null);
-  const [confirmText, setConfirmText] = useState("");
-  const [error, setError] = useState(null);
-
-  const openConfirm = async () => {
-    setShowConfirm(true);
-    setConfirmText("");
-    setError(null);
-    setCheckingSubs(true);
-    try {
-      const res = await base44.functions.invoke("adminAction", { action: "self_check_subscriptions" });
-      setSubscriptions(res.data || { has_active_subscriptions: false, subscriptions: [] });
-    } catch {
-      setSubscriptions({ has_active_subscriptions: false, subscriptions: [] });
-    } finally { setCheckingSubs(false); }
-  };
-
-  const handleDelete = async () => {
-    if (confirmText !== "DELETE") return;
-    setDeleting(true);
-    setError(null);
-    try {
-      await base44.functions.invoke("adminAction", { action: "self_delete_data" });
-      setDone(true);
-      setTimeout(() => {
-        base44.auth.logout();
-        window.location.href = "/";
-      }, 2000);
-    } catch (e) {
-      setError(e?.response?.data?.error || e?.message || "Failed to delete account");
-      setDeleting(false);
-    }
-  };
-
-  if (done) {
-    return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-        className="hudby-surface hudby-border mt-4 rounded-2xl border p-6 text-center">
-        <Check size={28} className="mx-auto mb-2" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-        <h3 className="hudby-text-bright text-[15px] font-semibold">Your data has been deleted</h3>
-        <p className="hudby-muted mt-1 text-[13px]">Redirecting...</p>
-      </motion.div>
-    );
-  }
-
-  const canDelete = confirmText === "DELETE" && !checkingSubs;
-
-  return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-      className="mt-4 rounded-2xl border p-5"
-      style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-danger-rgb),0.05), rgba(var(--hudby-danger-rgb),0.01))" }}>
-      <div className="flex items-center gap-2.5">
-        <div
-          className="flex h-9 w-9 items-center justify-center rounded-xl"
-          style={{ background: "linear-gradient(135deg, rgba(var(--hudby-danger-rgb),0.15), rgba(var(--hudby-danger-rgb),0.06))" }}
-        >
-          <Trash2 size={16} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
-        </div>
-        <div>
-          <h3 className="hudby-text-bright text-[15px] font-semibold">Delete Account</h3>
-          <p className="hudby-muted text-[12px]">Permanently remove all your personal data from Hudby</p>
-        </div>
-      </div>
-      <p className="hudby-muted mt-3.5 text-[13px] leading-relaxed">
-        This deletes everything — your conversations, generated code, bots, API keys, and connector connections are permanently removed.
-        We retain a record of usage and your registered email for compliance, but all sensitive data is removed from our platform.
-        This action cannot be undone.
-      </p>
-      {showConfirm ? (
-        <div className="mt-4 space-y-4">
-          {checkingSubs ? (
-            <div className="flex items-center gap-2 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
-              <Loader2 size={14} className="animate-spin hudby-muted" />
-              <span className="hudby-muted text-[12.5px]">Checking for active subscriptions...</span>
-            </div>
-          ) : subscriptions?.has_active_subscriptions ? (
-            <div className="rounded-lg border p-3.5" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.4)", background: "rgba(var(--hudby-warning-rgb),0.06)" }}>
-              <div className="flex items-center gap-2 mb-1.5">
-                <AlertCircle size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
-                <span className="text-[13px] font-semibold" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>Cancel your subscription first</span>
-              </div>
-              <p className="hudby-muted text-[12px] leading-relaxed">
-                You have an active recurring subscription. Deleting your account does not automatically cancel billing.
-                Please cancel your subscription in the Whop billing portal before proceeding, otherwise you may continue
-                to be charged. This is not a refund — you must cancel separately.
-              </p>
-              <a href={WHOP_BILLING_URL} target="_blank" rel="noopener noreferrer"
-                className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors"
-                style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.4)", color: "rgb(var(--hudby-warning-rgb))" }}>
-                <ArrowUpRight size={13} /> Open Whop billing portal
-              </a>
-            </div>
-          ) : null}
-
-          <div>
-            <p className="hudby-muted text-[12.5px] mb-2">
-              To confirm, type <span className="hudby-text-bright font-mono font-semibold">DELETE</span> below:
-            </p>
-            <input
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              placeholder="DELETE"
-              className="hudby-border hudby-surface-2 hudby-text-bright w-full rounded-lg border bg-transparent px-3 py-2.5 text-[14px] font-mono outline-none placeholder:hudby-muted"
-              autoFocus
-            />
-          </div>
-
-          {error && (
-            <div className="rounded-lg p-2.5 text-[12.5px]" style={{ background: "rgba(var(--hudby-danger-rgb),0.08)", color: "rgb(var(--hudby-danger-rgb))" }}>
-              {error}
-            </div>
-          )}
-
-          <div className="flex items-center gap-3">
-            <button onClick={handleDelete} disabled={!canDelete || deleting}
-              className="flex items-center gap-2 rounded-lg bg-[rgb(var(--hudby-danger-rgb))] px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">
-              {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-              Delete my account
-            </button>
-            <button onClick={() => { setShowConfirm(false); setConfirmText(""); setSubscriptions(null); }}
-              className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button onClick={openConfirm}
-          className="mt-4 flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium transition-colors"
-          style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.4)", color: "rgb(var(--hudby-danger-rgb))" }}>
-          <Trash2 size={14} /> Delete my account
-        </button>
-      )}
-    </motion.div>
   );
 }
 

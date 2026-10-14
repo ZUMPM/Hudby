@@ -3,13 +3,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, Loader2, Check, X, Sparkles, Calendar,
-  Info, Download, FileText, XCircle, Gift, RefreshCw, ChevronLeft, ChevronRight,
+  Info, Gift, RefreshCw,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import TransactionHistory from "@/components/billing/TransactionHistory";
+import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
 import { useT } from "@/lib/i18n";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
-const WHOP_BILLING_URL = "https://whop.com/@me/settings/orders/";
 const TX_PAGE_SIZE = 20;
 
 export default function Billing() {
@@ -127,24 +128,7 @@ export default function Billing() {
     setPageLoading(false);
   };
 
-  const exportCSV = () => {
-    const headers = ["Date", "Type", "Description", "Amount (credits)", "Status"];
-    const rows = transactions.map(tx => [
-      tx.created_date ? new Date(tx.created_date).toISOString() : "",
-      tx.type || "",
-      tx.description || "",
-      ((tx.amount || 0) / 100).toFixed(4),
-      tx.status || "",
-    ]);
-    const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `hudby-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportCSV = () => exportTransactionCSV(transactions);
 
   if (loading) return <BillingSkeleton />;
 
@@ -305,95 +289,7 @@ export default function Billing() {
 
           {/* The purchase panel determines the desktop row height. */}
           <div className="relative min-w-0">
-          <div className="hudby-surface hudby-border flex h-[560px] min-h-0 flex-col overflow-hidden rounded-xl border p-4 lg:absolute lg:inset-0 lg:h-auto">
-            {/* Header with buttons */}
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="hudby-text-bright text-[14px] font-semibold">{t("billing.transactionHistory")}</h3>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={exportCSV}
-                  disabled={!transactions.length}
-                  className="hudby-glass-btn-ghost flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] disabled:opacity-40"
-                  title="Export transactions as CSV"
-                >
-                  <Download size={12} /> Export
-                </button>
-                <a
-                  href={WHOP_BILLING_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hudby-glass-btn-ghost flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px]"
-                  title="View your Whop receipts"
-                >
-                  <FileText size={12} /> Receipts
-                </a>
-              </div>
-            </div>
-
-            {/* Scrollable transaction list */}
-            <div className="hudby-scroll mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
-              {transactions.length ? (
-                <div className="space-y-0.5">
-                  {transactions.map((tx) => (
-                    <div key={tx.id} className="hudby-border flex items-center justify-between border-b py-2.5 last:border-0">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-7 w-7 items-center justify-center rounded-lg"
-                          style={{ background: (tx.amount || 0) >= 0 ? "rgba(var(--hudby-success-rgb),0.1)" : "rgba(var(--hudby-accent-rgb),0.08)" }}>
-                          <Wallet size={12} style={{ color: (tx.amount || 0) >= 0 ? "rgb(var(--hudby-success-rgb))" : "rgb(var(--hudby-accent-rgb))" }} />
-                        </div>
-                        <div>
-                          <div className="hudby-text text-[12.5px] font-medium capitalize">{(tx.type || "").replace(/_/g, " ")}</div>
-                          <div className="hudby-muted text-[11px]">{formatDate(tx.created_date)}</div>
-                        </div>
-                      </div>
-                      <div className={`hudby-mono text-[13px] font-medium ${(tx.amount || 0) >= 0 ? "text-[rgb(var(--hudby-success-rgb))]" : "hudby-text"}`}>
-                        {(tx.amount || 0) >= 0 ? "+" : "-"}{fmtCredits(Math.abs(tx.amount || 0) / 100)} cr
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <div className="hudby-muted mb-2 flex h-10 w-10 items-center justify-center rounded-full hudby-surface-3">
-                    <Wallet size={18} />
-                  </div>
-                  <p className="hudby-text text-[13px] font-medium">{t("billing.noTransactions")}</p>
-                  <p className="hudby-muted mt-0.5 text-[12px]">{t("billing.noTransactionsDesc")}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Page navigation + cancel subscriptions */}
-            <div className="hudby-border mt-3 border-t pt-3">
-              <div className="mb-2 flex items-center justify-between">
-                <button
-                  onClick={() => goToPage(txPage - 1)}
-                  disabled={txPage === 0 || pageLoading}
-                  className="hudby-glass-btn-ghost flex items-center gap-1 px-3 py-1.5 text-[12px] disabled:opacity-30"
-                >
-                  <ChevronLeft size={13} /> Prev
-                </button>
-                <span className="hudby-muted text-[11.5px] font-medium">
-                  {pageLoading ? "Loading…" : `Page ${txPage + 1}`}
-                </span>
-                <button
-                  onClick={() => goToPage(txPage + 1)}
-                  disabled={!hasMore || pageLoading}
-                  className="hudby-glass-btn-ghost flex items-center gap-1 px-3 py-1.5 text-[12px] disabled:opacity-30"
-                >
-                  Next <ChevronRight size={13} />
-                </button>
-              </div>
-              <a
-                href={WHOP_BILLING_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hudby-muted hover:text-[rgb(var(--hudby-danger-rgb))] flex w-full items-center justify-center gap-1.5 py-1.5 text-[12px] transition-colors"
-              >
-                <XCircle size={13} /> Cancel subscriptions
-              </a>
-            </div>
-          </div>
+            <TransactionHistory transactions={transactions} txPage={txPage} pageLoading={pageLoading} hasMore={hasMore} goToPage={goToPage} onExport={exportCSV} className="h-[560px] lg:absolute lg:inset-0 lg:h-auto" />
           </div>
         </div>
 
@@ -474,18 +370,4 @@ function BillingSkeleton() {
       </div>
     </div>
   );
-}
-
-function formatDate(d) {
-  if (!d) return "—";
-  const date = new Date(d);
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " · " +
-    date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-}
-
-function fmtCredits(c) {
-  const a = Math.abs(c);
-  if (a >= 1) return c.toFixed(2);
-  if (a >= 0.01) return c.toFixed(4);
-  return c.toFixed(6);
 }
