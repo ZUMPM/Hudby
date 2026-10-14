@@ -240,26 +240,26 @@ export default async function(req) {
           if (await isAlreadyProcessed(base44, `refund_${paymentId}`)) {
             return Response.json({ received: true, type, already_processed: true });
           }
-          const walletPage = await base44.asServiceRole.entities.Wallet.filter(
+          const wallet = await getOrCreateWallet(base44, userId);
+          // Deduct atomically via $inc so a concurrent usage deduction or top-up
+          // landing between read and write can't be overwritten by the stale refund value.
+          // We cannot cap at the current balance atomically, so we deduct the full refund
+          // amount; a negative balance is acceptable and self-corrects on the next top-up.
+          const deduct = refundAmountCents;
+          await base44.asServiceRole.entities.Wallet.updateMany(
             { user_id: userId },
-            { limit: 1 }
+            { $inc: { balance: -deduct } },
           );
-          const wallet = walletPage.items?.[0];
-          if (wallet) {
-            const deduct = Math.min(refundAmountCents, wallet.balance);
-            const newBalance = wallet.balance - deduct;
-            await base44.asServiceRole.entities.Wallet.update(wallet.id, { balance: newBalance });
-            await base44.asServiceRole.entities.Transaction.create({
-              user_id: userId,
-              amount: -deduct,
-              type: 'refund',
-              status: 'completed',
-              description: `Whop refund — ${paymentId}`,
-              provider: 'whop',
-              reference: `refund_${paymentId}`,
-              balance_after: newBalance,
-            });
-          }
+          await base44.asServiceRole.entities.Transaction.create({
+            user_id: userId,
+            amount: -deduct,
+            type: 'refund',
+            status: 'completed',
+            description: `Whop refund — ${paymentId}`,
+            provider: 'whop',
+            reference: `refund_${paymentId}`,
+            balance_after: (wallet.balance || 0) - deduct,
+          });
         }
         console.log('[whopWebhook] refund.created', { paymentId, userId });
         return Response.json({ received: true, type });
