@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, Loader2, Check, X, Sparkles, Calendar,
-  Info, Download, FileText, XCircle, Gift, RefreshCw, ChevronDown,
+  Info, Download, FileText, XCircle, Gift, RefreshCw, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useT } from "@/lib/i18n";
@@ -23,9 +23,10 @@ export default function Billing() {
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
-  const [txCursor, setTxCursor] = useState(null);
+  const [txPage, setTxPage] = useState(0);
+  const [txCursors, setTxCursors] = useState([null]);
   const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [pageLoading, setPageLoading] = useState(false);
   const [amount, setAmount] = useState("10");
   const [frequency, setFrequency] = useState("one_time");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -42,7 +43,8 @@ export default function Billing() {
       ]);
       setWallet(walletPage.items?.[0] || null);
       setTransactions(txnsPage.items || []);
-      setTxCursor(txnsPage.next_cursor || null);
+      setTxPage(0);
+      setTxCursors([null, txnsPage.next_cursor || null]);
       setHasMore(!!txnsPage.has_more);
     } finally { setLoading(false); }
   }, []);
@@ -101,18 +103,28 @@ export default function Billing() {
     } finally { setCheckoutLoading(false); }
   };
 
-  const loadMore = async () => {
-    if (!txCursor || loadingMore) return;
-    setLoadingMore(true);
+  const goToPage = async (pageIndex) => {
+    if (pageLoading || pageIndex < 0) return;
+    if (pageIndex > 0 && !txCursors[pageIndex]) return;
+    setPageLoading(true);
     try {
+      const cursor = txCursors[pageIndex];
       const page = await base44.entities.Transaction.filter(
-        {}, { sort: "-created_date", limit: TX_PAGE_SIZE, cursor: txCursor }
+        {}, { sort: "-created_date", limit: TX_PAGE_SIZE, cursor }
       );
-      setTransactions(prev => [...prev, ...(page.items || [])]);
-      setTxCursor(page.next_cursor || null);
+      setTransactions(page.items || []);
+      setTxPage(pageIndex);
       setHasMore(!!page.has_more);
+      if (page.next_cursor) {
+        setTxCursors(prev => {
+          const next = [...prev];
+          while (next.length <= pageIndex + 1) next.push(null);
+          next[pageIndex + 1] = page.next_cursor;
+          return next;
+        });
+      }
     } catch {}
-    setLoadingMore(false);
+    setPageLoading(false);
   };
 
   const exportCSV = () => {
@@ -291,8 +303,8 @@ export default function Billing() {
             )}
           </div>
 
-          {/* Transaction history panel — same height, scrollable */}
-          <div className="hudby-surface hudby-border flex h-full min-h-[420px] flex-col rounded-xl border p-4">
+          {/* Transaction history panel — capped height, scrollable */}
+          <div className="hudby-surface hudby-border flex max-h-[560px] flex-col rounded-xl border p-4">
             {/* Header with buttons */}
             <div className="flex items-center justify-between gap-2">
               <h3 className="hudby-text-bright text-[14px] font-semibold">{t("billing.transactionHistory")}</h3>
@@ -350,18 +362,27 @@ export default function Billing() {
               )}
             </div>
 
-            {/* Load more + cancel subscriptions */}
+            {/* Page navigation + cancel subscriptions */}
             <div className="hudby-border mt-3 border-t pt-3">
-              {hasMore && (
+              <div className="mb-2 flex items-center justify-between">
                 <button
-                  onClick={loadMore}
-                  disabled={loadingMore}
-                  className="hudby-glass-btn-ghost mb-2 flex w-full items-center justify-center gap-1.5 py-2 text-[12px]"
+                  onClick={() => goToPage(txPage - 1)}
+                  disabled={txPage === 0 || pageLoading}
+                  className="hudby-glass-btn-ghost flex items-center gap-1 px-3 py-1.5 text-[12px] disabled:opacity-30"
                 >
-                  {loadingMore ? <Loader2 size={13} className="animate-spin" /> : <ChevronDown size={13} />}
-                  {loadingMore ? "Loading..." : "Load more"}
+                  <ChevronLeft size={13} /> Prev
                 </button>
-              )}
+                <span className="hudby-muted text-[11.5px] font-medium">
+                  {pageLoading ? "Loading…" : `Page ${txPage + 1}`}
+                </span>
+                <button
+                  onClick={() => goToPage(txPage + 1)}
+                  disabled={!hasMore || pageLoading}
+                  className="hudby-glass-btn-ghost flex items-center gap-1 px-3 py-1.5 text-[12px] disabled:opacity-30"
+                >
+                  Next <ChevronRight size={13} />
+                </button>
+              </div>
               <a
                 href={WHOP_BILLING_URL}
                 target="_blank"
