@@ -134,11 +134,16 @@ export default function Settings() {
             </a>
           </div>
 
-          {/* Info notes */}
+          {/* Info notes — subtle gradient cards like connector page banners */}
           <div className="mt-4 space-y-2.5">
-            <div className="flex items-start gap-2.5 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
-              <Mail size={14} className="mt-0.5 shrink-0 hudby-muted" />
-              <p className="hudby-muted text-[11.5px] leading-relaxed">
+            <div
+              className="flex items-start gap-2.5 rounded-xl border p-3.5"
+              style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.06), rgba(var(--hudby-accent-deep-rgb),0.02))" }}
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
+                <Mail size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              </div>
+              <p className="hudby-muted pt-0.5 text-[11.5px] leading-relaxed">
                 Whop may contact you for billing-related notifications. To stop receiving these, turn them off inside your{" "}
                 <a href={WHOP_SETTINGS_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
                   Whop account settings
@@ -146,9 +151,14 @@ export default function Settings() {
                 .
               </p>
             </div>
-            <div className="flex items-start gap-2.5 rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)" }}>
-              <ShieldCheck size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-              <p className="hudby-muted text-[11.5px] leading-relaxed">
+            <div
+              className="flex items-start gap-2.5 rounded-xl border p-3.5"
+              style={{ borderColor: "rgba(var(--hudby-success-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-success-rgb),0.06), rgba(var(--hudby-success-rgb),0.02))" }}
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-success-rgb),0.12)" }}>
+                <ShieldCheck size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+              </div>
+              <p className="hudby-muted pt-0.5 text-[11.5px] leading-relaxed">
                 You will only ever receive login authentication emails from us, and messages on Whop. No other email communications exist — beyond these, no replies.
               </p>
             </div>
@@ -271,9 +281,20 @@ function DeleteAccountSection() {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
       className="mt-4 rounded-2xl border p-5"
-      style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.25)", background: "rgba(var(--hudby-danger-rgb),0.04)" }}>
-      <SectionHeader icon={Trash2} title="Delete Account" subtitle="Permanently remove all your personal data from Hudby" />
-      <p className="hudby-muted mt-3 text-[13px] leading-relaxed">
+      style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.2)", background: "linear-gradient(135deg, rgba(var(--hudby-danger-rgb),0.05), rgba(var(--hudby-danger-rgb),0.01))" }}>
+      <div className="flex items-center gap-2.5">
+        <div
+          className="flex h-9 w-9 items-center justify-center rounded-xl"
+          style={{ background: "linear-gradient(135deg, rgba(var(--hudby-danger-rgb),0.15), rgba(var(--hudby-danger-rgb),0.06))" }}
+        >
+          <Trash2 size={16} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+        </div>
+        <div>
+          <h3 className="hudby-text-bright text-[15px] font-semibold">Delete Account</h3>
+          <p className="hudby-muted text-[12px]">Permanently remove all your personal data from Hudby</p>
+        </div>
+      </div>
+      <p className="hudby-muted mt-3.5 text-[13px] leading-relaxed">
         This deletes everything — your conversations, generated code, bots, API keys, and connector connections are permanently removed.
         We retain a record of usage and your registered email for compliance, but all sensitive data is removed from our platform.
         This action cannot be undone.
