@@ -143,12 +143,23 @@ async function validateUrlResolved(url: string): Promise<void> {
 }
 
 // Safe fetch: validates URL string + resolved IPs, follows redirects manually with re-validation per hop.
+// DNS-rebinding guard: after the fetch, re-resolves the hostname and fails closed if it now resolves to
+// a private/internal IP. An attacker with a short-TTL record can pass validation on a public IP, then
+// flip the record to a private IP before the runtime's fetch re-resolves; this discards the response
+// before it reaches the caller so no internal data is exfiltrated.
 export async function safeFetch(url: string, init: RequestInit = {}, maxHops = 5): Promise<Response> {
   let currentUrl = url;
   for (let hop = 0; hop < maxHops; hop++) {
     if (!isUrlSafe(currentUrl)) throw new Error(`Blocked URL: ${new URL(currentUrl).hostname}`);
     await validateUrlResolved(currentUrl);
     const response = await fetch(currentUrl, { ...init, redirect: 'manual' });
+    // TOCTOU defense: re-resolve and reject if the hostname flipped to a private/internal IP.
+    const hostname = new URL(currentUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const postIps = await resolveHostIps(hostname);
+    if (postIps.some((ip) => isPrivateIp(ip))) {
+      response.body?.cancel().catch(() => {});
+      throw new Error(`Blocked DNS rebind to private IP for ${hostname}`);
+    }
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       response.body?.cancel().catch(() => {});

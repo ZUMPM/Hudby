@@ -160,8 +160,9 @@ export async function handleMessages(req: Request): Promise<Response> {
     if (!dsRes.ok) {
       await refundReservation(base44, userId, reservedCents);
       reservedCents = 0;
-      const errText = await dsRes.text();
-      return Response.json({ type: 'error', error: { type: 'api_error', message: 'Upstream AI error', details: errText } }, { status: 502 });
+      const errText = await dsRes.text().catch(() => '');
+      console.error('[apiChat] DeepSeek upstream error:', dsRes.status, errText.slice(0, 500));
+      return Response.json({ type: 'error', error: { type: 'api_error', message: 'The AI service returned an error. Please try again.' } }, { status: 502 });
     }
 
     const dsData = await dsRes.json();
@@ -314,8 +315,9 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     if (!dsRes.ok) {
       await refundReservation(base44, userId, reservedCents);
       reservedCents = 0;
-      const errText = await dsRes.text();
-      return Response.json({ error: 'Upstream AI error', details: errText }, { status: 502 });
+      const errText = await dsRes.text().catch(() => '');
+      console.error('[apiChat] DeepSeek upstream error:', dsRes.status, errText.slice(0, 500));
+      return Response.json({ error: 'The AI service returned an error. Please try again.' }, { status: 502 });
     }
 
     const dsData = await dsRes.json();
