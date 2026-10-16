@@ -319,17 +319,28 @@ export default function Code() {
 
   const stop = () => { stopRef.current = true; };
 
-  // Fetch deploy logs and have the AI diagnose + fix the build failure.
+  // Fetch deploy logs (if not already provided) and have the AI diagnose + fix the failure.
   const handleContinueWithLogs = async (logs) => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
     const projectId = activeProject.id;
     try {
       addMessage("progress", "Reading deploy logs and fixing the build...", "plan");
-      const logSummary = String(logs || "").slice(0, 4000);
+      // If logs weren't passed from the UI, fetch them here so the AI always gets them.
+      let logText = logs;
+      if (!logText) {
+        try {
+          const res = await codeBuilder("deploy_logs", { project_id: projectId });
+          logText = res.logs || "";
+        } catch { logText = ""; }
+      }
+      const logSummary = String(logText || "").slice(0, 4000);
+      const message = logSummary
+        ? `The deployment failed. Here are the build logs:\n\n${logSummary}\n\nFix the build errors and redeploy.`
+        : `The previous build failed${activeProject.error_message ? ` with: ${activeProject.error_message}` : ""}. Inspect the repository, find the bug, fix it, and redeploy.`;
       await runOrchestration({
         projectId,
-        message: `The deployment failed. Here are the build logs:\n\n${logSummary}\n\nFix the build errors and redeploy.`,
+        message,
         isNew: false,
         isCurrent,
       });

@@ -235,19 +235,26 @@ function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
   const [logs, setLogs] = useState(null);
   const [loadingLogs, setLoadingLogs] = useState(false);
 
-  const fetchLogs = async () => {
-    if (logs !== null) { setShowLogs((v) => !v); return; }
-    setLoadingLogs(true);
-    try {
-      const res = await codeBuilder("deploy_logs", { project_id: project.id });
-      setLogs(res.logs || "No logs available.");
-      setShowLogs(true);
-    } catch (e) {
-      setLogs(e.message || "Failed to fetch logs.");
-      setShowLogs(true);
-    } finally {
-      setLoadingLogs(false);
-    }
+  // Auto-fetch logs on mount so the AI always has them when the user clicks Continue & Fix.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoadingLogs(true);
+      try {
+        const res = await codeBuilder("deploy_logs", { project_id: project.id });
+        if (!cancelled) setLogs(res.logs || "");
+      } catch (e) {
+        if (!cancelled) setLogs("");
+      } finally {
+        if (!cancelled) setLoadingLogs(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [project.id]);
+
+  const toggleLogs = () => {
+    if (logs === null) return;
+    setShowLogs((v) => !v);
   };
 
   const handleContinue = () => {
@@ -275,8 +282,8 @@ function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
             </a>
           )}
           <button
-            onClick={fetchLogs}
-            disabled={loadingLogs}
+            onClick={toggleLogs}
+            disabled={loadingLogs || logs === null}
             className="hudby-surface-2 hudby-border inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80 disabled:opacity-50"
           >
             {loadingLogs ? <Loader2 size={14} className="animate-spin" /> : <Terminal size={14} />}
@@ -285,7 +292,7 @@ function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
           {onContinueWithLogs && (
             <button
               onClick={handleContinue}
-              disabled={busy || !logs}
+              disabled={busy || loadingLogs}
               className="hudby-glass-btn inline-flex items-center gap-2 px-4 py-2 text-[13px] disabled:opacity-50"
             >
               <Wand2 size={14} /> Continue & Fix
@@ -294,7 +301,7 @@ function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
         </div>
 
         <AnimatePresence>
-          {showLogs && logs && (
+          {showLogs && logs !== null && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
@@ -302,7 +309,7 @@ function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
               className="mt-4 overflow-hidden"
             >
               <div className="hudby-scroll hudby-surface-2 hudby-border max-h-64 overflow-y-auto rounded-xl border p-3">
-                <pre className="hudby-mono hudby-text whitespace-pre-wrap break-words text-[11px] leading-relaxed">{logs}</pre>
+                <pre className="hudby-mono hudby-text whitespace-pre-wrap break-words text-[11px] leading-relaxed">{logs || "No logs available."}</pre>
               </div>
             </motion.div>
           )}
