@@ -23,7 +23,7 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
             initial={{ scale: 0.85, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="inline-flex drop-shadow-[0_0_24px_rgba(139,92,246,0.45)]"
+            className="inline-flex"
           >
             <HudbyLogo size={52} animated glow />
           </motion.div>

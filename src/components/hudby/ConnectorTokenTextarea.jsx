@@ -1,5 +1,6 @@
-import { forwardRef } from "react";
-import Favicon from "@/components/connectors/Favicon";
+import { forwardRef, useRef } from "react";
+import ConnectorInputMention from "@/components/hudby/ConnectorInputMention";
+import { createMentionDisplay, restoreMentionDisplay } from "@/components/hudby/connectorMentionDisplay";
 
 // Tokenizes text to find /ConnectorName or @ConnectorName patterns that
 // match one of the user's connected connectors.
@@ -28,38 +29,13 @@ export function tokenizeConnectors(text, connectors) {
   return tokens;
 }
 
-function MentionPill({ name, connector }) {
-  let domain = "";
-  try {
-    domain = connector?.provider_url ? new URL(connector.provider_url).hostname : "";
-  } catch {}
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-md px-1.5 align-middle"
-      style={{
-        background: "rgba(139,92,246,0.14)",
-        boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.25)",
-      }}
-    >
-      <span
-        className="inline-flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded-full shrink-0"
-        style={{ background: "rgb(var(--hudby-surface-3-rgb))" }}
-      >
-        <Favicon domain={domain} url={connector?.favicon_url} size={14} />
-      </span>
-      <span style={{ color: "rgb(var(--hudby-accent-bright-rgb))", fontWeight: 500 }}>
-        {name}
-      </span>
-    </span>
-  );
-}
-
 // A textarea with an overlay that highlights /ConnectorName and @ConnectorName
 // tokens as styled pills with favicons. The textarea text is transparent (only
 // the caret is visible); the overlay renders the visible text with highlighting.
 const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
   {
     value,
+    onChange,
     connectors,
     overlayClassName = "",
     overlayStyle,
@@ -72,69 +48,73 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
   ref
 ) {
   const tokens = tokenizeConnectors(value, connectors);
+  const display = createMentionDisplay(tokens);
+  const overlayRef = useRef(null);
+  const notifyChange = (event, next, start, end = start) => {
+    onChange?.({ ...event, target: { value: next, selectionStart: start, selectionEnd: end } });
+  };
+  const handleChange = (event) => {
+    const input = event.currentTarget;
+    notifyChange(event, restoreMentionDisplay(input.value, display), input.selectionStart, input.selectionEnd);
+  };
+  const handleClipboard = (event, cut = false) => {
+    const input = event.currentTarget;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    if (!display.triggers.size || start === end) return;
+    event.clipboardData.setData("text/plain", value.slice(start, end));
+    event.preventDefault();
+    if (cut && !input.readOnly && !input.disabled) {
+      notifyChange(event, value.slice(0, start) + value.slice(end), start);
+      requestAnimationFrame(() => input.setSelectionRange(start, start));
+    }
+  };
+  const typography = {
+    fontFamily: "inherit", fontWeight: "inherit", letterSpacing: "inherit",
+    wordSpacing: "inherit", fontVariantLigatures: "none", overflowWrap: "break-word", tabSize: 4,
+  };
 
   return (
     <div className={`relative w-full ${wrapperClassName}`}>
       {/* Highlight overlay */}
       <div
+        ref={overlayRef}
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words ${overlayClassName}`}
         style={{
           ...overlayStyle,
+          ...typography,
           color: overlayStyle?.color || "rgb(var(--hudby-text-bright-rgb))",
         }}
       >
-        {tokens.map((tok, i) => {
-          if (tok.type === "text") return <span key={i}>{tok.content}</span>;
-          let domain = "";
-          try {
-            domain = tok.connector?.provider_url ? new URL(tok.connector.provider_url).hostname : "";
-          } catch {}
-          return (
-            <span key={i} style={{
-              background: "rgba(139,92,246,0.12)",
-              borderRadius: "3px",
-              color: "rgb(var(--hudby-accent-bright-rgb))",
-              fontWeight: 500,
-              boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.2)",
-              position: "relative",
-            }}>
-              <span style={{
-                position: "absolute",
-                left: "0",
-                top: "50%",
-                transform: "translateY(-50%)",
-                width: "9px",
-                height: "9px",
-                overflow: "hidden",
-                borderRadius: "2px",
-                background: "rgb(var(--hudby-surface-3-rgb))",
-                zIndex: 1,
-              }}>
-                <Favicon domain={domain} url={tok.connector?.favicon_url} size={9} />
-              </span>
-              <span style={{ opacity: 0 }}>{tok.trigger}</span>{tok.name}
-            </span>
-          );
-        })}
+        {tokens.map((tok, i) => tok.type === "text"
+          ? <span key={i}>{tok.content}</span>
+          : <ConnectorInputMention key={i} name={tok.name} connector={tok.connector} />
+        )}
       </div>
       {/* Textarea — transparent text, visible caret */}
       <textarea
         ref={ref}
-        value={value}
+        value={display.text}
         placeholder={placeholder}
         className={`relative w-full resize-none bg-transparent ${textareaClassName}`}
         style={{
           ...textareaStyle,
+          ...typography,
           color: "transparent",
           caretColor: "rgb(var(--hudby-text-bright-rgb))",
-          fontFamily: "inherit",
-          letterSpacing: "inherit",
-          wordSpacing: "inherit",
-          overflowWrap: "break-word",
-          tabSize: 4,
         }}
         {...props}
+        onChange={handleChange}
+        onCopy={(event) => handleClipboard(event)}
+        onCut={(event) => handleClipboard(event, true)}
+        onScroll={(event) => {
+          if (overlayRef.current) {
+            overlayRef.current.scrollTop = event.currentTarget.scrollTop;
+            overlayRef.current.scrollLeft = event.currentTarget.scrollLeft;
+          }
+          props.onScroll?.(event);
+        }}
       />
     </div>
   );

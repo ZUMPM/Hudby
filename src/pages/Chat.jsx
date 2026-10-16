@@ -405,7 +405,6 @@ export default function Chat() {
                 <motion.div
                   initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                   transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                  className="drop-shadow-[0_0_24px_rgba(139,92,246,0.45)]"
                 >
                   <HudbyLogo size={64} animated glow />
                 </motion.div>

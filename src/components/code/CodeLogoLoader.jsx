@@ -8,7 +8,6 @@ export default function CodeLogoLoader({ size = 24 }) {
     <motion.div
       animate={{ scale: [1, 1.08, 1], opacity: [0.85, 1, 0.85] }}
       transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-      className="drop-shadow-[0_0_10px_rgba(167,139,250,0.4)]"
     >
       <HudbyLogo size={size} glow={false} />
     </motion.div>

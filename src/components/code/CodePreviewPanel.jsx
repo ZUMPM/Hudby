@@ -63,7 +63,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               <motion.div
                 animate={{ scale: [1, 1.06, 1] }}
                 transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                className="flex h-16 w-16 items-center justify-center rounded-2xl drop-shadow-[0_0_18px_rgba(139,92,246,0.4)]"
+                className="flex h-16 w-16 items-center justify-center rounded-2xl"
                 style={{
                   background: "linear-gradient(135deg, rgba(139,92,246,0.15), rgba(109,40,217,0.08))",
                 }}

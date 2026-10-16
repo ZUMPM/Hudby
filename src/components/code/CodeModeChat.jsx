@@ -108,7 +108,6 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
               initial={{ scale: 0.85, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]"
             >
               <HudbyLogo size={48} glow />
             </motion.div>

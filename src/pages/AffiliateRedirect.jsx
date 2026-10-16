@@ -28,7 +28,7 @@ export default function AffiliateRedirect() {
 
   return (
     <div className="hudby-bg flex h-screen flex-col items-center justify-center gap-4">
-      <div className="drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]">
+      <div>
         <HudbyLogo size={48} glow />
       </div>
       {!error ? (

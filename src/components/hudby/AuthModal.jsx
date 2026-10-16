@@ -122,7 +122,7 @@ export default function AuthModal() {
       >
         {/* Header */}
         <div className="flex flex-col items-center pt-8 pb-5">
-          <div className="drop-shadow-[0_0_20px_rgba(139,92,246,0.4)]">
+          <div>
             <HudbyLogo size={44} animated glow />
           </div>
           <h1 className="hudby-text-bright mt-4 text-[20px] font-semibold tracking-tight">Hudby</h1>
