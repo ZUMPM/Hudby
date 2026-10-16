@@ -35,6 +35,30 @@ export default function Billing() {
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
   const pollRef = useRef(null);
+  const checkoutIframeRef = useRef(null);
+
+  // When Whop finishes payment it redirects the iframe to our /billing?status=success
+  // URL. The iframe is cross-origin while on whop.com, but once it lands on our
+  // domain we can read its location — detect that and close the modal so the
+  // user never sees the app embedded inside itself.
+  const handleCheckoutIframeLoad = () => {
+    try {
+      const href = checkoutIframeRef.current?.contentWindow?.location?.href;
+      if (href && (href.includes("status=success") || href.includes("/billing"))) {
+        closeCheckout();
+      }
+    } catch {
+      // Still cross-origin (on whop.com) — ignore.
+    }
+  };
+
+  const closeCheckout = () => {
+    setCheckoutUrl(null);
+    setSuccess(true);
+    window.history.replaceState({}, "", "/billing");
+    startPolling();
+    setTimeout(() => setSuccess(false), 8000);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -329,12 +353,6 @@ export default function Billing() {
                 </div>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => { setCheckoutUrl(null); load(); }}
-                    className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
-                  >
-                    <Check size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /> {t("billing.ivePaid")}
-                  </button>
-                  <button
                     onClick={() => setCheckoutUrl(null)}
                     className="hudby-muted hover:hudby-text flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
                   >
@@ -344,10 +362,12 @@ export default function Billing() {
               </div>
               <div className="relative" style={{ height: "70vh" }}>
                 <iframe
+                  ref={checkoutIframeRef}
                   src={checkoutUrl}
                   className="h-full w-full border-0"
                   title="Whop Checkout"
                   sandbox="allow-scripts allow-forms allow-popups allow-same-origin allow-top-navigation"
+                  onLoad={handleCheckoutIframeLoad}
                 />
               </div>
             </motion.div>
