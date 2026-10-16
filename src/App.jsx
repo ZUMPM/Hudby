@@ -42,6 +42,7 @@ import DocsAffiliate from '@/pages/docs/Affiliate';
 import DocsTroubleshooting from '@/pages/docs/Troubleshooting';
 import DocsAiEfficiency from '@/pages/docs/AiEfficiency';
 import { Ban, Trash2 } from 'lucide-react';
+import LoginPage from '@/components/auth/LoginPage';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked, logout, user, maintenanceMode } = useAuth();
@@ -58,6 +59,7 @@ const AuthenticatedApp = () => {
   if (location.pathname.startsWith("/r/")) {
     return (
       <Routes>
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/r/:code" element={<AffiliateRedirect />} />
       </Routes>
     );
@@ -98,7 +100,7 @@ const AuthenticatedApp = () => {
   if (authPaths.includes(location.pathname)) {
     return (
       <Routes>
-        <Route path="/login" element={<Login />} />
+        <Route path="/login-password" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
