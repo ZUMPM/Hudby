@@ -456,6 +456,7 @@ export default function Code() {
       {/* Top bar — mode switcher (far left) + Projects + Connectors */}
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
+        <div className="flex-1" />
         {mode === "builder" && activeProject?.repo_full_name && (
           <CodeProjectToolbar
             project={activeProject}
@@ -465,7 +466,6 @@ export default function Code() {
             busy={busy}
           />
         )}
-        <div className="flex-1" />
         {mode === "builder" ? (
           <CodeProjectsDropdown
             projects={projects}
