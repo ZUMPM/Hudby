@@ -137,7 +137,7 @@ export default function ChatComposer({
   };
 
   const canSend = value.trim().length > 0;
-  const lit = focused || canSend || busy;
+  const lit = focused || busy;
   const ModelIcon = model.icon;
 
   return (
