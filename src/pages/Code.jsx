@@ -10,6 +10,7 @@ import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
+import CodeIntegrationsBar from "@/components/code/CodeIntegrationsBar";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -26,7 +27,7 @@ export default function Code() {
   const [mobileTab, setMobileTab] = useState("chat");
   const [selectedHosting, setSelectedHosting] = useState("netlify");
   const [permissionRequest, setPermissionRequest] = useState(null);
-  const [mode, setMode] = useState("builder");
+  const [mode, setMode] = useState("code");
   const [codeProjects, setCodeProjects] = useState([]);
   const [loadingCodeProjects, setLoadingCodeProjects] = useState(true);
   const [activeCodeProject, setActiveCodeProject] = useState(null);
@@ -383,6 +384,11 @@ export default function Code() {
       {/* Top bar — mode switcher (far left) + Projects + Connectors */}
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
+        {mode === "builder" && (
+          <div className="ml-2 hidden md:block">
+            <CodeIntegrationsBar project={activeProject} connections={connections} />
+          </div>
+        )}
         <div className="flex-1" />
         {mode === "builder" ? (
           <CodeProjectsDropdown

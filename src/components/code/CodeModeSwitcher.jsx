@@ -4,8 +4,8 @@ import { Rocket, Code2 } from "lucide-react";
 // Far-left top-bar switcher: Webapp Builder (deploy) vs Code (pure code, no deploy).
 export default function CodeModeSwitcher({ mode, onChange }) {
   const modes = [
-    { id: "builder", label: "Webapp Builder", icon: Rocket },
     { id: "code", label: "Code", icon: Code2 },
+    { id: "builder", label: "Webapp Builder", icon: Rocket },
   ];
 
   return (

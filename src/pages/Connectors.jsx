@@ -163,6 +163,16 @@ export default function Connectors() {
     } finally { setConnectingId(null); }
   };
 
+  // Deep-link: /connectors?connect=<providerId> auto-starts the connect flow once.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("connect");
+    if (!id) return;
+    const provider = ONE_CLICK.find((p) => p.id === id);
+    if (provider) handleConnect(provider);
+    // Clean the query so a refresh doesn't re-trigger.
+    window.history.replaceState({}, "", "/connectors");
+  }, []);
+
   // Called by ConnectorAuthModal after user enters credentials
   const handleAuthConnect = async (params) => {
     const res = await base44.functions.invoke("mcpConnect", params);
