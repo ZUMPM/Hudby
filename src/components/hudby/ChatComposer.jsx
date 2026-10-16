@@ -8,6 +8,7 @@ import ConnectorPicker from "./ConnectorPicker";
 import ConnectorMentionDropdown from "./ConnectorMentionDropdown";
 import BotPicker from "./BotPicker";
 import LinkPicker from "./LinkPicker";
+import ConnectorTokenTextarea from "./ConnectorTokenTextarea";
 import VoiceButton from "./VoiceButton";
 import { useTheme } from "./ThemeProvider";
 import { useT } from "@/lib/i18n";
@@ -153,7 +154,7 @@ export default function ChatComposer({
           >
             <Sparkles size={17} style={{ color: C.sparkle }} />
           </motion.div>
-          <textarea
+          <ConnectorTokenTextarea
             ref={ref}
             rows={1}
             value={value}
@@ -162,7 +163,10 @@ export default function ChatComposer({
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setMention(null), 150)}
             placeholder={placeholder || t("chat.placeholderNew")}
-            className="block w-full resize-none bg-transparent text-[15px] leading-relaxed text-[rgb(var(--hudby-text-bright-rgb))] placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            connectors={connectors}
+            wrapperClassName="flex-1 min-w-0"
+            textareaClassName="text-[15px] leading-relaxed p-0 placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            overlayClassName="text-[15px] leading-relaxed p-0"
           />
           {mention && mentionItems.length > 0 && (
             <ConnectorMentionDropdown

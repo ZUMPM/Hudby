@@ -11,6 +11,7 @@ import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
 import BotPicker from "@/components/hudby/BotPicker";
 import LinkPicker from "@/components/hudby/LinkPicker";
+import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
@@ -182,11 +183,7 @@ export default function CodeChatPanel({
           }}
         >
           <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <div className="flex items-center">
-              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
-              <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-            </div>
-            <textarea
+            <ConnectorTokenTextarea
               ref={textareaRef}
               value={input}
               onChange={(e) => { setInput(e.target.value); detectMention(e.target.value, e.target.selectionStart); }}
@@ -195,8 +192,12 @@ export default function CodeChatPanel({
               placeholder={canBuild ? t("code.describeBuild") : t("code.connectToStart")}
               rows={3}
               disabled={busy || !canBuild}
-              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              style={{ maxHeight: "200px", color: C.text }}
+              connectors={connectors}
+              wrapperClassName="flex-1 min-w-0"
+              textareaClassName="py-1 px-0 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              textareaStyle={{ maxHeight: "200px" }}
+              overlayClassName="py-1 px-0 text-[13.5px] leading-relaxed"
+              overlayStyle={{ color: C.text }}
             />
             {mention && mentionItems.length > 0 && (
               <ConnectorMentionDropdown
@@ -221,11 +222,15 @@ export default function CodeChatPanel({
             )}
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
-            <p className="text-[10.5px]" style={{ color: C.muted }}>
-              {t("code.builderHint")}
-            </p>
             <div className="flex items-center gap-1">
+              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
+              <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
               <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="text-[10.5px]" style={{ color: C.muted }}>
+                {t("code.builderHint")}
+              </p>
               <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
             </div>
           </div>
