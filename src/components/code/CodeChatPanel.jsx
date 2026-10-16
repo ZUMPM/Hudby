@@ -182,8 +182,8 @@ export default function CodeChatPanel({
           }}
         >
           <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <div className="flex items-center gap-0.5">
-              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
+            <div className="flex items-center">
+              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
               <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
             </div>
             <textarea

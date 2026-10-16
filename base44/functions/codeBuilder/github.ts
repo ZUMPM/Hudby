@@ -140,7 +140,7 @@ export async function ensureInitialized(token: string, fullName: string, title: 
   if (!(await hasNoCommits(token, fullName))) return;
   await gh(token, 'PUT', `/repos/${fullName}/contents/README.md`, {
     message: 'Initial commit',
-    content: toBase64(`# ${title}\n\nBuilt with Echo AI.\n`),
+    content: toBase64(`# ${title}\n\nBuilt with Hudby.\n`),
   });
 }
 

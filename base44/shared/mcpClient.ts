@@ -6,7 +6,7 @@
 //   { token_endpoint_auth_method: 'none' | 'client_secret_post' | 'client_secret_basic', resource: string }
 
 const MCP_PROTOCOL_VERSION = '2025-06-18';
-const CLIENT_INFO = { name: 'echo-ai', version: '1.0.0' };
+const CLIENT_INFO = { name: 'hudby', version: '1.0.0' };
 
 // ─── PKCE & State helpers ───
 
@@ -373,7 +373,7 @@ async function registerOnce(endpoint: string, redirectUri: string, method: strin
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
-      client_name: 'Echo AI',
+      client_name: 'Hudby',
       ...(clientUri ? { client_uri: clientUri } : {}),
       redirect_uris: [redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
