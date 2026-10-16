@@ -1,5 +1,7 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { ReferralFlowFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -25,6 +27,9 @@ export default function Affiliate() {
         up through your affiliate link and makes a purchase, you earn 50% of their payment —
         recurring for as long as they remain a paying customer.
       </P>
+      <DocsFigure caption="The referral lifecycle: share your link, a new user signs up, they purchase credits, and you earn 50% recurring commission for as long as they remain a paying customer.">
+        <ReferralFlowFigure />
+      </DocsFigure>
       <Callout type="tip" title="50% recurring commission">
         You earn 50% of every payment your referrals make, including recurring subscriptions. This
         means a single referral on a monthly plan generates income every month, indefinitely.

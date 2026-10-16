@@ -3,6 +3,8 @@
 import {
   Plug, Bot, Link2, Mic, Zap, ArrowUp, MessageSquare, Plus,
   FileCode, ChevronRight, Wrench, ToggleRight, Check,
+  Brain, Sparkles, Wallet, CreditCard, ArrowRightLeft, KeyRound,
+  Globe, FileText, BookOpen, Users, Gift, TrendingUp,
 } from "lucide-react";
 
 function IconBtn({ icon: Icon, active }) {
@@ -165,6 +167,180 @@ export function ConnectorFlowFigure() {
     { icon: ToggleRight, label: "Activate", desc: "Toggle in chat", color: "var(--hudby-accent-rgb)" },
     { icon: Wrench, label: "Call", desc: "AI uses tool", color: "var(--hudby-warning-rgb)" },
     { icon: Check, label: "Result", desc: "Response returned", color: "var(--hudby-success-rgb)" },
+  ];
+  return (
+    <div className="flex items-center justify-between gap-1">
+      {steps.map((s, i) => (
+        <div key={s.label} className="flex items-center gap-1">
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl" style={{ background: `rgba(${s.color},0.1)`, border: `1px solid rgba(${s.color},0.2)` }}>
+              <s.icon size={18} style={{ color: `rgb(${s.color})` }} />
+            </div>
+            <div className="text-center">
+              <div className="hudby-text-bright text-[11px] font-semibold">{s.label}</div>
+              <div className="hudby-muted text-[10px]">{s.desc}</div>
+            </div>
+          </div>
+          {i < steps.length - 1 && <ChevronRight size={16} className="hudby-muted -mt-5" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Model comparison (Flash vs Pro) ──
+export function ModelComparisonFigure() {
+  const models = [
+    {
+      icon: Zap, name: "Flash", tag: "hudby-flash",
+      speed: "Fast", cost: "Low", reasoning: "Off",
+      color: "var(--hudby-accent-rgb)", tasks: ["Everyday chat", "Drafting", "Quick code", "Summaries"],
+      barWidth: "30%",
+    },
+    {
+      icon: Brain, name: "Pro", tag: "hudby-pro",
+      speed: "Thorough", cost: "Higher", reasoning: "On",
+      color: "var(--hudby-accent-deep-rgb)", tasks: ["Complex code", "Multi-step reasoning", "Math & logic", "Deep analysis"],
+      barWidth: "85%",
+    },
+  ];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {models.map((m) => (
+        <div key={m.name} className="rounded-xl border p-4" style={{ background: "rgba(var(--hudby-surface-rgb),0.5)", border: `1px solid rgba(${m.color},0.2)` }}>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ background: `rgba(${m.color},0.1)` }}>
+              <m.icon size={18} style={{ color: `rgb(${m.color})` }} />
+            </div>
+            <div>
+              <div className="hudby-text-bright text-[14px] font-semibold">{m.name}</div>
+              <div className="hudby-mono hudby-muted text-[10px]">{m.tag}</div>
+            </div>
+          </div>
+          <div className="mt-3 space-y-1.5">
+            {[["Speed", m.speed], ["Cost", m.cost], ["Thinking", m.reasoning]].map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between text-[11px]">
+                <span className="hudby-muted">{k}</span>
+                <span className="hudby-text font-medium">{v}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3">
+            <div className="hudby-muted mb-1 text-[10px] font-medium uppercase tracking-wide">Capability</div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: "rgba(var(--hudby-border-rgb),0.4)" }}>
+              <div className="h-full rounded-full" style={{ width: m.barWidth, background: `rgb(${m.color})` }} />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1">
+            {m.tasks.map((t) => (
+              <span key={t} className="rounded-md px-1.5 py-0.5 text-[9.5px] font-medium" style={{ background: `rgba(${m.color},0.08)`, color: `rgb(${m.color})` }}>{t}</span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Credits / wallet flow ──
+export function CreditsFlowFigure() {
+  const steps = [
+    { icon: CreditCard, label: "Top up", desc: "Purchase credits", color: "var(--hudby-accent-rgb)" },
+    { icon: Wallet, label: "Wallet", desc: "Balance held", color: "var(--hudby-accent-rgb)" },
+    { icon: Sparkles, label: "AI request", desc: "Tokens consumed", color: "var(--hudby-warning-rgb)" },
+    { icon: TrendingUp, label: "Deducted", desc: "Fraction of a credit", color: "var(--hudby-success-rgb)" },
+  ];
+  return (
+    <div className="flex items-center justify-between gap-1">
+      {steps.map((s, i) => (
+        <div key={s.label} className="flex items-center gap-1">
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl" style={{ background: `rgba(${s.color},0.1)`, border: `1px solid rgba(${s.color},0.2)` }}>
+              <s.icon size={18} style={{ color: `rgb(${s.color})` }} />
+            </div>
+            <div className="text-center">
+              <div className="hudby-text-bright text-[11px] font-semibold">{s.label}</div>
+              <div className="hudby-muted text-[10px]">{s.desc}</div>
+            </div>
+          </div>
+          {i < steps.length - 1 && <ChevronRight size={16} className="hudby-muted -mt-5" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Bot architecture ──
+export function BotArchitectureFigure() {
+  return (
+    <div className="mx-auto max-w-md rounded-xl border p-4" style={{ background: "rgba(var(--hudby-surface-rgb),0.5)", border: "1px solid rgba(var(--hudby-border-rgb),0.3)" }}>
+      <div className="flex items-center gap-2.5 border-b pb-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.3)" }}>
+        <div className="flex h-10 w-10 items-center justify-center rounded-full" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+          <Bot size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+        </div>
+        <div>
+          <div className="hudby-text-bright text-[13px] font-semibold">Custom Bot</div>
+          <div className="hudby-muted text-[10px]">Persona + knowledge + tools</div>
+        </div>
+      </div>
+      <div className="mt-3 space-y-2">
+        {[
+          { icon: Sparkles, label: "Identity & instructions", desc: "Role, purpose, response style", color: "var(--hudby-accent-rgb)" },
+          { icon: BookOpen, label: "Knowledge documents", desc: "Files and reference text", color: "var(--hudby-warning-rgb)" },
+          { icon: Link2, label: "Reference links", desc: "URLs as context", color: "var(--hudby-warning-rgb)" },
+          { icon: Plug, label: "Connected tools", desc: "Connectors the bot can use", color: "var(--hudby-success-rgb)" },
+          { icon: Globe, label: "Preferred language", desc: "Fixed reply language", color: "var(--hudby-accent-deep-rgb)" },
+        ].map((row) => (
+          <div key={row.label} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2" style={{ background: `rgba(${row.color},0.05)`, border: `1px solid rgba(${row.color},0.12)` }}>
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: `rgba(${row.color},0.1)` }}>
+              <row.icon size={13} style={{ color: `rgb(${row.color})` }} />
+            </div>
+            <div className="min-w-0">
+              <div className="hudby-text text-[11px] font-medium">{row.label}</div>
+              <div className="hudby-muted text-[9.5px]">{row.desc}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Affiliate referral flow ──
+export function ReferralFlowFigure() {
+  const steps = [
+    { icon: Link2, label: "Share link", desc: "Your referral URL", color: "var(--hudby-accent-rgb)" },
+    { icon: Users, label: "Signup", desc: "New user joins", color: "var(--hudby-accent-rgb)" },
+    { icon: CreditCard, label: "They pay", desc: "Purchase credits", color: "var(--hudby-warning-rgb)" },
+    { icon: Gift, label: "You earn", desc: "50% recurring", color: "var(--hudby-success-rgb)" },
+  ];
+  return (
+    <div className="flex items-center justify-between gap-1">
+      {steps.map((s, i) => (
+        <div key={s.label} className="flex items-center gap-1">
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl" style={{ background: `rgba(${s.color},0.1)`, border: `1px solid rgba(${s.color},0.2)` }}>
+              <s.icon size={18} style={{ color: `rgb(${s.color})` }} />
+            </div>
+            <div className="text-center">
+              <div className="hudby-text-bright text-[11px] font-semibold">{s.label}</div>
+              <div className="hudby-muted text-[10px]">{s.desc}</div>
+            </div>
+          </div>
+          {i < steps.length - 1 && <ChevronRight size={16} className="hudby-muted -mt-5" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── API request flow ──
+export function ApiRequestFlowFigure() {
+  const steps = [
+    { icon: KeyRound, label: "API key", desc: "hudby_live_...", color: "var(--hudby-accent-rgb)" },
+    { icon: ArrowRightLeft, label: "Request", desc: "OpenAI / Anthropic", color: "var(--hudby-accent-rgb)" },
+    { icon: Sparkles, label: "Hudby AI", desc: "Processes prompt", color: "var(--hudby-warning-rgb)" },
+    { icon: FileText, label: "Response", desc: "Compatible format", color: "var(--hudby-success-rgb)" },
   ];
   return (
     <div className="flex items-center justify-between gap-1">

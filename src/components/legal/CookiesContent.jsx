@@ -17,7 +17,7 @@ export default function CookiesContent() {
           <li><strong className="hudby-text-bright">Essential cookies:</strong> Required for authentication and session management. Without these, the Service cannot function.</li>
           <li><strong className="hudby-text-bright">Preference cookies:</strong> Remember your theme (dark/light), language, and other display preferences.</li>
           <li><strong className="hudby-text-bright">Analytics cookies:</strong> Help us understand how visitors use the Service so we can improve it.</li>
-          <li><strong className="hudby-text-bright">Third-party cookies:</strong> Set by our payment provider (Whop) and AI model provider (DeepSeek) when you interact with their services.</li>
+          <li><strong className="hudby-text-bright">Third-party cookies:</strong> Set by our payment provider (Whop) and AI model provider when you interact with their services.</li>
         </ul>
       </Section>
 
@@ -38,8 +38,8 @@ export default function CookiesContent() {
 
       <Section title="5. Third-Party Cookies">
         Our payment provider (Whop) may set cookies during the checkout process.
-        Our AI model provider (DeepSeek) does not set cookies directly, but your
-        requests are processed through their API. Third-party analytics services
+        Our AI model provider does not set cookies directly, but your requests are
+        processed through their API. Third-party analytics services
         may set cookies to track usage patterns. We do not control how
         third-party services use cookies.
       </Section>

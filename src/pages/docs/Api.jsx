@@ -1,6 +1,8 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
 import CodeBlock from "@/components/docs/CodeBlock";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { ApiRequestFlowFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -34,6 +36,9 @@ export default function Api() {
       </P>
       <P>The API is available at the following base URL:</P>
       <CodeBlock code="https://echo-ai-copy-4a59f7b3.base44.app" label="Base URL" />
+      <DocsFigure caption="An API request flows from your API key through Hudby's endpoints, is processed by the AI, and returns a response in the OpenAI or Anthropic format you already use.">
+        <ApiRequestFlowFigure />
+      </DocsFigure>
 
       <H2 id="api-keys">Creating API keys</H2>
       <P>To create an API key:</P>
@@ -75,16 +80,16 @@ export default function Api() {
   -H "Authorization: Bearer hudby_live_abc123..." \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "deepseek-flash",
+    "model": "hudby-flash",
     "messages": [
       { "role": "user", "content": "Hello, what can you do?" }
     ]
   }'`} label="cURL" />
       <P>The response follows the OpenAI format:</P>
       <CodeBlock code={`{
-  "id": "chatcmpl-...",
-  "object": "chat.completion",
-  "model": "deepseek-flash",
+   "id": "chatcmpl-...",
+   "object": "chat.completion",
+   "model": "hudby-flash",
   "choices": [
     {
       "index": 0,
@@ -111,7 +116,7 @@ export default function Api() {
   -H "Authorization: Bearer hudby_live_abc123..." \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "deepseek-flash",
+    "model": "hudby-flash",
     "max_tokens": 1024,
     "messages": [
       { "role": "user", "content": "Hello!" }
@@ -125,8 +130,8 @@ export default function Api() {
       <CodeBlock code={`{
   "object": "list",
   "data": [
-    { "id": "deepseek-flash", "object": "model", "owned_by": "deepseek" },
-    { "id": "deepseek-v4-pro", "object": "model", "owned_by": "deepseek" }
+    { "id": "hudby-flash", "object": "model", "owned_by": "hudby" },
+    { "id": "hudby-pro", "object": "model", "owned_by": "hudby" }
   ]
 }`} label="Response" />
 
@@ -173,7 +178,7 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="deepseek-flash",
+    model="hudby-flash",
     messages=[{"role": "user", "content": "Hello!"}],
 )
 print(response.choices[0].message.content)`} label="Python" />
@@ -186,7 +191,7 @@ print(response.choices[0].message.content)`} label="Python" />
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "deepseek-flash",
+    model: "hudby-flash",
     messages: [{ role: "user", content: "Hello!" }],
   }),
 });
@@ -202,7 +207,7 @@ const client = new Anthropic({
 });
 
 const msg = await client.messages.create({
-  model: "deepseek-flash",
+  model: "hudby-flash",
   max_tokens: 1024,
   messages: [{ role: "user", content: "Hello!" }],
 });

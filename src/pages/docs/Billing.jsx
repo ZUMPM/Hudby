@@ -1,5 +1,7 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { CreditsFlowFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -27,6 +29,9 @@ export default function Billing() {
         payment provider), and each AI response deducts a small amount based on the actual compute
         cost. Credits never expire.
       </P>
+      <DocsFigure caption="Credits flow from purchase to usage: top up your wallet, then each AI request deducts a fraction of a credit based on the tokens consumed.">
+        <CreditsFlowFigure />
+      </DocsFigure>
 
       <H2 id="how-credits-work">How credits work</H2>
       <UL>

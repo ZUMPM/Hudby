@@ -1,5 +1,7 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { BotArchitectureFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -28,6 +30,13 @@ export default function Bots() {
         A bot is a saved configuration that shapes how the AI behaves. When you select a bot in chat,
         its instructions, knowledge documents, link references, and connector associations are applied
         to the conversation. Bots let you create specialized assistants — a coding helper, a research
+        assistant, a writing coach — without retyping instructions every time.
+      </P>
+      <DocsFigure caption="A bot combines identity and instructions, knowledge, reference links, connected tools, and a preferred language — all applied automatically when you select it in chat.">
+        <BotArchitectureFigure />
+      </DocsFigure>
+      <P>
+        Bots let you create specialized assistants — a coding helper, a research
         analyst, a customer support agent, or anything you can describe.
       </P>
 

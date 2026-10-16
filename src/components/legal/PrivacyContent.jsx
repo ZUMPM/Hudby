@@ -46,8 +46,8 @@ export default function PrivacyContent() {
       </Section>
 
       <Section title="3. Data Sharing">
-        We do not sell your personal information. We share data with: (a) AI model
-        providers (DeepSeek) to process your AI requests; (b) payment processors (Whop)
+        We do not sell your personal information. We share data with: (a) our AI
+        model provider to process your AI requests; (b) payment processors (Whop)
         to handle transactions; (c) third-party services you explicitly connect
         (GitHub, Netlify, Cloudflare); and (d) law enforcement when required by law.
         We may share aggregate, anonymized data for analytics and business purposes.
@@ -63,9 +63,10 @@ export default function PrivacyContent() {
       </Section>
 
       <Section title="5. AI Processing">
-        Your prompts and generated content are sent to DeepSeek's API for processing.
-        DeepSeek may retain data according to their own privacy policy. We do not
-        control how third-party AI providers handle your data. Do not submit sensitive,
+        Your prompts and generated content are sent to our AI model provider's API
+        for processing. The provider may retain data according to their own privacy
+        policy. We do not control how third-party AI providers handle your data. Do
+        not submit sensitive,
         confidential, or regulated information through the Service.
       </Section>
 
