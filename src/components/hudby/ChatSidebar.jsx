@@ -46,9 +46,9 @@ export default function ChatSidebar({
       <div className="flex gap-2 px-3 pt-3">
         <button
           onClick={onNew}
-          className="hudby-text hudby-border hudby-surface flex flex-[3] items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[13px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]"
+          className="hudby-glass-btn flex-[3] px-2 py-2 text-[13px]"
         >
-          <Plus size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+          <Plus size={15} />
           {t("sidebar.new")}
         </button>
         <div className="relative flex-[7]">

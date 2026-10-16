@@ -11,7 +11,6 @@ import {
   BookOpen,
   Settings,
   PanelLeftClose,
-  PanelLeftOpen,
   Sun,
   Moon,
   Menu,
@@ -116,9 +115,13 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
     <>
       {/* Logo row */}
       <div className="flex items-center gap-2.5 px-4 pt-5 pb-2">
-        <div className={collapsed ? "mx-auto" : ""}>
-          <HudbyLogo size={collapsed ? 30 : 28} animated />
-        </div>
+        {collapsed ? (
+          <button onClick={onToggle} className="mx-auto" aria-label="Expand sidebar">
+            <HudbyLogo size={28} animated />
+          </button>
+        ) : (
+          <HudbyLogo size={28} animated />
+        )}
         <AnimatePresence>
           {!collapsed && (
             <motion.div
@@ -129,13 +132,13 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
             </motion.div>
           )}
         </AnimatePresence>
-        {!mobile && (
+        {!mobile && !collapsed && (
           <button
             onClick={onToggle}
             className="hudby-muted hover:hudby-text ml-auto flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
-            aria-label="Toggle sidebar"
+            aria-label="Collapse sidebar"
           >
-            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            <PanelLeftClose size={15} />
           </button>
         )}
       </div>
