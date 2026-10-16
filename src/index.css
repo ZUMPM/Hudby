@@ -264,11 +264,13 @@
 
 /* Mentions share the textarea's exact type metrics; the icon gets its own slot. */
 .connector-input-mention {
-  border-radius: 0.2em;
+  border-radius: 0.25em;
   background: rgb(var(--hudby-accent-rgb) / 0.12);
   color: rgb(var(--hudby-accent-bright-rgb));
   box-shadow: inset 0 0 0 1px rgb(var(--hudby-accent-rgb) / 0.2);
   font-weight: inherit;
+  padding: 0.05em 0.2em;
+  margin: 0 0.05em;
 }
 
 /* ── Hudby glass buttons (match the home chat send button, slightly less glow) ── */
