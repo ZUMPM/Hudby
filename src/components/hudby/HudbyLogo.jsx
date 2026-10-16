@@ -13,7 +13,15 @@ export default function HudbyLogo({ size = 28, animated = false, glow = true }) 
       height={size}
       draggable={false}
       className={glow ? "drop-shadow-[0_0_12px_rgba(167,139,250,0.45)]" : ""}
-      style={{ width: size, height: size, objectFit: "contain", display: "block" }}
+      style={{
+        width: size,
+        height: size,
+        objectFit: "contain",
+        display: "block",
+        borderRadius: "26%",
+        maskImage: "radial-gradient(circle at center, #000 62%, transparent 100%)",
+        WebkitMaskImage: "radial-gradient(circle at center, #000 62%, transparent 100%)",
+      }}
     />
   );
 }

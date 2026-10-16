@@ -86,6 +86,10 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
       >
         {tokens.map((tok, i) => {
           if (tok.type === "text") return <span key={i}>{tok.content}</span>;
+          let domain = "";
+          try {
+            domain = tok.connector?.provider_url ? new URL(tok.connector.provider_url).hostname : "";
+          } catch {}
           return (
             <span key={i} style={{
               background: "rgba(139,92,246,0.12)",
@@ -94,6 +98,18 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
               fontWeight: 500,
               boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.2)",
             }}>
+              <span style={{
+                display: "inline-block",
+                width: "11px",
+                height: "11px",
+                verticalAlign: "-1px",
+                marginRight: "2px",
+                overflow: "hidden",
+                borderRadius: "2px",
+                background: "rgb(var(--hudby-surface-3-rgb))",
+              }}>
+                <Favicon domain={domain} url={tok.connector?.favicon_url} size={11} />
+              </span>
               {tok.trigger}{tok.name}
             </span>
           );
