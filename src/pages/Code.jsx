@@ -318,6 +318,49 @@ export default function Code() {
 
   const stop = () => { stopRef.current = true; };
 
+  // Restore an earlier commit: creates a revert commit on GitHub (preserving history),
+  // then watches the hosting provider deploy it — same watch loop as the main pipeline.
+  const handleRevert = async (commitSha, commitMessage) => {
+    if (busy || !activeProject) return;
+    const isCurrent = startRun();
+    const projectId = activeProject.id;
+    const providerName = activeProject.hosting_provider === "cloudflare" ? "Cloudflare" : "Netlify";
+    try {
+      addMessage("progress", `Restoring to: ${commitMessage?.slice(0, 60) || commitSha.slice(0, 7)}`, "plan");
+      addMessage("progress", `Publishing revert — ${providerName} deploys it automatically...`, "deploy");
+      let failures = 0;
+      let last = "waiting";
+      for (let i = 0; i < 75; i++) {
+        if (stopRef.current || !isCurrent()) return;
+        await new Promise((r) => setTimeout(r, 4000));
+        let s;
+        try {
+          s = await codeBuilder("deploy_status", { project_id: projectId, commit_sha: commitSha });
+          failures = 0;
+        } catch (e) {
+          if (++failures >= 3) throw e;
+          continue;
+        }
+        if (s.status === "published") {
+          setPreviewUrl(s.url);
+          setDeployStatus("published");
+          addMessage("progress", `✓ Restored and live at ${s.url}`, "deploy");
+          const updated = await base44.entities.CodeProject.get(projectId);
+          if (isCurrent()) setActiveProject(updated);
+          setMobileTab("preview");
+          return;
+        }
+        if (s.status === "failed") throw new Error(s.error);
+        if (s.status === "building" && last !== "building") addMessage("progress", `${providerName} is building your site...`, "deploy");
+        last = s.status;
+      }
+    } catch (err) {
+      await handleFailure(err, projectId, isCurrent);
+    } finally {
+      await finishRun(projectId, isCurrent);
+    }
+  };
+
   // ─── Code mode (pure code, no deploy) ───
   // retry: re-runs the last prompt in place of the error instead of adding it again.
   const sendCode = async (prompt, retry = false) => {
@@ -509,6 +552,7 @@ export default function Code() {
             selectedHosting={selectedHosting}
             onSelectHosting={setSelectedHosting}
             onConnected={loadConnections}
+            onRevert={handleRevert}
           />
         </div>
       </div>

@@ -183,6 +183,34 @@ export async function addDeployKey(token: string, fullName: string, publicKey: s
   }
 }
 
+// Lists recent commits on the branch — message, date, author for the history dropdown.
+export async function listCommits(token: string, fullName: string, branch: string, perPage = 20) {
+  const data = await gh(token, 'GET', `/repos/${fullName}/commits?sha=${encodeURIComponent(branch)}&per_page=${perPage}`);
+  return (data || []).map((c: any) => ({
+    sha: c.sha,
+    short_sha: String(c.sha || '').slice(0, 7),
+    message: String(c.commit?.message || '').split('\n')[0],
+    date: c.commit?.author?.date || c.commit?.committer?.date || '',
+    author: c.commit?.author?.name || c.author?.login || '',
+  }));
+}
+
+// Creates a new commit on top of HEAD whose tree matches the target commit.
+// This preserves history (no force-push) and triggers the hosting provider to deploy.
+export async function revertToCommit(token: string, fullName: string, branch: string, targetSha: string, message?: string) {
+  const targetCommit = await gh(token, 'GET', `/repos/${fullName}/git/commits/${targetSha}`);
+  const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`);
+  const headSha = ref.object.sha;
+  const msg = message || `Revert to ${String(targetSha).slice(0, 7)}`;
+  const newCommit = await gh(token, 'POST', `/repos/${fullName}/git/commits`, {
+    message: msg,
+    tree: targetCommit.tree.sha,
+    parents: [headSha],
+  });
+  await gh(token, 'PATCH', `/repos/${fullName}/git/refs/heads/${branch}`, { sha: newCommit.sha });
+  return newCommit.sha;
+}
+
 export async function addWebhook(token: string, fullName: string, url: string) {
   const hooks = await gh(token, 'GET', `/repos/${fullName}/hooks?per_page=100`).catch(() => []);
   if ((hooks || []).some((h: any) => h.config?.url === url)) return;

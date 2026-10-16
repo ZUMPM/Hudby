@@ -7,10 +7,11 @@ import {
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeOnboarding from "./CodeOnboarding";
 import HostingSwitcher from "./HostingSwitcher";
+import CommitHistoryDropdown from "./CommitHistoryDropdown";
 import DomainButton from "./CodeIntegrationsBar";
 import { useT } from "@/lib/i18n";
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -194,6 +195,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
         )}
         <div className="ml-auto flex items-center gap-1.5">
           <DomainButton project={project} />
+          <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />
           <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
           <button
             onClick={refresh}

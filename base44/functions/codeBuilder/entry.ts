@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
-import { createRepo, ensureInitialized, getRepo, addDeployKey, addWebhook, emptyCommit } from './github.ts';
+import { createRepo, ensureInitialized, getRepo, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys } from './netlify.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeployments } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
@@ -548,6 +548,31 @@ export default async function(req) {
           error_message: '',
         });
         return Response.json({ ok: true });
+      }
+
+      // Lists recent commits for the version-history dropdown.
+      case 'list_commits': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const commits = await listCommits(token, project.repo_full_name, project.branch || 'main');
+        return Response.json({ commits, current_sha: project.last_commit_sha });
+      }
+
+      // Restores an earlier commit: creates a new commit with the target's tree on top
+      // of HEAD (preserves history), which the hosting provider deploys automatically.
+      case 'revert_commit': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
+        if (!body.commit_sha) return fail('Commit SHA required');
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const sha = await revertToCommit(token, project.repo_full_name, project.branch || 'main', body.commit_sha, body.message);
+        await updateProject(project.id, { status: 'deploying', deploy_status: 'building', last_commit_sha: sha, error_message: '' });
+        return Response.json({ commit_sha: sha });
       }
 
       case 'list_projects': {
