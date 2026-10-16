@@ -9,12 +9,12 @@ export default function CodeProjectToolbar({ project, connections, onRevert, onR
   if (!project?.repo_full_name) return null;
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-2">
       <a
         href={project.repo_url || `https://github.com/${project.repo_full_name}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="hudby-surface-2 hudby-border flex items-center justify-center rounded-lg border p-1.5 transition-colors hover:opacity-80"
+        className="hudby-surface-2 hudby-border flex items-center justify-center rounded-lg border px-2.5 py-1.5 transition-colors hover:opacity-80"
         title={`Open ${project.repo_full_name} on GitHub`}
       >
         <Github size={14} className="hudby-text" />

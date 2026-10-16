@@ -466,6 +466,7 @@ export default function Code() {
             busy={busy}
           />
         )}
+        <div className="w-2" />
         {mode === "builder" ? (
           <CodeProjectsDropdown
             projects={projects}
