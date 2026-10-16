@@ -148,8 +148,8 @@ export default function ChatComposer({
           background: C.bg,
           border: `1px solid ${lit ? C.borderLit : C.border}`,
           boxShadow: lit
-            ? "0 10px 40px -16px rgba(74,56,117,0.5), 0 0 0 1px rgba(74,56,117,0.15)"
-            : "0 6px 24px -14px rgba(0,0,0,0.6)",
+            ? "0 0 0 1px rgba(139,92,246,0.18), 0 8px 32px -10px rgba(139,92,246,0.22), 0 24px 64px -20px rgba(139,92,246,0.12), 0 4px 12px -4px rgba(0,0,0,0.35)"
+            : "0 0 0 1px rgba(139,92,246,0.05), 0 4px 16px -8px rgba(0,0,0,0.45)",
         }}
       >
         {/* Input row — sparkle icon + textarea */}

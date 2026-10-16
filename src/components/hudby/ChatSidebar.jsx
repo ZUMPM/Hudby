@@ -63,7 +63,7 @@ export default function ChatSidebar({
       </div>
 
       {/* History */}
-      <div className="hudby-scroll mt-3 flex-1 overflow-y-auto px-2 pb-2">
+      <div className="sidebar-scroll mt-3 flex-1 overflow-y-auto px-2 pb-4 pt-1">
         {loading ? (
           <div className="space-y-2 px-2 pt-2">
             {[0, 1, 2].map((i) => (

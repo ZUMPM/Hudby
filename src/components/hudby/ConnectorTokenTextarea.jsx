@@ -20,7 +20,7 @@ export function tokenizeConnectors(text, connectors) {
     if (match.index > lastIdx)
       tokens.push({ type: "text", content: text.slice(lastIdx, match.index) });
     const conn = connectors.find((c) => c.provider_name === match[2]);
-    tokens.push({ type: "mention", name: match[2], connector: conn });
+    tokens.push({ type: "mention", trigger: match[1], name: match[2], connector: conn });
     lastIdx = match.index + match[0].length;
   }
   if (lastIdx < text.length)
@@ -86,7 +86,17 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
       >
         {tokens.map((tok, i) => {
           if (tok.type === "text") return <span key={i}>{tok.content}</span>;
-          return <MentionPill key={i} name={tok.name} connector={tok.connector} />;
+          return (
+            <span key={i} style={{
+              background: "rgba(139,92,246,0.12)",
+              borderRadius: "3px",
+              color: "rgb(var(--hudby-accent-bright-rgb))",
+              fontWeight: 500,
+              boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.2)",
+            }}>
+              {tok.trigger}{tok.name}
+            </span>
+          );
         })}
       </div>
       {/* Textarea — transparent text, visible caret */}
