@@ -7,6 +7,7 @@ import {
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeOnboarding from "./CodeOnboarding";
 import HostingSwitcher from "./HostingSwitcher";
+import DomainButton from "./CodeIntegrationsBar";
 import { useT } from "@/lib/i18n";
 
 export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected }) {
@@ -192,6 +193,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           </a>
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          <DomainButton project={project} />
           <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
           <button
             onClick={refresh}

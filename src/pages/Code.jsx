@@ -10,7 +10,6 @@ import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
-import CodeIntegrationsBar from "@/components/code/CodeIntegrationsBar";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -39,6 +38,7 @@ export default function Code() {
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("deepseek-flash");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
+  const [referenceUrls, setReferenceUrls] = useState([]);
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
   const clearBot = () => setBotContext(null);
@@ -253,6 +253,10 @@ export default function Code() {
       return;
     }
 
+    const fullPrompt = referenceUrls.length
+      ? `${prompt}\n\nReference links (selected by the user — use as context for this build): ${referenceUrls.join(", ")}`
+      : prompt;
+
     const isCurrent = startRun();
     setInput("");
     addMessage("user", prompt);
@@ -262,7 +266,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan } = await codeBuilder("plan", { prompt, active_connectors: [...activeConnectors], bot_id: botContext?.id });
+        const { plan } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...activeConnectors], bot_id: botContext?.id });
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -290,7 +294,7 @@ export default function Code() {
       }
 
       await persistMessages(projectId);
-      await runOrchestration({ projectId, message: prompt, isNew, isCurrent });
+      await runOrchestration({ projectId, message: fullPrompt, isNew, isCurrent });
     } catch (err) {
       await handleFailure(err, projectId, isCurrent);
     } finally {
@@ -318,6 +322,9 @@ export default function Code() {
   // retry: re-runs the last prompt in place of the error instead of adding it again.
   const sendCode = async (prompt, retry = false) => {
     if (!prompt || codeBusy) return;
+    const fullPrompt = referenceUrls.length
+      ? `${prompt}\n\nReference links (selected by the user — use as context): ${referenceUrls.join(", ")}`
+      : prompt;
     setCodeBusy(true);
     let baseMessages;
     if (retry) {
@@ -329,7 +336,7 @@ export default function Code() {
     }
     try {
       const res = await codeBuilder("code_chat", {
-        prompt,
+        prompt: fullPrompt,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
         active_connectors: [...activeConnectors],
@@ -384,11 +391,6 @@ export default function Code() {
       {/* Top bar — mode switcher (far left) + Projects + Connectors */}
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
-        {mode === "builder" && (
-          <div className="ml-2 hidden md:block">
-            <CodeIntegrationsBar project={activeProject} connections={connections} />
-          </div>
-        )}
         <div className="flex-1" />
         {mode === "builder" ? (
           <CodeProjectsDropdown
@@ -449,6 +451,7 @@ export default function Code() {
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
+            onEnabledUrlsChange={setReferenceUrls}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -479,6 +482,7 @@ export default function Code() {
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
+            onEnabledUrlsChange={setReferenceUrls}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -547,6 +551,7 @@ export default function Code() {
                 botContext={botContext}
                 onSelectBot={selectBot}
                 onClearBot={clearBot}
+                onEnabledUrlsChange={setReferenceUrls}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

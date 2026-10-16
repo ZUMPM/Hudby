@@ -36,9 +36,11 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
                   className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors"
                   style={{ background: i === activeIndex ? "rgba(74,56,117,0.25)" : "transparent" }}
                 >
-                  <Favicon domain={domain} url={c.favicon_url} size={20} />
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: i === activeIndex ? "rgba(139,92,246,0.18)" : "rgba(255,255,255,0.04)", boxShadow: i === activeIndex ? "inset 0 0 0 1px rgba(139,92,246,0.4)" : "none" }}>
+                    <Favicon domain={domain} url={c.favicon_url} size={18} />
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] font-medium" style={{ color: C.text }}>
+                    <div className="truncate text-[12.5px] font-semibold" style={{ color: i === activeIndex ? C.sparkle : C.text }}>
                       {c.provider_name}
                     </div>
                     {c.category && (

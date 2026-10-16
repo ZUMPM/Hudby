@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square } from "lucide-react";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import BotPicker from "@/components/hudby/BotPicker";
+import LinkPicker from "@/components/hudby/LinkPicker";
 import CodeModelPicker from "./CodeModelPicker";
 import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
@@ -12,7 +13,7 @@ import { useT } from "@/lib/i18n";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
@@ -129,7 +130,10 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <p className="text-[10.5px]" style={{ color: C.muted }}>{t("code.pureCodeHint")}</p>
-            <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+            <div className="flex items-center gap-1">
+              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
+              <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+            </div>
           </div>
         </div>
       </div>

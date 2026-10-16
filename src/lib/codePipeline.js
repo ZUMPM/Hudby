@@ -14,15 +14,22 @@ export async function codeBuilder(action, payload = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// One slow AI response shouldn't stop a whole build — retry the step once (never on auth/rate-limit errors).
-async function retryOnce(fn) {
-  try {
-    return await fn();
-  } catch (e) {
-    if (["github_rate_limit", "github_reconnect", "netlify_reconnect", "insufficient_credits"].includes(e.code)) throw e;
-    await sleep(2000);
-    return fn();
+// Transient errors (network blips, slow AI, provider 5xx) shouldn't stop a whole build.
+// Retry up to 3 times with backoff. Auth, rate-limit, and insufficient-credit errors are not retried.
+const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits"]);
+async function retryWithBackoff(fn, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      lastErr = e;
+      if (FATAL_CODES.has(e.code)) throw e;
+      if (i === attempts - 1) throw e;
+      await sleep(1000 * Math.pow(2, i));
+    }
   }
+  throw lastErr;
 }
 
 // Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
@@ -85,7 +92,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   const todo = files.filter((f) => !pushed.has(f.path));
   if (todo.length) {
     log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
-    const r = await retryOnce(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined, bot_id: botId }));
+    const r = await retryWithBackoff(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined, bot_id: botId }));
     (r.files || []).forEach((p) => log("progress", `✓ ${p}`, "file", p));
   }
   if (stopped()) return null;

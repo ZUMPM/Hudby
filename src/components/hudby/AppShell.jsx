@@ -28,10 +28,10 @@ import { useT } from "@/lib/i18n";
 
 const mainNav = [
   { to: "/chat", key: "nav.chat", label: "Chat", icon: MessageSquare },
+  { to: "/code", key: "nav.code", label: "Code", icon: Code2 },
   { to: "/bots", key: "nav.bots", label: "Bots", icon: Bot },
   { to: "/api-keys", key: "nav.apiKeys", label: "API Keys", icon: KeyRound },
   { to: "/connectors", key: "nav.connectors", label: "Connectors", icon: Plug },
-  { to: "/code", key: "nav.code", label: "Code", icon: Code2 },
   { to: "/admin", key: "nav.admin", label: "Admin", icon: Users, adminOnly: true },
 ];
 

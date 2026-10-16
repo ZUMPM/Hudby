@@ -78,7 +78,7 @@ export default function ChatComposer({
     if (!conn) return;
     const before = value.slice(0, mention.start);
     const after = value.slice(mention.start + mention.trigger.length + mention.query.length);
-    const insertText = `@${conn.provider_name} `;
+    const insertText = `${mention.trigger}${conn.provider_name} `;
     onChange(before + insertText + after);
     if (!activeConnectors?.has(conn.id)) onToggleConnector?.(conn.id);
     setMention(null);

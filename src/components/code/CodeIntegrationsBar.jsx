@@ -1,48 +1,24 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Database, X, ExternalLink, Globe, BookOpen } from "lucide-react";
+import { X, ExternalLink, Globe } from "lucide-react";
 
-// Subtle top-bar buttons for the two optional backend integrations + custom domain.
-// Airtable/Supabase deep-link into the Connectors page connect flow.
-export default function CodeIntegrationsBar({ project, connections }) {
-  const navigate = useNavigate();
-  const [domainOpen, setDomainOpen] = useState(false);
-
-  const connectedIds = new Set((connections ? Object.values(connections) : []).map((c) => c?.provider_id));
-  const go = (id) => navigate(`/connectors?connect=${id}`);
-
-  const btn = (label, Icon, onClick, connected, accent = "rgb(var(--hudby-accent-rgb))") => (
-    <button
-      onClick={onClick}
-      title={connected ? `${label} connected` : `Connect ${label}`}
-      className="hudby-muted hover:hudby-text hudby-surface-2 hudby-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
-    >
-      <Icon size={13} style={connected ? { color: "rgb(var(--hudby-success-rgb))" } : { color: accent }} />
-      <span className="hidden md:inline">{label}</span>
-      {connected && <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))" }} />}
-    </button>
-  );
-
+// Domain button — shown beside the hosting switcher in the preview panel once the site is live.
+// Opens host-specific (Netlify / Cloudflare) custom-domain setup instructions.
+export default function DomainButton({ project }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="flex items-center gap-1.5">
-      {btn("Airtable", Database, () => go("airtable"), connectedIds.has("airtable"))}
-      {btn("Supabase", Database, () => go("supabase"), connectedIds.has("supabase"))}
+    <>
       <button
-        onClick={() => setDomainOpen(true)}
+        onClick={() => setOpen(true)}
         title="Connect a custom domain"
-        className="hudby-muted hover:hudby-text hudby-surface-2 hudby-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
+        className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
       >
-        <Globe size={13} />
-        <span className="hidden md:inline">Domain</span>
+        <Globe size={13} /> <span className="hidden md:inline">Domain</span>
       </button>
-
       <AnimatePresence>
-        {domainOpen && (
-          <DomainModal project={project} onClose={() => setDomainOpen(false)} />
-        )}
+        {open && <DomainModal project={project} onClose={() => setOpen(false)} />}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 
@@ -50,7 +26,7 @@ function DomainModal({ project, onClose }) {
   const isCloudflare = project?.hosting_provider === "cloudflare";
   const provider = isCloudflare ? "Cloudflare Pages" : "Netlify";
   const dashboardUrl = isCloudflare
-    ? `https://dash.cloudflare.com/?to=/:account/pages`
+    ? "https://dash.cloudflare.com/?to=/:account/pages"
     : "https://app.netlify.com/sites";
   const siteName = project?.site_name || project?.repo_name || "your site";
 

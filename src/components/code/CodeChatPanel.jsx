@@ -10,6 +10,7 @@ import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
 import BotPicker from "@/components/hudby/BotPicker";
+import LinkPicker from "@/components/hudby/LinkPicker";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
@@ -18,7 +19,7 @@ export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onContinue,
-  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -47,7 +48,7 @@ export default function CodeChatPanel({
     if (!conn) return;
     const before = input.slice(0, mention.start);
     const after = input.slice(mention.start + mention.trigger.length + mention.query.length);
-    const insertText = `@${conn.provider_name} `;
+    const insertText = `${mention.trigger}${conn.provider_name} `;
     setInput(before + insertText + after);
     if (!activeConnectors?.has(conn.id)) onToggleConnector?.(conn.id);
     setMention(null);
@@ -181,7 +182,9 @@ export default function CodeChatPanel({
           }}
         >
           <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
+            {(activeProject?.status === "deployed" || activeProject?.deployment_url) && (
+              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
+            )}
             <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
             <textarea
               ref={textareaRef}
@@ -221,7 +224,10 @@ export default function CodeChatPanel({
             <p className="text-[10.5px]" style={{ color: C.muted }}>
               {t("code.builderHint")}
             </p>
-            <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+            <div className="flex items-center gap-1">
+              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
+              <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+            </div>
           </div>
         </div>
       </div>

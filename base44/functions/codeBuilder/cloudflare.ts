@@ -61,6 +61,23 @@ function randomSuffix() {
   return s;
 }
 
+// Retry transient Cloudflare errors (network blips, 8000000, 5xx) with backoff.
+// Auth/setup errors (8000011 → git setup) are not transient and bubble up immediately.
+async function cfRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  let lastErr: any;
+  for (let i = 0; i < attempts; i++) {
+    try { return await fn(); }
+    catch (e: any) {
+      lastErr = e;
+      if (e.code === 'cloudflare_git_setup' || e.code === 'cloudflare_git_reinstall') throw e;
+      const transient = /8000000|network|timeout|5\d{2}|econnreset|etimedout|fetch failed/i.test(e.message || '');
+      if (!transient || i === attempts - 1) throw e;
+      await new Promise(r => setTimeout(r, 1000 * Math.pow(2, i)));
+    }
+  }
+  throw lastErr;
+}
+
 // Cloudflare error 8000011 has two causes, told apart by the Git accounts Cloudflare has on file:
 // none → GitHub was never linked from the Cloudflare side (installing the app on GitHub alone doesn't register it);
 // some → a link exists but is broken and needs a clean reinstall.
@@ -100,7 +117,7 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   // Account ID is interpolated directly into the path — no reliance on MCP variable injection.
   const code = 'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/' + accountId + '/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }';
   console.log('[cloudflare] Creating Pages project:', candidate, 'account:', accountId);
-  const result = await cfExecute(serverUrl, token, code, accountId).catch(async (e) => {
+  const result = await cfRetry(() => cfExecute(serverUrl, token, code, accountId)).catch(async (e) => {
     if (!/8000011/.test(e.message)) throw e;
     const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
     const broken = Array.isArray(linked) && linked.length > 0;
