@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Search, ArrowRight, MessageSquare, Bot, Code2, Plug, Key, Wallet, Settings, Cpu, LifeBuoy, Gift } from "lucide-react";
+import { Search, ArrowRight, MessageSquare, Bot, Code2, Plug, Key, Wallet, Settings, Cpu, LifeBuoy, Gift, Leaf } from "lucide-react";
 import { docsNav, allDocs } from "@/data/docs";
 import DocsSearch from "@/components/docs/DocsSearch";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
@@ -9,6 +9,7 @@ const CATEGORY_ICONS = {
   "Core Features": MessageSquare,
   "Integrations": Plug,
   "Account": Settings,
+  "Our Approach": Leaf,
   "Reference": Cpu,
 };
 
@@ -16,7 +17,7 @@ const POPULAR = [
   { slug: "getting-started", title: "Introduction", icon: Search, desc: "Learn what Hudby is and take your first steps." },
   { slug: "chat", title: "Using Chat", icon: MessageSquare, desc: "Start conversations, switch models, and use connectors." },
   { slug: "connectors", title: "Connectors", icon: Plug, desc: "Connect external services and tools to your AI." },
-  { slug: "api", title: "API Reference", icon: Key, desc: "Build with Hudby using OpenAI-compatible endpoints." },
+  { slug: "ai-efficiency", title: "AI Efficiency", icon: Leaf, desc: "Why Hudby chooses smarter, more efficient AI." },
 ];
 
 export default function DocsLanding() {

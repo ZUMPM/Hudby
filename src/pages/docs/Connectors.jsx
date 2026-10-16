@@ -1,6 +1,8 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
 import CodeBlock from "@/components/docs/CodeBlock";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { ConnectorFlowFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -47,6 +49,9 @@ export default function Connectors() {
         <InlineCode>mcp.sentry.dev/mcp</InlineCode>) or a custom URL you provide. The server exposes
         tools, and Hudby calls them using the MCP standard.
       </Callout>
+      <DocsFigure caption="The connector lifecycle: connect once, activate in chat, the AI calls tools as needed, results flow back into the conversation.">
+        <ConnectorFlowFigure />
+      </DocsFigure>
 
       <H2 id="adding">Adding a connector</H2>
       <P>To add a connector from the catalog:</P>

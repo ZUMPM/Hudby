@@ -1,6 +1,8 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
 import CodeBlock from "@/components/docs/CodeBlock";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { AppLayoutFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "what-is-hudby", title: "What is Hudby?" },
@@ -78,6 +80,9 @@ export default function GettingStarted() {
 
       <H2 id="interface-tour">Interface tour</H2>
       <P>The main app is organized into these pages, accessible from the sidebar:</P>
+      <DocsFigure caption="The Hudby workspace: conversation sidebar on the left, messages and composer in the center. Every feature is one click away in the sidebar.">
+        <AppLayoutFigure />
+      </DocsFigure>
       <UL>
         <LI><strong>Chat</strong> — Your primary conversational interface with conversation history, projects, and pinning.</LI>
         <LI><strong>Bots</strong> — Browse the public bot directory or manage your own custom bots.</LI>
@@ -92,6 +97,12 @@ export default function GettingStarted() {
         Each of these is documented in detail in its own article. Use the sidebar to navigate, or the
         search bar at the top to find what you need.
       </P>
+
+      <Callout type="tip" title="A smarter approach to AI">
+        Hudby uses carefully optimized, efficient AI models — delivering excellent results with
+        significantly less computational power. Learn why that matters for your wallet and the
+        planet in <a href="/docs/ai-efficiency" className="text-[var(--hudby-accent)] underline">AI Efficiency</a>.
+      </Callout>
     </DocsPage>
   );
 }

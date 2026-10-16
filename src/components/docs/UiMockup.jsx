@@ -1,0 +1,187 @@
+// Lightweight CSS mockups of the actual Hudby interface — recognizable,
+// not pixel-perfect. Used inside DocsFigure wrappers in docs pages.
+import {
+  Plug, Bot, Link2, Mic, Zap, ArrowUp, MessageSquare, Plus,
+  FileCode, ChevronRight, Wrench, ToggleRight, Check,
+} from "lucide-react";
+
+function IconBtn({ icon: Icon, active }) {
+  return (
+    <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-surface-3-rgb),0.5)" }}>
+      <Icon size={12} className={active ? "" : "hudby-muted"} style={active ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
+    </div>
+  );
+}
+
+// ── Chat composer ──
+export function ChatComposerFigure() {
+  return (
+    <div className="mx-auto max-w-md">
+      <div className="rounded-2xl border p-3" style={{
+        background: "rgba(var(--hudby-surface-rgb),0.6)",
+        border: "1px solid rgba(var(--hudby-border-rgb),0.3)",
+      }}>
+        <div className="hudby-muted py-2 text-[13px]">Ask anything...</div>
+        <div className="flex items-center justify-between pt-2">
+          <div className="flex items-center gap-1">
+            <IconBtn icon={Plug} />
+            <IconBtn icon={Bot} />
+            <IconBtn icon={Link2} />
+          </div>
+          <div className="flex items-center gap-1">
+            <IconBtn icon={Mic} />
+            <div className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium" style={{ background: "rgba(var(--hudby-surface-3-rgb),0.5)" }}>
+              <Zap size={11} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              <span className="hudby-text">Flash</span>
+            </div>
+            <div className="hudby-glass-btn h-7 w-7 p-0"><ArrowUp size={12} /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── App layout (sidebar + messages + composer) ──
+function ChatItem({ active }) {
+  return (
+    <div className="flex items-center gap-1.5 rounded-md px-2 py-1.5" style={{
+      background: active ? "rgba(var(--hudby-accent-rgb),0.08)" : "transparent",
+    }}>
+      <MessageSquare size={9} style={active ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} className={active ? "" : "hudby-muted"} />
+      <div className="h-1.5 flex-1 rounded-full" style={{ background: active ? "rgba(var(--hudby-text-rgb),0.5)" : "rgba(var(--hudby-muted-rgb),0.3)" }} />
+    </div>
+  );
+}
+
+function MsgBubble({ user }) {
+  return (
+    <div className={`flex ${user ? "justify-end" : "justify-start"}`}>
+      <div className="max-w-[70%] rounded-lg px-2.5 py-1.5" style={
+        user
+          ? { background: "linear-gradient(135deg,rgba(139,92,246,0.9),rgba(109,40,217,0.8))" }
+          : { background: "rgba(var(--hudby-surface-2-rgb),0.8)", border: "1px solid rgba(var(--hudby-border-rgb),0.3)" }
+      }>
+        <div className="h-1.5 w-20 rounded-full" style={{ background: user ? "rgba(255,255,255,0.5)" : "rgba(var(--hudby-muted-rgb),0.4)" }} />
+      </div>
+    </div>
+  );
+}
+
+export function AppLayoutFigure() {
+  return (
+    <div className="flex overflow-hidden rounded-xl border" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.4)", height: "260px" }}>
+      {/* Sidebar */}
+      <div className="w-[130px] shrink-0 border-r p-2.5" style={{ background: "rgba(var(--hudby-surface-2-rgb),0.5)", borderColor: "rgba(var(--hudby-border-rgb),0.3)" }}>
+        <div className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] font-medium" style={{ background: "rgba(var(--hudby-accent-rgb),0.08)", color: "rgb(var(--hudby-accent-rgb))" }}>
+          <Plus size={10} /> New chat
+        </div>
+        <div className="mt-3 space-y-1.5">
+          <ChatItem active />
+          <ChatItem />
+          <ChatItem />
+          <ChatItem />
+        </div>
+      </div>
+      {/* Main */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex-1 space-y-2.5 p-3">
+          <MsgBubble user />
+          <MsgBubble />
+          <MsgBubble user />
+        </div>
+        <div className="p-2.5">
+          <div className="rounded-xl border p-2" style={{ background: "rgba(var(--hudby-surface-rgb),0.5)", borderColor: "rgba(var(--hudby-border-rgb),0.3)" }}>
+            <div className="hudby-muted text-[10px]">Ask anything...</div>
+            <div className="mt-1.5 flex justify-end">
+              <div className="hudby-glass-btn h-5 w-5 p-0"><ArrowUp size={9} /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Code builder split layout ──
+export function CodeBuilderFigure() {
+  return (
+    <div className="overflow-hidden rounded-xl border" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.4)" }}>
+      {/* Top bar */}
+      <div className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.3)" }}>
+        <div className="flex items-center gap-0.5 rounded-lg p-0.5" style={{ background: "rgba(var(--hudby-surface-3-rgb),0.5)" }}>
+          <div className="rounded-md px-2 py-1 text-[10px] font-medium" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)", color: "rgb(var(--hudby-accent-rgb))" }}>Builder</div>
+          <div className="rounded-md px-2 py-1 text-[10px] hudby-muted">Code</div>
+        </div>
+        <div className="flex-1" />
+        <div className="rounded-md px-2 py-1 text-[10px] hudby-muted" style={{ background: "rgba(var(--hudby-surface-3-rgb),0.5)" }}>Projects ▾</div>
+      </div>
+      {/* Split panels */}
+      <div className="flex" style={{ height: "200px" }}>
+        {/* Chat */}
+        <div className="w-[130px] shrink-0 border-r p-2.5 space-y-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.3)" }}>
+          <div className="flex justify-end">
+            <div className="max-w-[80%] rounded-lg px-2 py-1" style={{ background: "linear-gradient(135deg,rgba(139,92,246,0.9),rgba(109,40,217,0.8))" }}>
+              <div className="h-1 w-16 rounded-full" style={{ background: "rgba(255,255,255,0.5)" }} />
+            </div>
+          </div>
+          <div className="flex justify-start">
+            <div className="max-w-[80%] rounded-lg px-2 py-1" style={{ background: "rgba(var(--hudby-surface-2-rgb),0.8)", border: "1px solid rgba(var(--hudby-border-rgb),0.3)" }}>
+              <div className="h-1 w-20 rounded-full" style={{ background: "rgba(var(--hudby-muted-rgb),0.4)" }} />
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 text-[9px] hudby-muted">
+            <div className="flex h-4 w-4 items-center justify-center rounded" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+              <FileCode size={8} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+            </div>
+            <span>Generating...</span>
+          </div>
+        </div>
+        {/* Preview */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-1.5 border-b px-3 py-1.5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.3)" }}>
+            <div className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))" }} />
+            <span className="text-[9px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>Live</span>
+            <span className="hudby-muted text-[9px]">my-app.netlify.app</span>
+          </div>
+          <div className="flex-1 p-4" style={{ background: "rgba(var(--hudby-surface-rgb),0.3)" }}>
+            <div className="mx-auto max-w-[100px] space-y-1.5">
+              <div className="h-2 w-3/4 rounded" style={{ background: "rgba(var(--hudby-accent-rgb),0.3)" }} />
+              <div className="h-1 w-full rounded" style={{ background: "rgba(var(--hudby-muted-rgb),0.2)" }} />
+              <div className="h-1 w-5/6 rounded" style={{ background: "rgba(var(--hudby-muted-rgb),0.2)" }} />
+              <div className="mt-2 h-4 rounded" style={{ background: "rgba(var(--hudby-accent-rgb),0.15)" }} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Connector flow ──
+export function ConnectorFlowFigure() {
+  const steps = [
+    { icon: Plug, label: "Connect", desc: "Authenticate", color: "var(--hudby-accent-rgb)" },
+    { icon: ToggleRight, label: "Activate", desc: "Toggle in chat", color: "var(--hudby-accent-rgb)" },
+    { icon: Wrench, label: "Call", desc: "AI uses tool", color: "var(--hudby-warning-rgb)" },
+    { icon: Check, label: "Result", desc: "Response returned", color: "var(--hudby-success-rgb)" },
+  ];
+  return (
+    <div className="flex items-center justify-between gap-1">
+      {steps.map((s, i) => (
+        <div key={s.label} className="flex items-center gap-1">
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl" style={{ background: `rgba(${s.color},0.1)`, border: `1px solid rgba(${s.color},0.2)` }}>
+              <s.icon size={18} style={{ color: `rgb(${s.color})` }} />
+            </div>
+            <div className="text-center">
+              <div className="hudby-text-bright text-[11px] font-semibold">{s.label}</div>
+              <div className="hudby-muted text-[10px]">{s.desc}</div>
+            </div>
+          </div>
+          {i < steps.length - 1 && <ChevronRight size={16} className="hudby-muted -mt-5" />}
+        </div>
+      ))}
+    </div>
+  );
+}

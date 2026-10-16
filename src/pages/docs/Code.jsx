@@ -1,5 +1,7 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { CodeBuilderFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -29,6 +31,9 @@ export default function Code() {
         without deployment). Both modes use DeepSeek models to generate code from your natural language
         descriptions.
       </P>
+      <DocsFigure caption="The Code Builder layout: mode switcher and projects dropdown in the top bar, chat panel on the left, live preview on the right.">
+        <CodeBuilderFigure />
+      </DocsFigure>
 
       <H2 id="modes">Builder vs Code mode</H2>
       <P>Use the mode switcher in the top bar to choose:</P>

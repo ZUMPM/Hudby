@@ -40,6 +40,7 @@ import DocsCode from '@/pages/docs/Code';
 import DocsSettings from '@/pages/docs/Settings';
 import DocsAffiliate from '@/pages/docs/Affiliate';
 import DocsTroubleshooting from '@/pages/docs/Troubleshooting';
+import DocsAiEfficiency from '@/pages/docs/AiEfficiency';
 import { Ban, Trash2 } from 'lucide-react';
 
 const AuthenticatedApp = () => {
@@ -79,6 +80,7 @@ const AuthenticatedApp = () => {
           <Route path="/docs/settings" element={<DocsSettings />} />
           <Route path="/docs/affiliate" element={<DocsAffiliate />} />
           <Route path="/docs/troubleshooting" element={<DocsTroubleshooting />} />
+          <Route path="/docs/ai-efficiency" element={<DocsAiEfficiency />} />
         </Route>
       </Routes>
     );

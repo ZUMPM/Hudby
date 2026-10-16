@@ -32,6 +32,12 @@ export const docsNav = [
     ],
   },
   {
+    category: "Our Approach",
+    items: [
+      { slug: "ai-efficiency", title: "AI Efficiency", description: "Why Hudby chooses smarter, more efficient AI — less compute, lower cost, smaller footprint." },
+    ],
+  },
+  {
     category: "Reference",
     items: [
       { slug: "models", title: "Models", description: "DeepSeek models, pricing, efficiency, and choosing the right one." },

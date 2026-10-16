@@ -127,6 +127,10 @@ export default function Models() {
         consumes very few resources per interaction. The platform's multiplier ensures sustainable
         operation while keeping per-response costs low for users.
       </P>
+      <Callout type="tip" title="Why efficiency matters">
+        Choosing efficient models isn't just about cost — it's about energy, accessibility, and
+        environmental impact too. Learn the bigger picture in <a href="/docs/ai-efficiency" className="text-[var(--hudby-accent)] underline">AI Efficiency</a>.
+      </Callout>
     </DocsPage>
   );
 }

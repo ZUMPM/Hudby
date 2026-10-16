@@ -1,5 +1,7 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { ChatComposerFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -28,6 +30,9 @@ export default function Chat() {
         (sidebar), messages in the center, and a composer at the bottom with model selection, connector
         toggles, bot picker, link references, and voice input.
       </P>
+      <DocsFigure caption="The chat composer: connector picker, bot picker, and link references on the left; voice input, model selector, and send button on the right.">
+        <ChatComposerFigure />
+      </DocsFigure>
 
       <H2 id="starting-a-chat">Starting a chat</H2>
       <P>
@@ -39,6 +44,11 @@ export default function Chat() {
         Each conversation is saved automatically and appears in the sidebar. You can rename, pin, or
         organize conversations into projects.
       </P>
+      <Callout type="tip" title="Keyboard shortcuts">
+        <InlineCode>Enter</InlineCode> sends your message. <InlineCode>Shift + Enter</InlineCode> inserts
+        a new line. Type <InlineCode>@</InlineCode> to mention a connector. Click the microphone icon to
+        dictate with voice.
+      </Callout>
 
       <H2 id="models">Choosing a model</H2>
       <P>

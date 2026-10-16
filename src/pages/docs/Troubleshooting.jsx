@@ -167,6 +167,13 @@ export default function Troubleshooting() {
       <P>
         You earn 50% recurring commission on every referral. Create affiliate links on the Affiliate page and share them. See <a href="/docs/affiliate" className="text-[var(--hudby-accent)] underline">Affiliate Program</a>.
       </P>
+
+      <H3>Is Hudby environmentally efficient?</H3>
+      <P>
+        Yes. Hudby uses carefully optimized, efficient AI models that deliver excellent results with
+        significantly less computational power than larger, resource-intensive alternatives. This
+        means lower energy use per response, lower costs, and a smaller footprint. See <a href="/docs/ai-efficiency" className="text-[var(--hudby-accent)] underline">AI Efficiency</a>.
+      </P>
     </DocsPage>
   );
 }
