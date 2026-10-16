@@ -83,7 +83,7 @@ export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSR
 
   const run = async (): Promise<DSResult> => {
     const apiKey = secrets.get('DEEPSEEK_API_KEY');
-    if (!apiKey) return { ok: false, status: 0, error: 'DeepSeek API key not configured' };
+    if (!apiKey) return { ok: false, status: 0, error: 'AI service key not configured' };
     const deadline = Date.now() + budgetMs;
     let last: DSResult = { ok: false, status: 0, error: 'No response' };
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -101,7 +101,7 @@ export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSR
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (data?.choices?.length) return { ok: true, data };
-          last = { ok: false, status: 502, error: 'Empty response from DeepSeek' };
+          last = { ok: false, status: 502, error: 'Empty response from AI service' };
           continue;
         }
         const retryAfter = res.headers.get('retry-after');

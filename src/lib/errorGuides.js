@@ -177,7 +177,7 @@ const MATCHERS = [
   [/Cloudflare build failed/i, "cloudflare_build_failed"],
   [/out of credits|insufficient_credits|need credits/i, "insufficient_credits"],
   [/too long and got cut off/i, "ai_too_long"],
-  [/DeepSeek|AI service is busy|reach the model|unreadable response|timed? ?out|aborted/i, "ai_unavailable"],
+  [/AI service is busy|reach the model|unreadable response|timed? ?out|aborted/i, "ai_unavailable"],
   [/Network Error|Failed to fetch/i, "network"],
 ];
 

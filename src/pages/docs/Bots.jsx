@@ -29,8 +29,7 @@ export default function Bots() {
       <P>
         A bot is a saved configuration that shapes how the AI behaves. When you select a bot in chat,
         its instructions, knowledge documents, link references, and connector associations are applied
-        to the conversation. Bots let you create specialized assistants — a coding helper, a research
-        assistant, a writing coach — without retyping instructions every time.
+        to the conversation.
       </P>
       <DocsFigure caption="A bot combines identity and instructions, knowledge, reference links, connected tools, and a preferred language — all applied automatically when you select it in chat.">
         <BotArchitectureFigure />
