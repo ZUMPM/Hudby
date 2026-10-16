@@ -143,17 +143,17 @@ export default function ChatComposer({
   return (
     <div className="relative mx-auto w-full max-w-3xl">
       <div
-        className="relative rounded-[26px] transition-all duration-300"
+        className={`relative rounded-[26px] transition-all duration-300 hudby-liquid-border ${lit ? "is-lit" : ""}`}
         style={{
           background: C.bg,
-          border: `1px solid ${lit ? C.borderLit : C.border}`,
+          border: `1px solid ${lit ? "transparent" : C.border}`,
           boxShadow: lit
-            ? "0 0 0 1px rgba(139,92,246,0.18), 0 8px 32px -10px rgba(139,92,246,0.22), 0 24px 64px -20px rgba(139,92,246,0.12), 0 4px 12px -4px rgba(0,0,0,0.35)"
-            : "0 0 0 1px rgba(139,92,246,0.05), 0 4px 16px -8px rgba(0,0,0,0.45)",
+            ? "0 8px 32px -10px rgba(139,92,246,0.10), 0 4px 12px -4px rgba(0,0,0,0.35)"
+            : "0 4px 16px -8px rgba(0,0,0,0.45)",
         }}
       >
         {/* Input row — sparkle icon + textarea */}
-        <div className="relative flex items-start gap-2.5 px-5 pt-4 pb-1">
+        <div className="relative z-10 flex items-start gap-2.5 px-5 pt-4 pb-1">
           <motion.div
             animate={{ opacity: lit ? 1 : 0.7 }}
             transition={{ duration: 0.3 }}
@@ -186,7 +186,7 @@ export default function ChatComposer({
         </div>
 
         {/* toolbar */}
-        <div className="flex items-center gap-1 px-3 pb-3 pt-1.5">
+        <div className="relative z-10 flex items-center gap-1 px-3 pb-3 pt-1.5">
           <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
           <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
           <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />

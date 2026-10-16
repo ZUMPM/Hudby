@@ -14,7 +14,7 @@ export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDele
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -3 }}
       onClick={() => onOpen(bot)}
-      className="hudby-surface hudby-border group relative cursor-pointer overflow-hidden rounded-2xl border p-4 transition-all hover:border-[rgba(var(--hudby-accent-rgb),0.35)] hover:shadow-[0_8px_28px_-10px_rgba(var(--hudby-accent-rgb),0.35)]"
+      className="hudby-surface bot-card group relative cursor-pointer overflow-hidden rounded-2xl p-4"
     >
       {/* soft accent wash on hover */}
       <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),0.10), transparent 70%)" }} />

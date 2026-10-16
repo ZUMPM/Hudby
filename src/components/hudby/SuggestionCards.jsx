@@ -22,7 +22,7 @@ export default function SuggestionCards({ onPick }) {
           className="group relative overflow-hidden rounded-xl border p-3 text-left transition-colors"
           style={{
             background: "rgb(var(--hudby-surface-rgb))",
-            borderColor: "rgba(var(--hudby-border-rgb), 0.22)",
+            borderColor: "rgb(var(--hudby-border-rgb) / 0.15)",
           }}
         >
           {/* hover halo */}

@@ -1,3 +1,9 @@
+@property --hudby-border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -179,6 +185,48 @@
 .dark .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(189,189,189,0.35); }
 .dark .sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(189,189,189,0.55); }
 .dark .sidebar-scroll { scrollbar-color: rgba(189,189,189,0.35) transparent; }
+
+/* Bot card — subtle border, soft accent on hover */
+.bot-card {
+  border: 1px solid rgb(var(--hudby-border-rgb) / 0.35);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.bot-card:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / 0.28);
+  box-shadow: 0 8px 28px -10px rgb(var(--hudby-accent-rgb) / 0.18);
+}
+
+/* Liquid animated border — conic-gradient that rotates, masked to border-only.
+   GPU-friendly: animates a single @property angle, no blur filters, no JS. */
+.hudby-liquid-border { position: relative; }
+.hudby-liquid-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--hudby-border-angle),
+    rgba(139,92,246,0.7),
+    rgba(99,102,241,0.25),
+    rgba(167,139,250,0.55),
+    rgba(124,58,237,0.15),
+    rgba(196,181,253,0.6),
+    rgba(139,92,246,0.7)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  animation: hudby-liquid-spin 8s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.hudby-liquid-border.is-lit::before { opacity: 1; }
+@keyframes hudby-liquid-spin {
+  to { --hudby-border-angle: 360deg; }
+}
 
 /* HUDby surfaces */
 .hudby-bg { background-color: rgb(var(--hudby-bg-rgb)); color: rgb(var(--hudby-text-rgb)); }
