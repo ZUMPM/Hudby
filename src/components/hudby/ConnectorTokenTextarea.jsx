@@ -1,6 +1,5 @@
-import { forwardRef, useRef } from "react";
-import ConnectorInputMention from "@/components/hudby/ConnectorInputMention";
-import { createMentionDisplay, restoreMentionDisplay } from "@/components/hudby/connectorMentionDisplay";
+import { forwardRef } from "react";
+import Favicon from "@/components/connectors/Favicon";
 
 // Tokenizes text to find /ConnectorName or @ConnectorName patterns that
 // match one of the user's connected connectors.
@@ -32,10 +31,12 @@ export function tokenizeConnectors(text, connectors) {
 // A textarea with an overlay that highlights /ConnectorName and @ConnectorName
 // tokens as styled pills with favicons. The textarea text is transparent (only
 // the caret is visible); the overlay renders the visible text with highlighting.
+// Crucially, the overlay renders the SAME characters as the textarea (trigger
+// is opacity:0, not replaced), so every character width matches and the caret
+// stays perfectly aligned.
 const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
   {
     value,
-    onChange,
     connectors,
     overlayClassName = "",
     overlayStyle,
@@ -48,37 +49,20 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
   ref
 ) {
   const tokens = tokenizeConnectors(value, connectors);
-  const display = createMentionDisplay(tokens);
-  const overlayRef = useRef(null);
-  const notifyChange = (event, next, start, end = start) => {
-    onChange?.({ ...event, target: { value: next, selectionStart: start, selectionEnd: end } });
-  };
-  const handleChange = (event) => {
-    const input = event.currentTarget;
-    notifyChange(event, restoreMentionDisplay(input.value, display), input.selectionStart, input.selectionEnd);
-  };
-  const handleClipboard = (event, cut = false) => {
-    const input = event.currentTarget;
-    const start = input.selectionStart;
-    const end = input.selectionEnd;
-    if (!display.triggers.size || start === end) return;
-    event.clipboardData.setData("text/plain", value.slice(start, end));
-    event.preventDefault();
-    if (cut && !input.readOnly && !input.disabled) {
-      notifyChange(event, value.slice(0, start) + value.slice(end), start);
-      requestAnimationFrame(() => input.setSelectionRange(start, start));
-    }
-  };
   const typography = {
-    fontFamily: "inherit", fontWeight: "inherit", letterSpacing: "inherit",
-    wordSpacing: "inherit", fontVariantLigatures: "none", overflowWrap: "break-word", tabSize: 4,
+    fontFamily: "inherit",
+    fontWeight: "inherit",
+    letterSpacing: "inherit",
+    wordSpacing: "inherit",
+    fontVariantLigatures: "none",
+    overflowWrap: "break-word",
+    tabSize: 4,
   };
 
   return (
     <div className={`relative w-full ${wrapperClassName}`}>
-      {/* Highlight overlay */}
+      {/* Highlight overlay — identical text metrics to the textarea */}
       <div
-        ref={overlayRef}
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words ${overlayClassName}`}
         style={{
@@ -87,15 +71,42 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
           color: overlayStyle?.color || "rgb(var(--hudby-text-bright-rgb))",
         }}
       >
-        {tokens.map((tok, i) => tok.type === "text"
-          ? <span key={i}>{tok.content}</span>
-          : <ConnectorInputMention key={i} name={tok.name} connector={tok.connector} />
-        )}
+        {tokens.map((tok, i) => {
+          if (tok.type === "text") return <span key={i}>{tok.content}</span>;
+          let domain = "";
+          try {
+            domain = tok.connector?.provider_url ? new URL(tok.connector.provider_url).hostname : "";
+          } catch {}
+          return (
+            <span key={i} className="connector-input-mention">
+              {/* Trigger rendered invisible — occupies its real width so the
+                  caret in the textarea below aligns perfectly */}
+              <span style={{ position: "relative", display: "inline-block", width: "0.95em", height: "0.95em", verticalAlign: "middle" }}>
+                <span style={{ opacity: 0 }}>{tok.trigger}</span>
+                <span style={{
+                  position: "absolute",
+                  left: 0,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  width: "100%",
+                  height: "100%",
+                  borderRadius: "0.15em",
+                  overflow: "hidden",
+                  background: "rgb(var(--hudby-surface-3-rgb))",
+                  zIndex: 1,
+                }}>
+                  <Favicon domain={domain} url={tok.connector?.favicon_url} size={14} style={{ width: "100%", height: "100%", borderRadius: 0 }} />
+                </span>
+              </span>
+              {tok.name}
+            </span>
+          );
+        })}
       </div>
       {/* Textarea — transparent text, visible caret */}
       <textarea
         ref={ref}
-        value={display.text}
+        value={value}
         placeholder={placeholder}
         className={`relative w-full resize-none bg-transparent ${textareaClassName}`}
         style={{
@@ -105,16 +116,6 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
           caretColor: "rgb(var(--hudby-text-bright-rgb))",
         }}
         {...props}
-        onChange={handleChange}
-        onCopy={(event) => handleClipboard(event)}
-        onCut={(event) => handleClipboard(event, true)}
-        onScroll={(event) => {
-          if (overlayRef.current) {
-            overlayRef.current.scrollTop = event.currentTarget.scrollTop;
-            overlayRef.current.scrollLeft = event.currentTarget.scrollLeft;
-          }
-          props.onScroll?.(event);
-        }}
       />
     </div>
   );
