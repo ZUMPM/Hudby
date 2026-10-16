@@ -97,20 +97,23 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
               color: "rgb(var(--hudby-accent-bright-rgb))",
               fontWeight: 500,
               boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.2)",
+              position: "relative",
             }}>
               <span style={{
-                display: "inline-block",
-                width: "11px",
-                height: "11px",
-                verticalAlign: "-1px",
-                marginRight: "2px",
+                position: "absolute",
+                left: "0",
+                top: "50%",
+                transform: "translateY(-50%)",
+                width: "9px",
+                height: "9px",
                 overflow: "hidden",
                 borderRadius: "2px",
                 background: "rgb(var(--hudby-surface-3-rgb))",
+                zIndex: 1,
               }}>
-                <Favicon domain={domain} url={tok.connector?.favicon_url} size={11} />
+                <Favicon domain={domain} url={tok.connector?.favicon_url} size={9} />
               </span>
-              {tok.trigger}{tok.name}
+              <span style={{ opacity: 0 }}>{tok.trigger}</span>{tok.name}
             </span>
           );
         })}

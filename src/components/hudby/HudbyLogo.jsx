@@ -18,9 +18,9 @@ export default function HudbyLogo({ size = 28, animated = false, glow = true }) 
         height: size,
         objectFit: "contain",
         display: "block",
-        borderRadius: "26%",
-        maskImage: "radial-gradient(circle at center, #000 62%, transparent 100%)",
-        WebkitMaskImage: "radial-gradient(circle at center, #000 62%, transparent 100%)",
+        borderRadius: "50%",
+        maskImage: "radial-gradient(circle at center, #000 90%, transparent 100%)",
+        WebkitMaskImage: "radial-gradient(circle at center, #000 90%, transparent 100%)",
       }}
     />
   );
