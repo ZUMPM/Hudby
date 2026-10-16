@@ -195,6 +195,14 @@
 /* Monospace for code/keys */
 .hudby-mono { font-family: var(--font-mono); }
 
+/* Placeholder for transparent-text textareas (connector token overlay).
+   Must use valid rgb(channels / alpha) syntax — the --hudby-*-rgb vars are
+   space-separated channel triplets, so rgba(var(...),alpha) is invalid. */
+.hudby-typing-placeholder::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / 0.7);
+  opacity: 1;
+}
+
 /* ── Hudby glass buttons (match the home chat send button, slightly less glow) ── */
 .hudby-glass-btn {
   position: relative;

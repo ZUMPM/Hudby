@@ -201,7 +201,7 @@ export default function CodeChatPanel({
               disabled={busy || !canBuild}
               connectors={connectors}
               wrapperClassName="flex-1 min-w-0"
-              textareaClassName="py-1 px-0 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              textareaClassName="py-1 px-0 text-[13.5px] leading-relaxed outline-none hudby-typing-placeholder disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               textareaStyle={{ maxHeight: "200px" }}
               overlayClassName="py-1 px-0 text-[13.5px] leading-relaxed"
               overlayStyle={{ color: C.text }}

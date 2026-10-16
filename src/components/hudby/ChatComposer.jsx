@@ -172,7 +172,7 @@ export default function ChatComposer({
             placeholder={placeholder || typingPlaceholder}
             connectors={connectors}
             wrapperClassName="flex-1 min-w-0"
-            textareaClassName="text-[15px] leading-relaxed p-0 placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            textareaClassName="text-[15px] leading-relaxed p-0 hudby-typing-placeholder focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             overlayClassName="text-[15px] leading-relaxed p-0"
           />
           {mention && mentionItems.length > 0 && (
