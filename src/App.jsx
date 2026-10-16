@@ -27,6 +27,19 @@ import ConnectorCallback from '@/pages/ConnectorCallback';
 import Affiliate from '@/pages/Affiliate';
 import AffiliateRedirect from '@/pages/AffiliateRedirect';
 import Legal from '@/pages/Legal';
+import DocsLayout from '@/components/docs/DocsLayout';
+import DocsLanding from '@/pages/docs/DocsLanding';
+import DocsGettingStarted from '@/pages/docs/GettingStarted';
+import DocsChat from '@/pages/docs/Chat';
+import DocsConnectors from '@/pages/docs/Connectors';
+import DocsBots from '@/pages/docs/Bots';
+import DocsApi from '@/pages/docs/Api';
+import DocsModels from '@/pages/docs/Models';
+import DocsBilling from '@/pages/docs/Billing';
+import DocsCode from '@/pages/docs/Code';
+import DocsSettings from '@/pages/docs/Settings';
+import DocsAffiliate from '@/pages/docs/Affiliate';
+import DocsTroubleshooting from '@/pages/docs/Troubleshooting';
 import { Ban, Trash2 } from 'lucide-react';
 
 const AuthenticatedApp = () => {
@@ -45,6 +58,28 @@ const AuthenticatedApp = () => {
     return (
       <Routes>
         <Route path="/r/:code" element={<AffiliateRedirect />} />
+      </Routes>
+    );
+  }
+
+  // Public documentation — accessible without login.
+  if (location.pathname === "/docs" || location.pathname.startsWith("/docs/")) {
+    return (
+      <Routes>
+        <Route element={<DocsLayout />}>
+          <Route path="/docs" element={<DocsLanding />} />
+          <Route path="/docs/getting-started" element={<DocsGettingStarted />} />
+          <Route path="/docs/chat" element={<DocsChat />} />
+          <Route path="/docs/connectors" element={<DocsConnectors />} />
+          <Route path="/docs/bots" element={<DocsBots />} />
+          <Route path="/docs/api" element={<DocsApi />} />
+          <Route path="/docs/models" element={<DocsModels />} />
+          <Route path="/docs/billing" element={<DocsBilling />} />
+          <Route path="/docs/code" element={<DocsCode />} />
+          <Route path="/docs/settings" element={<DocsSettings />} />
+          <Route path="/docs/affiliate" element={<DocsAffiliate />} />
+          <Route path="/docs/troubleshooting" element={<DocsTroubleshooting />} />
+        </Route>
       </Routes>
     );
   }
