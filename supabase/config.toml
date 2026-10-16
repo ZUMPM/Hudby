@@ -1,0 +1,55 @@
+# Supabase CLI configuration. Staticbot declares each migrated function's settings here.
+
+[functions.adjustCredits]
+verify_jwt = false
+
+[functions.adminAction]
+verify_jwt = false
+
+[functions.affiliatePortal]
+verify_jwt = false
+
+[functions.apiChat]
+verify_jwt = false
+
+[functions.botDirectory]
+verify_jwt = false
+
+[functions.botVote]
+verify_jwt = false
+
+[functions.codeBuilder]
+verify_jwt = false
+
+[functions.createCheckout]
+verify_jwt = false
+
+[functions.deepseekChat]
+verify_jwt = false
+
+[functions.mcpAdmin]
+verify_jwt = false
+
+[functions.mcpCallback]
+verify_jwt = false
+
+[functions.mcpClientMetadata]
+verify_jwt = false
+
+[functions.mcpConnect]
+verify_jwt = false
+
+[functions.mcpManage]
+verify_jwt = false
+
+[functions.messages]
+verify_jwt = false
+
+[functions.translateUi]
+verify_jwt = false
+
+[functions.v1]
+verify_jwt = false
+
+[functions.whopWebhook]
+verify_jwt = false
