@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import { MessageSquare, Globe, Lock, Edit3, Trash2 } from "lucide-react";
 import BotAvatar from "./BotAvatar";
 import BotVoteControls from "./BotVoteControls";
@@ -9,16 +8,10 @@ export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDele
   const connectors = (bot.connector_ids || []).map((id) => CATALOG.find((c) => c.id === id)).filter(Boolean);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -3 }}
+    <div
       onClick={() => onOpen(bot)}
-      className="hudby-surface bot-card group relative cursor-pointer overflow-hidden rounded-2xl p-4"
+      className="bot-card group relative cursor-pointer overflow-hidden rounded-2xl p-4"
     >
-      {/* soft accent wash on hover */}
-      <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-0 transition-opacity duration-300 group-hover:opacity-100" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),0.10), transparent 70%)" }} />
-
       <div className="relative flex items-start gap-3">
         <BotAvatar image_url={bot.image_url} name={bot.name} size={48} />
         <div className="min-w-0 flex-1">
@@ -84,6 +77,6 @@ export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDele
           )}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

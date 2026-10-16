@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Sparkles, Zap, Brain,
+  ArrowUp, Square, Check, ChevronDown, Zap, Brain,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
@@ -145,7 +145,9 @@ export default function ChatComposer({
       <div
         className={`relative rounded-[26px] transition-all duration-300 hudby-liquid-border ${lit ? "is-lit" : ""}`}
         style={{
-          background: C.bg,
+          background: "rgba(var(--hudby-surface-rgb) / 0.55)",
+          backdropFilter: "blur(24px) saturate(150%)",
+          WebkitBackdropFilter: "blur(24px) saturate(150%)",
           border: `1px solid ${lit ? "transparent" : C.border}`,
           boxShadow: lit
             ? "0 8px 32px -10px rgba(139,92,246,0.10), 0 4px 12px -4px rgba(0,0,0,0.35)"
@@ -154,13 +156,6 @@ export default function ChatComposer({
       >
         {/* Input row — sparkle icon + textarea */}
         <div className="relative z-10 flex items-start gap-2.5 px-5 pt-4 pb-1">
-          <motion.div
-            animate={{ opacity: lit ? 1 : 0.7 }}
-            transition={{ duration: 0.3 }}
-            className="mt-[3px] shrink-0"
-          >
-            <Sparkles size={17} style={{ color: C.sparkle }} />
-          </motion.div>
           <ConnectorTokenTextarea
             ref={ref}
             rows={1}
@@ -169,7 +164,7 @@ export default function ChatComposer({
             onKeyDown={handleKey}
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setMention(null), 150)}
-            placeholder={placeholder || typingPlaceholder}
+            placeholder={typingPlaceholder}
             connectors={connectors}
             wrapperClassName="flex-1 min-w-0"
             textareaClassName="text-[15px] leading-relaxed p-0 hudby-typing-placeholder focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

@@ -188,12 +188,13 @@
 
 /* Bot card — subtle border, soft accent on hover */
 .bot-card {
-  border: 1px solid rgb(var(--hudby-border-rgb) / 0.35);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  border: 1px solid rgb(var(--hudby-surface-3-rgb));
+  background-color: rgb(var(--hudby-surface-rgb));
+  transition: border-color 0.3s ease, background-color 0.3s ease;
 }
 .bot-card:hover {
-  border-color: rgb(var(--hudby-accent-rgb) / 0.28);
-  box-shadow: 0 8px 28px -10px rgb(var(--hudby-accent-rgb) / 0.18);
+  border-color: rgb(var(--hudby-border-rgb));
+  background-color: rgb(var(--hudby-surface-2-rgb));
 }
 
 /* Liquid animated border — conic-gradient that rotates, masked to border-only.

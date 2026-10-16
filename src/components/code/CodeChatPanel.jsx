@@ -182,16 +182,18 @@ export default function CodeChatPanel({
       </div>
 
       {/* Input — matches the home chat composer palette */}
-      <div className="border-t px-3 py-3" style={{ borderColor: C.border }}>
+      <div className="px-3 py-3">
         <div
-          className="rounded-2xl transition-all duration-300"
+          className={`rounded-2xl transition-all duration-300 hudby-liquid-border ${input && canBuild ? "is-lit" : ""}`}
           style={{
-            background: C.bg,
-            border: `1px solid ${input && canBuild ? C.borderLit : C.border}`,
-            boxShadow: input && canBuild ? C.shadowLit : C.shadowRest,
+            background: "rgba(var(--hudby-surface-rgb) / 0.55)",
+            backdropFilter: "blur(24px) saturate(150%)",
+            WebkitBackdropFilter: "blur(24px) saturate(150%)",
+            border: `1px solid ${input && canBuild ? "transparent" : "rgb(var(--hudby-border-rgb) / 0.3)"}`,
+            boxShadow: input && canBuild ? "0 4px 12px -4px rgba(0,0,0,0.35)" : "none",
           }}
         >
-          <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
+          <div className="relative z-10 flex items-start gap-2 px-3 pt-2.5 pb-1">
             <ConnectorTokenTextarea
               ref={textareaRef}
               value={input}
@@ -230,7 +232,7 @@ export default function CodeChatPanel({
               </button>
             )}
           </div>
-          <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
+          <div className="relative z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <div className="flex items-center gap-1">
               <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
               <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
