@@ -15,7 +15,7 @@ export default function GettingStarted() {
   return (
     <DocsPage
       title="Introduction"
-      description="Hudby is an AI conversational interface built on DeepSeek models. Chat, build apps, configure bots, connect external tools, and integrate programmatically — all from one place."
+      description="Hudby is an AI conversational interface with efficient, carefully optimized models. Chat, build apps, configure bots, connect external tools, and integrate programmatically — all from one place."
       category="Getting Started"
       slug="getting-started"
       sections={SECTIONS}
@@ -24,8 +24,8 @@ export default function GettingStarted() {
       <P>
         Hudby is a next-generation AI workspace that brings together conversational AI, app building,
         custom bot personas, and external integrations into a single, polished interface. It is powered
-        by DeepSeek's language models and uses the Model Context Protocol (MCP) to connect with
-        hundreds of external services.
+        by efficient, carefully optimized language models and uses the Model Context Protocol (MCP) to
+        connect with hundreds of external services.
       </P>
       <P>With Hudby you can:</P>
       <UL>

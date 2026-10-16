@@ -29,7 +29,7 @@ export default function Chat() {
   const [activeMessages, setActiveMessages] = useState([]);
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
-  const [modelId, setModelId] = useState("deepseek-flash");
+  const [modelId, setModelId] = useState("hudby-flash");
   const [wallet, setWallet] = useState(null);
   const [showCreditsWarning, setShowCreditsWarning] = useState(false);
   const [pendingApproval, setPendingApproval] = useState(null);

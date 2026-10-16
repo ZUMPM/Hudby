@@ -1,0 +1,47 @@
+// ============================================================================
+// Hudby — Model ID mapping
+// ============================================================================
+// Public Hudby-branded model IDs are what users see and send (UI, API, docs).
+// Internal provider model IDs are never exposed to users — they only live inside
+// backend calls to the AI provider. This module is the single boundary that
+// translates between the two, so the rest of the codebase never references
+// the provider's names directly.
+// ============================================================================
+
+// Public model list returned by /v1/models and shown in every UI picker.
+export const PUBLIC_MODELS = [
+  { id: 'hudby-flash', object: 'model', created: 1700000000, owned_by: 'hudby' },
+  { id: 'hudby-pro', object: 'model', created: 1700000000, owned_by: 'hudby' },
+] as const;
+
+export const DEFAULT_PUBLIC_MODEL = 'hudby-flash';
+
+// Public ID -> internal provider model ID.
+const PUBLIC_TO_INTERNAL: Record<string, string> = {
+  'hudby-flash': 'deepseek-flash',
+  'hudby-pro': 'deepseek-v4-pro',
+  // Backward compat: keys created before the rebrand stored legacy IDs.
+  // Accept them on input so existing keys keep working.
+  'deepseek-flash': 'deepseek-flash',
+  'deepseek-v4-pro': 'deepseek-v4-pro',
+};
+
+// Internal provider model ID -> public Hudby ID.
+const INTERNAL_TO_PUBLIC: Record<string, string> = {
+  'deepseek-flash': 'hudby-flash',
+  'deepseek-v4-pro': 'hudby-pro',
+};
+
+// Map a user-facing model ID (from UI, API request, or stored key) to the
+// internal provider model ID used for pricing and the actual API call.
+export function toInternalModel(publicId: string | undefined | null): string {
+  if (!publicId) return 'deepseek-flash';
+  return PUBLIC_TO_INTERNAL[publicId] || 'deepseek-flash';
+}
+
+// Map an internal provider model ID back to the public Hudby ID for display
+// in API responses and UI. Unknown values fall back to the default.
+export function toPublicModel(internalId: string | undefined | null): string {
+  if (!internalId) return DEFAULT_PUBLIC_MODEL;
+  return INTERNAL_TO_PUBLIC[internalId] || DEFAULT_PUBLIC_MODEL;
+}

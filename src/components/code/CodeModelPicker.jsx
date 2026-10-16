@@ -1,6 +1,6 @@
 const MODELS = [
-  { id: "deepseek-flash", label: "Flash" },
-  { id: "deepseek-v4-pro", label: "Pro" },
+  { id: "hudby-flash", label: "Flash" },
+  { id: "hudby-pro", label: "Pro" },
 ];
 
 // Small Flash / Pro toggle shown under the chat input.

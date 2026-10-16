@@ -37,7 +37,7 @@ export default function Code() {
   const [codeBusy, setCodeBusy] = useState(false);
   const [codeView, setCodeView] = useState("code");
   const [activeFile, setActiveFile] = useState(null);
-  const [model, setModel] = useState("deepseek-flash");
+  const [model, setModel] = useState("hudby-flash");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [botContext, setBotContext] = useState(null);

@@ -1,6 +1,6 @@
 const MODELS = [
-  { id: "deepseek-flash", name: "Flash", desc: "Fast & affordable" },
-  { id: "deepseek-v4-pro", name: "Pro", desc: "Smarter reasoning" },
+  { id: "hudby-flash", name: "Flash", desc: "Fast & affordable" },
+  { id: "hudby-pro", name: "Pro", desc: "Smarter reasoning" },
 ];
 
 export default function ApiKeyModelPicker({ value, onChange }) {

@@ -29,7 +29,7 @@ export default function Troubleshooting() {
 
       <H3>AI response is slow or cut off</H3>
       <P>
-        Long responses may be cut off if they exceed the model's output limit. Try asking for a smaller piece, or switch to Pro which has a higher output capacity. If responses are consistently slow, the DeepSeek API may be under heavy load — wait a moment and retry.
+        Long responses may be cut off if they exceed the model's output limit. Try asking for a smaller piece, or switch to Pro which has a higher output capacity. If responses are consistently slow, the AI service may be under heavy load — wait a moment and retry.
       </P>
 
       <H3>"The AI returned an unreadable response"</H3>
@@ -153,7 +153,7 @@ export default function Troubleshooting() {
         Hudby requires credits for AI responses. You need to purchase credits to use chat, bots, code builder, and API features. The interface (settings, connectors page, billing) is free to browse.
       </P>
 
-      <H3>Which DeepSeek model should I use?</H3>
+      <H3>Which model should I use?</H3>
       <P>
         Start with Flash for most tasks. Switch to Pro for complex reasoning, code generation, or when Flash's response isn't sufficient. See <a href="/docs/models" className="text-[var(--hudby-accent)] underline">Models</a>.
       </P>

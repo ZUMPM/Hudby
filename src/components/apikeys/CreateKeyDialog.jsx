@@ -28,7 +28,7 @@ async function sha256Hash(key) {
 export default function CreateKeyDialog({ onClose, onCreated }) {
   const t = useT();
   const [name, setName] = useState("");
-  const [model, setModel] = useState("deepseek-flash");
+  const [model, setModel] = useState("hudby-flash");
   const [bot, setBot] = useState(null);
   const [language, setLanguage] = useState("");
   const [dailyLimit, setDailyLimit] = useState(0);
@@ -61,7 +61,7 @@ export default function CreateKeyDialog({ onClose, onCreated }) {
     finally { setCreating(false); }
   };
 
-  const reset = () => { setName(""); setBot(null); setModel("deepseek-flash"); setLanguage(""); setDailyLimit(0); setTotalCap(0); };
+  const reset = () => { setName(""); setBot(null); setModel("hudby-flash"); setLanguage(""); setDailyLimit(0); setTotalCap(0); };
 
   return (
     <ApiKeyDialog wide icon={Sparkles} title="Create new API key" subtitle="Configure your key, set optional limits, and start building" onClose={onClose}

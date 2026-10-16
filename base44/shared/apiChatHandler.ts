@@ -7,6 +7,7 @@ import { getWallet, chargeUsage, reserveCredits, refundReservation, estimateMaxC
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
 import { checkRpm } from './rateLimiter.ts';
+import { PUBLIC_MODELS, DEFAULT_PUBLIC_MODEL, toInternalModel, toPublicModel } from './modelMapping.ts';
 
 // SHA-256 hash of the API key — used to look up keys without storing the raw key.
 // Uses Web Crypto API (available in both browser and Deno/backend runtimes).
@@ -108,10 +109,7 @@ async function updateKeyUsage(base44: any, keyRecord: any, chargeCents: number):
   keyRecord.total_usage_cents = newTotalUsage;
 }
 
-export const API_MODELS = [
-  { id: 'deepseek-flash', object: 'model', created: 1700000000, owned_by: 'hudby' },
-  { id: 'deepseek-v4-pro', object: 'model', created: 1700000000, owned_by: 'hudby' },
-];
+export const API_MODELS = PUBLIC_MODELS;
 
 export async function handleModels(_req: Request): Promise<Response> {
   return Response.json({ object: 'list', data: API_MODELS });
@@ -265,7 +263,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     const latencyMs = Date.now() - startTime;
 
     // ── Billing ──
-    const { customer_charge_cents: dailyChargeCents } = await chargeUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${modelKey}`, reservedCents });
+    const { customer_charge_cents: dailyChargeCents } = await chargeUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${publicModel}`, reservedCents });
     reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
     // ── Daily credit limit: update usage counter ──
@@ -275,7 +273,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     await base44.asServiceRole.entities.ApiRequest.create({
       user_id: userId, api_key_id: keyRecord.id, request_id: requestId,
-      endpoint: '/v1/messages', method: 'POST', model: modelKey,
+      endpoint: '/v1/messages', method: 'POST', model: publicModel,
       status_code: 200, latency_ms: latencyMs, source: 'api',
       client_ip: req.headers.get('x-forwarded-for') || '',
     });
@@ -290,7 +288,7 @@ export async function handleMessages(req: Request): Promise<Response> {
       id: `msg_${Date.now()}`,
       type: 'message',
       role: 'assistant',
-      model: modelKey,
+      model: publicModel,
       content: [{ type: 'text', text: reply }],
       stop_reason: choice?.finish_reason === 'stop' ? 'end_turn' : (choice?.finish_reason || 'end_turn'),
       stop_sequence: null,
@@ -341,9 +339,10 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     }
 
     // Key's model takes precedence; body.model is a fallback.
-    const modelKey = keyRecord.model || body.model || DEFAULT_MODEL;
+    const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
     const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
+    const publicModel = toPublicModel(modelKey);
     const botId = keyRecord.bot_id || null;
 
     // ── Rate limit (per-user RPM) ──
@@ -431,7 +430,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
 
     // ── Billing: deduct credits (one shared function, same rates as chat) ──
     const { balance_cents: newBalance, customer_charge_cents: dailyChargeCents } = await chargeUsage(
-      base44, userId, wallet, modelKey, usage, 'api', { latencyMs: latencyMs, description: `API request — ${modelKey}`, reservedCents },
+      base44, userId, wallet, modelKey, usage, 'api', { latencyMs: latencyMs, description: `API request — ${publicModel}`, reservedCents },
     );
     reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
@@ -440,16 +439,16 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
 
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     await base44.asServiceRole.entities.ApiRequest.create({
-      user_id: userId,
-      api_key_id: keyRecord.id,
-      request_id: requestId,
-      endpoint: '/v1/chat/completions',
-      method: 'POST',
-      model: modelKey,
-      status_code: 200,
-      latency_ms: latencyMs,
-      source: 'api',
-      client_ip: req.headers.get('x-forwarded-for') || '',
+    user_id: userId,
+    api_key_id: keyRecord.id,
+    request_id: requestId,
+    endpoint: '/v1/chat/completions',
+    method: 'POST',
+    model: publicModel,
+    status_code: 200,
+    latency_ms: latencyMs,
+    source: 'api',
+    client_ip: req.headers.get('x-forwarded-for') || '',
     });
 
     // ── Update key stats (post-response) ──
@@ -463,7 +462,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       id: `chatcmpl-${Date.now()}`,
       object: 'chat.completion',
       created: Math.floor(Date.now() / 1000),
-      model: modelKey,
+      model: publicModel,
       choices: [{
         index: 0,
         message: { role: 'assistant', content: reply },

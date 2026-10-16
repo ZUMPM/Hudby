@@ -15,8 +15,8 @@ import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 const MODELS = [
-  { id: "deepseek-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap },
-  { id: "deepseek-v4-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain },
+  { id: "hudby-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap },
+  { id: "hudby-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain },
 ];
 
 // Reference palettes — dark (default) and light

@@ -9,6 +9,7 @@ import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { HUDBY_IDENTITY } from '../../shared/hudbyIdentity.ts';
 import { safeFetch } from '../../shared/mcpClient.ts';
+import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 
 // Fetch a URL safely: https-only, with DNS resolution and IP validation on every hop
 // (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
@@ -52,7 +53,7 @@ export default async function(req) {
 
     const body = await req.json();
     let messages = body.messages;
-    const modelKey = body.model || DEFAULT_MODEL;
+    const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
     const botId = body.bot_id || null;
     const botConfig = body.bot_config || null;
     const isPreview = !!body.is_preview;
@@ -254,7 +255,7 @@ export default async function(req) {
     try {
       const charged = await chargeUsage(
         base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat',
-        { latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${modelKey}` },
+        { latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}` },
       );
       newBalance = charged.balance_cents;
       deductAmount = charged.customer_charge_cents;
@@ -266,7 +267,7 @@ export default async function(req) {
     return Response.json({
       reply,
       usage: {
-        model: modelKey,
+        model: toPublicModel(modelKey),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,
         output_tokens: totalUsage.completion_tokens,
         total_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens + totalUsage.completion_tokens,

@@ -28,8 +28,8 @@ export default function Code() {
       <P>
         The Code page is Hudby's AI-powered web app builder. It has two modes: <strong>Builder</strong>
         (for creating and deploying full web apps) and <strong>Code</strong> (for generating pure code
-        without deployment). Both modes use DeepSeek models to generate code from your natural language
-        descriptions.
+        without deployment). Both modes use Hudby's efficient AI models to generate code from your
+        natural language descriptions.
       </P>
       <DocsFigure caption="The Code Builder layout: mode switcher and projects dropdown in the top bar, chat panel on the left, live preview on the right.">
         <CodeBuilderFigure />

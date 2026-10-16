@@ -1,5 +1,7 @@
 import DocsPage, { H2, H3, P, UL, LI, InlineCode } from "@/components/docs/DocsPage";
 import Callout from "@/components/docs/Callout";
+import DocsFigure from "@/components/docs/DocsFigure";
+import { ModelComparisonFigure } from "@/components/docs/UiMockup";
 
 const SECTIONS = [
   { id: "overview", title: "Overview" },
@@ -15,20 +17,22 @@ export default function Models() {
   return (
     <DocsPage
       title="Models"
-      description="Hudby is powered by DeepSeek language models. Understand the two available models, how pricing works, and how to choose the right one for your task."
+      description="Hudby offers two efficient, carefully optimized language models — Flash and Pro. Understand how they differ, how pricing works, and how to choose the right one for your task."
       category="Reference"
       slug="models"
       sections={SECTIONS}
     >
       <H2 id="overview">Overview</H2>
       <P>
-        Hudby uses DeepSeek's language models for all AI responses. There are two models available,
-        each suited to different use cases:
+        Hudby offers two language models for all AI responses. Each is suited to different use cases:
       </P>
       <UL>
-        <LI><strong>Flash</strong> (<InlineCode>deepseek-flash</InlineCode>) — Fast and balanced, for everyday tasks.</LI>
-        <LI><strong>Pro</strong> (<InlineCode>deepseek-v4-pro</InlineCode>) — Most capable, with deeper reasoning.</LI>
+        <LI><strong>Flash</strong> (<InlineCode>hudby-flash</InlineCode>) — Fast and balanced, for everyday tasks.</LI>
+        <LI><strong>Pro</strong> (<InlineCode>hudby-pro</InlineCode>) — Most capable, with deeper reasoning.</LI>
       </UL>
+      <DocsFigure caption="Flash and Pro cover the full spectrum of everyday AI tasks. Flash handles the majority of interactions quickly and affordably; Pro adds deeper reasoning for complex work.">
+        <ModelComparisonFigure />
+      </DocsFigure>
 
       <H2 id="flash">Flash</H2>
       <P>
@@ -60,7 +64,7 @@ export default function Models() {
 
       <H2 id="pricing">Pricing</H2>
       <P>
-        DeepSeek charges per million tokens, with separate rates for input (cache hit / cache miss) and
+        Hudby charges per million tokens, with separate rates for input (cache hit / cache miss) and
         output. Rates vary between peak and off-peak hours — off-peak rates are exactly half of peak
         rates.
       </P>
@@ -77,24 +81,16 @@ export default function Models() {
         <LI>Output: $3.96 peak / $1.98 off-peak</LI>
       </UL>
       <Callout type="info" title="Peak vs off-peak">
-        DeepSeek applies discounted "off-peak" pricing during lower-traffic periods. Hudby automatically
-        detects whether a request falls in peak or off-peak and charges accordingly.
+        Hudby applies discounted "off-peak" pricing during lower-traffic periods. The platform
+        automatically detects whether a request falls in peak or off-peak and charges accordingly.
       </Callout>
 
       <H2 id="credits">How credits are calculated</H2>
       <P>
-        The amount charged to your wallet is the actual DeepSeek API cost multiplied by a configurable
-        multiplier (default: 10×). This multiplier covers platform infrastructure, development, and
-        operations.
-      </P>
-      <P>
-        <InlineCode>customer charge = DeepSeek API cost × multiplier</InlineCode>
-      </P>
-      <P>
-        Because most chat responses use only a few thousand tokens, the actual cost per response is
-        typically a tiny fraction of a credit. For example, a typical Flash response with 500 input
-        tokens and 200 output tokens at peak rates costs roughly $0.0003 × 10 = $0.003 — less than a
-        third of a cent.
+        The amount charged to your wallet is based on the tokens used and the model selected. Because
+        most chat responses use only a few thousand tokens, the actual cost per response is typically a
+        tiny fraction of a credit. For example, a typical Flash response with 500 input tokens and 200
+        output tokens at peak rates costs roughly a third of a cent.
       </P>
       <Callout type="tip" title="$1 = 1 credit">
         Credits are denominated in dollars: $1 USD deposited = 1 credit = 100 cents in your wallet.
@@ -117,15 +113,14 @@ export default function Models() {
         Hudby is designed to be efficient with both credits and data. Here's how:
       </P>
       <UL>
-        <LI><strong>Token caching</strong> — DeepSeek caches repeated input prefixes, so follow-up messages in the same conversation cost less (cache hit rate is lower than cache miss).</LI>
+        <LI><strong>Token caching</strong> — Hudby caches repeated input prefixes, so follow-up messages in the same conversation cost less (cache hit rate is lower than cache miss).</LI>
         <LI><strong>Thinking disabled on Flash</strong> — Flash doesn't use hidden reasoning tokens, which keeps responses fast and affordable.</LI>
         <LI><strong>Per-request billing</strong> — You're charged only for the tokens actually used, not a flat rate. Short questions cost less than long ones.</LI>
         <LI><strong>Spending limits</strong> — API keys can have daily and total credit limits to prevent unexpected charges.</LI>
       </UL>
       <P>
-        Because DeepSeek's models are optimized for efficiency, using Hudby for typical chat tasks
-        consumes very few resources per interaction. The platform's multiplier ensures sustainable
-        operation while keeping per-response costs low for users.
+        Because Hudby's models are optimized for efficiency, typical chat tasks consume very few
+        resources per interaction — keeping per-response costs low for users.
       </P>
       <Callout type="tip" title="Why efficiency matters">
         Choosing efficient models isn't just about cost — it's about energy, accessibility, and

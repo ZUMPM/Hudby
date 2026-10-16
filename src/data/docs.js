@@ -40,7 +40,7 @@ export const docsNav = [
   {
     category: "Reference",
     items: [
-      { slug: "models", title: "Models", description: "DeepSeek models, pricing, efficiency, and choosing the right one." },
+      { slug: "models", title: "Models", description: "Hudby's Flash and Pro models, pricing, efficiency, and choosing the right one." },
       { slug: "troubleshooting", title: "Troubleshooting", description: "Common issues, error guides, and frequently asked questions." },
     ],
   },

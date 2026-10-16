@@ -11,6 +11,7 @@ import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
+import { toInternalModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
 // Returns '' when no bot is selected, so the flow stays identical when unused.
@@ -154,7 +155,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model || 'deepseek-flash';
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedPlanIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
@@ -346,7 +347,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model || 'deepseek-flash';
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
@@ -379,7 +380,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model || 'deepseek-flash';
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
         if (result.usage && hasTokens(result.usage)) {
@@ -402,7 +403,7 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = body.model || 'deepseek-flash';
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix);
@@ -502,7 +503,7 @@ export default async function(req) {
           throw e;
         }
         const files = Array.isArray(body.files) ? body.files : [];
-        const modelKey = body.model || 'deepseek-flash';
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedChatIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);

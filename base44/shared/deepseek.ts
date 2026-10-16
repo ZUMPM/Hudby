@@ -2,7 +2,9 @@
 import { extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
+import { toInternalModel } from './modelMapping.ts';
 
+// Internal provider model IDs — never exposed to users.
 export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 
 // Thinking is always off: hidden reasoning made every request slow, expensive, and prone to cut-offs.
@@ -11,15 +13,16 @@ export async function callDeepSeek(
   prompt: string,
   opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
+  const internalModel = toInternalModel(opts.model);
   const r = await deepseekRequest({
-    model: CODE_MODELS.includes(opts.model || '') ? opts.model : 'deepseek-flash',
+    model: CODE_MODELS.includes(internalModel) ? internalModel : 'deepseek-flash',
     messages: [{ role: 'system', content: HUDBY_IDENTITY }, { role: 'user', content: prompt }],
     stream: false,
     max_tokens: opts.maxTokens || 16384,
     thinking: { type: 'disabled' },
     ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
   }, { budgetMs: 240000, base44: opts.base44, userId: opts.userId });
-  if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
+  if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI service ${r.status || 'network'} error)`);
 
   const data = r.data;
   const choice = data.choices?.[0];

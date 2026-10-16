@@ -31,8 +31,7 @@ export default function Billing() {
       <H2 id="how-credits-work">How credits work</H2>
       <UL>
         <LI><InlineCode>$1 USD = 1 credit = 100 cents</InlineCode> in your wallet.</LI>
-        <LI>Every AI response costs a fraction of a credit, based on tokens used and the model.</LI>
-        <LI>The customer charge is the actual DeepSeek API cost multiplied by 10× (configurable by admins).</LI>
+        <LI>Every AI response costs a fraction of a credit, based on tokens used and the model selected.</LI>
         <LI>Credits are shared across all features: chat, bots, code builder, and API.</LI>
       </UL>
       <Callout type="info" title="Low balance alerts">

@@ -17,10 +17,12 @@
     "model": {
       "type": "string",
       "enum": [
+        "hudby-flash",
+        "hudby-pro",
         "deepseek-flash",
         "deepseek-v4-pro"
       ],
-      "default": "deepseek-flash",
+      "default": "hudby-flash",
       "description": "Model this key uses for chat completions"
     },
     "bot_id": {

@@ -36,7 +36,7 @@ export default function BotPreview({ config }) {
       ];
       const res = await base44.functions.invoke("deepseekChat", {
         messages: apiMessages,
-        model: "deepseek-flash",
+        model: "hudby-flash",
         bot_config: config,
         is_preview: true,
       });
