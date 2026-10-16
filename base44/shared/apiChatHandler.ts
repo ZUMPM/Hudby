@@ -175,9 +175,10 @@ export async function handleMessages(req: Request): Promise<Response> {
       if (sysText) messages = [{ role: 'system', content: sysText }, ...messages];
     }
 
-    const modelKey = keyRecord.model || DEFAULT_MODEL;
+    const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
     const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
+    const publicModel = toPublicModel(modelKey);
     const botId = keyRecord.bot_id || null;
 
     // ── Rate limit (per-user RPM) ──
