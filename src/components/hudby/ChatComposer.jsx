@@ -12,6 +12,7 @@ import ConnectorTokenTextarea from "./ConnectorTokenTextarea";
 import VoiceButton from "./VoiceButton";
 import { useTheme } from "./ThemeProvider";
 import { useT } from "@/lib/i18n";
+import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 const MODELS = [
   { id: "deepseek-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap },
@@ -62,6 +63,12 @@ export default function ChatComposer({
   const { theme } = useTheme();
   const C = theme === "light" ? C_LIGHT : C_DARK;
   const t = useT();
+  const typingPlaceholder = useTypingPlaceholder([
+    "Start typing here...",
+    "What's your prompt?",
+    "Ask me anything...",
+    "What's on your mind?",
+  ]);
 
   useEffect(() => {
     base44.entities.ConnectorConnection.filter(
@@ -162,7 +169,7 @@ export default function ChatComposer({
             onKeyDown={handleKey}
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setMention(null), 150)}
-            placeholder={placeholder || t("chat.placeholderNew")}
+            placeholder={placeholder || typingPlaceholder}
             connectors={connectors}
             wrapperClassName="flex-1 min-w-0"
             textareaClassName="text-[15px] leading-relaxed p-0 placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

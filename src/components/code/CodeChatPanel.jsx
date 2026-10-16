@@ -15,6 +15,7 @@ import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
+import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
@@ -26,6 +27,12 @@ export default function CodeChatPanel({
   const textareaRef = useRef(null);
   const C = useChatPalette();
   const t = useT();
+  const typingPlaceholder = useTypingPlaceholder([
+    "Start typing here...",
+    "What's your prompt?",
+    "What should we build?",
+    "Describe your idea...",
+  ]);
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
 
@@ -189,7 +196,7 @@ export default function CodeChatPanel({
               onChange={(e) => { setInput(e.target.value); detectMention(e.target.value, e.target.selectionStart); }}
               onKeyDown={handleKey}
               onBlur={() => setTimeout(() => setMention(null), 150)}
-              placeholder={canBuild ? t("code.describeBuild") : t("code.connectToStart")}
+              placeholder={canBuild ? typingPlaceholder : t("code.connectToStart")}
               rows={3}
               disabled={busy || !canBuild}
               connectors={connectors}
