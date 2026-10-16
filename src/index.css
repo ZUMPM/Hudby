@@ -262,8 +262,39 @@
   opacity: 1;
 }
 
-/* Mentions share the textarea's exact type metrics; the icon gets its own slot. */
+/* A single native editor keeps the caret and visible mentions in one layout. */
+.connector-token-editor {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-family: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  font-variant-ligatures: none;
+  tab-size: 4;
+  outline: none;
+}
+.connector-token-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: rgb(var(--hudby-muted-rgb) / 0.7);
+  pointer-events: none;
+}
+.connector-editor-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  vertical-align: middle;
+  border-radius: 0.15em;
+  overflow: hidden;
+  background: rgb(var(--hudby-surface-3-rgb));
+}
+.connector-editor-icon img { width: 100%; height: 100%; object-fit: contain; }
 .connector-input-mention {
+  display: inline-block;
+  white-space: nowrap;
   border-radius: 0.25em;
   background: rgb(var(--hudby-accent-rgb) / 0.12);
   color: rgb(var(--hudby-accent-bright-rgb));
