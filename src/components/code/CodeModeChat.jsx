@@ -1,15 +1,20 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square } from "lucide-react";
+import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
+import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
 import BotPicker from "@/components/hudby/BotPicker";
 import LinkPicker from "@/components/hudby/LinkPicker";
+import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
+import VoiceButton from "@/components/hudby/VoiceButton";
 import CodeModelPicker from "./CodeModelPicker";
 import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
+import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
@@ -18,6 +23,56 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   const textareaRef = useRef(null);
   const C = useChatPalette();
   const t = useT();
+  const typingPlaceholder = useTypingPlaceholder([
+    "Start typing here...",
+    "What's your prompt?",
+    "What should we build?",
+    "Describe your idea...",
+  ]);
+  const [connectors, setConnectors] = useState([]);
+  const [mention, setMention] = useState(null);
+
+  useEffect(() => {
+    base44.entities.ConnectorConnection.filter(
+      { status: "connected" },
+      { limit: 100, fields: ["provider_id", "provider_name", "favicon_url", "provider_url", "category"] }
+    ).then((page) => setConnectors(page.items || [])).catch(() => {});
+  }, []);
+
+  const mentionItems = mention
+    ? connectors.filter((c) => c.provider_name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 8)
+    : [];
+
+  const selectMention = (idx) => {
+    const conn = mentionItems[idx];
+    if (!conn) return;
+    const before = input.slice(0, mention.start);
+    const after = input.slice(mention.start + mention.trigger.length + mention.query.length);
+    const insertText = `${mention.trigger}${conn.provider_name} `;
+    setInput(before + insertText + after);
+    if (!activeConnectors?.has(conn.id)) onToggleConnector?.(conn.id);
+    setMention(null);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        const pos = (before + insertText).length;
+        textareaRef.current.setSelectionRange(pos, pos);
+      }
+    }, 0);
+  };
+
+  const detectMention = (val, cursorPos) => {
+    const beforeCursor = val.slice(0, cursorPos);
+    const m = beforeCursor.match(/(?:^|\s)([\/@])([\w.-]*)$/);
+    if (m) {
+      const trigger = m[1];
+      const query = m[2];
+      const start = cursorPos - trigger.length - query.length;
+      setMention({ trigger, query, start, index: 0 });
+    } else {
+      setMention(null);
+    }
+  };
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -31,6 +86,12 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   }, [input]);
 
   const handleKey = (e) => {
+    if (mention && mentionItems.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setMention((m) => ({ ...m, index: (m.index + 1) % mentionItems.length })); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setMention((m) => ({ ...m, index: (m.index - 1 + mentionItems.length) % mentionItems.length })); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectMention(mention.index); return; }
+      if (e.key === "Escape") { e.preventDefault(); setMention(null); return; }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (!busy && input.trim()) onSubmit();
@@ -100,24 +161,35 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             boxShadow: input ? C.shadowLit : C.shadowRest,
           }}
         >
-          <div className="flex items-start gap-2 px-3 pt-2.5 pb-1">
-            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
-            <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-            <textarea
+          <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
+            <ConnectorTokenTextarea
               ref={textareaRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => { setInput(e.target.value); detectMention(e.target.value, e.target.selectionStart); }}
               onKeyDown={handleKey}
-              placeholder={t("code.describeBuild")}
+              onBlur={() => setTimeout(() => setMention(null), 150)}
+              placeholder={typingPlaceholder}
               rows={3}
               disabled={busy}
-              className="flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)] disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              style={{ maxHeight: "200px", color: C.text }}
+              connectors={connectors}
+              wrapperClassName="flex-1 min-w-0"
+              textareaClassName="py-1 px-0 text-[13.5px] leading-relaxed outline-none hudby-typing-placeholder disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              textareaStyle={{ maxHeight: "200px" }}
+              overlayClassName="py-1 px-0 text-[13.5px] leading-relaxed"
+              overlayStyle={{ color: C.text }}
             />
+            {mention && mentionItems.length > 0 && (
+              <ConnectorMentionDropdown
+                items={mentionItems}
+                activeIndex={mention.index}
+                onSelect={selectMention}
+                onHover={(i) => setMention((m) => ({ ...m, index: i }))}
+              />
+            )}
             {busy ? (
               <button
                 onClick={onStop}
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors"
                 style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}
               >
                 <Square size={14} fill="currentColor" />
@@ -129,9 +201,13 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             )}
           </div>
           <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
-            <p className="text-[10.5px]" style={{ color: C.muted }}>{t("code.pureCodeHint")}</p>
             <div className="flex items-center gap-1">
+              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
+              <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
               <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
+            </div>
+            <div className="flex items-center gap-2">
+              <VoiceButton value={input} onChange={setInput} />
               <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
             </div>
           </div>

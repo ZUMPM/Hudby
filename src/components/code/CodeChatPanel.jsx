@@ -1,10 +1,11 @@
 import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, Check, ChevronDown, FileCode, GitBranch, Rocket, Sparkles, Search, ShieldCheck, Zap, Brain } from "lucide-react";
+import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, Search, ShieldCheck } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
+import CodeModelPicker from "./CodeModelPicker";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
@@ -16,11 +17,6 @@ import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
-
-const MODELS = [
-  { id: "deepseek-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap },
-  { id: "deepseek-v4-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain },
-];
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
@@ -40,13 +36,6 @@ export default function CodeChatPanel({
   ]);
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
-  const [focused, setFocused] = useState(false);
-  const [modelOpen, setModelOpen] = useState(false);
-
-  const currentModel = MODELS.find((m) => m.id === model) || MODELS[0];
-  const ModelIcon = currentModel.icon;
-  const canSend = input.trim().length > 0 && canBuild;
-  const lit = (focused || busy) && canBuild;
 
   const githubConnected = !!connections?.github;
   const hostingConnected = !!connections?.[selectedHosting];
@@ -191,39 +180,31 @@ export default function CodeChatPanel({
         )}
       </div>
 
-      {/* Input — matches the home chat composer */}
+      {/* Input — matches the home chat composer palette */}
       <div className="border-t px-3 py-3" style={{ borderColor: C.border }}>
         <div
-          className="relative rounded-[26px] transition-all duration-300"
+          className="rounded-2xl transition-all duration-300"
           style={{
             background: C.bg,
-            border: `1px solid ${lit ? C.borderLit : C.border}`,
-            boxShadow: lit ? C.shadowLit : C.shadowRest,
+            border: `1px solid ${input && canBuild ? C.borderLit : C.border}`,
+            boxShadow: input && canBuild ? C.shadowLit : C.shadowRest,
           }}
         >
-          {/* Input row — sparkle icon + textarea */}
-          <div className="relative flex items-start gap-2.5 px-5 pt-4 pb-1">
-            <motion.div
-              animate={{ opacity: lit ? 1 : 0.7 }}
-              transition={{ duration: 0.3 }}
-              className="mt-[3px] shrink-0"
-            >
-              <Sparkles size={17} style={{ color: C.sparkle }} />
-            </motion.div>
+          <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
             <ConnectorTokenTextarea
               ref={textareaRef}
               value={input}
               onChange={(e) => { setInput(e.target.value); detectMention(e.target.value, e.target.selectionStart); }}
               onKeyDown={handleKey}
-              onFocus={() => setFocused(true)}
-              onBlur={() => { setFocused(false); setTimeout(() => setMention(null), 150); }}
+              onBlur={() => setTimeout(() => setMention(null), 150)}
               placeholder={canBuild ? typingPlaceholder : t("code.connectToStart")}
-              rows={1}
+              rows={3}
               disabled={busy || !canBuild}
               connectors={connectors}
               wrapperClassName="flex-1 min-w-0"
-              textareaClassName="text-[15px] leading-relaxed p-0 hudby-typing-placeholder focus:outline-none disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              overlayClassName="text-[15px] leading-relaxed p-0"
+              textareaClassName="py-1 px-0 text-[13.5px] leading-relaxed outline-none hudby-typing-placeholder disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              textareaStyle={{ maxHeight: "200px" }}
+              overlayClassName="py-1 px-0 text-[13.5px] leading-relaxed"
               overlayStyle={{ color: C.text }}
             />
             {mention && mentionItems.length > 0 && (
@@ -234,112 +215,29 @@ export default function CodeChatPanel({
                 onHover={(i) => setMention((m) => ({ ...m, index: i }))}
               />
             )}
+            {busy ? (
+              <button
+                onClick={onStop}
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+                style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}
+              >
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : (
+              <button onClick={onSubmit} disabled={!input.trim() || !canBuild} className="hudby-glass-btn group mt-0.5 h-8 w-8 shrink-0 p-0">
+                <ArrowUp size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
+              </button>
+            )}
           </div>
-
-          {/* toolbar */}
-          <div className="flex items-center gap-1 px-3 pb-3 pt-1.5">
-            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
-            <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-            <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
-
-            {/* Model selector */}
-            <div className="relative ml-1">
-              <motion.button
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setModelOpen((o) => !o)}
-                className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
-                style={{
-                  background: C.pillBg,
-                  borderColor: lit ? C.borderLit : C.pillBorder,
-                  color: "rgb(var(--hudby-text-rgb))",
-                }}
-              >
-                <ModelIcon size={12} style={{ color: C.sparkle }} />
-                {currentModel.name}
-                <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
-                  <ChevronDown size={13} />
-                </motion.span>
-              </motion.button>
-              <AnimatePresence>
-                {modelOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setModelOpen(false)} />
-                    <motion.div
-                      initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
-                      style={{ background: C.bg, borderColor: C.border }}
-                    >
-                      {MODELS.map((m) => {
-                        const MIcon = m.icon;
-                        return (
-                          <button
-                            key={m.id}
-                            onClick={() => { setModel(m.id); setModelOpen(false); }}
-                            className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]"
-                          >
-                            <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />
-                            <div className="flex-1">
-                              <div className="hudby-text-bright text-[13px] font-medium">{m.name}</div>
-                              <div className="text-[11.5px]" style={{ color: C.muted }}>{t(m.descKey)}</div>
-                            </div>
-                            {model === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}
-                          </button>
-                        );
-                      })}
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
+          <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
+            <div className="flex items-center gap-1">
+              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
+              <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
+              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
             </div>
-
-            <div className="ml-auto flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
-
-              {/* Send / stop — glassmorphism, arrow rotates on hover */}
-              <motion.button
-                whileTap={{ scale: 0.92 }}
-                onClick={busy ? onStop : onSubmit}
-                disabled={!busy && !canSend}
-                className="group relative ml-1 flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] transition-all duration-300 disabled:cursor-default"
-                style={{
-                  background: canSend || busy
-                    ? "linear-gradient(180deg, rgba(177,151,252,0.98) 0%, rgba(139,92,246,0.9) 42%, rgba(109,40,217,0.85) 100%)"
-                    : "rgba(74,56,117,0.18)",
-                  backdropFilter: "blur(14px)",
-                  WebkitBackdropFilter: "blur(14px)",
-                  border: `1px solid ${canSend || busy ? "rgba(196,170,255,0.32)" : "rgba(74,56,117,0.3)"}`,
-                  boxShadow: canSend || busy
-                    ? "0 5px 16px -5px rgba(124,58,237,0.42), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -2px 3px rgba(60,30,110,0.35)"
-                    : "inset 0 1px 0 rgba(255,255,255,0.05)",
-                  opacity: canSend || busy ? 1 : 0.55,
-                }}
-                aria-label={busy ? "Stop" : "Send"}
-              >
-                {(canSend || busy) && (
-                  <span className="pointer-events-none absolute inset-0">
-                    <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 40%, rgba(255,255,255,0) 58%)" }} />
-                    <span className="absolute inset-0 transition-transform duration-700 ease-out group-hover:translate-x-[8px]" style={{ background: "linear-gradient(115deg, rgba(255,255,255,0) 40%, rgba(255,255,255,0.16) 50%, rgba(255,255,255,0) 60%)" }} />
-                  </span>
-                )}
-                <AnimatePresence mode="wait" initial={false}>
-                  {busy ? (
-                    <motion.span key="stop" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} className="relative text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]">
-                      <Square size={13} className="fill-current" />
-                    </motion.span>
-                  ) : canSend ? (
-                    <motion.span key="send" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} className="relative text-white drop-shadow-[0_1px_2px_rgba(60,30,110,0.5)]">
-                      <ArrowUp size={17} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
-                    </motion.span>
-                  ) : (
-                    <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="relative" style={{ color: "rgba(200,190,225,0.45)" }}>
-                      <ArrowUp size={16} strokeWidth={2} />
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </motion.button>
+              <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
             </div>
           </div>
         </div>
