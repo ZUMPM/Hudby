@@ -41,8 +41,7 @@ export default function LinkPicker({ onEnabledUrlsChange }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
-            style={{ background: C.bg, borderColor: C.border }}
+            className="absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border hudby-surface hudby-border shadow-2xl"
           >
             {/* Header with gradient accent */}
             <div
@@ -60,19 +59,11 @@ export default function LinkPicker({ onEnabledUrlsChange }) {
                   <p className="text-[12px] font-semibold hudby-text-bright">Link projects</p>
                   <p className="text-[10.5px] hudby-muted">Toggle links to feed as reference context</p>
                 </div>
-                {active && (
-                  <span
-                    className="ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                    style={{ background: "rgba(139,92,246,0.14)", color: "rgb(var(--hudby-accent-bright-rgb))" }}
-                  >
-                    {count} active
-                  </span>
-                )}
               </div>
             </div>
 
             {/* Divider */}
-            <div style={{ height: 1, background: "rgba(var(--hudby-border-rgb), 0.4)" }} />
+            <div style={{ height: 1, background: "rgb(var(--hudby-border-rgb) / 0.4)" }} />
 
             {/* Body */}
             <div className="px-2.5 pb-2.5 pt-2">

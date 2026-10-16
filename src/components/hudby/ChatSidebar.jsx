@@ -177,10 +177,10 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
   return (
     <div
       onClick={() => !renaming && onSelect?.(conv)}
-      className={`group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors ${
-        active ? "hudby-text-bright" : "hudby-muted hover:hudby-text hover:bg-[rgba(var(--hudby-accent-rgb),0.05)]"
+      className={`group relative mb-1 flex items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-[13px] transition-colors ${
+        active ? "hudby-text-bright" : "hudby-muted hudby-border hover:hudby-text hover:bg-[rgba(var(--hudby-accent-rgb),0.05)]"
       }`}
-      style={active ? { background: "rgba(var(--hudby-accent-rgb),0.11)" } : undefined}
+      style={active ? { background: "rgba(var(--hudby-accent-rgb),0.11)", borderColor: "rgba(var(--hudby-accent-rgb),0.3)" } : undefined}
     >
       {active && (
         <span className="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-full" style={{ background: "rgb(var(--hudby-accent-rgb))" }} />

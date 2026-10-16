@@ -93,7 +93,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
           className="w-full rounded-lg border px-3 py-2 text-[13px] outline-none transition-colors"
           style={{
             background: "rgb(var(--hudby-surface-2-rgb))",
-            borderColor: "rgba(var(--hudby-border-rgb), 0.5)",
+            borderColor: "rgb(var(--hudby-border-rgb) / 0.5)",
             color: "rgb(var(--hudby-text-rgb))",
           }}
         />
@@ -135,7 +135,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                 style={{
                   borderColor: isOpen
                     ? "rgba(139,92,246,0.22)"
-                    : "rgba(var(--hudby-border-rgb), 0.4)",
+                    : "rgb(var(--hudby-border-rgb) / 0.4)",
                   background: "rgb(var(--hudby-surface-rgb))",
                 }}
               >
@@ -179,7 +179,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                       exit={{ height: 0, opacity: 0 }}
                       className="overflow-hidden"
                     >
-                      <div className="border-t px-3 py-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb), 0.3)" }}>
+                      <div className="border-t px-3 py-2.5" style={{ borderColor: "rgb(var(--hudby-border-rgb) / 0.3)" }}>
                         {(p.links || []).map((l, idx) => (
                           <div
                             key={idx}
@@ -228,7 +228,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                             className="w-full flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] outline-none transition-colors"
                             style={{
                               background: "rgb(var(--hudby-surface-2-rgb))",
-                              borderColor: "rgba(var(--hudby-border-rgb), 0.5)",
+                              borderColor: "rgb(var(--hudby-border-rgb) / 0.5)",
                               color: "rgb(var(--hudby-text-rgb))",
                             }}
                           />
