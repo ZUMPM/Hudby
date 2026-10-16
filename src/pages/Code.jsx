@@ -10,6 +10,7 @@ import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
+import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -318,6 +319,27 @@ export default function Code() {
 
   const stop = () => { stopRef.current = true; };
 
+  // Fetch deploy logs and have the AI diagnose + fix the build failure.
+  const handleContinueWithLogs = async (logs) => {
+    if (busy || !activeProject) return;
+    const isCurrent = startRun();
+    const projectId = activeProject.id;
+    try {
+      addMessage("progress", "Reading deploy logs and fixing the build...", "plan");
+      const logSummary = String(logs || "").slice(0, 4000);
+      await runOrchestration({
+        projectId,
+        message: `The deployment failed. Here are the build logs:\n\n${logSummary}\n\nFix the build errors and redeploy.`,
+        isNew: false,
+        isCurrent,
+      });
+    } catch (err) {
+      await handleFailure(err, projectId, isCurrent);
+    } finally {
+      await finishRun(projectId, isCurrent);
+    }
+  };
+
   // Restore an earlier commit: creates a revert commit on GitHub (preserving history),
   // then watches the hosting provider deploy it — same watch loop as the main pipeline.
   const handleRevert = async (commitSha, commitMessage) => {
@@ -434,6 +456,15 @@ export default function Code() {
       {/* Top bar — mode switcher (far left) + Projects + Connectors */}
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
+        {mode === "builder" && activeProject?.repo_full_name && (
+          <CodeProjectToolbar
+            project={activeProject}
+            connections={connections}
+            onRevert={handleRevert}
+            onRefresh={loadConnections}
+            busy={busy}
+          />
+        )}
         <div className="flex-1" />
         {mode === "builder" ? (
           <CodeProjectsDropdown
@@ -553,6 +584,7 @@ export default function Code() {
             onSelectHosting={setSelectedHosting}
             onConnected={loadConnections}
             onRevert={handleRevert}
+            onContinueWithLogs={handleContinueWithLogs}
           />
         </div>
       </div>

@@ -1,17 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   ExternalLink, RefreshCw, AlertCircle, Globe, Rocket, Code2,
-  FileCode, Check, Github, Sparkles,
+  FileCode, Check, Github, Sparkles, Loader2, Terminal, Wand2,
 } from "lucide-react";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import CodeOnboarding from "./CodeOnboarding";
-import HostingSwitcher from "./HostingSwitcher";
-import CommitHistoryDropdown from "./CommitHistoryDropdown";
 import DomainButton from "./CodeIntegrationsBar";
+import { codeBuilder } from "@/lib/codePipeline";
 import { useT } from "@/lib/i18n";
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -129,43 +128,14 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               );
             })}
           </div>
-          {project?.repo_full_name && (
-            <div className="mt-6 flex justify-center">
-              <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
-            </div>
-          )}
         </motion.div>
       </div>
     );
   }
 
-  // Error state
+  // Error state — shows the failure, lets the user view build logs, and continue with AI fix
   if (status === "error" || deployStatus === "failed") {
-    return (
-      <div className="flex h-full flex-col items-center justify-center px-8">
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="max-w-md text-center">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl"
-            style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
-            <AlertCircle size={30} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
-          </div>
-          <h2 className="hudby-text-bright text-[18px] font-semibold tracking-tight">{t("code.deploymentFailed")}</h2>
-          <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
-            {project?.error_message || t("code.deploymentError")}
-          </p>
-          {project?.repo_url && (
-            <a href={project.repo_url} target="_blank" rel="noopener noreferrer"
-              className="hudby-surface-2 hudby-border mt-5 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80">
-              <Github size={14} /> {t("code.viewRepo")}
-            </a>
-          )}
-          {project?.repo_full_name && (
-            <div className="mt-4">
-              <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
-            </div>
-          )}
-        </motion.div>
-      </div>
-    );
+    return <DeployErrorView project={project} onContinueWithLogs={onContinueWithLogs} busy={busy} t={t} />;
   }
 
   // Deployed — show live preview
@@ -195,8 +165,6 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
         )}
         <div className="ml-auto flex items-center gap-1.5">
           <DomainButton project={project} />
-          <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />
-          <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
           <button
             onClick={refresh}
             className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
@@ -257,6 +225,89 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// Error state with deploy logs viewer and AI-assisted continue.
+function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
+  const [showLogs, setShowLogs] = useState(false);
+  const [logs, setLogs] = useState(null);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const fetchLogs = async () => {
+    if (logs !== null) { setShowLogs((v) => !v); return; }
+    setLoadingLogs(true);
+    try {
+      const res = await codeBuilder("deploy_logs", { project_id: project.id });
+      setLogs(res.logs || "No logs available.");
+      setShowLogs(true);
+    } catch (e) {
+      setLogs(e.message || "Failed to fetch logs.");
+      setShowLogs(true);
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
+  const handleContinue = () => {
+    onContinueWithLogs?.(logs);
+  };
+
+  return (
+    <div className="flex h-full flex-col items-center justify-center px-8">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-full max-w-md">
+        <div className="text-center">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-danger-rgb),0.1)" }}>
+            <AlertCircle size={30} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+          </div>
+          <h2 className="hudby-text-bright text-[18px] font-semibold tracking-tight">{t("code.deploymentFailed")}</h2>
+          <p className="hudby-muted mt-2 text-[13.5px] leading-relaxed">
+            {project?.error_message || t("code.deploymentError")}
+          </p>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          {project?.repo_url && (
+            <a href={project.repo_url} target="_blank" rel="noopener noreferrer"
+              className="hudby-surface-2 hudby-border inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80">
+              <Github size={14} /> {t("code.viewRepo")}
+            </a>
+          )}
+          <button
+            onClick={fetchLogs}
+            disabled={loadingLogs}
+            className="hudby-surface-2 hudby-border inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80 disabled:opacity-50"
+          >
+            {loadingLogs ? <Loader2 size={14} className="animate-spin" /> : <Terminal size={14} />}
+            {showLogs ? "Hide logs" : "View build logs"}
+          </button>
+          {onContinueWithLogs && (
+            <button
+              onClick={handleContinue}
+              disabled={busy || !logs}
+              className="hudby-glass-btn inline-flex items-center gap-2 px-4 py-2 text-[13px] disabled:opacity-50"
+            >
+              <Wand2 size={14} /> Continue & Fix
+            </button>
+          )}
+        </div>
+
+        <AnimatePresence>
+          {showLogs && logs && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="mt-4 overflow-hidden"
+            >
+              <div className="hudby-scroll hudby-surface-2 hudby-border max-h-64 overflow-y-auto rounded-xl border p-3">
+                <pre className="hudby-mono hudby-text whitespace-pre-wrap break-words text-[11px] leading-relaxed">{logs}</pre>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
     </div>
   );
 }

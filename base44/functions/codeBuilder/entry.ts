@@ -1,8 +1,8 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
-import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys } from './netlify.ts';
-import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeployments } from './cloudflare.ts';
+import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys, getDeploy } from './netlify.ts';
+import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
@@ -573,6 +573,33 @@ export default async function(req) {
         const sha = await revertToCommit(token, project.repo_full_name, project.branch || 'main', body.commit_sha, body.message);
         await updateProject(project.id, { status: 'deploying', deploy_status: 'building', last_commit_sha: sha, error_message: '' });
         return Response.json({ commit_sha: sha });
+      }
+
+      // Fetches build/deploy logs from the hosting provider so the user (and AI) can diagnose failures.
+      case 'deploy_logs': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!project.deploy_id) return fail('No deployment found yet.');
+
+        if (project.hosting_provider === 'cloudflare') {
+          if (!project.site_id || !project.site_name) return fail('Cloudflare project not linked yet.');
+          const cfAuth = await cloudflareAuth(base44, user.id);
+          if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
+          const logs = await getDeploymentLogs(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name, project.deploy_id);
+          // Cloudflare returns { data: [{ line, message, ts }] } or { logs: [...] }
+          const lines = logs?.data || logs?.logs || [];
+          const text = Array.isArray(lines) ? lines.map((l: any) => l.message || l.line || String(l)).join('\n') : String(logs || '');
+          return Response.json({ logs: text || 'No logs available.' });
+        }
+
+        // Netlify
+        if (!project.site_id) return fail('Nothing has been published yet.');
+        const { token } = await netlifyAuth(base44, user.id);
+        if (!token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
+        const deploy = await getDeploy(token, project.site_id, project.deploy_id);
+        // Netlify deploy has `log` (array of strings) and `error_message`
+        const logText = Array.isArray(deploy.log) ? deploy.log.map((l: any) => typeof l === 'string' ? l : (l.message || l.line || JSON.stringify(l))).join('\n') : '';
+        return Response.json({ logs: logText || deploy.error_message || 'No logs available.' });
       }
 
       case 'list_projects': {

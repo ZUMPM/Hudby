@@ -131,6 +131,16 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   return result;
 }
 
+// Fetches build logs for a specific Cloudflare Pages deployment.
+export async function getDeploymentLogs(serverUrl: string, token: string, accountId: string, name: string, deploymentId: string) {
+  const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
+  return await cfExecute(
+    serverUrl, token,
+    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects/' + safeName + '/deployments/' + deploymentId + '/logs" });' + OK + ' }',
+    accountId,
+  );
+}
+
 export async function listPagesDeployments(serverUrl: string, token: string, accountId: string, name: string) {
   const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
   return await cfExecute(

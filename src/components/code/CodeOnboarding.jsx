@@ -71,21 +71,21 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           </motion.div>
         )}
 
-        {/* Hosting picker — always visible, both cards shown */}
-        <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
-          {githubConnected && (
+        {/* Hosting picker — only shown after GitHub is connected, both cards visible */}
+        {githubConnected && (
+          <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
             <div className="mb-3 flex items-center gap-2">
               <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">{t("code.step2")}</span>
               <span className="text-[10.5px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("code.githubConnected")}</span>
             </div>
-          )}
-          <CodeHostingPicker
-            connections={connections}
-            selected={selectedHosting}
-            onSelect={onSelectHosting}
-            onConnected={onConnected}
-          />
-        </motion.div>
+            <CodeHostingPicker
+              connections={connections}
+              selected={selectedHosting}
+              onSelect={onSelectHosting}
+              onConnected={onConnected}
+            />
+          </motion.div>
+        )}
 
         {allDone && (
           <div className="mt-6 flex items-center justify-center gap-6 border-t pt-5" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>

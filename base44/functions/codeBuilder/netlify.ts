@@ -47,6 +47,7 @@ export const getSite = (token: string, siteId: string) => nf(token, 'GET', `/sit
 export const createDeployKey = (token: string) => nf(token, 'POST', '/deploy_keys', {});
 // Read-only: Hudby never starts Netlify builds itself — Netlify builds when GitHub receives a push.
 export const listDeploys = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}/deploys?per_page=10`);
+export const getDeploy = (token: string, siteId: string, deployId: string) => nf(token, 'GET', `/sites/${siteId}/deploys/${deployId}`);
 
 // Links the GitHub repo for continuous deployment — same payload the Netlify CLI sends.
 export function linkRepo(token: string, siteId: string, opts: { repo: any; deployKeyId: string; branch: string; cmd: string; dir: string }) {

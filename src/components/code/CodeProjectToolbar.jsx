@@ -1,0 +1,26 @@
+import { Github } from "lucide-react";
+import CommitHistoryDropdown from "./CommitHistoryDropdown";
+import HostingSwitcher from "./HostingSwitcher";
+
+// Project-level controls that live in the main top bar so they're always
+// accessible — even when the preview iframe hasn't loaded or the build failed.
+// GitHub icon links to the repo; History restores earlier commits; HostingSwitcher changes provider.
+export default function CodeProjectToolbar({ project, connections, onRevert, onRefresh, busy }) {
+  if (!project?.repo_full_name) return null;
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <a
+        href={project.repo_url || `https://github.com/${project.repo_full_name}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="hudby-surface-2 hudby-border flex items-center justify-center rounded-lg border p-1.5 transition-colors hover:opacity-80"
+        title={`Open ${project.repo_full_name} on GitHub`}
+      >
+        <Github size={14} className="hudby-text" />
+      </a>
+      <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />
+      <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
+    </div>
+  );
+}
