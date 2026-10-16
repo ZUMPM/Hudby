@@ -1,20 +1,41 @@
-import React, { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Lock, Loader2, AlertTriangle } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 
+// Supabase password recovery lands the user here with the session established
+// from the email link (URL fragment / PKCE code), not a ?token= query param.
+// So we gate the form on an active session instead of a token parameter.
 export default function ResetPassword() {
-  const [searchParams] = useSearchParams();
-  const resetToken = searchParams.get("token");
-
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // null = verifying, true = session ready, false = no valid session
+  const [sessionState, setSessionState] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    base44.auth
+      .getSession()
+      .then((s) => { if (active) setSessionState(!!s); })
+      .catch(() => { if (active) setSessionState(false); });
+    // PKCE code exchange is async — listen for the SIGNED_IN event it fires.
+    let subscription;
+    try {
+      const { data } = base44.auth.onAuthStateChange((_event, session) => {
+        if (active && session) setSessionState(true);
+      });
+      subscription = data?.subscription;
+    } catch { /* non-critical */ }
+    return () => {
+      active = false;
+      subscription?.unsubscribe?.();
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -25,7 +46,9 @@ export default function ResetPassword() {
     }
     setLoading(true);
     try {
-      await base44.auth.resetPassword({ resetToken, newPassword });
+      await base44.auth.resetPassword({ newPassword });
+      // Clear the recovery session so the user re-authenticates with the new password.
+      await base44.auth.logout();
       window.location.href = "/login";
     } catch (err) {
       setError(err.message || "Failed to reset password");
@@ -34,12 +57,22 @@ export default function ResetPassword() {
     }
   };
 
-  if (!resetToken) {
+  if (sessionState === null) {
+    return (
+      <AuthLayout icon={Lock} title="Reset password" subtitle="Verifying your reset link…">
+        <div className="flex justify-center py-6">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  if (sessionState === false) {
     return (
       <AuthLayout
         icon={AlertTriangle}
         title="Invalid reset link"
-        subtitle="This password reset link is missing or invalid"
+        subtitle="This password reset link is missing or expired"
         footer={
           <Link to="/forgot-password" className="text-primary font-medium hover:underline">
             Request a new link
@@ -47,7 +80,7 @@ export default function ResetPassword() {
         }
       >
         <p className="text-sm text-foreground text-center">
-          The link you used appears to be incomplete. Please request a new password reset email.
+          The link you used is invalid or has expired. Please request a new password reset email.
         </p>
       </AuthLayout>
     );
