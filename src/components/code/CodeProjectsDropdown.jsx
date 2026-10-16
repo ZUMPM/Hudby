@@ -47,10 +47,11 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(!open)}
-        className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
+        className="hudby-surface-2 hudby-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium hudby-text transition-colors hover:opacity-80"
       >
-        <Folder size={14} /> Projects
-        <ChevronDown size={13} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <Folder size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+        <span>Projects</span>
+        <ChevronDown size={12} className={`hudby-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       <AnimatePresence>

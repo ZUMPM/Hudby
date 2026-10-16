@@ -12,6 +12,7 @@ import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdow
 import BotPicker from "@/components/hudby/BotPicker";
 import LinkPicker from "@/components/hudby/LinkPicker";
 import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
+import VoiceButton from "@/components/hudby/VoiceButton";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { useT } from "@/lib/i18n";
@@ -235,9 +236,7 @@ export default function CodeChatPanel({
               <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} />
             </div>
             <div className="flex items-center gap-2">
-              <p className="text-[10.5px]" style={{ color: C.muted }}>
-                {t("code.builderHint")}
-              </p>
+              <VoiceButton value={input} onChange={setInput} />
               <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
             </div>
           </div>
