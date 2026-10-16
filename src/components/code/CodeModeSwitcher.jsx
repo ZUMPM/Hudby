@@ -1,11 +1,11 @@
 import { motion } from "framer-motion";
 import { Rocket, Code2 } from "lucide-react";
 
-// Far-left top-bar switcher: Webapp Builder (deploy) vs Code (pure code, no deploy).
+// Far-left top-bar switcher: App Builder (deploy) vs Code (pure code, no deploy).
 export default function CodeModeSwitcher({ mode, onChange }) {
   const modes = [
     { id: "code", label: "Code", icon: Code2 },
-    { id: "builder", label: "Webapp Builder", icon: Rocket },
+    { id: "builder", label: "App Builder", icon: Rocket },
   ];
 
   return (

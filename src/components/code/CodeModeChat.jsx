@@ -13,6 +13,7 @@ import CodeLogoLoader from "./CodeLogoLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
+import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
@@ -228,7 +229,7 @@ function ChatMessage({ message, onRetry }) {
           className="max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2.5 text-[13.5px] leading-relaxed text-white"
           style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.9), rgba(109,40,217,0.8))" }}
         >
-          {text}
+          <ConnectorText text={text} />
         </div>
       </motion.div>
     );

@@ -4,8 +4,6 @@ import { Link as LinkIcon } from "lucide-react";
 import LinkProjectsManager from "./LinkProjectsManager";
 import { useChatPalette } from "./chatPalette";
 
-// Palette provided by useChatPalette() below.
-
 // Composer popup for managing link projects. Highlights purple when any
 // link is enabled, and surfaces enabled URLs up to the chat as reference context.
 export default function LinkPicker({ onEnabledUrlsChange }) {
@@ -46,20 +44,45 @@ export default function LinkPicker({ onEnabledUrlsChange }) {
             className="absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
             style={{ background: C.bg, borderColor: C.border }}
           >
-            <div className="px-2.5 py-2">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>
-                Link projects
-              </p>
-              <p className="mt-0.5 text-[10.5px]" style={{ color: C.muted }}>
-                Toggle links on to feed them as reference context to the AI.
-              </p>
+            {/* Header with gradient accent */}
+            <div
+              className="relative px-3 py-2.5"
+              style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.08), transparent 70%)" }}
+            >
+              <div className="flex items-center gap-2">
+                <div
+                  className="flex h-7 w-7 items-center justify-center rounded-lg"
+                  style={{ background: "rgba(139,92,246,0.12)" }}
+                >
+                  <LinkIcon size={14} style={{ color: C.sparkle }} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[12px] font-semibold hudby-text-bright">Link projects</p>
+                  <p className="text-[10.5px] hudby-muted">Toggle links to feed as reference context</p>
+                </div>
+                {active && (
+                  <span
+                    className="ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    style={{ background: "rgba(139,92,246,0.14)", color: "rgb(var(--hudby-accent-bright-rgb))" }}
+                  >
+                    {count} active
+                  </span>
+                )}
+              </div>
             </div>
-            <LinkProjectsManager
-              onEnabledUrlsChange={(urls) => {
-                setCount(urls.length);
-                onEnabledUrlsChange?.(urls);
-              }}
-            />
+
+            {/* Divider */}
+            <div style={{ height: 1, background: "rgba(var(--hudby-border-rgb), 0.4)" }} />
+
+            {/* Body */}
+            <div className="px-2.5 pb-2.5 pt-2">
+              <LinkProjectsManager
+                onEnabledUrlsChange={(urls) => {
+                  setCount(urls.length);
+                  onEnabledUrlsChange?.(urls);
+                }}
+              />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

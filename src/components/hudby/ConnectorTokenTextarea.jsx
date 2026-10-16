@@ -99,6 +99,11 @@ const ConnectorTokenTextarea = forwardRef(function ConnectorTokenTextarea(
           ...textareaStyle,
           color: "transparent",
           caretColor: "rgb(var(--hudby-text-bright-rgb))",
+          fontFamily: "inherit",
+          letterSpacing: "inherit",
+          wordSpacing: "inherit",
+          overflowWrap: "break-word",
+          tabSize: 4,
         }}
         {...props}
       />

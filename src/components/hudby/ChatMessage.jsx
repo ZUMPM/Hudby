@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
+import ConnectorText from "./ConnectorText";
 
 export default function ChatMessage({ role, text, botImage, botName }) {
   const isUser = role === "user";
@@ -36,7 +37,7 @@ export default function ChatMessage({ role, text, botImage, botName }) {
         }
       >
         {isUser ? (
-          <p className="whitespace-pre-wrap">{text}</p>
+          <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
         ) : (
           <div className="prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-0 prose-pre:my-2 prose-pre:max-w-full prose-pre:overflow-x-auto prose-pre:rounded-lg prose-pre:bg-[rgba(var(--hudby-surface-3-rgb),0.6)] prose-pre:p-3 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[13px]">
             <ReactMarkdown>{text}</ReactMarkdown>

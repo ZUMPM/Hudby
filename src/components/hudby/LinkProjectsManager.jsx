@@ -5,7 +5,6 @@ import { base44 } from "@/api/base44Client";
 
 // Shared management UI for link projects — used in the composer popup and Settings.
 // Each project groups URLs; enabled links are surfaced to the AI as reference context.
-// Styled to match the connector page card aesthetic.
 export default function LinkProjectsManager({ onEnabledUrlsChange }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -84,14 +83,19 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
 
   return (
     <div className="w-full">
-      {/* Add project — connector-style input */}
-      <div className="flex gap-2 pb-3">
+      {/* Add project input */}
+      <div className="flex gap-2 pb-2.5">
         <input
           value={newProject}
           onChange={(e) => setNewProject(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && addProject()}
           placeholder="New link project…"
-          className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-3 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
+          className="w-full rounded-lg border px-3 py-2 text-[13px] outline-none transition-colors"
+          style={{
+            background: "rgb(var(--hudby-surface-2-rgb))",
+            borderColor: "rgba(var(--hudby-border-rgb), 0.5)",
+            color: "rgb(var(--hudby-text-rgb))",
+          }}
         />
         <button
           onClick={addProject}
@@ -108,11 +112,16 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
         </div>
       ) : projects.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 text-center">
-          <div className="hudby-muted mb-2 flex h-10 w-10 items-center justify-center rounded-full hudby-surface-3">
-            <LinkIcon size={18} />
+          <div
+            className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl"
+            style={{ background: "rgba(139,92,246,0.08)" }}
+          >
+            <LinkIcon size={20} style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }} />
           </div>
           <p className="hudby-text text-[13px] font-medium">No link projects yet</p>
-          <p className="hudby-muted mt-0.5 text-[12px]">Create one to group reference URLs for your AI.</p>
+          <p className="hudby-muted mt-1 max-w-[200px] text-[11.5px] leading-relaxed">
+            Create one to group reference URLs for your AI.
+          </p>
         </div>
       ) : (
         <div className="hudby-scroll max-h-[280px] overflow-y-auto pr-1">
@@ -122,7 +131,13 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
             return (
               <div
                 key={p.id}
-                className="mb-2 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] transition-colors hover:border-[rgb(var(--hudby-border-rgb))]"
+                className="mb-2 overflow-hidden rounded-xl border transition-colors"
+                style={{
+                  borderColor: isOpen
+                    ? "rgba(139,92,246,0.22)"
+                    : "rgba(var(--hudby-border-rgb), 0.4)",
+                  background: "rgb(var(--hudby-surface-rgb))",
+                }}
               >
                 <div className="flex items-center gap-2 px-3 py-2.5">
                   <button
@@ -133,13 +148,23 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                       <ChevronDown size={14} />
                     </motion.span>
                     <span className="hudby-text-bright truncate text-[13px] font-medium">{p.name}</span>
-                    <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>
+                    <span
+                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                      style={{
+                        background: enabledCount > 0
+                          ? "rgba(139,92,246,0.12)"
+                          : "rgba(var(--hudby-surface-3-rgb), 0.8)",
+                        color: enabledCount > 0
+                          ? "rgb(var(--hudby-accent-bright-rgb))"
+                          : "rgb(var(--hudby-muted-rgb))",
+                      }}
+                    >
                       {enabledCount}/{(p.links || []).length}
                     </span>
                   </button>
                   <button
                     onClick={() => deleteProject(p.id)}
-                    className="hudby-muted hover:text-[rgb(var(--hudby-danger-rgb))] flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)]"
+                    className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)] hover:text-[rgb(var(--hudby-danger-rgb))]"
                     title="Delete project"
                   >
                     <Trash2 size={13} />
@@ -154,17 +179,27 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                       exit={{ height: 0, opacity: 0 }}
                       className="overflow-hidden"
                     >
-                      <div className="hudby-border border-t px-3 py-2.5">
+                      <div className="border-t px-3 py-2.5" style={{ borderColor: "rgba(var(--hudby-border-rgb), 0.3)" }}>
                         {(p.links || []).map((l, idx) => (
-                          <div key={idx} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]">
+                          <div
+                            key={idx}
+                            className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-[rgba(139,92,246,0.04)]"
+                          >
                             <LinkIcon size={12} className="shrink-0 hudby-muted" />
-                            <span className={`flex-1 truncate text-[12px] ${l.enabled ? "hudby-text" : "hudby-muted"}`} title={l.url}>
+                            <span
+                              className={`flex-1 truncate text-[12px] ${l.enabled ? "hudby-text" : "hudby-muted"}`}
+                              title={l.url}
+                            >
                               {l.url}
                             </span>
                             <button
                               onClick={() => toggleLink(p.id, idx)}
                               className="relative h-4 w-7 shrink-0 rounded-full transition-colors"
-                              style={{ background: l.enabled ? "rgb(var(--hudby-accent-rgb))" : "rgb(var(--hudby-surface-3-rgb))" }}
+                              style={{
+                                background: l.enabled
+                                  ? "rgb(var(--hudby-accent-rgb))"
+                                  : "rgba(var(--hudby-surface-3-rgb), 0.8)",
+                              }}
                               title={l.enabled ? "On" : "Off"}
                             >
                               <span
@@ -174,7 +209,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                             </button>
                             <button
                               onClick={() => deleteLink(p.id, idx)}
-                              className="hudby-muted hover:text-[rgb(var(--hudby-danger-rgb))] flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)]"
+                              className="hudby-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)] hover:text-[rgb(var(--hudby-danger-rgb))]"
                               title="Delete link"
                             >
                               <Trash2 size={11} />
@@ -190,7 +225,12 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                             onChange={(e) => setNewUrl((prev) => ({ ...prev, [p.id]: e.target.value }))}
                             onKeyDown={(e) => e.key === "Enter" && addLink(p.id)}
                             placeholder="Add a URL…"
-                            className="hudby-border hudby-surface-2 hudby-text w-full flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
+                            className="w-full flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] outline-none transition-colors"
+                            style={{
+                              background: "rgb(var(--hudby-surface-2-rgb))",
+                              borderColor: "rgba(var(--hudby-border-rgb), 0.5)",
+                              color: "rgb(var(--hudby-text-rgb))",
+                            }}
                           />
                           <button
                             onClick={() => addLink(p.id)}
