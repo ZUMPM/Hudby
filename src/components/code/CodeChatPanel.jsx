@@ -182,9 +182,7 @@ export default function CodeChatPanel({
           }}
         >
           <div className="relative flex items-start gap-2 px-3 pt-2.5 pb-1">
-            {(activeProject?.status === "deployed" || activeProject?.deployment_url) && (
-              <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
-            )}
+            <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} enableConnect />
             <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
             <textarea
               ref={textareaRef}
