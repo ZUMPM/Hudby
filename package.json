@@ -76,7 +76,7 @@
     "three": "^0.171.0",
     "vaul": "^1.1.2",
     "zod": "^3.24.2",
-    "@staticbot/base44-supabase-shim": "^0.8.4",
+    "@staticbot/base44-supabase-shim": "^0.8.8",
     "@supabase/supabase-js": "^2.45.0"
   },
   "devDependencies": {
