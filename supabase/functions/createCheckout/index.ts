@@ -294,6 +294,7 @@ async function entry_default(req) {
         user_id: user.id,
         amount_cents: amountCents,
         status: "pending",
+        // Supabase JSON fields use ->>; a dot is interpreted as a table relationship.
         "metadata->>frequency": frequency
       },
       { sort: "-created_date", limit: 1 }
