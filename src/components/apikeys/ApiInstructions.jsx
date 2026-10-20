@@ -6,7 +6,8 @@ import ApiHelpCopyField from "@/components/apikeys/ApiHelpCopyField";
 import ApiHelpAuthentication from "@/components/apikeys/ApiHelpAuthentication";
 import ApiHelpRequest from "@/components/apikeys/ApiHelpRequest";
 
-const BASE_URL = "https://echo-ai-copy-4a59f7b3.base44.app/functions";
+const ORIGIN = typeof window !== "undefined" ? window.location.origin : "";
+const BASE_URL = `${ORIGIN}/functions`;
 const ENDPOINT = `${BASE_URL}/apiChat`;
 const EXAMPLE = `curl ${ENDPOINT} \\
   -H "Authorization: Bearer hudby_live_..." \\

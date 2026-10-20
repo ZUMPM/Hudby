@@ -20,6 +20,8 @@ const SECTIONS = [
 ];
 
 export default function Api() {
+  // Dynamic origin so docs always reflect the domain the app is served from.
+  const ORIGIN = typeof window !== "undefined" ? window.location.origin : "";
   return (
     <DocsPage
       title="API Reference"
@@ -35,7 +37,7 @@ export default function Api() {
         point them at Hudby's endpoints with your API key.
       </P>
       <P>The API is available at the following base URL:</P>
-      <CodeBlock code="https://echo-ai-copy-4a59f7b3.base44.app" label="Base URL" />
+      <CodeBlock code={ORIGIN} label="Base URL" />
       <DocsFigure caption="An API request flows from your API key through Hudby's endpoints, is processed by the AI, and returns a response in the OpenAI or Anthropic format you already use.">
         <ApiRequestFlowFigure />
       </DocsFigure>
@@ -76,7 +78,7 @@ export default function Api() {
         The <InlineCode>/functions/v1/chat/completions</InlineCode> endpoint is compatible with the
         OpenAI chat completions API. Send a list of messages and receive a completion:
       </P>
-      <CodeBlock code={`curl https://echo-ai-copy-4a59f7b3.base44.app/functions/v1/chat/completions \\
+      <CodeBlock code={`curl ${ORIGIN}/functions/v1/chat/completions \\
   -H "Authorization: Bearer hudby_live_abc123..." \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -90,29 +92,29 @@ export default function Api() {
    "id": "chatcmpl-...",
    "object": "chat.completion",
    "model": "hudby-flash",
-  "choices": [
-    {
-      "index": 0,
-      "message": {
-        "role": "assistant",
-        "content": "Hi! I'm Hudby..."
-      },
-      "finish_reason": "stop"
-    }
-  ],
-  "usage": {
-    "prompt_tokens": 12,
-    "completion_tokens": 28,
-    "total_tokens": 40
-  }
-}`} label="Response" />
+   "choices": [
+     {
+       "index": 0,
+       "message": {
+         "role": "assistant",
+         "content": "Hi! I'm Hudby..."
+       },
+       "finish_reason": "stop"
+     }
+   ],
+   "usage": {
+     "prompt_tokens": 12,
+     "completion_tokens": 28,
+     "total_tokens": 40
+   }
+ }`} label="Response" />
 
       <H2 id="messages">Messages (Anthropic)</H2>
       <P>
         The <InlineCode>/functions/v1/messages</InlineCode> endpoint is compatible with the Anthropic
         Messages API. Use it with Anthropic SDKs:
       </P>
-      <CodeBlock code={`curl https://echo-ai-copy-4a59f7b3.base44.app/functions/v1/messages \\
+      <CodeBlock code={`curl ${ORIGIN}/functions/v1/messages \\
   -H "Authorization: Bearer hudby_live_abc123..." \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -125,15 +127,15 @@ export default function Api() {
 
       <H2 id="models">List models</H2>
       <P>Retrieve the list of available models:</P>
-      <CodeBlock code={`curl https://echo-ai-copy-4a59f7b3.base44.app/functions/v1/models \\
+      <CodeBlock code={`curl ${ORIGIN}/functions/v1/models \\
   -H "Authorization: Bearer hudby_live_abc123..."`} label="cURL" />
       <CodeBlock code={`{
-  "object": "list",
-  "data": [
-    { "id": "hudby-flash", "object": "model", "owned_by": "hudby" },
-    { "id": "hudby-pro", "object": "model", "owned_by": "hudby" }
-  ]
-}`} label="Response" />
+   "object": "list",
+   "data": [
+     { "id": "hudby-flash", "object": "model", "owned_by": "hudby" },
+     { "id": "hudby-pro", "object": "model", "owned_by": "hudby" }
+   ]
+ }`} label="Response" />
 
       <H2 id="scopes">Scopes &amp; limits</H2>
       <P>Each API key has scopes that control what it can do:</P>
@@ -173,7 +175,7 @@ export default function Api() {
       <CodeBlock code={`from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://echo-ai-copy-4a59f7b3.base44.app/functions/v1",
+    base_url="${ORIGIN}/functions/v1",
     api_key="hudby_live_abc123...",
 )
 
@@ -184,7 +186,7 @@ response = client.chat.completions.create(
 print(response.choices[0].message.content)`} label="Python" />
 
       <H3>JavaScript (fetch)</H3>
-      <CodeBlock code={`const res = await fetch("https://echo-ai-copy-4a59f7b3.base44.app/functions/v1/chat/completions", {
+      <CodeBlock code={`const res = await fetch("${ORIGIN}/functions/v1/chat/completions", {
   method: "POST",
   headers: {
     "Authorization": "Bearer hudby_live_abc123...",
@@ -202,7 +204,7 @@ console.log(data.choices[0].message.content);`} label="JavaScript" />
       <CodeBlock code={`import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic({
-  baseURL: "https://echo-ai-copy-4a59f7b3.base44.app/functions/v1",
+  baseURL: "${ORIGIN}/functions/v1",
   apiKey: "hudby_live_abc123...",
 });
 
