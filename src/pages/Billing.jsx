@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
-  Wallet, ArrowUpRight, Loader2, Check, X, Sparkles, Calendar,
+  Wallet, ArrowUpRight, Loader2, Check, Calendar,
   Info, Gift, RefreshCw,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -31,29 +31,16 @@ export default function Billing() {
   const [amount, setAmount] = useState("10");
   const [frequency, setFrequency] = useState("one_time");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [checkoutUrl, setCheckoutUrl] = useState(null);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
   const pollRef = useRef(null);
-  const checkoutIframeRef = useRef(null);
+  const checkoutWindowRef = useRef(null);
 
-  // When Whop finishes payment it redirects the iframe to our /billing?status=success
-  // URL. The iframe is cross-origin while on whop.com, but once it lands on our
-  // domain we can read its location — detect that and close the modal so the
-  // user never sees the app embedded inside itself.
-  const handleCheckoutIframeLoad = () => {
-    try {
-      const href = checkoutIframeRef.current?.contentWindow?.location?.href;
-      if (href && (href.includes("status=success") || href.includes("/billing"))) {
-        closeCheckout();
-      }
-    } catch {
-      // Still cross-origin (on whop.com) — ignore.
-    }
-  };
-
+  // Whop's checkout page cannot be embedded in an iframe (blocked by the
+  // provider's frame policy), so we open it in a new tab and poll the wallet
+  // for the credited balance. When the user returns to /billing?status=success
+  // the success banner shows automatically.
   const closeCheckout = () => {
-    setCheckoutUrl(null);
     setSuccess(true);
     window.history.replaceState({}, "", "/billing");
     startPolling();
@@ -107,6 +94,13 @@ export default function Billing() {
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
+  // When the user returns from the Whop checkout tab, refresh immediately.
+  useEffect(() => {
+    const onFocus = () => { if (pollRef.current) load(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
+
   const amountNum = parseFloat(amount) || 0;
   const valid = amountNum >= 5 && amountNum <= 2000;
 
@@ -118,8 +112,12 @@ export default function Billing() {
       const res = await base44.functions.invoke("createCheckout", { amount: amountNum, frequency });
       const data = res.data;
       if (data?.checkout_url) {
-        setCheckoutUrl(data.checkout_url);
-        startPolling();
+        checkoutWindowRef.current = window.open(data.checkout_url, "_blank", "noopener,noreferrer");
+        if (!checkoutWindowRef.current) {
+          setError("Popup blocked. Please allow popups for this site to open Whop checkout.");
+        } else {
+          startPolling();
+        }
       } else {
         setError(data?.error || "Failed to create checkout session");
       }
@@ -334,9 +332,9 @@ export default function Billing() {
         </div>
       </div>
 
-      {/* Checkout modal — embedded iframe */}
+      {/* Checkout opened in a new tab — Whop blocks iframe embedding */}
       <AnimatePresence>
-        {checkoutUrl && (
+        {checkoutLoading && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
@@ -344,32 +342,11 @@ export default function Billing() {
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="hudby-surface hudby-border relative w-full max-w-2xl overflow-hidden rounded-2xl border shadow-2xl"
+              className="hudby-surface hudby-border relative w-full max-w-sm overflow-hidden rounded-2xl border shadow-2xl p-6 text-center"
             >
-              <div className="hudby-border flex items-center justify-between border-b px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                  <span className="hudby-text-bright text-[14px] font-semibold">{t("billing.completePayment")}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setCheckoutUrl(null)}
-                    className="hudby-muted hover:hudby-text flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              </div>
-              <div className="relative" style={{ height: "70vh" }}>
-                <iframe
-                  ref={checkoutIframeRef}
-                  src={checkoutUrl}
-                  className="h-full w-full border-0"
-                  title="Whop Checkout"
-                  sandbox="allow-scripts allow-forms allow-popups allow-same-origin allow-top-navigation"
-                  onLoad={handleCheckoutIframeLoad}
-                />
-              </div>
+              <Loader2 size={28} className="animate-spin mx-auto mb-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+              <div className="hudby-text-bright text-[15px] font-semibold">{t("billing.completePayment")}</div>
+              <p className="hudby-muted mt-1.5 text-[13px]">Opening Whop checkout in a new tab…</p>
             </motion.div>
           </motion.div>
         )}

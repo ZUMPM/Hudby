@@ -4,8 +4,20 @@ import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
 const WHOP_API = 'https://api.whop.com/api/v1';
-const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
+const DEFAULT_APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
 const PRODUCT_TITLE = 'Hudby Refill';
+
+// Resolve the app URL from the request origin so checkouts created from the
+// Vercel app redirect back to Vercel (not the legacy base44.app domain).
+function resolveAppUrl(req) {
+  const origin = req.headers?.get?.('origin');
+  if (origin) return origin.replace(/\/$/, '');
+  const referer = req.headers?.get?.('referer');
+  if (referer) {
+    try { return new URL(referer).origin; } catch {}
+  }
+  return DEFAULT_APP_URL;
+}
 
 async function whopFetch(path, options = {}) {
   const apiKey = secrets.get('WHOP_API_KEY');
@@ -116,6 +128,7 @@ export default async function(req) {
     const body = await req.json();
     const amountDollars = parseFloat(body.amount);
     const frequency = body.frequency || 'one_time';
+    const APP_URL = resolveAppUrl(req);
 
     // --- Validate amount ($5 – $2,000) ---
     if (isNaN(amountDollars) || amountDollars < 5 || amountDollars > 2000) {
