@@ -1,0 +1,4 @@
+# Supabase CLI configuration. Staticbot declares each migrated function's settings here.
+
+[functions.createCheckout]
+verify_jwt = false
