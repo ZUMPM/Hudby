@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
-import { appParams } from '@/lib/app-params';
+import { supabase } from '@/lib/supabaseClient';
 
 const AuthContext = createContext();
 
@@ -28,8 +28,10 @@ export const AuthProvider = ({ children }) => {
         const publicSettings = await base44.app.getPublicSettings();
         setAppPublicSettings(publicSettings);
         
-        // If we got the app public settings successfully, check if user is authenticated
-        if (appParams.token) {
+        // Wait for Supabase to finish restoring the session or processing an email link.
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (data.session) {
           await checkUserAuth();
         } else {
           setIsLoadingAuth(false);
