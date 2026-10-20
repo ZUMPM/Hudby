@@ -2,14 +2,15 @@
   "type": "supabase",
   "scopes": [
     "projects:read",
-    "organizations:read",
+    "edge_functions:read",
+    "edge_functions:write",
     "database:read",
+    "secrets:read",
     "rest:read",
     "auth:read",
+    "organizations:read",
     "storage:read",
-    "edge_functions:read",
     "environment:read",
-    "domains:read",
-    "secrets:read"
+    "domains:read"
   ]
 }
