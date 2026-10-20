@@ -3,9 +3,10 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
-  Plug, Folder, KeyRound,
+  Plug, Folder, KeyRound, LogOut,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
 import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 import ConnectedConnectors from "@/components/settings/ConnectedConnectors";
@@ -18,6 +19,7 @@ import { useT } from "@/lib/i18n";
 
 export default function Settings() {
   const t = useT();
+  const { logout } = useAuth();
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
 
@@ -161,6 +163,28 @@ export default function Settings() {
             </div>
           </motion.div>
         </div>
+
+        {/* Log out */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+          className="hudby-surface hudby-border mt-4 flex items-center justify-between rounded-2xl border p-5"
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-xl"
+              style={{ background: "rgba(var(--hudby-accent-rgb),0.09)" }}
+            >
+              <LogOut size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+            </div>
+            <div>
+              <h3 className="hudby-text-bright text-[15px] font-semibold">Log out</h3>
+              <p className="hudby-muted text-[12px]">Sign out of your account on this device</p>
+            </div>
+          </div>
+          <button onClick={() => logout(true)} className="hudby-glass-btn-ghost px-4 py-2 text-[13px]">
+            Log out
+          </button>
+        </motion.div>
 
         {/* Delete account */}
         <DeleteAccountSection />
