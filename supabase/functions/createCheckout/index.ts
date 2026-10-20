@@ -210,7 +210,12 @@ async function whopFetch(path, options = {}) {
   return data;
 }
 async function getOrCreateProduct() {
-  const list = await whopFetch("/products?per_page=100");
+  const accounts = await whopFetch("/accounts?first=2");
+  if (accounts.data?.length !== 1) {
+    throw new Error("Billing requires a Whop API key scoped to one account");
+  }
+  const accountId = accounts.data[0].id;
+  const list = await whopFetch(`/products?account_id=${encodeURIComponent(accountId)}&first=100`);
   const existing = (list.data || []).find(
     (p) => p.title === PRODUCT_TITLE || p.name === PRODUCT_TITLE
   );
@@ -230,26 +235,21 @@ async function getOrCreateProduct() {
     }
     return existing;
   }
-  let companyId = list.data?.[0]?.company_id;
-  if (!companyId) {
-    const me = await whopFetch("/me").catch(() => null);
-    companyId = me?.company_id || me?.id;
-  }
   const created = await whopFetch("/products", {
     method: "POST",
     body: JSON.stringify({
       title: PRODUCT_TITLE,
       description: "Credit top-up for Hudby — $1 = 1 credit",
-      company_id: companyId,
+      account_id: accountId,
       global_affiliate_percentage: 50,
       member_affiliate_percentage: 50
     })
   });
   return created;
 }
-async function findExistingPlan(productId, freqConfig, amountDollars) {
+async function findExistingPlan(productId, accountId, freqConfig, amountDollars) {
   try {
-    const list = await whopFetch(`/plans?product_id=${productId}&per_page=100`);
+    const list = await whopFetch(`/plans?account_id=${encodeURIComponent(accountId)}&product_ids[]=${encodeURIComponent(productId)}&first=100`);
     const plans = list.data || [];
     const isRenewal = !!freqConfig.billing_period;
     return plans.find((p) => {
@@ -294,7 +294,7 @@ async function entry_default(req) {
         user_id: user.id,
         amount_cents: amountCents,
         status: "pending",
-        "metadata.frequency": frequency
+        "metadata->>frequency": frequency
       },
       { sort: "-created_date", limit: 1 }
     );
@@ -311,7 +311,7 @@ async function entry_default(req) {
     const product = await getOrCreateProduct();
     const productId = product.id;
     const accountId = product.company_id || product.account?.id;
-    const existingPlan = await findExistingPlan(productId, freqConfig, amountDollars);
+    const existingPlan = await findExistingPlan(productId, accountId, freqConfig, amountDollars);
     let checkoutConfigPayload;
     let planId;
     if (existingPlan) {
@@ -333,6 +333,7 @@ async function entry_default(req) {
       const planTitle = freqConfig.billing_period ? `Hudby ${freqConfig.label} $${amountDollars.toFixed(2)}` : `Hudby $${amountDollars.toFixed(2)}`;
       checkoutConfigPayload = {
         plan: {
+          company_id: accountId,
           product_id: productId,
           currency: "usd",
           plan_type: freqConfig.billing_period ? "renewal" : "one_time",
