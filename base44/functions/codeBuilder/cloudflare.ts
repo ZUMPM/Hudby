@@ -89,14 +89,26 @@ async function listGitConnections(serverUrl: string, token: string, accountId: s
   return await cfExecute(serverUrl, token, 'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/connections" });' + OK + ' }', accountId);
 }
 
+// Looks up an existing Pages project so retries do not create duplicate resources.
+async function findPagesProject(serverUrl: string, token: string, accountId: string, name: string) {
+  const projects = await cfExecute(
+    serverUrl, token,
+    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects?per_page=100" });' + OK + ' }',
+    accountId,
+  );
+  return (Array.isArray(projects) ? projects : []).find((project: any) => project.name === name) || null;
+}
+
 // Creates a Pages project linked to a GitHub repo via the Cloudflare GitHub app.
 // Always uses a random suffix so the name is unique: `${base}-hudby-${random8}`.
 // The real API error is thrown directly — no swallowing, no generic "after N attempts".
 export async function createPagesProject(serverUrl: string, token: string, accountId: string, opts: {
-  name: string; owner: string; repoName: string; branch: string; buildCommand?: string; outputDir?: string;
+  name: string; owner: string; repoName: string; branch: string; projectId?: string; buildCommand?: string; outputDir?: string;
 }) {
   const base = cfProjectName(opts.name).slice(0, 39);
-  const candidate = `${base}-hudby-${randomSuffix()}`;
+  // Stable name per Hudby project: a retried or concurrent link operation finds the same resource.
+  const suffix = String(opts.projectId || '').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(-8) || randomSuffix();
+  const candidate = `${base}-hudby-${suffix}`;
   const body = {
     name: candidate,
     production_branch: opts.branch,
@@ -117,7 +129,14 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   // Account ID is interpolated directly into the path — no reliance on MCP variable injection.
   const code = 'async () => { const r = await cloudflare.request({ method: "POST", path: "/accounts/' + accountId + '/pages/projects", body: ' + JSON.stringify(body) + ' });' + OK + ' }';
   console.log('[cloudflare] Creating Pages project:', candidate, 'account:', accountId);
-  const result = await cfRetry(() => cfExecute(serverUrl, token, code, accountId)).catch(async (e) => {
+  const existing = await findPagesProject(serverUrl, token, accountId, candidate);
+  if (existing) return existing;
+
+  const result = await cfExecute(serverUrl, token, code, accountId).catch(async (e) => {
+    // A timed-out create can still have succeeded. Reconcile by the deterministic project name
+    // before surfacing the original error or allowing another create attempt.
+    const recovered = await findPagesProject(serverUrl, token, accountId, candidate).catch(() => null);
+    if (recovered) return recovered;
     if (!/8000011/.test(e.message)) throw e;
     const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
     const broken = Array.isArray(linked) && linked.length > 0;
