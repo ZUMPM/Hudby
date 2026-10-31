@@ -59,15 +59,28 @@ Deno.test("selected App Builder connectors include their official documentation 
       base44,
       "test-user",
       ["connection-supabase"],
-      { includeDocumentation: true, request: "add a Supabase database" },
+      { includeDocumentation: true, request: "add a Supabase database", projectMode: true },
     );
 
     if (
+      !result.context.includes("PROJECT CONNECTORS") ||
       !result.documentation.includes("Supabase official documentation") ||
       !result.documentation.includes("row-level security") ||
       !requested.includes("https://supabase.com/docs/guides/database")
     ) {
       throw new Error("Expected official provider docs to be fetched and returned with connector tools.");
+    }
+
+    const generic = await buildConnectorContext(
+      base44,
+      "test-user",
+      ["connection-supabase"],
+    );
+    if (
+      !generic.context.includes("The user has connected these services") ||
+      generic.context.includes("PROJECT CONNECTORS")
+    ) {
+      throw new Error("Shared chat and Code mode must not receive App Builder-only project instructions.");
     }
   } finally {
     globalThis.fetch = originalFetch;
