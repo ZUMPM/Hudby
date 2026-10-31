@@ -61,7 +61,13 @@ function normalizeFiles(list: any[]) {
 
 // New projects reuse the file list from the first plan (no second AI call).
 // Existing projects get one short planning call with the repo's file list.
-export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; botSuffix?: string; repairAttempts?: number }) {
+export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; botSuffix?: string; repairAttempts?: number; requestId?: string }) {
+  if (opts.requestId) {
+    const prior = await base44.asServiceRole.entities.CodeTask.filter(
+      { project_id: project.id, user_id: userId, request_id: opts.requestId }, { limit: 1 }
+    );
+    if (prior.items?.[0]) return { task: prior.items[0], plan: prior.items[0].plan || {}, usage: { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 } };
+  }
   let plan: any;
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   if (opts.planFiles?.length) {
@@ -114,6 +120,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     project_id: project.id,
     user_id: userId,
     request: message,
+    request_id: opts.requestId || '',
     type: ['build', 'modify', 'fix', 'feature'].includes(plan.task_type) ? plan.task_type : 'modify',
     plan: { summary: plan.summary || '', impacted_files: plan.impacted_files },
     changes: plan.impacted_files.map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
