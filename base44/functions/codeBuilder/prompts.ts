@@ -11,6 +11,7 @@ const QUALITY_RULES = `Quality bar — non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
 - The app must work end-to-end the moment it deploys. Every button does something, every form submits, every route renders real content.
 - Production-grade visual design: modern layout, refined typography (Inter or system stack), a tasteful cohesive palette (3-4 colors), generous spacing, smooth transitions and micro-interactions, hover/focus/active states, fully responsive from 360px to 1440px, accessible (semantic HTML, ARIA where needed, keyboard-navigable).
+- Preserve the established product identity, design system, architecture, data contracts and existing working behaviour.
 - The main page must be striking and polished — never a generic template. Use gradients, subtle shadows, rounded corners, and thoughtful hierarchy.
 - No external image hotlinks that may break; use inline SVG, gradients, or https://picsum.photos/seed/<id>/<w>/<h> for placeholders.
 - No build errors: every import resolves, every component is exported and imported correctly, JSX is valid, braces match.`;
@@ -33,9 +34,10 @@ Max 12 files. No lockfiles (package-lock.json, yarn.lock). React apps always inc
 
 // Existing project: decide which files to change.
 export function taskPlanPrompt(project: any, paths: string[], message: string, history: string, connectorContext = '', botSuffix = '') {
+  const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}Files in the repo: ${paths.join(', ') || 'none'}
-${history ? `Recent chat:\n${history}\n` : ''}User: "${message}"
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}Files in the repo: ${paths.join(', ') || 'none'}
+${history ? `Project conversation context:\n${history}\n` : ''}User: "${message}"
 
 If the user only asks a question or chats (no code change needed), reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
 
