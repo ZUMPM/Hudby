@@ -15,6 +15,15 @@ export async function codeBuilder(action, payload = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function mergeConnectorIds(...values) {
+  const ids = [];
+  for (const value of values) {
+    if (Array.isArray(value)) ids.push(...value);
+    else if (value instanceof Set) ids.push(...Array.from(value));
+  }
+  return [...new Set(ids.filter((id) => typeof id === "string" && id.length > 0))];
+}
+
 // Transient errors (network blips, slow AI, provider 5xx) shouldn't stop a whole build.
 // Retry up to 3 times with backoff. Auth, rate-limit, and insufficient-credit errors are not retried.
 const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits"]);
@@ -80,7 +89,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       request_id: taskRequestId,
       message: message || project.description,
       use_plan: isNew,
-      active_connectors: [...new Set([...(activeConnectors || []), ...(project.active_connectors || [])])],
+      active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors),
       bot_id: botId,
     }));
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
@@ -102,7 +111,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
     const todo = files.filter((f) => !pushed.has(f.path));
     if (todo.length) {
       log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
-      const taskConnectors = [...new Set([...(activeConnectors || []), ...(project.active_connectors || []), ...(task.active_connectors || [])])];
+      const taskConnectors = mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors);
       const r = await retryWithBackoff(() => codeBuilder("implement_all", {
         project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId,
       }));
@@ -173,7 +182,7 @@ Deployment error: ${failureMessage}
 
 Provider build logs (secrets redacted):
 ${safeLogs || "No build logs were available."}`;
-    const connectors = [...new Set([...(activeConnectors || []), ...(project.active_connectors || []), ...(task.active_connectors || [])])];
+    const connectors = mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors);
     const repair = await retryWithBackoff(() => codeBuilder("start_task", {
       project_id: projectId,
       request_id: `${task.id}-repair-1`,
