@@ -190,19 +190,15 @@ function stripFences(text: string) {
 
 // Writes ALL remaining files in one DeepSeek call and commits them together.
 // Reuses the Code Index's single-call generation — one AI call instead of one per file.
-export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null, botSuffix?: string) {
+export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null, botSuffix?: string, fileLimit = 1) {
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
   const branch = project.branch || 'main';
-  const targets = task.plan?.impacted_files || [];
 
-  // Idempotency recovery: if GitHub accepted the commit but the function response or
-  // database checkpoint was lost, reconcile the task from the durable commit marker.
+  // If the final commit succeeded but its response/checkpoint was lost, recover from Git.
   const recoveredSha = await findTaskCommit(ghToken, project.repo_full_name, branch, task.id);
   if (recoveredSha) {
-    const committedPaths = new Set(targets.map((target: any) => target.path));
-    const changes = (task.changes || []).map((change: any) =>
-      committedPaths.has(change.path) ? { ...change, status: 'pushed' } : change
-    );
+    const targets = task.plan?.impacted_files || [];
+    const changes = (task.changes || []).map((change: any) => ({ ...change, status: 'pushed' }));
     for (const target of targets) {
       if (!changes.some((change: any) => change.path === target.path)) {
         changes.push({ path: target.path, action: target.action, status: 'pushed', summary: target.summary || '' });
@@ -219,76 +215,110 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     await base44.asServiceRole.entities.CodeTask.update(task.id, {
       changes, status: 'deploying', commit_sha: recoveredSha,
     });
-    return { files: targets.map((target: any) => target.path), remaining: 0, usage: null, recovered: true };
+    return { files: targets.map((target: any) => target.path), remaining: 0, usage: null, recovered: true, committed: true };
   }
-  const pushedPaths = new Set((task.changes || []).filter((c: any) => c.status === 'pushed').map((c: any) => c.path));
-  const contentTargets = targets.filter((t: any) => t.action !== 'delete');
-  const todo = contentTargets.filter((t: any) => !pushedPaths.has(t.path));
-  const todoDeletes = targets.filter((t: any) => t.action === 'delete' && !pushedPaths.has(t.path));
-  if (!todo.length && !todoDeletes.length) return { files: [], remaining: 0, usage: null };
 
-  // Read planned files only; failed reads now throw instead of silently producing incomplete context.
-  const currentFiles = await readFiles(ghToken, project.repo_full_name, branch, targets.map((t: any) => t.path).slice(0, 18));
-  const allPaths = [...new Set([...(project.files || []).map((f: any) => f.path), ...targets.map((t: any) => t.path)])];
+  const targets = task.plan?.impacted_files || [];
+  const alreadyPushed = new Set((task.changes || []).filter((change: any) => change.status === 'pushed').map((change: any) => change.path));
+  const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
+  const generatedByPath = new Map<string, { path: string; content: string }>();
+  for (const file of generatedFiles) {
+    if (file?.path && typeof file.content === 'string' && file.content.trim()) generatedByPath.set(file.path, { path: file.path, content: file.content });
+  }
 
-  let res: any = { files: [] };
+  const contentTargets = targets.filter((target: any) => target.action !== 'delete' && !alreadyPushed.has(target.path));
+  const pending = contentTargets.filter((target: any) => !generatedByPath.has(target.path));
+  const limit = Math.max(1, Math.min(2, Number(fileLimit) || 1));
+  const batch = pending.slice(0, limit);
+  const allPaths = [...new Set([...(project.files || []).map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
+  const generatedNow: string[] = [];
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
-  if (todo.length) {
+
+  // Generate one complete file per model call. Checkpoint each successful file before
+  // starting the next so output-limit errors never throw away already finished work.
+  for (const target of batch) {
+    const current = await readFile(ghToken, project.repo_full_name, branch, target.path);
+    const written = [...generatedByPath.values()].slice(-3);
+    const prompt = implementFilePrompt({
+      project, target, targets, allPaths, current, written,
+      instruction: task.request, botSuffix,
+    });
+    let raw: any;
+    let fileUsage: TokenUsage;
     if (activeConnectors?.length) {
-      const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors);
-      const r = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request, connectorContext: connCtx, botSuffix }) }], { tools: { dsTools, toolMap }, json: true, model, maxTokens: 32768 });
-      res = parseJsonContent(r.content);
-      usage = r.usage;
+      const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors);
+      const result = await deepSeekWithTools(
+        base44, task.user_id, [{ role: 'user', content: implementFilePrompt({
+          project, target, targets, allPaths, current, written,
+          instruction: task.request, connectorContext: context, botSuffix,
+        }) }],
+        { tools: { dsTools, toolMap }, model, maxTokens: 14000 },
+      );
+      raw = result.content;
+      fileUsage = result.usage;
     } else {
-      const r = await callDeepSeek(implementAllPrompt({ project, targets: todo, allPaths, currentFiles, instruction: task.request, botSuffix }), { json: true, model, maxTokens: 32768, base44, userId: task.user_id });
-      res = r.result;
-      usage = r.usage;
+      const result = await callDeepSeek(prompt, { model, maxTokens: 14000, base44, userId: task.user_id });
+      raw = result.result;
+      fileUsage = result.usage;
     }
-  }
 
-  const targetMap = new Map(todo.map((t: any) => [t.path.toLowerCase().replace(/^(\.\/|\/)+/, ''), t.path]));
-  const returned = new Map<string, any>();
-  for (const file of (Array.isArray(res?.files) ? res.files : [])) {
-    const raw = String(file?.path || '').trim().replace(/^(\.\/|\/)+/, '');
-    const canonical = targetMap.get(raw.toLowerCase());
-    if (!canonical) {
-      throw new Error(`The AI returned an unplanned file path (${raw || 'empty path'}). No files were committed; please retry.`);
+    const content = stripFences(String(raw || ''));
+    if (!content.trim()) throw new Error('The AI returned an empty ' + target.path + '. Previous completed files are saved; click Continue to retry this file.');
+    if (content.length < 40 && !/^(<!doctype|<html|\{)/i.test(content.trim())) {
+      throw new Error('The AI response for ' + target.path + ' looks incomplete. Previous completed files are saved; click Continue to retry this file.');
     }
-    if (returned.has(canonical)) throw new Error(`The AI returned ${canonical} more than once. No files were committed; please retry.`);
-    const content = stripFences(String(file?.content ?? ''));
-    if (!content.trim()) throw new Error(`The AI returned empty content for ${canonical}. No files were committed; please retry.`);
-    returned.set(canonical, { path: canonical, content });
+
+    generatedByPath.set(target.path, { path: target.path, content });
+    generatedNow.push(target.path);
+    usage = {
+      cache_miss_tokens: usage.cache_miss_tokens + (fileUsage?.cache_miss_tokens || 0),
+      cache_hit_tokens: usage.cache_hit_tokens + (fileUsage?.cache_hit_tokens || 0),
+      completion_tokens: usage.completion_tokens + (fileUsage?.completion_tokens || 0),
+    };
+    const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+    changesByPath.set(target.path, { ...(changesByPath.get(target.path) || {}), path: target.path, action: target.action, status: 'generated', summary: target.summary || '' });
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: [...generatedByPath.values()],
+      changes: [...changesByPath.values()],
+      status: 'implementing',
+    });
+    await base44.entities.CodeProject.update(project.id, { status: 'generating' });
   }
 
-  const missing = todo.filter((target: any) => !returned.has(target.path)).map((target: any) => target.path);
-  if (missing.length) {
-    throw new Error(`The AI did not finish every planned file (${missing.join(', ')}). Nothing was committed. Click Continue to retry the unfinished work.`);
+  const remaining = contentTargets.filter((target: any) => !generatedByPath.has(target.path)).length;
+  if (remaining > 0) {
+    return { files: generatedNow, remaining, done: false, usage };
   }
 
-  const toCommit: any[] = [...returned.values()];
-  for (const target of todoDeletes) toCommit.push({ path: target.path, delete: true });
-  if (!toCommit.length) throw new Error('There are no validated file changes to commit.');
-
-  // One atomic Git tree commit. Explicit deletions are included; partial AI responses never publish.
-  const sha = await commitFiles(ghToken, project.repo_full_name, branch, toCommit, `Build: ${String(task.request || '').slice(0, 60)} [hudby-task:${task.id}]`);
-
-  const committedPaths = new Set(toCommit.map((f: any) => f.path));
-  const changes: any[] = (task.changes || []).map((change: any) =>
-    committedPaths.has(change.path) ? { ...change, status: 'pushed' } : change
-  );
+  // Only publish once every planned file has complete content. A single atomic Git tree
+  // commit prevents a half-generated multi-page site from replacing the live version.
+  const toCommit: any[] = [...generatedByPath.values()].filter((file) => !alreadyPushed.has(file.path));
   for (const target of targets) {
-    if (committedPaths.has(target.path) && !changes.some((change: any) => change.path === target.path)) {
-      changes.push({ path: target.path, action: target.action, status: 'pushed', summary: target.summary || '' });
+    if (target.action === 'delete' && !alreadyPushed.has(target.path)) toCommit.push({ path: target.path, delete: true });
+  }
+  if (!toCommit.length) return { files: [], remaining: 0, usage, committed: false };
+
+  const sha = await commitFiles(
+    ghToken, project.repo_full_name, branch, toCommit,
+    'Build: ' + String(task.request || '').slice(0, 60) + ' [hudby-task:' + task.id + ']',
+  );
+  const committedPaths = new Set(toCommit.map((file: any) => file.path));
+  const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+  for (const target of targets) {
+    if (committedPaths.has(target.path)) {
+      changesByPath.set(target.path, { ...(changesByPath.get(target.path) || {}), path: target.path, action: target.action, status: 'pushed', summary: target.summary || '' });
     }
   }
-
   const merged = new Map((project.files || []).map((file: any) => [file.path, file]));
   for (const file of toCommit) {
     if (file.delete) merged.delete(file.path);
     else merged.set(file.path, { path: file.path, status: 'pushed' });
   }
-  await base44.entities.CodeProject.update(project.id, { files: [...merged.values()], last_commit_sha: sha, status: 'deploying', deploy_status: 'building' });
-  await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: 'deploying', commit_sha: sha });
-
-  return { files: toCommit.map((file: any) => file.path), remaining: 0, usage };
+  await base44.entities.CodeProject.update(project.id, {
+    files: [...merged.values()], last_commit_sha: sha, status: 'deploying', deploy_status: 'building',
+  });
+  await base44.asServiceRole.entities.CodeTask.update(task.id, {
+    changes: [...changesByPath.values()], status: 'deploying', commit_sha: sha,
+  });
+  return { files: toCommit.map((file: any) => file.path), remaining: 0, usage, committed: true };
 }
