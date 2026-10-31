@@ -67,6 +67,7 @@ Deno.test("connector documentation retrieval supports official Markdown docs", a
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async (input: RequestInfo | URL) => {
+      await Promise.resolve();
       const url = String(input);
       if (url === "https://md.example.com/llms.txt") {
         return new Response("# API docs\\n[Payments reference](/api/payments)", {
