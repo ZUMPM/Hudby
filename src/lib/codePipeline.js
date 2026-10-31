@@ -8,6 +8,7 @@ export async function codeBuilder(action, payload = {}) {
   } catch (e) {
     const err = new Error(e?.response?.data?.error || e?.message || "Something went wrong");
     err.code = e?.response?.data?.code;
+    err.status = e?.response?.status || e?.status || 0;
     throw err;
   }
 }
@@ -25,8 +26,10 @@ async function retryWithBackoff(fn, attempts = 3) {
     } catch (e) {
       lastErr = e;
       if (FATAL_CODES.has(e.code)) throw e;
-      if (i === attempts - 1) throw e;
-      await sleep(1000 * Math.pow(2, i));
+      const status = Number(e?.status || 0);
+      const transient = !status || [408, 425, 429, 500, 502, 503, 504].includes(status);
+      if (!transient || i === attempts - 1) throw e;
+      await sleep(800 * Math.pow(2, i) + Math.floor(Math.random() * 300));
     }
   }
   throw lastErr;
@@ -87,7 +90,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   if (stopped()) return null;
 
   // Write all files in one AI call — much faster and cheaper than one call per file.
-  const files = task.plan.impacted_files.filter((f) => f.action !== "delete");
+  const files = task.plan.impacted_files || [];
   const pushed = new Set((task.changes || []).filter((c) => c.status === "pushed").map((c) => c.path));
   const todo = files.filter((f) => !pushed.has(f.path));
   if (todo.length) {
