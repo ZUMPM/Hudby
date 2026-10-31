@@ -110,7 +110,7 @@ export async function runConnectorTool(base44: any, info: any, rawArgs: string):
 // ─── Build DeepSeek tool definitions from the user's active connections ───
 // activeIds null = every connected connector; otherwise only the listed ids.
 
-export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string; allowSelectedIds?: string[] } = {}) {
+export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string; allowSelectedIds?: string[]; projectMode?: boolean } = {}) {
   const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
     { user_id: userId, status: 'connected' },
     { limit: 50 }
@@ -186,17 +186,24 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   }
 
   const context = contextLines.length
-    ? `PROJECT CONNECTORS — the user explicitly enabled these services for this App Builder project:
-${contextLines.join('\n')}
-- Treat selected connectors as real infrastructure available to this project, not as generic chat context.
+    ? options.projectMode
+      ? \`PROJECT CONNECTORS — the user explicitly enabled these services for this App Builder project:
+\${contextLines.join('\n')}
+- Treat selected connectors as real infrastructure available to this App Builder project, not as generic chat context.
 - For a request that needs a selected service, inspect its existing projects/workspaces/resources first. Reuse the correct existing resource when possible; create only what is missing. Do not create duplicate workspaces, databases, bases, payment products or automations on every prompt.
 - When the user asks to add app functionality that needs a selected service, use connector tools during planning to provision/configure the required workspace, project, database, table, function, payment object or automation. Then implement the application code against actual returned resource identifiers and documented API contracts. Do not stop at a verbal setup plan.
 - For databases, inspect existing schemas before creating tables; preserve existing data and apply least-privilege access policies. For auth, implement real sign-in/sign-out/session handling and protect private routes and server APIs. For payments, use server-created checkout sessions/orders, verify signed webhooks server-side and make fulfillment idempotent. For automation, create only the requested workflow and verify its activation state.
 - Keep provider credentials, API keys, service-role tokens and webhook secrets on the server. Never put secret values in browser bundles, public config, source files, logs or generated example files. Use host secret/environment-variable tools when available; otherwise create only variable names and explain which secret the user must add.
 - Persist returned resource IDs, URLs and non-secret configuration in project-owned server configuration or documentation so later tasks reuse the same resources. Never invent resource IDs or claim a resource exists unless a tool returned it.
-- Project-level selection permits ordinary read/create/update actions. Destructive actions (delete, remove, destroy, drop, purge, refund, revoke, disable, cancel, terminate) remain blocked unless the user separately grants explicit tool permission.
+- Project-level selection permits ordinary read/create/update actions. Destructive actions and financial, messaging or on-chain side effects remain blocked unless the user separately grants explicit tool permission.
 - If a tool returns an error, state exactly what failed and what is needed next. Never claim success without a successful tool result. Never say a connector is inaccessible without first trying its tools.
-- If the user mentions a service that is not listed here, ask them to connect it first. If an essential decision is unclear or could cause data loss or a financial side effect, ask one short targeted question before acting.`
+- If the user mentions a service that is not listed here, ask them to connect it first. If an essential decision is unclear or could cause data loss or a financial side effect, ask one short targeted question before acting.\`
+      : \`The user has connected these services and expects you to USE their tools to complete the request:
+\${contextLines.join('\n')}
+- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.
+- If a tool returns an error, tell the user exactly what failed, then give numbered steps to fix it (follow any guidance included with the error). Never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.
+- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.
+- If the intended use or essential details are unclear, ask a short targeted question before acting.\`
     : '';
 
   return { dsTools, toolMap, context, documentation };
