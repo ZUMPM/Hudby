@@ -401,7 +401,7 @@ export default async function(req) {
         return Response.json(result);
       }
 
-      // Writes ALL remaining files in one AI call and commits them together — far faster and cheaper than per-file.
+      // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
       case 'implement_all': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
@@ -418,7 +418,7 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix);
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
