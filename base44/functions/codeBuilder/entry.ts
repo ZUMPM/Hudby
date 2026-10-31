@@ -374,7 +374,10 @@ export default async function(req) {
       case 'get_task': {
         const task = await loadTask();
         if (!task) return fail('Task not found', 404);
-        return Response.json({ task });
+        // Source checkpoints can be large. They are server-only resume data; the client
+        // needs the plan/status/changes, not the full generated source or design context.
+        const { generated_files, design_references, ...clientTask } = task;
+        return Response.json({ task: clientTask });
       }
 
       // Writes and commits ONE file of the task — the pipeline calls this per file.
