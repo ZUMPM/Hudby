@@ -73,6 +73,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     }
   }
   let plan: any;
+  let connectorDocumentation = '';
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   if (opts.planFiles?.length) {
     plan = {
@@ -99,8 +100,9 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .map((m: any) => `${m.role}: ${String(m.text || '').slice(0, 1200)}`)
       .join('\n');
     if (opts.activeConnectors?.length) {
-      const { dsTools, toolMap, context } = await buildConnectorContext(base44, userId, opts.activeConnectors);
-      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, context, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
+      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message });
+      connectorDocumentation = documentation;
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, [context, documentation].filter(Boolean).join('\n\n'), opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
       plan = parseJsonContent(r.content);
       usage = {
         cache_miss_tokens: usage.cache_miss_tokens + r.usage.cache_miss_tokens,
@@ -129,6 +131,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     plan: { summary: plan.summary || '', impacted_files: plan.impacted_files },
     changes: plan.impacted_files.map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
     active_connectors: opts.activeConnectors || [],
+    connector_documentation: connectorDocumentation,
     repair_attempts: opts.repairAttempts ? 1 : 0,
     status: 'planning',
   });
@@ -155,7 +158,8 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   let raw; let usage;
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors);
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext: connCtx }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
+    const connectorContext = [connCtx, task.connector_documentation].filter(Boolean).join('\n\n');
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
     raw = res.content;
     usage = res.usage;
   } else {
