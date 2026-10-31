@@ -26,7 +26,9 @@ Deno.test("selected App Builder connectors include their official documentation 
           { status: 200, headers: { "content-type": "text/markdown" } },
         );
       }
-      if (url === "https://supabase.com/docs/reference/javascript/introduction") {
+      if (
+        url === "https://supabase.com/docs/reference/javascript/introduction"
+      ) {
         return new Response(
           "# JavaScript reference\nUse createClient with your project URL and publishable key.",
           { status: 200, headers: { "content-type": "text/markdown" } },
