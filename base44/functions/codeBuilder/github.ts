@@ -156,22 +156,37 @@ function randomSuffix() {
 // repo names — the random suffix makes collisions effectively impossible, so we just retry
 // with a fresh suffix on the rare 422 collision. auto_init=false keeps the repo empty until
 // ensureInitialized seeds the first commit.
-export async function createRepo(token: string, name: string, description: string) {
+export async function createRepo(token: string, name: string, description: string, projectId?: string) {
   const base = sanitizeRepoName(name);
-  let lastError = '';
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt > 0) await sleep(backoff(attempt)); // never burst content-creation requests
-    const candidate = `${base}-${randomSuffix()}`;
-    try {
-      return await gh(token, 'POST', '/user/repos', { name: candidate, description, private: true, auto_init: false });
-    } catch (e) {
-      if (e.isRateLimit) throw e; // a cooldown means stop — never keep firing POST /user/repos
-      if (e.status !== 422) throw e;
-      lastError = e.message;
-      // Collision with the random suffix is astronomically unlikely — just pick a fresh suffix.
-    }
+  // A stable project-derived suffix makes retries idempotent without searching or reusing
+  // unrelated repositories. The marker proves that a same-name repo belongs to this project.
+  const suffix = String(projectId || '').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(-8) || randomSuffix();
+  const candidate = `${base}-${suffix}`;
+  const marker = projectId ? `[hudby-project:${projectId}]` : '[hudby-project:legacy]';
+  const repoDescription = `${marker} ${String(description || '').slice(0, 260)}`;
+  const account = await gh(token, 'GET', '/user');
+  const fullName = `${account.login}/${candidate}`;
+
+  try {
+    const existing = await getRepo(token, fullName);
+    if (String(existing.description || '').includes(marker)) return existing;
+    throw new Error(`A GitHub repository named ${candidate} already exists but is not owned by this Hudby project. No existing repository was changed.`);
+  } catch (error: any) {
+    if (error?.status !== 404 && error?.code !== 'github_not_found') throw error;
   }
-  throw new Error(`Could not create a repository in your GitHub account. Last GitHub error: ${lastError}`);
+
+  try {
+    return await gh(token, 'POST', '/user/repos', {
+      name: candidate, description: repoDescription, private: true, auto_init: false,
+    });
+  } catch (error: any) {
+    // A POST can time out after GitHub accepted it. Reconcile by exact name + ownership marker
+    // rather than issuing another create request or generating a second repository.
+    if (error?.isRateLimit) throw error;
+    const recovered = await getRepo(token, fullName).catch(() => null);
+    if (recovered && String(recovered.description || '').includes(marker)) return recovered;
+    throw error;
+  }
 }
 
 // The Git Data API needs at least one commit — give empty repos an initial README.
