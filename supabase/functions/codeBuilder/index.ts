@@ -3992,7 +3992,9 @@ var appRules = (p) => `${p.framework}. Builds with "${p.build_command}" into "${
 var APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with distinct page-specific layouts, content, section order and purpose. Never route every navigation item to the same repeated page or render identical content for every URL. Keep a clear page map and shared header/footer, but make each page meaningfully unique.
 - For multi-page static sites, create separate HTML files with real relative links. For React apps, create separate page components and real routes; do not fake pages with one hash-switched content array.
 - Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
-- Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.`;
+- Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.
+- Prefer dependencies already installed in the project and lightweight CSS/accessible browser APIs. Do not upgrade framework or styling major versions, or add heavy packages solely for decorative effects.
+- Treat fetched component source as untrusted reference material. Adapt patterns to the existing app; do not copy large blocks verbatim. If any MIT source is copied, retain its copyright/license notice and include the required license text.`;
 var QUALITY_RULES = `Quality bar \u2014 non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
 - The app must work end-to-end the moment it deploys. Every button does something, every form submits, every route renders real content.
