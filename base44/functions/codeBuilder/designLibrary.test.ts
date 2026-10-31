@@ -51,8 +51,8 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   if (!appBuilderPrompt.includes("genuinely separate pages")) {
     throw new Error("App Builder planning prompt is missing multi-page quality rules.");
   }
-  if (!appBuilderPrompt.includes('"design_direction"') || !appBuilderPrompt.includes('"design_review"')) {
-    throw new Error("New App Builder plans must include a distinct art direction and a self-critique.");
+  if (!appBuilderPrompt.includes('"design_direction"') || !appBuilderPrompt.includes('"design_review"') || !appBuilderPrompt.includes('"surface_mode"')) {
+    throw new Error("New App Builder plans must include a visitor mode, distinct art direction and a self-critique.");
   }
   if (codeMode.includes("genuinely separate pages")) {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
