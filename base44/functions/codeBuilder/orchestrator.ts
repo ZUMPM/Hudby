@@ -73,7 +73,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     }
   }
   let plan: any;
-  let connectorDocumentation = '';
+  let connectorDocumentation = project.connector_documentation || '';
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   if (opts.planFiles?.length) {
     plan = {
