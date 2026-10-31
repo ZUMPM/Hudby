@@ -78,7 +78,7 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
       project_id: projectId,
       message: message || project.description,
       use_plan: isNew,
-      active_connectors: activeConnectors ? [...activeConnectors] : undefined,
+      active_connectors: [...new Set([...(activeConnectors || []), ...(project.active_connectors || [])])],
       bot_id: botId,
     });
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
@@ -95,7 +95,8 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   const todo = files.filter((f) => !pushed.has(f.path));
   if (todo.length) {
     log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
-    const r = await retryWithBackoff(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: activeConnectors ? [...activeConnectors] : undefined, bot_id: botId }));
+    const taskConnectors = [...new Set([...(activeConnectors || []), ...(task.active_connectors || [])])];
+    const r = await retryWithBackoff(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId }));
     (r.files || []).forEach((p) => log("progress", `✓ ${p}`, "file", p));
   }
   if (stopped()) return null;
