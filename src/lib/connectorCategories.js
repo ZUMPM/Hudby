@@ -8,7 +8,7 @@ const CATEGORY_GROUPS = {
   "Marketing & Sales": ["Marketing", "Sales", "Social", "E-commerce"],
   "Business & Operations": ["Business", "CRM", "Operations", "Product Management", "Project Management", "HR", "Recruiting", "Legal", "Government", "Logistics"],
   "Finance & Payments": ["Finance", "Payments"],
-  "Communication & Productivity": ["Communication", "Email", "Productivity", "File Storage", "Events"],
+  "Communication & Productivity": ["Communication", "Email", "Productivity", "File Storage", "Events", "Customer Support"],
   "Security": ["Security"],
   "Education": ["Education"],
   "Health & Lifestyle": ["Health & Fitness", "Food & Beverage", "Travel", "Sports", "Automotive"],
