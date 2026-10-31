@@ -114,6 +114,12 @@
       "items": { "type": "string" },
       "default": []
     },
+    "generated_files": {
+      "type": "array",
+      "description": "Complete file contents checkpointed individually before the atomic Git commit, allowing safe continuation after model output limits.",
+      "items": { "type": "object", "properties": { "path": { "type": "string" }, "content": { "type": "string" } } },
+      "default": []
+    },
     "changes": {
       "type": "array",
       "description": "Files actually changed in this task",
