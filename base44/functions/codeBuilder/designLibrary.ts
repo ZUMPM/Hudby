@@ -3206,7 +3206,7 @@ export async function fetchDesignSources(request: string, framework = "", limit 
     })
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score || a.item.number - b.item.number)
-    .slice(0, Math.max(1, Math.min(2, limit)));
+    .slice(0, Math.max(1, Math.min(1, limit)));
 
   const results = await Promise.all(candidates.map(async ({ item }) => {
     try {
@@ -3219,10 +3219,10 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       const files = Array.isArray(registry.files) ? registry.files : [];
       const source = files
         .filter((file: any) => typeof file.content === "string" && file.content.trim())
-        .slice(0, 2)
+        .slice(0, 1)
         .map((file: any) => "--- " + String(file.path || item.slug) + " ---\\n" + file.content.slice(0, 6500))
         .join("\\n\\n")
-        .slice(0, 12000);
+        .slice(0, 7000);
       if (!source) return "";
       const dependencies = Array.isArray(registry.dependencies) ? registry.dependencies.join(", ") : "none listed";
       return "### " + item.name + " (Velora, MIT)\\nDocs: " + item.url + "\\nRegistry dependencies: " + dependencies + "\\n" + source;
@@ -3230,5 +3230,5 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       return "";
     }
   }));
-  return results.filter(Boolean).join("\\n\\n").slice(0, 18000);
+  return results.filter(Boolean).join("\\n\\n").slice(0, 7000);
 }
