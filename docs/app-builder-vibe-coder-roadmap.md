@@ -19,24 +19,25 @@ The first generation should stay fast and focused on the frontend. Suggested int
 Knowledge is curated in `base44/functions/codeBuilder/webKnowledge.ts`. Retrieval is request-aware and bounded: only a few relevant categories are included in each planning or file-generation prompt.
 
 Current knowledge areas:
-1. Visual design and art direction
-2. Accessible component systems
-3. Motion, animation and 3D
-4. Accessibility and WCAG
-5. Responsive design, performance and SEO
-6. Charts, analytics and data grids
-7. Forms and validation
-8. Full-stack architecture and data security
-9. Payments, subscriptions and webhooks
-10. Web3 wallet and transaction safety
-11. Deno-based engineering quality
+1. Surface modes: Persuade, Operate, Read and Experience, selected by the visitor's job
+2. Visual design and art direction
+3. Accessible component systems
+4. Motion, animation and 3D
+5. Accessibility and WCAG
+6. Responsive design, performance and SEO
+7. Charts, analytics and data grids
+8. Forms and validation
+9. Full-stack architecture and data security
+10. Payments, subscriptions and webhooks
+11. Web3 wallet and transaction safety
+12. Deno-based engineering quality
 
 ### Public documentation and open-source references
 
 These are free-to-read documentation sources or permissively licensed projects. Package licenses, hosted service terms and commercial usage limits must still be checked per project; free documentation does not mean every hosted API or service is unlimited.
 
 - Design systems and components: shadcn/ui, Radix UI, Base UI, CMS Design System, US Web Design System.
-- Distinctive art direction: Anthropic's Apache-2.0 Frontend Design skill; Vercel's MIT Web Interface Guidelines (full source copies and license notices are stored in `docs/app-builder-sources/`).
+- Distinctive art direction: Anthropic's Apache-2.0 Frontend Design skill; Vercel's MIT Web Interface Guidelines; Impeccable's Apache-2.0 visitor-mode, typography, layout, motion and craft playbooks (full source copies and license notices for the first two are stored in `docs/app-builder-sources/`).
 - Icons: Lucide (ISC; some Feather-derived icons retain MIT notices).
 - Motion and 3D: Motion for React, Three.js, React Three Fiber.
 - Responsive and browser fundamentals: MDN, web.dev, Tailwind CSS docs.
@@ -103,7 +104,7 @@ A provider appears as connected only when Hudby has a live ConnectorConnection. 
 
 ### Completed in the current feature branch
 - Curated contextual knowledge library and retrieval, expanded with Anthropic's distinctive-design process and Vercel's interface quality rules.
-- Two-pass new-project design plan: named palette, type roles, layout concept, hero treatment, wireframe and self-critique; the accepted direction is reused for every generated file.
+- Two-pass new-project design plan: visitor mode, named palette, type roles, layout concept, hero treatment, wireframe and self-critique; the accepted direction is reused for every generated file.
 - Knowledge injected into App Builder initial planning, follow-up planning and file generation.
 - Deno tests for design-library selection, prompt isolation, knowledge relevance and documentation retrieval.
 - Deno lint and format checks added to CI.
