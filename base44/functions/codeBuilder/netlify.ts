@@ -29,7 +29,7 @@ export async function nf(token: string, method: string, path: string, body?: any
 // true when the token works with the Netlify REST API
 export async function checkNetlifyToken(token: string) {
   try { await nf(token, 'GET', '/user'); return true; }
-  catch (e) { return !(e.status === 401 || e.status === 403); }
+  catch { return false; }
 }
 
 // Site names are global on Netlify — fall back to a suffix, then to a Netlify-generated name.
@@ -46,7 +46,7 @@ export async function createSite(token: string, name: string) {
 export const getSite = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}`);
 export const createDeployKey = (token: string) => nf(token, 'POST', '/deploy_keys', {});
 // Read-only: Hudby never starts Netlify builds itself — Netlify builds when GitHub receives a push.
-export const listDeploys = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}/deploys?per_page=10`);
+export const listDeploys = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}/deploys?per_page=100`);
 export const getDeploy = (token: string, siteId: string, deployId: string) => nf(token, 'GET', `/sites/${siteId}/deploys/${deployId}`);
 
 // Links the GitHub repo for continuous deployment — same payload the Netlify CLI sends.
