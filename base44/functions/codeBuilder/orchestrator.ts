@@ -221,13 +221,17 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
 
   const targets = task.plan?.impacted_files || [];
   const alreadyPushed = new Set((task.changes || []).filter((change: any) => change.status === 'pushed').map((change: any) => change.path));
+  const contentTargets = targets.filter((target: any) => target.action !== 'delete' && !alreadyPushed.has(target.path));
+  const allowedPaths = new Set(contentTargets.map((target: any) => target.path));
   const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
   const generatedByPath = new Map<string, { path: string; content: string }>();
   for (const file of generatedFiles) {
-    if (file?.path && typeof file.content === 'string' && file.content.trim()) generatedByPath.set(file.path, { path: file.path, content: file.content });
+    // Only restore checkpoints for files in this task's validated plan. Never let stale
+    // or malformed checkpoint data introduce extra paths into the eventual Git commit.
+    if (file?.path && allowedPaths.has(file.path) && typeof file.content === 'string' && file.content.trim()) {
+      generatedByPath.set(file.path, { path: file.path, content: file.content });
+    }
   }
-
-  const contentTargets = targets.filter((target: any) => target.action !== 'delete' && !alreadyPushed.has(target.path));
   const pending = contentTargets.filter((target: any) => !generatedByPath.has(target.path));
   const limit = Math.max(1, Math.min(2, Number(fileLimit) || 1));
   const batch = pending.slice(0, limit);
