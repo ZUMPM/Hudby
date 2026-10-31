@@ -29,6 +29,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Synchronize npm lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install app dependencies
         run: npm ci --no-audit --no-fund
 
@@ -62,13 +65,13 @@ jobs:
 
       - name: Commit generated function to feature branch
         run: |
-          if git diff --quiet -- supabase/functions/codeBuilder/index.ts; then
-            echo "Generated function is already current."
+          if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts; then
+            echo "Generated function and npm lockfile are already current."
             exit 0
           fi
           git diff --check
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add supabase/functions/codeBuilder/index.ts
-          git commit -m "Build validated Code Builder Supabase function"
+          git add package-lock.json supabase/functions/codeBuilder/index.ts
+          git commit -m "Validate app build and rebuild Code Builder function"
           git push origin HEAD:feature/app-builder-reliability
