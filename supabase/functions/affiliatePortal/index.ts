@@ -397,8 +397,6 @@ async function entry_default(req) {
         } catch (e) {
         }
       }
-      // The account-wide 50% rev_share override covers all products.
-      // Do not fan out to one API request per product during portal login.
       const base44 = createClientFromRequest(req);
       let config2 = { base_referral_url: "", dashboard_url: "", payouts_url: "" };
       try {
