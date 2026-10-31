@@ -78,10 +78,8 @@ export default function Billing() {
     setCheckoutError("Your payment was submitted. We are still waiting for Whop to confirm it. Your credits will appear automatically once confirmed.");
   }
 
-  async function handleWhopComplete(completion) {
-    if (completion?.result === "payment" && completion.paymentId) {
-      await confirmCheckoutPayment(completion.paymentId);
-    }
+  async function handleWhopComplete(_planId, paymentId) {
+    if (paymentId) await confirmCheckoutPayment(paymentId);
   }
 
   useEffect(() => {
@@ -115,10 +113,11 @@ export default function Billing() {
       if (data?.checkout_url) {
         const checkoutUrl = new URL(data.checkout_url);
         const sessionId = checkoutUrl.searchParams.get("session");
-        if (!sessionId) throw new Error("Whop did not return an embedded checkout session. Please try again.");
+        const planId = data.plan_id || checkoutUrl.pathname.match(/(plan_[^/]+)/)?.[1];
+        if (!sessionId || !planId) throw new Error("Whop did not return a complete embedded checkout session. Please try again.");
         setCheckoutError("");
         setCheckoutStatus("paying");
-        setCheckoutSession({ id: sessionId, returnUrl: `${window.location.origin}/billing` });
+        setCheckoutSession({ id: sessionId, planId, returnUrl: `${window.location.origin}/billing` });
       } else {
         setError(data?.error || "Failed to create checkout session");
       }
@@ -335,6 +334,7 @@ export default function Billing() {
 
       <WhopCheckoutModal
         checkoutId={checkoutSession?.id}
+        planId={checkoutSession?.planId}
         returnUrl={checkoutSession?.returnUrl}
         status={checkoutStatus}
         error={checkoutError}
