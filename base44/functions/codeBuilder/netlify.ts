@@ -29,7 +29,10 @@ export async function nf(token: string, method: string, path: string, body?: any
 // true when the token works with the Netlify REST API
 export async function checkNetlifyToken(token: string) {
   try { await nf(token, 'GET', '/user'); return true; }
-  catch { return false; }
+  catch (error: any) {
+    if ([401, 403].includes(Number(error?.status))) return false;
+    throw error;
+  }
 }
 
 // Site names are global on Netlify — fall back to a suffix, then to a Netlify-generated name.
