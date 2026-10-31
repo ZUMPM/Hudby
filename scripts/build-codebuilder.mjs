@@ -70,6 +70,10 @@ await build({
         path: sdkVirtual, namespace: "hudby-virtual",
       }));
       build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
+        if (args.path === runtimeVirtual) return {
+          loader: "js",
+          contents: 'export const secrets = { get: (name) => Deno.env.get(name) };',
+        };
         if (args.path === sdkVirtual) return {
           loader: "js",
           contents: `
@@ -94,18 +98,11 @@ await build({
             }
           `,
         };
-        throw new Error("Unexpected virtual Base44 module: " + args.path);
+        throw new Error("Unexpected virtual compatibility module: " + args.path);
       });
       build.onResolve({ filter: /^base44:runtime$/ }, () => ({
         path: runtimeVirtual, namespace: "hudby-virtual",
       }));
-      build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
-        if (args.path === runtimeVirtual) return {
-          loader: "js",
-          contents: 'export const secrets = { get: (name) => Deno.env.get(name) };',
-        };
-        throw new Error("Unexpected virtual runtime module: " + args.path);
-      });
     },
   }],
   banner: {
