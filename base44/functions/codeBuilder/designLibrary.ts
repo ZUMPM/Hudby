@@ -3217,7 +3217,7 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       if (raw.length > 180000) continue;
       const registry = JSON.parse(raw);
       const registryLicense = String(registry.license || item.license || "").toLowerCase();
-      if (!registryLicense.startsWith("mit")) continue;
+      if (registryLicense !== "mit" && registryLicense !== "mit license") continue;
       const files = Array.isArray(registry.files) ? registry.files : [];
       const source = files
         .filter((file: any) => typeof file.content === "string" && file.content.trim())
