@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { X, Loader2, CheckCircle2, AlertCircle, ExternalLink } from "lucide-react";
+import { X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { loadWhop } from "@whop/elements";
 import { Checkout as WhopCheckout, CheckoutElement, WhopElements } from "@whop/elements-react";
 
@@ -29,19 +29,6 @@ export default function WhopCheckoutModal({ checkoutId, checkoutUrl, email, retu
               <p className="hudby-muted mt-0.5 text-[12px]">Secure checkout powered by Whop</p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {checkoutUrl && status !== "success" && status !== "checking" && status !== "pending" && (
-                <a
-                  href={checkoutUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Checkout not loading? Open secure checkout in a new tab"
-                  aria-label="Open secure checkout in a new tab"
-                  className="hudby-muted hover:hudby-text inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors hover:bg-white/5"
-                >
-                  <ExternalLink size={12} />
-                  <span className="hidden sm:inline">Open checkout</span>
-                </a>
-              )}
               {status !== "checking" && (
                 <button onClick={onClose} aria-label="Close checkout" className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/5">
                   <X size={17} />
