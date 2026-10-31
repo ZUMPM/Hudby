@@ -11,6 +11,7 @@ import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
+import CodeSuggestedConnections from "@/components/code/CodeSuggestedConnections";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -39,6 +40,7 @@ export default function Code() {
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("hudby-flash");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
+  const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
@@ -94,8 +96,10 @@ export default function Code() {
   const loadConnections = async () => {
     try {
       const res = await base44.functions.invoke("codeBuilder", { action: "get_state" });
-      setConnections(res.data?.connections || {});
-    } catch { setConnections({}); }
+      const next = { ...(res.data?.connections || {}), connected_connectors: res.data?.connected_connectors || [] };
+      setConnections(next);
+      return next;
+    } catch { setConnections({ connected_connectors: [] }); return { connected_connectors: [] }; }
   };
 
   const refreshBuilderProject = async () => {
@@ -266,6 +270,27 @@ export default function Code() {
     loadProjects();
   };
 
+  const toggleBuilderConnector = async (connection) => {
+    if (!connection?.id || !activeProject?.id) return;
+    const next = new Set(builderConnectors);
+    if (next.has(connection.id)) next.delete(connection.id);
+    else next.add(connection.id);
+    setBuilderConnectors(next);
+    const ids = [...next];
+    setActiveProject((current) => current ? { ...current, active_connectors: ids } : current);
+    try {
+      await base44.entities.CodeProject.update(activeProject.id, { active_connectors: ids });
+    } catch (error) {
+      console.warn("[codeBuilder] Could not save project integrations:", error?.message || error);
+    }
+  };
+
+  const handleSuggestedConnectionReady = async (providerId) => {
+    const state = await loadConnections();
+    const connection = (state?.connected_connectors || []).find((item) => item.provider_id === providerId);
+    if (connection && !builderConnectors.has(connection.id)) await toggleBuilderConnector(connection);
+  };
+
   // ─── Main build flow ───
   // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
   // plans the task, writes the files one by one, reviews, and deploys.
@@ -296,7 +321,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...activeConnectors], bot_id: botContext?.id });
+        const { plan } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id });
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -314,7 +339,7 @@ export default function Code() {
           branch: "main",
           hosting_provider: selectedHosting,
           plan,
-          active_connectors: plan.active_connectors || activeConnectors || [],
+          active_connectors: [...builderConnectors],
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
           github_connection_id: connections.github.id,
@@ -499,6 +524,16 @@ export default function Code() {
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
+        {mode === "builder" && activeProject && activeProject.files?.length > 0 && (
+          <CodeSuggestedConnections
+            project={activeProject}
+            connections={connections?.connected_connectors || []}
+            selectedIds={[...builderConnectors]}
+            onToggle={toggleBuilderConnector}
+            onConnected={handleSuggestedConnectionReady}
+            disabled={busy}
+          />
+        )}
         {mode === "builder" && activeProject && (
           <CodeProjectToolbar
             project={activeProject}
