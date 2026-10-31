@@ -110,7 +110,7 @@ A provider appears as connected only when Hudby has a live ConnectorConnection. 
 - Knowledge injected into App Builder initial planning, follow-up planning and file generation.
 - Deno tests for design-library selection, prompt isolation, knowledge relevance and documentation retrieval.
 - Deno lint and format checks added to CI.
-- Official connector documentation retrieval with HTTPS/same-origin restrictions, `llms.txt`/`llms-full.txt` discovery, up to three request-relevant pages per selected provider, bounded context and task persistence.
+- Official connector documentation retrieval with HTTPS and provider-specific origin allowlists, `llms.txt`/`llms-full.txt` discovery, up to three request-relevant pages per selected provider, plus an on-demand docs-reading tool available throughout planning and file generation.
 - Official Airtable and PayPal MCP endpoints added to the connector catalog.
 - Project-scoped suggested integrations UI, separate from Code-mode connector state.
 - Explicit project connector permissions separated from connector mentions.
