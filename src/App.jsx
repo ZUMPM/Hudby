@@ -45,7 +45,7 @@ import { Ban, Trash2 } from 'lucide-react';
 import LoginPage from '@/components/auth/LoginPage';
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, authChecked, logout, user, maintenanceMode } = useAuth();
+  const { isLoadingAuth, authError, isAuthenticated, authChecked, logout, user, maintenanceMode } = useAuth();
   const location = useLocation();
 
   // A provider sending the user back from a connector sign-in — finished before (and without) the login gate.
@@ -88,7 +88,7 @@ const AuthenticatedApp = () => {
     );
   }
 
-  if (isLoadingPublicSettings || isLoadingAuth) {
+  if (isLoadingAuth) {
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))]">
         <div className="w-7 h-7 border-2 border-[rgba(var(--hudby-accent-rgb),0.2)] border-t-[rgb(var(--hudby-accent-rgb))] rounded-full animate-spin"></div>
