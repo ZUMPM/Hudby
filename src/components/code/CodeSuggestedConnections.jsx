@@ -7,7 +7,7 @@ import Favicon from "@/components/connectors/Favicon";
 
 const GROUPS = [
   { title: "Database & authentication", icon: Database, ids: ["supabase", "neon", "airtable"], note: "Store app data, users, records and schemas." },
-  { title: "Backend & storage", icon: Server, ids: ["supabase", "cloudflare"], note: "Functions, APIs, files and server-side logic." },
+  { title: "Backend & storage", icon: Server, ids: ["supabase", "cloudflare", "netlify"], note: "Functions, APIs, files, environment secrets and server-side logic." },
   { title: "Payments", icon: CreditCard, ids: ["stripe", "paypal"], note: "Checkout, orders, subscriptions and webhooks." },
   { title: "Automation", icon: Workflow, ids: ["make", "zapier"], note: "Connect external apps and trigger workflows." },
 ];
@@ -91,7 +91,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                                   {providerId === "supabase" ? "Auth · Postgres · Functions · Storage" :
                                     providerId === "neon" ? "Serverless Postgres database" :
                                     providerId === "airtable" ? "No-code database and workspace" :
-                                    providerId === "cloudflare" ? "Workers · APIs · R2 storage" :
+                                    providerId === "cloudflare" ? "Workers · APIs · R2 storage" :\n                                    providerId === "netlify" ? "Functions · environment secrets · deploys" :
                                     providerId === "stripe" ? "Payments · Checkout · Subscriptions" :
                                     providerId === "paypal" ? "Orders · Payments · Invoicing" :
                                     providerId === "make" ? "Visual workflow automation" :
