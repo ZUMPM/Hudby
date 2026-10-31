@@ -3230,5 +3230,6 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       return "";
     }
   }));
-  const sourceContext = results.filter(Boolean).join("\\n\\n").slice(0, 7000);\n  return sourceContext ? "Target stack: " + targetStack + ". Port the React component pattern to this stack without replacing its framework or upgrading major dependencies blindly.\\n\\n" + sourceContext : "";
+  const sourceContext = results.filter(Boolean).join("\\n\\n").slice(0, 7000);
+  return sourceContext ? "Target stack: " + targetStack + ". Port the React component pattern to this stack without replacing its framework or upgrading major dependencies blindly.\\n\\n" + sourceContext : "";
 }
