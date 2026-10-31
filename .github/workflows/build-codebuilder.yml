@@ -66,13 +66,13 @@ jobs:
           deno cache index.ts
 
       - name: Test App Builder design and prompt safeguards
-        run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts
+        run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts
 
       - name: Format and lint App Builder knowledge modules
         run: |
-          deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
-          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
-          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
+          deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
+          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
+          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
 
       - name: Commit generated function to feature branch
         run: |
@@ -83,21 +83,21 @@ jobs:
             # Reset to the latest source branch and regenerate instead of force-pushing stale output.
             git fetch origin feature/app-builder-reliability
             git reset --hard origin/feature/app-builder-reliability
-            deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
+            deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
             ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-codebuilder.mjs
             git diff --check
             cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
             cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
             node --check /tmp/codebuilder-check/index.mjs
             (cd /tmp/codebuilder-check && deno cache index.ts)
-            deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts
-            deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
-            deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
+            deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts
+            deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
+            deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
             if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts; then
               echo "Generated function and npm lockfile are already current."
               exit 0
             fi
-            git add package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
+            git add package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/deepSeekTools.test.ts base44/shared/deepSeekTools.test.ts
             git commit -m "Validate app build and rebuild Code Builder function"
             if git push origin HEAD:feature/app-builder-reliability; then
               exit 0
