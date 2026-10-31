@@ -1,4 +1,5 @@
 import { getDesignContext } from './designLibrary.ts';
+import { getWebKnowledgeContext } from './webKnowledge.ts';
 
 // Short prompts for the App Builder. Code mode remains on its separate prompt path. Each AI call does exactly one job.
 // Tuned for Lovable-quality output: complete, functional, production-grade apps
@@ -29,6 +30,7 @@ const QUALITY_RULES = `Quality bar — non-negotiable:
 // New project: decide what to build and which files to write.
 export function planPrompt(message: string, connectorContext = '', framework = '') {
   const designContext = getDesignContext(message, framework || 'React + Vite + Tailwind', 12);
+  const engineeringKnowledge = getWebKnowledgeContext(message, framework || 'React + Vite + Tailwind', 4);
   return `You plan a website or web app that will be deployed automatically from GitHub.
 ${connectorContext ? `${connectorContext}\n` : ''}${designContext}\n${APP_BUILDER_RULES}\nRequest: "${message}"
 
@@ -46,6 +48,7 @@ For multi-page requests, explicitly list every page file and shared asset with a
 // Existing project: decide which files to change.
 export function taskPlanPrompt(project: any, paths: string[], message: string, history: string, connectorContext = '', botSuffix = '') {
   const designContext = getDesignContext(message, project.framework, 12);
+  const engineeringKnowledge = getWebKnowledgeContext(message, project.framework, 4);
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
 ${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\n${APP_BUILDER_RULES}\nFiles in the repo: ${paths.join(', ') || 'none'}
@@ -72,6 +75,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   designSources?: string;
 }) {
   const designContext = getDesignContext(instruction, project.framework, 8);
+  const engineeringKnowledge = getWebKnowledgeContext(instruction, project.framework, 4);
   const architecture = project.architecture?.summary ? `Verified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   let budget = 24000;
