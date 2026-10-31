@@ -213,7 +213,7 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean } = {}
 ): Promise<{ content: string; usage: TokenUsage }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
@@ -249,6 +249,9 @@ export async function deepSeekWithTools(
     }
   }
 
+  if (opts.throwOnLength && choice?.finish_reason === 'length') {
+    throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');
+  }
   return { content: choice?.message?.content || '', usage: total };
 }
 
