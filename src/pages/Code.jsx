@@ -486,7 +486,7 @@ export default function Code() {
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
-        {mode === "builder" && activeProject?.repo_full_name && (
+        {mode === "builder" && activeProject && (
           <CodeProjectToolbar
             project={activeProject}
             connections={connections}
