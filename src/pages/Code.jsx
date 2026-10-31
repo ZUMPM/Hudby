@@ -621,7 +621,7 @@ export default function Code() {
             busy={busy}
             deployStatus={deployStatus}
             previewUrl={previewUrl}
-            onRefresh={loadConnections}
+            onRefresh={refreshBuilderProject}
             connections={connections}
             selectedHosting={selectedHosting}
             onSelectHosting={setSelectedHosting}
