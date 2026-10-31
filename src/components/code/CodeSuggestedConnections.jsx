@@ -7,7 +7,7 @@ import Favicon from "@/components/connectors/Favicon";
 
 const GROUPS = [
   { title: "Database & authentication", icon: Database, ids: ["supabase", "neon", "airtable"], note: "Store app data, users, records and schemas." },
-  { title: "Backend & storage", icon: Server, ids: ["supabase", "cloudflare", "netlify"], note: "Functions, APIs, files, environment secrets and server-side logic." },
+  { title: "Backend & storage", icon: Server, ids: ["cloudflare", "netlify"], note: "Functions, APIs, files, environment secrets and server-side logic." },
   { title: "Payments", icon: CreditCard, ids: ["stripe", "paypal"], note: "Checkout, orders, subscriptions and webhooks." },
   { title: "Automation", icon: Workflow, ids: ["make", "zapier"], note: "Connect external apps and trigger workflows." },
 ];
