@@ -53,7 +53,7 @@ export default function WhopCheckoutModal({ checkoutId, checkoutUrl, email, retu
               {status === "pending" && <button onClick={onClose} className="hudby-glass-btn mt-5 px-5 py-2.5 text-[13px]">Close</button>}
             </div>
           ) : (
-            <div className="min-h-[420px] w-full overflow-y-auto bg-[rgb(var(--hudby-bg-rgb))] p-0">
+            <div className="min-h-[420px] w-full overflow-y-auto bg-[#171717] p-0">
               {error && <p className="m-4 mb-0 rounded-lg border p-3 text-[12px]" style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
               <WhopElements elements={loadWhop()} environment="production" appearance={{ theme: { appearance: "dark", accentColor: "#8B5CF6" } }}>
                 <WhopCheckout
