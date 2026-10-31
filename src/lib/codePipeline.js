@@ -38,7 +38,7 @@ async function retryWithBackoff(fn, attempts = 3) {
 // Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
-export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors, botId, requestId }) {
+export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, log, stopped, onProject, activeConnectors, botId, requestId = "" }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
