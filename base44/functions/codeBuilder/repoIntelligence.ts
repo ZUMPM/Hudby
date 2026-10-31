@@ -12,7 +12,7 @@ const SKIP_ARCHITECTURE = /(^|\/)(node_modules|\.git|dist|build|\.next|coverage|
 export function selectArchitectureFiles(tree: FileEntry[], limit = 18): string[] {
   return tree
     .filter((file) => !SKIP_ARCHITECTURE.test(file.path) && file.size > 0 && file.size <= 120000)
-     .filter((file) => ARCHITECTURE_FILE.test(file.path) || ARCHITECTURE_DIRECTORY.test(file.path))
+    .filter((file) => ARCHITECTURE_FILE.test(file.path) || ARCHITECTURE_DIRECTORY.test(file.path))
     .sort((a, b) => {
       const score = (p: string) => /^(package\.json|README|supabase\/config|prisma\/schema|drizzle\.config)/i.test(p) ? 0
         : /(^|\/)(src\/)?(main|App|index)\.[jt]sx?$/i.test(p) ? 1
