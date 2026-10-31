@@ -294,6 +294,11 @@ export default function Code() {
     if (connection && !builderConnectors.has(connection.id)) await toggleBuilderConnector(connection);
   };
 
+  const toggleBuilderConnectorById = (connectionId) => {
+    const connection = (connections?.connected_connectors || []).find((item) => item.id === connectionId);
+    if (connection) toggleBuilderConnector(connection);
+  };
+
   // ─── Main build flow ───
   // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
   // plans the task, writes the files one by one, reviews, and deploys.
@@ -601,8 +606,8 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
-            activeConnectors={activeConnectors}
-            onToggleConnector={toggleConnector}
+            activeConnectors={builderConnectors}
+            onToggleConnector={toggleBuilderConnectorById}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -632,8 +637,8 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
-            activeConnectors={activeConnectors}
-            onToggleConnector={toggleConnector}
+            activeConnectors={builderConnectors}
+            onToggleConnector={toggleBuilderConnectorById}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
