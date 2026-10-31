@@ -15,7 +15,10 @@ const OFFICIAL_DOC_ORIGINS: Record<string, string[]> = {
 export function getSelectedConnectorDocsSources(
   connections: { provider_id: string; provider_name?: string }[],
 ): { id: string; name: string; docs_url: string; allowed_origins: string[] }[] {
+  const seen = new Set<string>();
   return connections.flatMap((connection) => {
+    if (seen.has(connection.provider_id)) return [];
+    seen.add(connection.provider_id);
     const provider = getProviderById(connection.provider_id);
     return provider?.docs_url
       ? [{
