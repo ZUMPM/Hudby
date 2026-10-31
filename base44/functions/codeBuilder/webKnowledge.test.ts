@@ -1,4 +1,4 @@
-import { getWebKnowledgeContext, getKnowledgeCatalog } from "./webKnowledge.ts";
+import { getWebKnowledgeContext, getKnowledgeCatalog, fetchConnectorDocsContext } from "./webKnowledge.ts";
 
 Deno.test("engineering knowledge retrieval selects relevant Web3 guidance", () => {
   const context = getWebKnowledgeContext("Build a Web3 DeFi dashboard with wallet connect, token balances and transactions", "React + Vite", 4);
@@ -25,5 +25,36 @@ Deno.test("knowledge catalog is bounded and links public documentation", () => {
   const catalog = getKnowledgeCatalog();
   if (catalog.length < 8 || catalog.some((entry) => !entry.sources.length || entry.sources.some((source) => !source.url.startsWith("https://")))) {
     throw new Error("Knowledge entries must have public HTTPS documentation sources.");
+  }
+});
+
+Deno.test("connector documentation retrieval follows only relevant same-origin pages", async () => {
+  const originalFetch = globalThis.fetch;
+  const requested: string[] = [];
+  try {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requested.push(url);
+      if (url === "https://docs.example.com/start") {
+        return new Response('<html><body><h1>API docs</h1><a href="/guides/payments">Payments guide</a><a href="https://attacker.example/steal">External</a></body></html>', {
+          status: 200, headers: { "content-type": "text/html" }
+        });
+      }
+      if (url === "https://docs.example.com/guides/payments") {
+        return new Response('<html><body><h1>Payment API</h1><p>Use signed webhooks and verify event signatures.</p></body></html>', {
+          status: 200, headers: { "content-type": "text/html" }
+        });
+      }
+      throw new Error("Unexpected documentation host or page: " + url);
+    };
+    const docs = await fetchConnectorDocsContext([{ name: "Example", docs_url: "https://docs.example.com/start" }], "add payments webhook integration");
+    if (!docs.includes("Payment API") || !docs.includes("signed webhooks")) {
+      throw new Error("Expected relevant provider documentation page content.");
+    }
+    if (requested.some((url) => url.includes("attacker.example"))) {
+      throw new Error("Documentation retrieval must never follow cross-origin links.");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
