@@ -174,7 +174,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
 
   const context = contextLines.length
     ? `PROJECT CONNECTORS — the user explicitly enabled these services for this App Builder project:
-\${contextLines.join('\\n')}
+${contextLines.join('\n')}
 - Treat selected connectors as real infrastructure available to this project, not as generic chat context.
 - For a request that needs a selected service, inspect its existing projects/workspaces/resources first. Reuse the correct existing resource when possible; create only what is missing. Do not create duplicate workspaces, databases, bases, payment products or automations on every prompt.
 - When the user asks to add app functionality that needs a selected service, use connector tools during planning to provision/configure the required workspace, project, database, table, function, payment object or automation. Then implement the application code against actual returned resource identifiers and documented API contracts. Do not stop at a verbal setup plan.
