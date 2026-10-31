@@ -87,6 +87,7 @@ ${others ? `Other files in this change:\n${others}\n` : ''}All project files: ${
 ${ctx ? `\nAlready written in this change:\n${ctx}\n` : ''}${current !== null ? `\nCurrent ${target.path}:\n${current}\n` : ''}
 ${QUALITY_RULES}
 Anti-regression: if modifying an existing file, keep ALL working code and change only what the request requires. Match names and imports with the other files exactly.
+${botSuffix ? `\n\n${botSuffix}` : ''}
 Output only the complete file content, no markdown fences, no commentary.`;
 }
 
@@ -101,7 +102,8 @@ export function implementAllPrompt({ project, targets, allPaths, currentFiles, i
   connectorContext?: string;
   botSuffix?: string;
 }) {
-  const designContext = getDesignContext(instruction, project.framework, 8);\n  const architecture = project.architecture?.summary ? `\nVerified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
+  const designContext = getDesignContext(instruction, project.framework, 8);
+  const architecture = project.architecture?.summary ? `\nVerified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const fileList = targets.map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   const current = currentFiles.length
     ? `\nExisting files in the repo (keep what still works, modify only what needs changing):\n${currentFiles.map((f) => `--- ${f.path} ---\n${f.content.slice(0, 5000)}`).join('\n\n')}\n`
