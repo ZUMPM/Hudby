@@ -42,7 +42,7 @@ export function createConnectorDocsTool(
       type: "function",
       function: {
         name,
-        description: "Read a page from the official documentation of a connector enabled for this App Builder project. Use this when supplied documentation snippets are not enough. Only selected providers and curated official HTTPS documentation origins are allowed.",
+        description: "Read a page from the official documentation of a connector available to this App Builder task. Use this when supplied documentation snippets are not enough. Only selected providers and curated official HTTPS documentation origins are allowed.",
         parameters: {
           type: "object",
           properties: {
