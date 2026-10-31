@@ -247,6 +247,7 @@ export function getWebKnowledgeContext(request: string, framework = "", limit = 
       if (words.some((word) => word === tag || (word.length > 4 && tag.startsWith(word)))) score += 1;
     }
     if (entry.id === "visual-design") score += 2;
+    if (entry.id === "interface-quality") score += 1;
     if (entry.id === "deno-quality" && /deno|edge|serverless|test|ci/i.test(framework + " " + text)) score += 4;
     return { entry, score };
   }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id)).slice(0, Math.max(1, Math.min(6, limit)));
