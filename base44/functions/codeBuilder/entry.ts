@@ -223,7 +223,14 @@ export default async function(req) {
 
         const isStatic = isStaticProject(project);
         const repo = await getRepo(ghToken, project.repo_full_name);
-        const key = await createDeployKey(nfAuth.token);
+        const key = project.deploy_key_id && project.deploy_key_public
+          ? { id: project.deploy_key_id, public_key: project.deploy_key_public }
+          : await createDeployKey(nfAuth.token);
+        // Persist the generated key before linking so a retry reuses it instead of creating
+        // another Netlify deploy key after a partially completed setup.
+        if (!project.deploy_key_id) {
+          await updateProject(project.id, { deploy_key_id: key.id, deploy_key_public: key.public_key });
+        }
         await addDeployKey(ghToken, repo.full_name, key.public_key);
         const linked = await linkRepo(nfAuth.token, site.id, {
           repo,
