@@ -1,0 +1,208 @@
+// Curated, free-to-read engineering knowledge for the App Builder.
+// This is retrieval-first: only a small, relevant set of guidance is injected per task.
+// URLs point to public official docs or permissively licensed open-source projects.
+// Keep this file independent from Code mode.
+
+type KnowledgeEntry = {
+  id: string;
+  tags: string[];
+  guidance: string[];
+  sources: { label: string; url: string; license?: string }[];
+};
+
+const KNOWLEDGE: KnowledgeEntry[] = [
+  {
+    id: "visual-design",
+    tags: ["website", "landing", "marketing", "saas", "brand", "homepage", "portfolio", "agency", "design", "web3", "dashboard"],
+    guidance: [
+      "Start with a clear visual concept and a page-specific art direction, not a generic template. Define the audience, primary action, hierarchy, typography scale, spacing rhythm, surface treatment and interaction language before writing components.",
+      "Build a coherent design system: semantic color tokens, type scale, spacing scale, radii, borders, shadows, focus rings and motion tokens. Reuse tokens consistently; avoid random per-component values.",
+      "Use composition and contrast to create visual interest: strong editorial typography, deliberate negative space, layered surfaces, asymmetric grids, restrained gradients, subtle texture, purposeful imagery and carefully aligned details.",
+      "Do not repeat the same hero/cards/three-column sections on every page. Each page needs a distinct purpose, information hierarchy and section composition while sharing the design system.",
+      "Avoid generic AI aesthetics: endless purple gradients, identical glass cards, meaningless glowing blobs, random charts, fake testimonials, fake metrics and decorative code that communicates nothing.",
+      "For Web3 interfaces, use a precise data-dense visual language: clear chain/network context, wallet state, asset units, transaction status, risk disclosures, timestamps, confirmations and legible numeric alignment. Never imply a transaction succeeded before chain confirmation."
+    ],
+    sources: [
+      { label: "shadcn/ui design system and components", url: "https://ui.shadcn.com/docs", license: "MIT" },
+      { label: "Base UI accessible primitives", url: "https://base-ui.com/react/overview", license: "MIT" },
+      { label: "US Web Design System principles", url: "https://designsystem.digital.gov/" },
+      { label: "CMS Design System", url: "https://design.cms.gov/", license: "Open source" }
+    ]
+  },
+  {
+    id: "components",
+    tags: ["react", "component", "ui", "interface", "form", "dialog", "popover", "navigation", "table", "dashboard", "saas"],
+    guidance: [
+      "Prefer accessible primitives and composable components over hand-rolled interaction widgets. Use the project's existing component system first; add a library only when it solves a real need.",
+      "Use semantic HTML and correct button/link roles. Inputs need persistent labels, validation feedback and helpful errors. Dialogs need focus management, Escape handling and focus restoration. Menus and tabs need keyboard interaction.",
+      "Keep components focused and reusable, but do not abstract every small element. Separate domain logic, data access and presentation where it improves testability.",
+      "For data-heavy products, use table semantics, sorting/filtering/pagination with explicit empty, loading, error and success states. Keep filters and important state in URLs when users need shareable views.",
+      "Copy-in source libraries only after checking the exact component license, dependencies and peer versions. Preserve required notices. A free preview or free tier is not proof that all source is MIT or commercially unrestricted."
+    ],
+    sources: [
+      { label: "shadcn/ui", url: "https://ui.shadcn.com/docs", license: "MIT" },
+      { label: "Radix UI Primitives", url: "https://www.radix-ui.com/primitives/docs/overview/introduction", license: "MIT" },
+      { label: "Base UI", url: "https://base-ui.com/react/overview", license: "MIT" },
+      { label: "React documentation", url: "https://react.dev/learn" }
+    ]
+  },
+  {
+    id: "motion",
+    tags: ["animation", "motion", "interactive", "scroll", "transition", "microinteraction", "3d", "webgl", "visual"],
+    guidance: [
+      "Motion must explain hierarchy, state or cause-and-effect. Use a small motion vocabulary: entrance, hover, press, reveal, progress and feedback. Avoid animating every element independently.",
+      "Use transform and opacity for common transitions; avoid animating layout-heavy properties or triggering continuous React renders on every scroll frame.",
+      "Respect prefers-reduced-motion. Disable or simplify parallax, large spatial transforms and autoplaying motion when reduced motion is requested. Never make essential information depend on animation.",
+      "For scroll effects, use IntersectionObserver or an established animation library with cleanup and reduced-motion handling. Avoid global scroll listeners without throttling.",
+      "Use 3D/WebGL only when it materially improves the product. Lazy-load it, cap pixel ratio, reuse geometries/materials, dispose resources, pause offscreen rendering and provide a static fallback for mobile/low-power devices.",
+      "Motion should remain smooth on mid-range mobile hardware. Avoid excessive blur filters, giant fixed shadows, hundreds of animated particles and multiple competing loops."
+    ],
+    sources: [
+      { label: "Motion for React accessibility", url: "https://motion.dev/docs/react-accessibility", license: "MIT" },
+      { label: "Motion useReducedMotion", url: "https://motion.dev/docs/react-use-reduced-motion", license: "MIT" },
+      { label: "Three.js fundamentals", url: "https://threejs.org/manual/" },
+      { label: "Tailwind animation", url: "https://tailwindcss.com/docs/animation" }
+    ]
+  },
+  {
+    id: "accessibility",
+    tags: ["accessibility", "a11y", "wcag", "keyboard", "contrast", "forms", "navigation", "motion"],
+    guidance: [
+      "Target WCAG 2.2 AA as the baseline: sufficient contrast, visible focus, keyboard access, meaningful headings, accessible names, labels, error identification and non-color status cues.",
+      "Use semantic landmarks and a logical heading order. Every interactive control must be keyboard reachable and have a visible focus state. Do not remove browser focus outlines without replacing them.",
+      "Do not use color alone to convey success, failure, selected state or chart meaning. Pair color with text, iconography, pattern or shape.",
+      "Ensure dialogs, dropdowns, tooltips, tabs and comboboxes work with keyboard and assistive technology. Prefer tested primitives.",
+      "Respect reduced motion, text zoom and reflow. Avoid fixed-height content containers that clip translated text or enlarged text.",
+      "Provide alt text for informative images; empty alt for decorative images. Use captions or labels for charts and complex visualizations."
+    ],
+    sources: [
+      { label: "WCAG 2.2", url: "https://www.w3.org/TR/WCAG22/" },
+      { label: "MDN accessibility", url: "https://developer.mozilla.org/en-US/docs/Web/Accessibility" },
+      { label: "MDN CSS and JavaScript accessibility", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript" }
+    ]
+  },
+  {
+    id: "responsive-performance",
+    tags: ["responsive", "mobile", "performance", "seo", "core web vitals", "image", "loading", "website"],
+    guidance: [
+      "Design mobile-first and test at narrow widths before desktop. Use fluid containers, minmax grids, clamp typography, flexible media and content-driven breakpoints. Avoid horizontal overflow.",
+      "Set viewport metadata, meaningful page titles/descriptions, canonical routes where relevant, semantic link text and Open Graph metadata for public marketing pages.",
+      "Optimize Core Web Vitals: reserve image/media dimensions to prevent layout shift, optimize LCP assets, reduce long main-thread tasks, split heavy routes and defer noncritical code.",
+      "Use responsive image sizes and modern formats when available. Lazy-load below-the-fold media; do not lazy-load the primary LCP image. Avoid huge base64 assets and unbounded image dimensions.",
+      "Keep dependencies lean and pinned. Inspect existing package.json before adding packages. Do not upgrade major versions as a side effect of a feature.",
+      "Test keyboard navigation, narrow mobile viewport, empty/loading/error states, and one realistic end-to-end user journey before calling a feature complete."
+    ],
+    sources: [
+      { label: "web.dev Learn Performance", url: "https://web.dev/learn/performance/" },
+      { label: "web.dev Core Web Vitals", url: "https://web.dev/articles/vitals" },
+      { label: "MDN responsive design", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design" },
+      { label: "Tailwind responsive design", url: "https://tailwindcss.com/docs/responsive-design" }
+    ]
+  },
+  {
+    id: "app-architecture",
+    tags: ["app", "backend", "database", "auth", "authentication", "api", "crud", "storage", "functions", "saas", "fullstack"],
+    guidance: [
+      "Before implementing backend features, map the data model, identity model, authorization boundaries, API contracts, lifecycle and failure states. Do not invent a backend service or credentials.",
+      "Separate public client configuration from server secrets. Never put service-role keys, private API keys, payment secrets, database connection strings or signing secrets in browser bundles, source maps or Git history.",
+      "Every server-side operation must authenticate the user and authorize access to the specific project/resource. Do not trust a client-supplied user_id, owner_id, role, price or account identifier.",
+      "Design database schemas with explicit constraints, indexes, timestamps, foreign keys and tenant ownership. Enforce row-level security or equivalent server-side authorization on every tenant-owned table.",
+      "Use migrations and typed data contracts. Keep secrets in the hosting provider's environment settings; provide a safe setup checklist when the builder cannot provision them itself.",
+      "Implement loading, empty, validation, permission-denied, network-error and retry states. Make mutations idempotent where duplicate submissions could create charges, records or external side effects.",
+      "For uploads, validate type/size, use private storage by default, issue short-lived signed URLs where appropriate and verify ownership before reads/writes."
+    ],
+    sources: [
+      { label: "Supabase security and RLS", url: "https://supabase.com/docs/guides/database/postgres/row-level-security" },
+      { label: "Supabase MCP and project-scoped tools", url: "https://supabase.com/docs/guides/ai-tools/mcp" },
+      { label: "Neon MCP server", url: "https://neon.com/guides/neon-mcp-server-github-copilot-vs-code" },
+      { label: "OWASP Cheat Sheet Series", url: "https://cheatsheetseries.owasp.org/" }
+    ]
+  },
+  {
+    id: "payments",
+    tags: ["payment", "payments", "stripe", "paypal", "checkout", "subscription", "billing", "webhook", "commerce", "store"],
+    guidance: [
+      "Payment integrations must use the provider's official server-side SDK/API and hosted checkout where appropriate. Never collect or store raw card data in the app.",
+      "Create checkout sessions/orders on the server after validating product IDs, amounts, currency, tax/shipping rules and authenticated ownership. Never accept a client-calculated total as authoritative.",
+      "Treat signed webhooks as the source of truth for asynchronous payment state. Verify signatures against the raw request body, persist provider event IDs, make handlers idempotent and handle retries/out-of-order events.",
+      "Do not grant paid entitlements from a browser redirect alone. Confirm payment/fulfillment server-side and maintain explicit pending, paid, failed, refunded, disputed and cancelled states.",
+      "Use test/sandbox mode first. Keep provider secrets server-side and ask the user to add missing environment variables through secure hosting settings; never request secrets in chat.",
+      "For subscriptions, model lifecycle events, renewal, cancellation, proration and failed-payment recovery explicitly. Do not assume a checkout success page means a subscription remains active."
+    ],
+    sources: [
+      { label: "Stripe Checkout", url: "https://docs.stripe.com/checkout" },
+      { label: "Stripe webhooks", url: "https://docs.stripe.com/webhooks" },
+      { label: "PayPal developer documentation", url: "https://developer.paypal.com/docs/" }
+    ]
+  },
+  {
+    id: "web3",
+    tags: ["web3", "crypto", "blockchain", "wallet", "walletconnect", "ethereum", "evm", "solana", "token", "nft", "smart contract", "defi", "onchain"],
+    guidance: [
+      "Use maintained, typed blockchain libraries instead of hand-rolling ABI encoding, signing, chain switching or wallet-provider detection. For EVM React apps, evaluate wagmi + viem; check the exact versions already installed.",
+      "Keep chain IDs explicit. Validate the active chain, contract address, token decimals, transaction value, recipient and network before requesting a wallet signature.",
+      "Never request, store, transmit or log a seed phrase or private key. Signing must happen in the user's wallet or an explicitly selected managed-wallet provider.",
+      "Separate read-only simulation/quoting from transaction submission. Show the target chain, destination, asset, amount, network fee and irreversible action before asking for confirmation.",
+      "A submitted transaction is not a confirmed transaction. Track hash, pending state, confirmations, reverts, replacement transactions and chain reorgs. Show explorer links only for the correct chain.",
+      "Do not hardcode production RPC credentials. Use configured public RPC endpoints only for development; ask for a provider key when production reliability/rate limits require it.",
+      "Do not invent contract ABIs, addresses, token prices, audit claims or chain support. Use verified sources and clearly label unverified deployments. Add slippage/deadline/approval warnings where relevant.",
+      "For wallet-connect SDKs, review the current commercial license and hosted-service terms. An open-source repository does not necessarily mean every hosted relay, analytics service or usage tier is free."
+    ],
+    sources: [
+      { label: "Wagmi React docs", url: "https://wagmi.sh/react/getting-started", license: "MIT" },
+      { label: "Viem docs", url: "https://viem.sh/docs/getting-started", license: "MIT" },
+      { label: "Ethereum developer docs", url: "https://ethereum.org/developers/docs/" },
+      { label: "Reown AppKit license and SDK", url: "https://github.com/reown-com/appkit", license: "Community License — review terms before use" }
+    ]
+  },
+  {
+    id: "deno-quality",
+    tags: ["deno", "test", "testing", "lint", "format", "typescript", "edge function", "serverless", "ci", "quality", "validation"],
+    guidance: [
+      "Use Deno as a zero-extra-install engineering tool where it fits: deno fmt --check, deno lint, deno check and deno test. It provides a built-in formatter, linter, TypeScript-aware runtime and test runner.",
+      "For Deno-native backend/edge functions, prefer explicit permissions and least privilege. Grant only required env, read, write and network access; never default to blanket -A in production scripts.",
+      "Deno can work alongside an existing package.json and node_modules. Do not migrate a working Node/Vite/React runtime to Deno just to use its tooling.",
+      "Add focused Deno tests for pure helpers, prompt isolation, schema validation, security boundaries and connector documentation selection. Mock network calls; tests must not require user credentials or paid services.",
+      "Use deterministic tests and bounded network timeouts. Avoid flaky tests that depend on a live third-party MCP server or external API availability.",
+      "In CI, run focused tests, lint/type checks and syntax/module-graph validation for generated edge functions. Preserve existing build commands and pin tool/runtime versions."
+    ],
+    sources: [
+      { label: "Deno runtime", url: "https://docs.deno.com/runtime/", license: "MIT" },
+      { label: "Deno lint and format", url: "https://docs.deno.com/runtime/lint_and_format/", license: "MIT" },
+      { label: "Deno configuration", url: "https://docs.deno.com/runtime/fundamentals/configuration/", license: "MIT" },
+      { label: "Deno testing", url: "https://docs.deno.com/runtime/fundamentals/testing/", license: "MIT" }
+    ]
+  }
+];
+
+const STOP = new Set(["about", "after", "again", "also", "app", "build", "create", "from", "have", "into", "make", "that", "this", "with", "your", "website"]);
+
+export function getWebKnowledgeContext(request: string, framework = "", limit = 4): string {
+  const text = String(request || "").toLowerCase();
+  const words = text.split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !STOP.has(word));
+  const scored = KNOWLEDGE.map((entry) => {
+    let score = 0;
+    for (const tag of entry.tags) {
+      if (text.includes(tag)) score += tag.includes(" ") ? 4 : 2;
+      if (words.some((word) => word === tag || (word.length > 4 && tag.startsWith(word)))) score += 1;
+    }
+    if (entry.id === "visual-design") score += 2;
+    if (entry.id === "deno-quality" && /deno|edge|serverless|test|ci/i.test(framework + " " + text)) score += 4;
+    return { entry, score };
+  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id)).slice(0, Math.max(1, Math.min(6, limit)));
+
+  if (!scored.length) return "";
+  return [
+    "CURATED ENGINEERING KNOWLEDGE (public documentation and open-source guidance; use only the relevant parts):",
+    ...scored.map(({ entry }) => [
+      "### " + entry.id,
+      ...entry.guidance.map((line) => "- " + line),
+      "References:",
+      ...entry.sources.map((source) => "- " + source.label + ": " + source.url + (source.license ? " [" + source.license + "]" : ""))
+    ].join("\n"))
+  ].join("\n\n").slice(0, 11500);
+}
+
+export function getKnowledgeCatalog() {
+  return KNOWLEDGE.map((entry) => ({ id: entry.id, tags: entry.tags, sources: entry.sources }));
+}
