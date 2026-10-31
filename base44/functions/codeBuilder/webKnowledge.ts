@@ -271,7 +271,7 @@ async function fetchOfficialDocPage(url: string, origin: string, redirects = 0):
     }
     if (!response.ok) return { text: "", links: [] };
     const type = response.headers.get("content-type") || "";
-    if (!/text\/(html|plain)|application\/(xhtml\+xml|json)/i.test(type)) return { text: "", links: [] };
+    if (!/text\/(html|plain|markdown)|application\/(xhtml\+xml|json|markdown)/i.test(type)) return { text: "", links: [] };
     const raw = (await response.text()).slice(0, 100000);
     const links: string[] = [];
     for (const match of raw.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
@@ -280,6 +280,12 @@ async function fetchOfficialDocPage(url: string, origin: string, redirects = 0):
         const label = htmlToText(match[2]).slice(0, 120);
         if (href.origin === origin && href.protocol === "https:" && label) links.push(href.toString());
       } catch { /* Ignore malformed documentation links. */ }
+    }
+    for (const match of raw.matchAll(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^)]+|[^)]+)\\)/g)) {
+      try {
+        const href = new URL(match[2], parsed);
+        if (href.origin === origin && href.protocol === "https:" && match[1].trim()) links.push(href.toString());
+      } catch { /* Ignore malformed Markdown documentation links. */ }
     }
     return { text: htmlToText(raw).slice(0, 6500), links: [...new Set(links)].slice(0, 80) };
   } catch {
