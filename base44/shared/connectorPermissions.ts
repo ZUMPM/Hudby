@@ -13,6 +13,6 @@ export function isProjectAutoApprovedTool(
   const name = String(tool.name || "")
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase();
-  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve_token)(?=$|[^a-z])/i
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve_token|payment_intent|transaction|wire|bank_transfer)(?=$|[^a-z])/i
     .test(name);
 }
