@@ -1,4 +1,6 @@
-// Short prompts for the Code builder. Each AI call does exactly one job.
+import { getDesignContext } from './designLibrary.ts';
+
+// Short prompts for the App Builder. Code mode remains on its separate prompt path. Each AI call does exactly one job.
 // Tuned for Lovable-quality output: complete, functional, production-grade apps
 // generated in one pass — real handlers, no placeholders, no TODOs.
 
@@ -13,11 +15,16 @@ const QUALITY_RULES = `Quality bar — non-negotiable:
 - Production-grade visual design: modern layout, refined typography (Inter or system stack), a tasteful cohesive palette (3-4 colors), generous spacing, smooth transitions and micro-interactions, hover/focus/active states, fully responsive from 360px to 1440px, accessible (semantic HTML, ARIA where needed, keyboard-navigable).
 - Preserve the established product identity, design system, architecture, data contracts and existing working behaviour.
 - The main page must be striking and polished — never a generic template. Use gradients, subtle shadows, rounded corners, and thoughtful hierarchy.
+- Multi-page means genuinely separate pages with distinct page-specific layouts, content, section order and purpose. Never route every navigation item to the same repeated page or render identical content for every URL. Keep a clear page map and shared header/footer, but make each page meaningfully unique.
+- For multi-page static sites, create separate HTML files with real relative links. For React apps, create separate page components and real routes; do not fake pages with one hash-switched content array.
+- Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
+- Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.
 - No external image hotlinks that may break; use inline SVG, gradients, or https://picsum.photos/seed/<id>/<w>/<h> for placeholders.
 - No build errors: every import resolves, every component is exported and imported correctly, JSX is valid, braces match.`;
 
 // New project: decide what to build and which files to write.
-export function planPrompt(message: string, connectorContext = '') {
+export function planPrompt(message: string, connectorContext = '', framework = '') {
+  const designContext = getDesignContext(message, framework || 'React + Vite + Tailwind', 12);
   return `You plan a website or web app that will be deployed automatically from GitHub.
 ${connectorContext ? `${connectorContext}\n` : ''}Request: "${message}"
 
@@ -29,11 +36,12 @@ Otherwise pick the simplest stack that fully satisfies the request — do not ov
 
 Reply with JSON:
 {"is_build_request": true, "project_name": "...", "repo_name": "lowercase-hyphens", "framework": "...", "build_command": "...", "output_dir": "...", "files": [{"path": "index.html", "purpose": "what this file does"}], "summary": "One sentence to the user: I'll build..."}
-Max 12 files. No lockfiles (package-lock.json, yarn.lock). React apps always include package.json, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx, src/index.css and every component/page. Static sites use a few excellent files — prefer 3-5 polished files over 10 mediocre ones. Plan every file the app needs to be complete and functional.`;
+For multi-page requests, explicitly list every page file and shared asset with a unique purpose per page; never compress a multi-page site into one index.html or hash router. Max 10 files. No lockfiles (package-lock.json, yarn.lock). React apps always include package.json, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx, src/index.css and every component/page. Static sites use a few excellent files — prefer 3-5 polished files over 10 mediocre ones. Plan every file the app needs to be complete and functional.`;
 }
 
 // Existing project: decide which files to change.
 export function taskPlanPrompt(project: any, paths: string[], message: string, history: string, connectorContext = '', botSuffix = '') {
+  const designContext = getDesignContext(message, project.framework, 12);
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
 ${connectorContext ? `${connectorContext}\n` : ''}${architecture}Files in the repo: ${paths.join(', ') || 'none'}
@@ -57,6 +65,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   instruction: string;
   connectorContext?: string;
 }) {
+  const designContext = getDesignContext(instruction, project.framework, 8);
   const architecture = project.architecture?.summary ? `Verified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   let budget = 24000;
