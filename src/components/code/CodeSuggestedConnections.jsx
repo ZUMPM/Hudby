@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Plug, Check, Plus, ShieldCheck, Database, Server, CreditCard, Workflow, Table2 } from "lucide-react";
+import { ChevronDown, Plug, Check, Plus, ShieldCheck, Database, Server, CreditCard, Workflow } from "lucide-react";
 import { CATALOG } from "@/lib/connectorCatalog";
 import CodeConnectButton from "./CodeConnectButton";
 import Favicon from "@/components/connectors/Favicon";
