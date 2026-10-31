@@ -104,6 +104,12 @@
         }
       }
     },
+    "active_connectors": {
+      "type": "array",
+      "description": "Connector connection IDs selected or automatically resolved for this task",
+      "items": { "type": "string" },
+      "default": []
+    },
     "changes": {
       "type": "array",
       "description": "Files actually changed in this task",
