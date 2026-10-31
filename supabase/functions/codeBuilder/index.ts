@@ -5242,7 +5242,7 @@ function isProjectAutoApprovedTool(tool) {
   if (!tool) return false;
   if (tool.annotations?.destructiveHint === true) return false;
   const name = String(tool.name || "");
-  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate)(?=$|[^a-z])/i.test(name);
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve_token)(?=$|[^a-z])/i.test(name);
 }
 
 // base44/shared/deepseekTools.ts
