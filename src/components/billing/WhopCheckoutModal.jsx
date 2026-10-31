@@ -1,11 +1,8 @@
-import { useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
-import { loadWhop } from "@whop/elements";
-import { Checkout as WhopCheckout, CheckoutElement, WhopElements } from "@whop/elements-react";
+import { WhopCheckoutEmbed } from "@whop/checkout/react";
 
-export default function WhopCheckoutModal({ checkoutId, returnUrl, status = "paying", error = "", onComplete, onClose }) {
-  const elements = useMemo(() => loadWhop(), []);
+export default function WhopCheckoutModal({ checkoutId, planId, returnUrl, status = "paying", error = "", onComplete, onClose }) {
   if (!checkoutId) return null;
 
   return (
@@ -57,16 +54,16 @@ export default function WhopCheckoutModal({ checkoutId, returnUrl, status = "pay
           ) : (
             <div className="min-h-[420px] overflow-y-auto p-3 sm:p-5">
               {error && <p className="mb-3 rounded-lg border p-3 text-[12px]" style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
-              <WhopElements elements={elements} environment="production">
-                <WhopCheckout
-                  checkoutConfiguration={checkoutId}
-                  returnUrl={returnUrl}
-                  onComplete={onComplete}
-                  fallback={<div className="flex min-h-[320px] items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /><span className="hudby-muted text-[13px]">Loading secure checkout…</span></div>}
-                >
-                  <CheckoutElement />
-                </WhopCheckout>
-              </WhopElements>
+              <WhopCheckoutEmbed
+                planId={planId}
+                sessionId={checkoutId}
+                returnUrl={returnUrl}
+                environment="production"
+                theme="dark"
+                skipRedirect
+                onComplete={onComplete}
+                fallback={<div className="flex min-h-[320px] items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /><span className="hudby-muted text-[13px]">Loading secure checkout…</span></div>}
+              />
             </div>
           )}
         </motion.div>
