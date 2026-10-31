@@ -178,7 +178,7 @@ export default async function(req) {
         }
         let plan; let usage;
         if (activeIds?.length) {
-          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelected: true });
+          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [] });
           const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\\n\\n')) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
           plan = parseJsonContent(r.content);
           usage = r.usage;
@@ -375,10 +375,11 @@ export default async function(req) {
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const approvedIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), ...activeIds])];
         const mentionedIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.message }]);
         if (mentionedIds.length) activeIds = [...new Set([...activeIds, ...mentionedIds])];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || '') });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || '') });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
