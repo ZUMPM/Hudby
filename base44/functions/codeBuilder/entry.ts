@@ -258,6 +258,7 @@ export default async function(req) {
           owner,
           repoName,
           branch: project.branch || 'main',
+          projectId: project.id,
           buildCommand: isStatic ? '' : (project.build_command || ''),
           outputDir: isStatic ? '' : (project.output_dir || ''),
         });
@@ -295,6 +296,7 @@ export default async function(req) {
             owner,
             repoName,
             branch: project.branch || 'main',
+            projectId: project.id,
             buildCommand: isStatic ? '' : (project.build_command || ''),
             outputDir: isStatic ? '' : (project.output_dir || ''),
           });
