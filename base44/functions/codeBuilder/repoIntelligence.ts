@@ -4,6 +4,24 @@ import { gh, fromBase64 } from './github.ts';
 
 export interface FileEntry { path: string; size: number; }
 
+const ARCHITECTURE_FILE = /(^|\/)(package\.json|README(?:\.md)?|vite\.config\.[^/]+|next\.config\.[^/]+|astro\.config\.[^/]+|tsconfig\.json|schema\.prisma|drizzle\.config\.[^/]+|supabase\/config\.toml|[^/]*routes?[^/]*\.[jt]sx?|[^/]*router[^/]*\.[jt]sx?|App\.[jt]sx?|main\.[jt]sx?|index\.[jt]sx?|[^/]*\.sql)$/i;
+const SKIP_ARCHITECTURE = /(^|\/)(node_modules|\.git|dist|build|\.next|coverage|vendor)(\/|$)|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|\.env(?:\..*)?)$/i;
+
+// Small, high-signal file set for the project map. Never upload secrets or lockfiles.
+export function selectArchitectureFiles(tree: FileEntry[], limit = 18): string[] {
+  return tree
+    .filter((file) => !SKIP_ARCHITECTURE.test(file.path) && file.size > 0 && file.size <= 120000)
+    .filter((file) => ARCHITECTURE_FILE.test(file.path))
+    .sort((a, b) => {
+      const score = (p: string) => /^(package\.json|README|supabase\/config|prisma\/schema)/i.test(p) ? 0
+        : /(^|\/)(src\/)?(main|App|index)\.[jt]sx?$/i.test(p) ? 1
+        : /config|route|router|schema|\.sql$/i.test(p) ? 2 : 3;
+      return score(a.path) - score(b.path) || a.path.localeCompare(b.path);
+    })
+    .slice(0, limit)
+    .map((file) => file.path);
+}
+
 const encodedPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 // Full recursive file tree from the branch HEAD. A truncated tree is not a trustworthy project index.
