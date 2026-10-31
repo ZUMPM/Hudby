@@ -68,6 +68,11 @@ jobs:
       - name: Test App Builder design and prompt safeguards
         run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts
 
+      - name: Lint and format-check App Builder knowledge modules
+        run: |
+          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
+          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
+
       - name: Commit generated function to feature branch
         run: |
           git config user.name "github-actions[bot]"
@@ -84,6 +89,8 @@ jobs:
             node --check /tmp/codebuilder-check/index.mjs
             (cd /tmp/codebuilder-check && deno cache index.ts)
             deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts
+            deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
+            deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
             if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts; then
               echo "Generated function and npm lockfile are already current."
               exit 0
