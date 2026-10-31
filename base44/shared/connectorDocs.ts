@@ -29,10 +29,45 @@ export function getSelectedConnectorDocsSources(
   });
 }
 
+type ConnectorDocsProvider = {
+  id: string;
+  name: string;
+  docs_url: string;
+  allowed_origins: string[];
+};
+
+type ConnectorDocsToolDefinition = {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: {
+      type: "object";
+      properties: {
+        provider_id: {
+          type: "string";
+          enum: string[];
+          description: string;
+        };
+        path_or_url: {
+          type: "string";
+          description: string;
+        };
+      };
+      required: string[];
+      additionalProperties: boolean;
+    };
+  };
+};
+
 export function createConnectorDocsTool(
   projectMode: boolean,
-  providers: { id: string; name: string; docs_url: string; allowed_origins: string[] }[],
-): { name: string; info: any; definition: any } | null {
+  providers: ConnectorDocsProvider[],
+): {
+  name: string;
+  info: { kind: "documentation"; providers: ConnectorDocsProvider[] };
+  definition: ConnectorDocsToolDefinition;
+} | null {
   if (!projectMode || !providers.length) return null;
   const name = "hudby_read_connector_docs";
   return {
