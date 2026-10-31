@@ -192,7 +192,7 @@ export default async function(req) {
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
 
-        const repo = await createRepo(token, slug(project.repo_name || project.title), String(project.description || '').slice(0, 300));
+        const repo = await createRepo(token, slug(project.repo_name || project.title), String(project.description || '').slice(0, 260), project.id);
         await ensureInitialized(token, repo.full_name, project.title);
         await updateProject(project.id, {
           status: 'repo_created',
