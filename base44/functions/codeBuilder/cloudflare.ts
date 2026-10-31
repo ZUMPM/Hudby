@@ -36,8 +36,10 @@ export async function checkCloudflareToken(serverUrl: string, token: string) {
   try {
     await mcpCallTool(serverUrl, token, 'whoami', {});
     return true;
-  } catch {
-    return false;
+  } catch (error: any) {
+    const message = String(error?.message || error || '');
+    if (/\\b401\\b|\\b403\\b|unauthori[sz]ed|forbidden|invalid[_ ]token/i.test(message)) return false;
+    throw error;
   }
 }
 
