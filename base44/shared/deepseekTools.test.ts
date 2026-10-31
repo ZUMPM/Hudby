@@ -1,4 +1,4 @@
-import { buildConnectorContext } from "./deepSeekTools.ts";
+import { buildConnectorContext } from "./deepseekTools.ts";
 
 Deno.test("selected App Builder connectors include their official documentation context", async () => {
   const originalFetch = globalThis.fetch;
