@@ -6,9 +6,13 @@ export async function codeBuilder(action, payload = {}) {
     const res = await base44.functions.invoke("codeBuilder", { action, ...payload });
     return res.data;
   } catch (e) {
-    const err = new Error(e?.response?.data?.error || e?.message || "Something went wrong");
-    err.code = e?.response?.data?.code;
-    err.status = e?.response?.status || e?.status || 0;
+    const err = Object.assign(
+      new Error(e?.response?.data?.error || e?.message || "Something went wrong"),
+      {
+        code: e?.response?.data?.code,
+        status: e?.response?.status || e?.status || 0,
+      },
+    );
     throw err;
   }
 }
