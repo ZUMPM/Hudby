@@ -12,6 +12,7 @@ import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { toInternalModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
+import { getProviderById } from '../../shared/connectorCatalog.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
 // Returns '' when no bot is selected, so the flow stays identical when unused.
