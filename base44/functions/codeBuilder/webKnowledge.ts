@@ -736,11 +736,13 @@ async function fetchOfficialDocPage(
   origin: string,
   redirects = 0,
   maxTextChars = 6500,
+  allowedOrigins: string[] = [],
 ): Promise<{ text: string; links: string[] }> {
   try {
     const parsed = new URL(url);
+    const trustedOrigins = new Set([origin, ...allowedOrigins]);
     if (redirects > 3) return { text: "", links: [] };
-    if (parsed.protocol !== "https:" || parsed.origin !== origin) {
+    if (parsed.protocol !== "https:" || !trustedOrigins.has(parsed.origin)) {
       return { text: "", links: [] };
     }
     const response = await fetch(parsed.toString(), {
@@ -755,10 +757,10 @@ async function fetchOfficialDocPage(
       const location = response.headers.get("location");
       if (!location) return { text: "", links: [] };
       const next = new URL(location, parsed);
-      if (next.origin !== origin || next.protocol !== "https:") {
+      if (!trustedOrigins.has(next.origin) || next.protocol !== "https:") {
         return { text: "", links: [] };
       }
-      return await fetchOfficialDocPage(next.toString(), origin, redirects + 1, maxTextChars);
+      return await fetchOfficialDocPage(next.toString(), origin, redirects + 1, maxTextChars, allowedOrigins);
     }
     if (!response.ok) return { text: "", links: [] };
     const type = response.headers.get("content-type") || "";
@@ -776,7 +778,7 @@ async function fetchOfficialDocPage(
       try {
         const href = new URL(match[1], parsed);
         const label = htmlToText(match[2]).slice(0, 120);
-        if (href.origin === origin && href.protocol === "https:" && label) {
+        if (trustedOrigins.has(href.origin) && href.protocol === "https:" && label) {
           links.push(href.toString());
         }
       } catch { /* Ignore malformed documentation links. */ }
@@ -787,7 +789,7 @@ async function fetchOfficialDocPage(
       try {
         const href = new URL(match[2], parsed);
         if (
-          href.origin === origin && href.protocol === "https:" &&
+          trustedOrigins.has(href.origin) && href.protocol === "https:" &&
           match[1].trim()
         ) links.push(href.toString());
       } catch { /* Ignore malformed Markdown documentation links. */ }
@@ -818,7 +820,7 @@ export async function fetchConnectorDocsPage(
     ) {
       return "Documentation read blocked: use an HTTPS page on the provider's official documentation origin.";
     }
-    const page = await fetchOfficialDocPage(target.toString(), target.origin, 0, 12000);
+    const page = await fetchOfficialDocPage(target.toString(), target.origin, 0, 12000, allowedOrigins);
     if (!page.text) {
       return "The official documentation page could not be retrieved. Check the path and try another page from the documentation index.";
     }
@@ -837,7 +839,7 @@ export async function fetchConnectorDocsPage(
 // Documentation URLs come only from Hudby's curated connector catalog, never from user input.
 // Crawl the provider's docs landing page and up to two relevant same-origin pages.
 export async function fetchConnectorDocsContext(
-  providers: { name: string; docs_url?: string }[],
+  providers: { name: string; docs_url?: string; allowed_origins?: string[] }[],
   request: string,
 ): Promise<string> {
   const terms = String(request || "").toLowerCase().split(/[^a-z0-9]+/).filter((
@@ -849,13 +851,14 @@ export async function fetchConnectorDocsContext(
       try {
         const root = new URL(provider.docs_url);
         if (root.protocol !== "https:") return "";
-        const first = await fetchOfficialDocPage(root.toString(), root.origin);
+        const allowedOrigins = provider.allowed_origins || [];
+        const first = await fetchOfficialDocPage(root.toString(), root.origin, 0, 6500, allowedOrigins);
         if (!first.text) return "";
         const indexPages = root.pathname.endsWith("/llms.txt")
           ? [{ text: "", links: [] as string[] }]
           : await Promise.all(
             ["/llms.txt", "/llms-full.txt"].map((path) =>
-              fetchOfficialDocPage(new URL(path, root).toString(), root.origin)
+              fetchOfficialDocPage(new URL(path, root).toString(), root.origin, 0, 6500, allowedOrigins)
             ),
           );
         const indexText = indexPages.map((page) => page.text).filter(Boolean)
@@ -882,7 +885,7 @@ export async function fetchConnectorDocsContext(
         }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score)
           .slice(0, 3);
         const pages = await Promise.all(
-          candidates.map((item) => fetchOfficialDocPage(item.url, root.origin)),
+          candidates.map((item) => fetchOfficialDocPage(item.url, root.origin, 0, 6500, allowedOrigins)),
         );
         const text = [
           first.text,
