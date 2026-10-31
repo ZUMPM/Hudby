@@ -299,6 +299,7 @@ export default function Code() {
           branch: "main",
           hosting_provider: selectedHosting,
           plan,
+          active_connectors: plan.active_connectors || activeConnectors || [],
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
           github_connection_id: connections.github.id,
