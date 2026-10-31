@@ -124,6 +124,10 @@ export async function gh(token: string, method: string, path: string, body?: any
 }
 
 export const getRepo = (token: string, fullName: string) => gh(token, 'GET', `/repos/${fullName}`);
+export const getRepoHeadSha = async (token: string, fullName: string, branch: string) => {
+  const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`);
+  return String(ref?.object?.sha || '');
+};
 
 async function hasNoCommits(token: string, fullName: string) {
   try { await gh(token, 'GET', `/repos/${fullName}/commits?per_page=1`); return false; }
@@ -178,7 +182,7 @@ export async function ensureInitialized(token: string, fullName: string, title: 
 }
 
 // Commits all files in a single commit: ref → base tree → new tree → commit → move ref.
-export async function commitFiles(token: string, fullName: string, branch: string, files: { path: string; content: string }[], message: string) {
+export async function commitFiles(token: string, fullName: string, branch: string, files: { path: string; content?: string; delete?: boolean }[], message: string) {
   let ref: any;
   for (let i = 0; i < 5; i++) {
     try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`); break; }
@@ -196,13 +200,16 @@ export async function commitFiles(token: string, fullName: string, branch: strin
       throw new Error(`Unsafe repository path: ${file.path}`);
     }
     if (seen.has(path)) throw new Error(`Duplicate file in commit: ${path}`);
+    if (!file.delete && typeof file.content !== 'string') throw new Error(`Missing content for ${path}`);
     seen.add(path);
   }
   const parentSha = ref.object.sha;
   const parent = await gh(token, 'GET', `/repos/${fullName}/git/commits/${parentSha}`);
   const tree = await gh(token, 'POST', `/repos/${fullName}/git/trees`, {
     base_tree: parent.tree.sha,
-    tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })),
+    tree: files.map((f) => f.delete
+      ? ({ path: f.path, mode: '100644', type: 'blob', sha: null })
+      : ({ path: f.path, mode: '100644', type: 'blob', content: f.content })),
   });
   const commit = await gh(token, 'POST', `/repos/${fullName}/git/commits`, { message, tree: tree.sha, parents: [parentSha] });
   // Reconcile the branch before moving it. Never overwrite a commit pushed by the user
