@@ -804,7 +804,7 @@ async function fetchOfficialDocPage(
 }
 
 // On-demand docs reads let App Builder navigate beyond the initial shortlist.
-// The caller supplies a catalogued provider root; absolute URLs and redirects must remain on that exact HTTPS origin.
+// The caller supplies a catalogued provider root; absolute URLs and redirects must remain on the root or a provider-specific curated HTTPS documentation origin.
 export async function fetchConnectorDocsPage(
   docsUrl: string,
   pathOrUrl: string,
