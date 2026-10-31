@@ -397,28 +397,8 @@ async function entry_default(req) {
         } catch (e) {
         }
       }
-      try {
-        const productsList = await whopGet("/products?per_page=100", apiKey);
-        const products = asArray(productsList);
-        for (const product of products) {
-          const hasProductFifty = overrides.some(
-            (o) => o.override_type === "rev_share" && o.product_id === product.id && Number(o.commission_value) === 50
-          );
-          if (!hasProductFifty) {
-            try {
-              const created = await whopPost(`/affiliates/${affiliate.id}/overrides`, apiKey, {
-                id: affiliate.id,
-                override_type: "rev_share",
-                commission_value: 50,
-                product_id: product.id
-              });
-              overrides.push(created);
-            } catch (e) {
-            }
-          }
-        }
-      } catch (e) {
-      }
+      // The account-wide 50% rev_share override covers all products.
+      // Do not fan out to one API request per product during portal login.
       const base44 = createClientFromRequest(req);
       let config2 = { base_referral_url: "", dashboard_url: "", payouts_url: "" };
       try {
