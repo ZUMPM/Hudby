@@ -66,7 +66,10 @@ export async function planTask(base44: any, project: any, userId: string, messag
     const prior = await base44.asServiceRole.entities.CodeTask.filter(
       { project_id: project.id, user_id: userId, request_id: opts.requestId }, { limit: 1 }
     );
-    if (prior.items?.[0]) return { task: prior.items[0], plan: prior.items[0].plan || {}, usage: { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 } };
+    if (prior.items?.[0]) {
+      await base44.entities.CodeProject.update(project.id, { current_task_id: prior.items[0].id });
+      return { task: prior.items[0], plan: prior.items[0].plan || {}, usage: { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 } };
+    }
   }
   let plan: any;
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
