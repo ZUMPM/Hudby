@@ -5,10 +5,10 @@
 //            'none' = no auth needed
 // mcp_url: null = no remote MCP server; user provides a custom URL
 
-export const APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
+export const APP_URL = 'https://project-z6dxc.vercel.app';
 export const REDIRECT_URI = `${APP_URL}/connectors`;
-// Public Client ID Metadata Document (served by the mcpClientMetadata function) for servers that support CIMD.
-export const CLIENT_METADATA_URL = `${APP_URL}/functions/mcpClientMetadata`;
+// Public Client ID Metadata Document is served directly by the Supabase Edge Function.
+export const CLIENT_METADATA_URL = 'https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1/mcpClientMetadata';
 
 export interface CatalogProvider {
   id: string;
