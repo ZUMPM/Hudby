@@ -114,6 +114,10 @@
       "items": { "type": "string" },
       "default": []
     },
+    "design_references": {
+      "type": "string",
+      "description": "Small set of MIT component source references fetched once for this task and reused across file generation."
+    },
     "generated_files": {
       "type": "array",
       "description": "Complete file contents checkpointed individually before the atomic Git commit, allowing safe continuation after model output limits.",
