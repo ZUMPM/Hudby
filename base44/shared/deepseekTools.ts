@@ -216,7 +216,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
 
   const context = contextLines.length
     ? options.projectMode
-      ? `PROJECT CONNECTORS — the user explicitly enabled these services for this App Builder project:
+      ? `PROJECT CONNECTORS — services selected or explicitly mentioned for this App Builder task. Only services selected in the project's Integrations menu receive project-level non-destructive tool permission:
 ${contextLines.join('\n')}
 - Treat selected connectors as real infrastructure available to this App Builder project, not as generic chat context.
 - For a request that needs a selected service, inspect its existing projects/workspaces/resources first. Reuse the correct existing resource when possible; create only what is missing. Do not create duplicate workspaces, databases, bases, payment products or automations on every prompt.
