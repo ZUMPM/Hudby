@@ -837,7 +837,7 @@ export async function fetchConnectorDocsPage(
 }
 
 // Documentation URLs come only from Hudby's curated connector catalog, never from user input.
-// Crawl the provider's docs landing page and up to two relevant same-origin pages.
+// Crawl the provider's docs landing page, official docs indexes and up to three request-relevant pages across curated official origins.
 export async function fetchConnectorDocsContext(
   providers: { name: string; docs_url?: string; allowed_origins?: string[] }[],
   request: string,
