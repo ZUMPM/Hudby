@@ -44,6 +44,9 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
       if (url === "https://docs.example.com/llms.txt") {
         return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
       }
+      if (url === "https://docs.example.com/llms-full.txt") {
+        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+      }
       if (url === "https://docs.example.com/guides/payments") {
         return new Response('<html><body><h1>Payment API</h1><p>Use signed webhooks and verify event signatures.</p></body></html>', {
           status: 200, headers: { "content-type": "text/html" }
@@ -73,6 +76,9 @@ Deno.test("connector documentation retrieval supports official Markdown docs", a
         return new Response("# API docs\\n[Payments reference](/api/payments)", {
           status: 200, headers: { "content-type": "text/markdown" }
         });
+      }
+      if (url === "https://md.example.com/llms-full.txt") {
+        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
       }
       if (url === "https://md.example.com/api/payments") {
         return new Response("# Payments API\\nVerify signed webhooks before granting access.", {
