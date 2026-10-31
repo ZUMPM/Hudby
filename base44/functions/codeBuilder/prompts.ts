@@ -94,7 +94,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
     .join('\n\n');
 
   return `Write the file ${target.path} for the project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\n${engineeringKnowledge}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designDirection}${designContext}\n${engineeringKnowledge}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
 This file: ${target.summary || '-'}
 ${others ? `Other files in this change:\n${others}\n` : ''}All project files: ${allPaths.join(', ')}
@@ -119,12 +119,13 @@ export function implementAllPrompt({ project, targets, allPaths, currentFiles, i
   const designContext = getDesignContext(instruction, project.framework, 8);
   const engineeringKnowledge = getWebKnowledgeContext(instruction, project.framework, 4);
   const architecture = project.architecture?.summary ? `\nVerified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
+  const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3000) + "\n" : '';
   const fileList = targets.map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   const current = currentFiles.length
     ? `\nExisting files in the repo (keep what still works, modify only what needs changing):\n${currentFiles.map((f) => `--- ${f.path} ---\n${f.content.slice(0, 5000)}`).join('\n\n')}\n`
     : '';
   return `Write every file for the project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\n${engineeringKnowledge}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designDirection}${designContext}\n${engineeringKnowledge}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
 Files to write (create or replace):
 ${fileList}
