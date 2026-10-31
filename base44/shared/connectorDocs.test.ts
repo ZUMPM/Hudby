@@ -1,4 +1,5 @@
 import { getSelectedConnectorDocsContext } from "./connectorDocs.ts";
+import { buildConnectorContext } from "./deepseekTools.ts";
 
 Deno.test("selected App Builder connectors include their official documentation context", async () => {
   const originalFetch = globalThis.fetch;
@@ -71,3 +72,55 @@ Deno.test("selected App Builder connectors include their official documentation 
     globalThis.fetch = originalFetch;
   }
 });
+
+Deno.test("on-demand documentation tools are isolated to App Builder project context", async () => {
+  const connection = {
+    id: "make-connection",
+    user_id: "user-1",
+    provider_id: "make",
+    provider_name: "Make",
+    provider_url: "https://mcp.make.com",
+    status: "connected",
+    permission_mode: "ask",
+    tool_overrides: {},
+    tools: [{
+      name: "list_scenarios",
+      description: "List Make scenarios",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    }],
+  };
+  const base44 = {
+    asServiceRole: {
+      entities: {
+        ConnectorConnection: {
+          filter: async () => ({ items: [connection] }),
+        },
+      },
+    },
+  };
+  const builder = await buildConnectorContext(
+    base44,
+    "user-1",
+    ["make-connection"],
+    { projectMode: true },
+  );
+  if (
+    !builder.dsTools.some((tool) => tool.function.name === "hudby_read_connector_docs") ||
+    builder.toolMap.hudby_read_connector_docs?.kind !== "documentation"
+  ) {
+    throw new Error("App Builder project context should include the official docs reader.");
+  }
+  if (builder.toolMap.mcp0_list_scenarios?.permission_mode !== "ask") {
+    throw new Error("A mentioned or merely active connector must not gain project-level permission.");
+  }
+
+  const ordinaryChat = await buildConnectorContext(
+    base44,
+    "user-1",
+    ["make-connection"],
+  );
+  if (ordinaryChat.dsTools.some((tool) => tool.function.name === "hudby_read_connector_docs")) {
+    throw new Error("The App Builder docs reader must not leak into ordinary connector chat.");
+  }
+});
+
