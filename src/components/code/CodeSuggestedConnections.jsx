@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Plug, Check, Plus, ShieldCheck, Database, Server, CreditCard, Workflow } from "lucide-react";
 import { CATALOG } from "@/lib/connectorCatalog";
@@ -15,6 +15,8 @@ const GROUPS = [
 export default function CodeSuggestedConnections({ project, connections = [], selectedIds = [], onToggle, onConnected, disabled = false }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
   const connectedByProvider = useMemo(() => {
     const map = new Map();
     (connections || []).forEach((connection) => {
@@ -25,9 +27,16 @@ export default function CodeSuggestedConnections({ project, connections = [], se
   const selected = new Set(selectedIds);
   const selectedCount = selectedIds.length;
 
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current?.querySelector("button:not([disabled])")?.focus();
+    return () => triggerRef.current?.focus();
+  }, [open]);
+
   return (
     <div className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="dialog"
@@ -56,6 +65,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.98 }}
               transition={{ duration: 0.14 }}
+              ref={panelRef}
               id={panelId}
               role="dialog"
               aria-label="Suggested project integrations"
