@@ -34,7 +34,24 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       { label: "US Web Design System principles", url: "https://designsystem.digital.gov/" },
       { label: "CMS Design System", url: "https://design.cms.gov/", license: "Open source" },
       { label: "Anthropic Frontend Design skill", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" },
-      { label: "Vercel Web Interface Guidelines", url: "https://github.com/vercel-labs/web-interface-guidelines/blob/main/AGENTS.md", license: "MIT" }
+      { label: "Vercel Web Interface Guidelines", url: "https://github.com/vercel-labs/web-interface-guidelines/blob/main/AGENTS.md", license: "MIT" },
+      { label: "Impeccable design skill and reference playbooks", url: "https://github.com/pbakaus/impeccable/tree/main/skill/reference", license: "Apache-2.0" }
+    ]
+  },
+  {
+    id: "surface-modes",
+    tags: ["landing", "marketing", "pricing", "dashboard", "admin", "editor", "docs", "documentation", "blog", "portfolio", "gallery", "showcase", "app"],
+    guidance: [
+      "Classify the requested surface by the visitor's job, not merely by the product category. Choose one mode and let it govern composition, density, navigation, content and motion.",
+      "PERSUADE (landing pages, campaigns, pricing): make the offer immediately understandable and desirable, expose one clear primary action, and demonstrate something the product can genuinely prove. The page may own the composition, but conversion clarity wins.",
+      "OPERATE (dashboards, editors, admin tools, settings): the user came to complete a task. Preserve category-native navigation, stable layouts, scanability, data density and predictable controls. Let brand show through typography, palette, density and one signature detail, not through decorative disruption.",
+      "READ (docs, guides, articles, changelogs): comprehension and wayfinding lead. Use a calm readable column, clear heading hierarchy, contents navigation, code/table treatment and stable anchors. The visual world frames the reading rather than competing with it.",
+      "EXPERIENCE (portfolios, galleries, showcases): the artifact is the product. Lead with the work itself and let interface chrome recede; use composition, media and transitions that reinforce the artifact's character.",
+      "A design that is impressive in one mode can be wrong in another. A particle field may fit a portfolio but distract from a settings workflow; operational excellence can be extraordinary through instant saves, clear state and precise feedback."
+    ],
+    sources: [
+      { label: "Impeccable visitor modes and design playbooks", url: "https://github.com/pbakaus/impeccable/tree/main/skill/reference", license: "Apache-2.0" },
+      { label: "Anthropic Frontend Design skill", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" }
     ]
   },
   {
@@ -248,6 +265,7 @@ export function getWebKnowledgeContext(request: string, framework = "", limit = 
     }
     if (entry.id === "visual-design") score += 2;
     if (entry.id === "interface-quality") score += 1;
+    if (entry.id === "surface-modes") score += 1;
     if (entry.id === "deno-quality" && /deno|edge|serverless|test|ci/i.test(framework + " " + text)) score += 4;
     return { entry, score };
   }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id)).slice(0, Math.max(1, Math.min(6, limit)));
