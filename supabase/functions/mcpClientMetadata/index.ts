@@ -69,9 +69,9 @@ __export(entry_exports, {
 });
 
 // shared/connectorCatalog.ts
-var APP_URL = "https://echo-ai-copy-4a59f7b3.base44.app";
+var APP_URL = "https://project-z6dxc.vercel.app";
 var REDIRECT_URI = `${APP_URL}/connectors`;
-var CLIENT_METADATA_URL = `${APP_URL}/functions/mcpClientMetadata`;
+var CLIENT_METADATA_URL = "https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1/mcpClientMetadata";
 var SIGNIN_REQUIRED = /* @__PURE__ */ new Set([
   "youspot",
   "100hires",
