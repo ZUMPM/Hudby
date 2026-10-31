@@ -134,6 +134,18 @@ export default async function(req) {
         const hasCloudflare = conns.some((c) => c.provider_id === 'cloudflare');
         const netlify = hasNetlify ? (await netlifyAuth(base44, user.id)).conn : null;
         const cloudflare = hasCloudflare ? (await cloudflareAuth(base44, user.id)).conn : null;
+        const connected_connectors = conns.map((c) => {
+          const provider = getProviderById(c.provider_id);
+          return {
+            id: c.id,
+            provider_id: c.provider_id,
+            name: c.provider_name,
+            category: c.category || provider?.category || '',
+            favicon_url: c.favicon_url || '',
+            docs_url: provider?.docs_url || '',
+            tool_count: Array.isArray(c.tools) ? c.tools.length : 0,
+          };
+        });
         return Response.json({
           connections: {
             github: summarize(github),
@@ -141,6 +153,7 @@ export default async function(req) {
             cloudflare: summarize(cloudflare),
             aws: summarize(conns.find((c) => c.provider_id === 'aws')),
           },
+          connected_connectors,
           netlify_reconnect: hasNetlify && !netlify,
           cloudflare_reconnect: hasCloudflare && !cloudflare,
         });
@@ -164,8 +177,8 @@ export default async function(req) {
         }
         let plan; let usage;
         if (activeIds?.length) {
-          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
+          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\\n\\n')) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
