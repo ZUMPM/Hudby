@@ -160,9 +160,22 @@ const KNOWLEDGE: KnowledgeEntry[] = [
         license: "MIT",
       },
       { label: "React documentation", url: "https://react.dev/learn" },
-      { label: "components.build open component specification", url: "https://github.com/vercel/components.build", license: "MIT" },
-      { label: "Once UI Core design system and agent documentation", url: "https://docs.once-ui.com/", license: "MIT" },
-      { label: "Once UI Core source repository (MIT core only; templates have separate licenses)", url: "https://github.com/once-ui-system/core", license: "MIT" },
+      {
+        label: "components.build open component specification",
+        url: "https://github.com/vercel/components.build",
+        license: "MIT",
+      },
+      {
+        label: "Once UI Core design system and agent documentation",
+        url: "https://docs.once-ui.com/",
+        license: "MIT",
+      },
+      {
+        label:
+          "Once UI Core source repository (MIT core only; templates have separate licenses)",
+        url: "https://github.com/once-ui-system/core",
+        license: "MIT",
+      },
     ],
   },
   {

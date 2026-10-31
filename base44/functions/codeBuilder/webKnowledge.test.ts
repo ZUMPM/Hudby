@@ -82,8 +82,12 @@ Deno.test("knowledge catalog is bounded and links public documentation", () => {
   }
   const components = catalog.find((entry) => entry.id === "components");
   if (
-    !components?.sources.some((source) => source.url.includes("components.build")) ||
-    !components?.sources.some((source) => source.url.includes("once-ui-system/core"))
+    !components?.sources.some((source) =>
+      source.url.includes("components.build")
+    ) ||
+    !components?.sources.some((source) =>
+      source.url.includes("once-ui-system/core")
+    )
   ) {
     throw new Error(
       "Component knowledge should include the MIT components.build specification and Once UI Core references.",
