@@ -251,7 +251,9 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   for (const file of (Array.isArray(res?.files) ? res.files : [])) {
     const raw = String(file?.path || '').trim().replace(/^(\.\/|\/)+/, '');
     const canonical = targetMap.get(raw.toLowerCase());
-    if (!canonical) continue;
+    if (!canonical) {
+      throw new Error(`The AI returned an unplanned file path (${raw || 'empty path'}). No files were committed; please retry.`);
+    }
     if (returned.has(canonical)) throw new Error(`The AI returned ${canonical} more than once. No files were committed; please retry.`);
     const content = stripFences(String(file?.content ?? ''));
     if (!content.trim()) throw new Error(`The AI returned empty content for ${canonical}. No files were committed; please retry.`);
