@@ -10,12 +10,14 @@ import TransactionHistory from "@/components/billing/TransactionHistory";
 import WhopCheckoutModal from "@/components/billing/WhopCheckoutModal";
 import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
 import { useT } from "@/lib/i18n";
+import { useAuth } from "@/lib/AuthContext";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
 const TX_PAGE_SIZE = 20;
 
 export default function Billing() {
   const t = useT();
+  const { user } = useAuth();
   const FREQUENCIES = [
     { id: "one_time", label: t("billing.oneTime") },
     { id: "weekly", label: t("billing.weekly") },
@@ -116,6 +118,10 @@ export default function Billing() {
     try {
       const res = await base44.functions.invoke("createCheckout", { amount: amountNum, frequency });
       const data = res.data;
+      const accountEmail = data?.customer_email;
+      if (!accountEmail || accountEmail !== user?.email) {
+        throw new Error("We could not verify your Hudby account email. Please refresh your session and try again.");
+      }
       if (data?.checkout_url) {
         // Embed the exact checkout configuration returned by Whop. Its session ID
         // preserves the selected amount, billing interval, and webhook metadata.
@@ -125,6 +131,7 @@ export default function Billing() {
         setCheckoutSession({
           id: data.checkout_session_id,
           checkoutUrl: data.checkout_url,
+          email: accountEmail,
           creditCents: Number(data.credit_cents || 0),
           startingBalance: Number(wallet?.balance || 0),
         });
@@ -327,6 +334,7 @@ export default function Billing() {
 
         <WhopCheckoutModal
           checkoutId={checkoutSession?.id}
+          email={checkoutSession?.email}
           checkoutUrl={checkoutSession?.checkoutUrl}
           returnUrl={`${window.location.origin}/billing?status=success`}
           status={checkoutStatus}
