@@ -8,6 +8,7 @@ import {
 import { base44 } from "@/api/base44Client";
 import TransactionHistory from "@/components/billing/TransactionHistory";
 import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
+import WhopCheckoutModal from "@/components/billing/WhopCheckoutModal";
 import { useT } from "@/lib/i18n";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
@@ -33,19 +34,10 @@ export default function Billing() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
-  const pollRef = useRef(null);
-  const checkoutWindowRef = useRef(null);
-
-  // Whop's checkout page cannot be embedded in an iframe (blocked by the
-  // provider's frame policy), so we open it in a new tab and poll the wallet
-  // for the credited balance. When the user returns to /billing?status=success
-  // the success banner shows automatically.
-  const closeCheckout = () => {
-    setSuccess(true);
-    window.history.replaceState({}, "", "/billing");
-    startPolling();
-    setTimeout(() => setSuccess(false), 8000);
-  };
+  const [checkoutSession, setCheckoutSession] = useState(null);
+  const [checkoutStatus, setCheckoutStatus] = useState("paying");
+  const [checkoutError, setCheckoutError] = useState("");
+  const checkoutCloseTimerRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -63,43 +55,52 @@ export default function Billing() {
 
   useEffect(() => { load(); }, [load]);
 
+  async function confirmCheckoutPayment(paymentId) {
+    if (!paymentId) return;
+    setCheckoutStatus("checking");
+    setCheckoutError("");
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try {
+        const page = await base44.entities.Transaction.filter({ reference: paymentId }, { limit: 1 });
+        if (page.items?.length) {
+          setCheckoutStatus("success");
+          setSuccess(true);
+          await load();
+          if (checkoutCloseTimerRef.current) clearTimeout(checkoutCloseTimerRef.current);
+          checkoutCloseTimerRef.current = setTimeout(() => setCheckoutSession(null), 2200);
+          setTimeout(() => setSuccess(false), 8000);
+          return;
+        }
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+    setCheckoutStatus("pending");
+    setCheckoutError("Your payment was submitted. We are still waiting for Whop to confirm it. Your credits will appear automatically once confirmed.");
+  }
+
+  async function handleWhopComplete(completion) {
+    if (completion?.result === "payment" && completion.paymentId) {
+      await confirmCheckoutPayment(completion.paymentId);
+    }
+  }
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("status") === "success") {
-      setSuccess(true);
+    const paymentId = params.get("payment") || params.get("payment_id");
+    const status = params.get("status");
+    if (paymentId && status) {
       window.history.replaceState({}, "", "/billing");
-      startPolling();
-      setTimeout(() => setSuccess(false), 8000);
+      if (status === "failed" || status === "canceled") {
+        setCheckoutError("The payment was not completed. You can try again.");
+      } else {
+        confirmCheckoutPayment(paymentId);
+      }
     }
   }, []);
 
-  const startPolling = () => {
-    const initialBalance = wallet?.balance || 0;
-    let attempts = 0;
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
-      attempts++;
-      if (attempts > 60) { clearInterval(pollRef.current); return; }
-      try {
-        const page = await base44.entities.Wallet.filter({}, { limit: 1 });
-        const w = page.items?.[0];
-        if (w && w.balance > initialBalance) {
-          setWallet(w);
-          load();
-          clearInterval(pollRef.current);
-        }
-      } catch {}
-    }, 3000);
-  };
-
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
-
-  // When the user returns from the Whop checkout tab, refresh immediately.
-  useEffect(() => {
-    const onFocus = () => { if (pollRef.current) load(); };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [load]);
+  useEffect(() => () => {
+    if (checkoutCloseTimerRef.current) clearTimeout(checkoutCloseTimerRef.current);
+  }, []);
 
   const amountNum = parseFloat(amount) || 0;
   const valid = amountNum >= 5 && amountNum <= 2000;
@@ -112,12 +113,12 @@ export default function Billing() {
       const res = await base44.functions.invoke("createCheckout", { amount: amountNum, frequency });
       const data = res.data;
       if (data?.checkout_url) {
-        checkoutWindowRef.current = window.open(data.checkout_url, "_blank", "noopener,noreferrer");
-        if (!checkoutWindowRef.current) {
-          setError("Popup blocked. Please allow popups for this site to open Whop checkout.");
-        } else {
-          startPolling();
-        }
+        const checkoutUrl = new URL(data.checkout_url);
+        const sessionId = checkoutUrl.searchParams.get("session");
+        if (!sessionId) throw new Error("Whop did not return an embedded checkout session. Please try again.");
+        setCheckoutError("");
+        setCheckoutStatus("paying");
+        setCheckoutSession({ id: sessionId, returnUrl: `${window.location.origin}/billing` });
       } else {
         setError(data?.error || "Failed to create checkout session");
       }
@@ -332,25 +333,14 @@ export default function Billing() {
         </div>
       </div>
 
-      {/* Checkout opened in a new tab — Whop blocks iframe embedding */}
-      <AnimatePresence>
-        {checkoutLoading && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="hudby-surface hudby-border relative w-full max-w-sm overflow-hidden rounded-2xl border shadow-2xl p-6 text-center"
-            >
-              <Loader2 size={28} className="animate-spin mx-auto mb-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-              <div className="hudby-text-bright text-[15px] font-semibold">{t("billing.completePayment")}</div>
-              <p className="hudby-muted mt-1.5 text-[13px]">Opening Whop checkout in a new tab…</p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <WhopCheckoutModal
+        checkoutId={checkoutSession?.id}
+        returnUrl={checkoutSession?.returnUrl}
+        status={checkoutStatus}
+        error={checkoutError}
+        onComplete={handleWhopComplete}
+        onClose={() => setCheckoutSession(null)}
+      />
     </div>
   );
 }
