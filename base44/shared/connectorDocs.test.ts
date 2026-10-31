@@ -106,7 +106,8 @@ Deno.test("on-demand documentation tools are isolated to App Builder project con
   );
   if (
     !builder.dsTools.some((tool) => tool.function.name === "hudby_read_connector_docs") ||
-    builder.toolMap.hudby_read_connector_docs?.kind !== "documentation"
+    builder.toolMap.hudby_read_connector_docs?.kind !== "documentation" ||
+    !builder.toolMap.hudby_read_connector_docs?.providers?.[0]?.allowed_origins?.includes("https://developers.make.com")
   ) {
     throw new Error("App Builder project context should include the official docs reader.");
   }
