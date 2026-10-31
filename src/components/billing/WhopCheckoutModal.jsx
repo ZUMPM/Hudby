@@ -55,7 +55,7 @@ export default function WhopCheckoutModal({ checkoutId, planId, checkoutUrl, ret
             <div className="min-h-[420px] overflow-y-auto p-3 sm:p-5">
               {error && <p className="mb-3 rounded-lg border p-3 text-[12px]" style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
               <WhopCheckoutEmbed
-                planId={planId}
+                planId={planId || undefined}
                 sessionId={checkoutId}
                 returnUrl={returnUrl}
                 environment="production"
