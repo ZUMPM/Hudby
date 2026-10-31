@@ -6,7 +6,7 @@ import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
-import { getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
+import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
 import { fetchConnectorDocsPage } from '../functions/codeBuilder/webKnowledge.ts';
 import { isProjectAutoApprovedTool } from './connectorPermissions.ts';
 
@@ -176,42 +176,15 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     }
   }
 
-  const documentationProviders = options.projectMode
-    ? getSelectedConnectorDocsSources(connections)
-    : [];
-  if (documentationProviders.length) {
+  const documentationProviders = getSelectedConnectorDocsSources(connections);
+  const docsTool = createConnectorDocsTool(options.projectMode === true, documentationProviders);
+  if (docsTool) {
     contextLines.push(
-      "- Official documentation reader: hudby_read_connector_docs. Available provider_id values: " +
+      "- Official documentation reader: " + docsTool.name + ". Available provider_id values: " +
         documentationProviders.map((provider) => provider.id).join(", "),
     );
-    const docsToolName = "hudby_read_connector_docs";
-    toolMap[docsToolName] = {
-      kind: "documentation",
-      providers: documentationProviders,
-    };
-    dsTools.push({
-      type: "function",
-      function: {
-        name: docsToolName,
-        description: "Read a page from the official documentation of a connector explicitly enabled for this App Builder project. Use this when the supplied documentation snippets are not enough. Only selected providers and their official HTTPS documentation origin are allowed.",
-        parameters: {
-          type: "object",
-          properties: {
-            provider_id: {
-              type: "string",
-              enum: documentationProviders.map((provider) => provider.id),
-              description: "The selected connector provider ID.",
-            },
-            path_or_url: {
-              type: "string",
-              description: "A relative documentation path or an absolute HTTPS URL on that provider's official documentation origin.",
-            },
-          },
-          required: ["provider_id", "path_or_url"],
-          additionalProperties: false,
-        },
-      },
-    });
+    toolMap[docsTool.name] = docsTool.info;
+    dsTools.push(docsTool.definition);
   }
 
   const context = contextLines.length
