@@ -179,7 +179,7 @@ export default async function(req) {
         let plan; let usage;
         let connectorDocumentation = '';
         if (activeIds?.length) {
-          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [] });
+          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
           connectorDocumentation = documentation || '';
           const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
           plan = parseJsonContent(r.content);
