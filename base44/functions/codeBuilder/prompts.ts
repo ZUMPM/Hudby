@@ -112,6 +112,7 @@ export function implementAllPrompt({ project, targets, allPaths, currentFiles, i
   botSuffix?: string;
 }) {
   const designContext = getDesignContext(instruction, project.framework, 8);
+  const engineeringKnowledge = getWebKnowledgeContext(instruction, project.framework, 4);
   const architecture = project.architecture?.summary ? `\nVerified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const fileList = targets.map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   const current = currentFiles.length
