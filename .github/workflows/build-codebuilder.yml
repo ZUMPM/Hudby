@@ -43,7 +43,11 @@ jobs:
         run: node scripts/build-codebuilder.mjs
 
       - name: Validate generated Edge Function
-        run: deno check --node-modules-dir=auto supabase/functions/codeBuilder/index.ts
+        run: |
+          mkdir -p /tmp/codebuilder-check
+          cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
+          cd /tmp/codebuilder-check
+          deno check index.ts
 
       - name: Commit generated function to feature branch
         run: |
