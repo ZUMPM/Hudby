@@ -154,7 +154,7 @@ export default function Code() {
       syncMessages(full.messages || []);
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
-      setSelectedHosting(full.hosting_provider || "netlify");
+      setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
       syncMessages([]);
