@@ -6,11 +6,11 @@ import HostingSwitcher from "./HostingSwitcher";
 // accessible — even when the preview iframe hasn't loaded or the build failed.
 // GitHub icon links to the repo; History restores earlier commits; HostingSwitcher changes provider.
 export default function CodeProjectToolbar({ project, connections, onRevert, onRefresh, busy }) {
-  if (!project?.repo_full_name) return null;
+  if (!project) return null;
 
   return (
     <div className="flex items-center gap-2">
-      <a
+      {project.repo_full_name && <a
         href={project.repo_url || `https://github.com/${project.repo_full_name}`}
         target="_blank"
         rel="noopener noreferrer"
@@ -18,8 +18,8 @@ export default function CodeProjectToolbar({ project, connections, onRevert, onR
         title={`Open ${project.repo_full_name} on GitHub`}
       >
         <Github size={14} className="hudby-text" />
-      </a>
-      <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />
+      </a>}
+      {project.repo_full_name && <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />}
       <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
     </div>
   );
