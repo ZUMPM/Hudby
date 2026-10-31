@@ -1,6 +1,6 @@
 // Project-scoped MCP permission policy for App Builder.
 // Explicit project selection grants ordinary read/create/update actions only.
-// Destructive operations require a separate explicit permission in connector settings.
+// Destructive, financial-execution, messaging and on-chain side effects need separate explicit permission.
 
 export function isProjectAutoApprovedTool(
   tool:
