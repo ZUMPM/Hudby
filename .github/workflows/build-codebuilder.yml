@@ -42,12 +42,14 @@ jobs:
           ESBUILD_MODULE: /tmp/hudby-esbuild/node_modules/esbuild/lib/main.js
         run: node scripts/build-codebuilder.mjs
 
-      - name: Validate generated Edge Function
+      - name: Validate generated Edge Function syntax and imports
         run: |
           mkdir -p /tmp/codebuilder-check
           cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
+          cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
+          node --check /tmp/codebuilder-check/index.mjs
           cd /tmp/codebuilder-check
-          deno check --no-check index.ts
+          deno cache index.ts
 
       - name: Commit generated function to feature branch
         run: |
