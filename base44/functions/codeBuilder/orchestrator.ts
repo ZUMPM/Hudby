@@ -136,7 +136,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     repair_attempts: opts.repairAttempts ? 1 : 0,
     status: 'planning',
   });
-  await base44.entities.CodeProject.update(project.id, { current_task_id: task.id });
+  await base44.entities.CodeProject.update(project.id, { current_task_id: task.id, connector_documentation: '' });
   return { task, plan, usage };
 }
 
