@@ -806,17 +806,19 @@ async function fetchOfficialDocPage(
 export async function fetchConnectorDocsPage(
   docsUrl: string,
   pathOrUrl: string,
+  allowedOrigins: string[] = [],
 ): Promise<string> {
   try {
     const root = new URL(docsUrl);
     const target = new URL(pathOrUrl, root);
+    const trustedOrigins = new Set([root.origin, ...allowedOrigins]);
     if (
       root.protocol !== "https:" || target.protocol !== "https:" ||
-      target.origin !== root.origin
+      !trustedOrigins.has(target.origin)
     ) {
       return "Documentation read blocked: use an HTTPS page on the provider's official documentation origin.";
     }
-    const page = await fetchOfficialDocPage(target.toString(), root.origin, 0, 12000);
+    const page = await fetchOfficialDocPage(target.toString(), target.origin, 0, 12000);
     if (!page.text) {
       return "The official documentation page could not be retrieved. Check the path and try another page from the documentation index.";
     }
