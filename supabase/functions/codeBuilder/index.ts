@@ -3973,7 +3973,7 @@ async function fetchDesignSources(request, framework = "", limit = 1) {
       if (raw.length > 18e4) continue;
       const registry = JSON.parse(raw);
       const registryLicense = String(registry.license || item.license || "").toLowerCase();
-      if (!registryLicense.startsWith("mit")) continue;
+      if (registryLicense !== "mit" && registryLicense !== "mit license") continue;
       const files = Array.isArray(registry.files) ? registry.files : [];
       const source = files.filter((file) => typeof file.content === "string" && file.content.trim()).slice(0, 1).map((file) => "--- " + String(file.path || item.slug) + " ---\n" + file.content.slice(0, 3200)).join("\n\n").slice(0, 3600);
       if (!source) continue;
