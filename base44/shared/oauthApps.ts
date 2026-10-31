@@ -24,8 +24,15 @@ function toClient(key: string, rec: any) {
 export async function resolveClient(base44: any, key: string, metadata: any) {
   const issuer = metadata.issuer || '';
   const stored = await getStoredApp(base44, key);
-  if (stored && (stored.source === 'manual' || !stored.issuer || stored.issuer === issuer)) {
-    return { client: toClient(key, stored), dcrError: '' };
+  if (stored) {
+    const sameIssuer = !stored.issuer || stored.issuer === issuer;
+    // DCR clients are bound to the redirect URI used at registration. Reuse only
+    // clients registered for the current Hudby callback; legacy Base44 clients
+    // must be replaced with a fresh provider registration.
+    const sameRedirect = stored.source !== 'dcr' || stored.redirect_uri === REDIRECT_URI;
+    if (stored.source === 'manual' || (sameIssuer && sameRedirect)) {
+      return { client: toClient(key, stored), dcrError: '' };
+    }
   }
   let dcrError = '';
   if (metadata.registration_endpoint) {
@@ -38,6 +45,7 @@ export async function resolveClient(base44: any, key: string, metadata: any) {
         token_auth_method: reg.token_endpoint_auth_method,
         issuer,
         source: 'dcr',
+        redirect_uri: REDIRECT_URI,
         registered_at: new Date().toISOString(),
       };
       if (stored) await base44.asServiceRole.entities.OAuthApp.update(stored.id, rec);
