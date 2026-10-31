@@ -67,13 +67,29 @@ jobs:
 
       - name: Commit generated function to feature branch
         run: |
-          if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts; then
-            echo "Generated function and npm lockfile are already current."
-            exit 0
-          fi
-          git diff --check
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json supabase/functions/codeBuilder/index.ts
-          git commit -m "Validate app build and rebuild Code Builder function"
-          git push origin HEAD:feature/app-builder-reliability
+          git config user.email "41898282+users.noreply.github.com"
+          for attempt in 1 2 3; do
+            # Another workflow run may have updated the generated bundle while this one built.
+            # Reset to the latest source branch and regenerate instead of force-pushing stale output.
+            git fetch origin feature/app-builder-reliability
+            git reset --hard origin/feature/app-builder-reliability
+            node scripts/build-codebuilder.mjs
+            git diff --check
+            cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
+            cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
+            node --check /tmp/codebuilder-check/index.mjs
+            (cd /tmp/codebuilder-check && deno cache index.ts)
+            if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts; then
+              echo "Generated function and npm lockfile are already current."
+              exit 0
+            fi
+            git add package-lock.json supabase/functions/codeBuilder/index.ts
+            git commit -m "Validate app build and rebuild Code Builder function"
+            if git push origin HEAD:feature/app-builder-reliability; then
+              exit 0
+            fi
+            echo "Branch moved during push; rebuilding against latest source (attempt $attempt/3)."
+          done
+          echo "Could not publish generated bundle after 3 attempts."
+          exit 1
