@@ -201,6 +201,12 @@
     "hosting_connection_id": {
       "type": "string"
     },
+    "active_connectors": {
+      "type": "array",
+      "description": "Connector connection IDs selected or automatically resolved for this project",
+      "items": { "type": "string" },
+      "default": []
+    },
     "architecture": {
       "type": "object",
       "description": "Persistent project intelligence \u2014 framework, languages, packages, routes, components, APIs, data models, build config",
