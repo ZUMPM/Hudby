@@ -28,7 +28,7 @@ const QUALITY_RULES = `Quality bar — non-negotiable:
 export function planPrompt(message: string, connectorContext = '', framework = '') {
   const designContext = getDesignContext(message, framework || 'React + Vite + Tailwind', 12);
   return `You plan a website or web app that will be deployed automatically from GitHub.
-${connectorContext ? `${connectorContext}\n` : ''}${designContext}\nRequest: "${message}"
+${connectorContext ? `${connectorContext}\n` : ''}${designContext}\n${APP_BUILDER_RULES}\nRequest: "${message}"
 
 If this is not a build request (greeting, question, or chat), reply with JSON {"is_build_request": false, "reply": "short friendly answer that asks what to build"}.
 
@@ -46,7 +46,7 @@ export function taskPlanPrompt(project: any, paths: string[], message: string, h
   const designContext = getDesignContext(message, project.framework, 12);
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\nFiles in the repo: ${paths.join(', ') || 'none'}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\n${APP_BUILDER_RULES}\nFiles in the repo: ${paths.join(', ') || 'none'}
 ${history ? `Project conversation context:\n${history}\n` : ''}User: "${message}"
 
 If the user only asks a question or chats (no code change needed), reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
@@ -87,7 +87,7 @@ Request: "${instruction}"
 This file: ${target.summary || '-'}
 ${others ? `Other files in this change:\n${others}\n` : ''}All project files: ${allPaths.join(', ')}
 ${ctx ? `\nAlready written in this change:\n${ctx}\n` : ''}${current !== null ? `\nCurrent ${target.path}:\n${current}\n` : ''}
-${QUALITY_RULES}
+${QUALITY_RULES}\n${APP_BUILDER_RULES}
 Anti-regression: if modifying an existing file, keep ALL working code and change only what the request requires. Match names and imports with the other files exactly.
 ${botSuffix ? `\n\n${botSuffix}` : ''}
 Output only the complete file content, no markdown fences, no commentary.`;
@@ -117,7 +117,7 @@ Files to write (create or replace):
 ${fileList}
 All project files: ${allPaths.join(', ')}
 ${current}
-${QUALITY_RULES}
+${QUALITY_RULES}\n${APP_BUILDER_RULES}
 
 File rules:
 - React apps: include package.json with all dependencies and pinned versions, index.html, vite.config.js (with @vitejs/plugin-react), tailwind.config.js (content scans ./index.html and ./src/**/*), postcss.config.js (tailwindcss + autoprefixer), src/main.jsx, src/index.css (with @tailwind base/components/utilities), and every component/page used.
