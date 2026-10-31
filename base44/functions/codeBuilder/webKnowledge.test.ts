@@ -96,7 +96,7 @@ Deno.test("knowledge catalog is bounded and links public documentation", () => {
   }
 });
 
-Deno.test("connector documentation retrieval follows only relevant same-origin pages", async () => {
+Deno.test("connector documentation retrieval follows relevant same-origin and curated official pages", async () => {
   const originalFetch = globalThis.fetch;
   const requested: string[] = [];
   try {
