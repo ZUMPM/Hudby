@@ -161,9 +161,9 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
     }
     // Redact common credential formats before build output is sent to the AI.
     const safeLogs = rawLogs
-      .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+/gi, "Bearer [REDACTED]")
-      .replace(/((?:api[_-]?key|secret|token|password|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
-      .replace(/\\beyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, "[REDACTED_JWT]")
+      .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]")
+      .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+      .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
       .slice(0, 6000);
     const repairMessage = `The previous deployment failed. Diagnose the real build failure and make the smallest safe fix. Preserve the existing app, database schema, integrations, design system and working behaviour. Do not remove functionality to make the build pass.
 
