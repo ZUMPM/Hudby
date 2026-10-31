@@ -303,6 +303,8 @@ async function entry_default(req) {
     if (existing?.checkout_url) {
       return Response.json({
         checkout_url: existing.checkout_url,
+        checkout_session_id: existing.provider_order_id,
+        plan_id: existing.metadata?.plan_id || null,
         payment_id: existing.id,
         amount_cents: amountCents,
         credit_cents: creditCents,
@@ -386,6 +388,7 @@ async function entry_default(req) {
     });
     return Response.json({
       checkout_url: checkoutUrl,
+      checkout_session_id: checkoutConfig.id,
       payment_id: payment.id,
       amount_cents: amountCents,
       credit_cents: creditCents,
