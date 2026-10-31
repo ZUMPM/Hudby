@@ -1,5 +1,6 @@
 name: Rebuild Code Builder Edge Function
 
+# Keep the feature-branch bundle/build check as the release gate for App Builder changes.
 on:
   push:
     branches:
