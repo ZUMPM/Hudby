@@ -58,3 +58,29 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
     globalThis.fetch = originalFetch;
   }
 });
+
+Deno.test("connector documentation retrieval supports official Markdown docs", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://md.example.com/llms.txt") {
+        return new Response("# API docs\\n[Payments reference](/api/payments)", {
+          status: 200, headers: { "content-type": "text/markdown" }
+        });
+      }
+      if (url === "https://md.example.com/api/payments") {
+        return new Response("# Payments API\\nVerify signed webhooks before granting access.", {
+          status: 200, headers: { "content-type": "text/markdown" }
+        });
+      }
+      throw new Error("Unexpected Markdown documentation request: " + url);
+    };
+    const docs = await fetchConnectorDocsContext([{ name: "Markdown API", docs_url: "https://md.example.com/llms.txt" }], "payment webhook");
+    if (!docs.includes("Payments API") || !docs.includes("Verify signed webhooks")) {
+      throw new Error("Expected Markdown documentation pages to be retrieved and included.");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
