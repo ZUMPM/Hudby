@@ -3951,10 +3951,10 @@ function getDesignContext(request, framework = "", limit = 12) {
   });
   return "Design reference shortlist (selected from " + DESIGN_COMPONENTS.length + " catalogued component references):\n" + refs.join("\n") + "\n\nUse only components that genuinely improve this product. Inspect linked documentation/registry before copying implementation details when network/reference tools are available. Velora components are MIT and target React 19 + Tailwind CSS 4 + shadcn; adapt carefully rather than upgrading an existing Tailwind v3 project blindly. React Bits is MIT + Commons Clause: treat it as a design reference unless its commercial redistribution terms are confirmed compatible; do not copy its source into customer projects by default. Prefer lightweight CSS/React implementations, shared design tokens, genuinely distinct page layouts, reduced-motion support, keyboard access, semantic HTML, responsive layouts and bundle performance. Do not stack effects indiscriminately.";
 }
-async function fetchDesignSources(request, framework = "", limit = 2) {
-  const targetStack = String(framework || "the existing project stack");
+async function fetchDesignSources(request, framework = "", limit = 1) {
+  if (!/react|vite|next/i.test(framework)) return "";
   const query = String(request || "").toLowerCase();
-  const candidates = DESIGN_COMPONENTS.filter((item) => item.source === "velora").map((item) => {
+  const candidates = DESIGN_COMPONENTS.filter((item) => item.source === "velora" && item.license === "MIT").map((item) => {
     const name = item.name.toLowerCase();
     const description = item.description.toLowerCase();
     let score = PRIORITY.includes(name) ? 2 : 0;
@@ -3964,25 +3964,25 @@ async function fetchDesignSources(request, framework = "", limit = 2) {
     }
     return { item, score };
   }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score || a.item.number - b.item.number).slice(0, Math.max(1, Math.min(1, limit)));
-  const results = await Promise.all(candidates.map(async ({ item }) => {
+  for (const { item } of candidates) {
     try {
       const url = "https://velora.colorlib.com/r/" + item.slug + ".json";
       const response = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { Accept: "application/json" } });
-      if (!response.ok) return "";
+      if (!response.ok) continue;
       const raw = await response.text();
-      if (raw.length > 18e4) return "";
+      if (raw.length > 18e4) continue;
       const registry = JSON.parse(raw);
+      const registryLicense = String(registry.license || item.license || "").toLowerCase();
+      if (!registryLicense.startsWith("mit")) continue;
       const files = Array.isArray(registry.files) ? registry.files : [];
-      const source = files.filter((file) => typeof file.content === "string" && file.content.trim()).slice(0, 1).map((file) => "--- " + String(file.path || item.slug) + " ---\\n" + file.content.slice(0, 6500)).join("\\n\\n").slice(0, 7e3);
-      if (!source) return "";
+      const source = files.filter((file) => typeof file.content === "string" && file.content.trim()).slice(0, 1).map((file) => "--- " + String(file.path || item.slug) + " ---\n" + file.content.slice(0, 3200)).join("\n\n").slice(0, 3600);
+      if (!source) continue;
       const dependencies = Array.isArray(registry.dependencies) ? registry.dependencies.join(", ") : "none listed";
-      return "### " + item.name + " (Velora, MIT)\\nDocs: " + item.url + "\\nRegistry dependencies: " + dependencies + "\\n" + source;
+      return "### " + item.name + " (Velora, MIT)\nDocs: " + item.url + "\nRegistry dependencies: " + dependencies + "\n" + source;
     } catch {
-      return "";
     }
-  }));
-  const sourceContext = results.filter(Boolean).join("\\n\\n").slice(0, 7e3);
-  return sourceContext ? "Target stack: " + targetStack + ". Port the React component pattern to this stack without replacing its framework or upgrading major dependencies blindly.\\n\\n" + sourceContext : "";
+  }
+  return "";
 }
 
 // base44/functions/codeBuilder/prompts.ts
@@ -4774,6 +4774,9 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
       msgs.push({ role: "tool", tool_call_id: tc.id, content });
     }
   }
+  if (opts.throwOnLength && choice?.finish_reason === "length") {
+    throw new Error("The AI response was too long and got cut off. Try asking for a smaller piece.");
+  }
   return { content: choice?.message?.content || "", usage: total };
 }
 function parseJsonContent(text) {
@@ -5002,6 +5005,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       console.warn("[codeBuilder] Optional design reference fetch failed:", error?.message || error);
     }
   }
+  let designSourcePending = Boolean(designSources);
   for (const target of batch) {
     const current = await readFile(ghToken, project.repo_full_name, branch, target.path);
     const written = [...generatedByPath.values()].slice(-3);
@@ -5014,7 +5018,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       written,
       instruction: task.request,
       botSuffix,
-      designSources: /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
+      designSources: designSourcePending && /\.(jsx|tsx)$/i.test(target.path) ? designSources : "",
       connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : ""
     });
     const generateFile = async (filePrompt, maxTokens) => {
@@ -5024,7 +5028,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", context) }],
-          { tools: { dsTools, toolMap }, model, maxTokens }
+          { tools: { dsTools, toolMap }, model, maxTokens, throwOnLength: true }
         );
       }
       return await callDeepSeek(filePrompt, { model, maxTokens, base44, userId: task.user_id });
@@ -5055,6 +5059,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       throw new Error("The AI response for " + target.path + " looks incomplete. Previous completed files are saved; click Continue to retry this file.");
     }
     generatedByPath.set(target.path, { path: target.path, content });
+    if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     generatedNow.push(target.path);
     usage = {
       cache_miss_tokens: usage.cache_miss_tokens + (fileUsage?.cache_miss_tokens || 0),
