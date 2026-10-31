@@ -114,6 +114,12 @@
       "items": { "type": "string" },
       "default": []
     },
+    "approved_connectors": {
+      "type": "array",
+      "description": "Connector connection IDs explicitly enabled by the user for this project; only these receive project-scoped non-destructive tool permission.",
+      "items": { "type": "string" },
+      "default": []
+    },
     "design_references": {
       "type": "string",
       "description": "Small set of MIT component source references fetched once for this task and reused across file generation."
