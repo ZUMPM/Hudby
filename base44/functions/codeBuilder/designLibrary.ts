@@ -3190,7 +3190,7 @@ export function getDesignContext(request:string, framework="", limit=12) {
 // Fetch a tiny, license-safe source sample from the MIT-licensed Velora registry.
 // Network failures are non-fatal: the prompt still receives the full documentation shortlist.
 export async function fetchDesignSources(request: string, framework = "", limit = 2): Promise<string> {
-  if (!/react|vite|next/i.test(framework)) return "";
+  const targetStack = String(framework || "the existing project stack");
   const query = String(request || "").toLowerCase();
   const candidates = DESIGN_COMPONENTS
     .filter((item) => item.source === "velora")
@@ -3230,5 +3230,5 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       return "";
     }
   }));
-  return results.filter(Boolean).join("\\n\\n").slice(0, 7000);
+  const sourceContext = results.filter(Boolean).join("\\n\\n").slice(0, 7000);\n  return sourceContext ? "Target stack: " + targetStack + ". Port the React component pattern to this stack without replacing its framework or upgrading major dependencies blindly.\\n\\n" + sourceContext : "";
 }
