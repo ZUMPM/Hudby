@@ -266,6 +266,9 @@ export function getWebKnowledgeContext(request: string, framework = "", limit = 
     if (entry.id === "visual-design") score += 2;
     if (entry.id === "interface-quality") score += 1;
     if (entry.id === "surface-modes") score += 1;
+    if (entry.id === "motion" && /animation|animated|motion|transition|scroll|microinteraction|3d|webgl/i.test(text)) score += 4;
+    if (entry.id === "responsive-performance" && /responsive|mobile|performance|core web vitals/i.test(text)) score += 3;
+    if (entry.id === "accessibility" && /accessibility|accessible|keyboard|contrast|reduced motion|wcag/i.test(text)) score += 3;
     if (entry.id === "deno-quality" && /deno|edge|serverless|test|ci/i.test(framework + " " + text)) score += 4;
     return { entry, score };
   }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id)).slice(0, Math.max(1, Math.min(6, limit)));
