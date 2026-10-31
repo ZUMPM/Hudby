@@ -1,30 +1,67 @@
-import { getWebKnowledgeContext, getKnowledgeCatalog, fetchConnectorDocsContext } from "./webKnowledge.ts";
+import {
+  fetchConnectorDocsContext,
+  getKnowledgeCatalog,
+  getWebKnowledgeContext,
+} from "./webKnowledge.ts";
 
 Deno.test("engineering knowledge retrieval selects relevant Web3 guidance", () => {
-  const context = getWebKnowledgeContext("Build a Web3 DeFi dashboard with wallet connect, token balances and transactions", "React + Vite", 4);
-  if (!context.includes("### web3") || !context.includes("wagmi.sh") || !context.includes("private key")) {
-    throw new Error("Expected Web3 implementation and wallet security guidance.");
+  const context = getWebKnowledgeContext(
+    "Build a Web3 DeFi dashboard with wallet connect, token balances and transactions",
+    "React + Vite",
+    4,
+  );
+  if (
+    !context.includes("### web3") || !context.includes("wagmi.sh") ||
+    !context.includes("private key")
+  ) {
+    throw new Error(
+      "Expected Web3 implementation and wallet security guidance.",
+    );
   }
 });
 
 Deno.test("engineering knowledge retrieval includes reduced-motion and responsive guidance", () => {
-  const context = getWebKnowledgeContext("Create a highly animated responsive mobile landing page", "React + Vite", 4);
-  if (!context.includes("### motion") || !context.includes("prefers-reduced-motion") || !context.includes("mobile-first")) {
-    throw new Error("Expected animation accessibility and responsive design guidance.");
+  const context = getWebKnowledgeContext(
+    "Create a highly animated responsive mobile landing page",
+    "React + Vite",
+    4,
+  );
+  if (
+    !context.includes("### motion") ||
+    !context.includes("prefers-reduced-motion") ||
+    !context.includes("mobile-first")
+  ) {
+    throw new Error(
+      "Expected animation accessibility and responsive design guidance.",
+    );
   }
 });
 
 Deno.test("payment guidance includes server verification and webhook safety", () => {
-  const context = getWebKnowledgeContext("Add Stripe subscriptions, checkout and webhook fulfillment", "React + Vite", 4);
-  if (!context.includes("### payments") || !context.includes("signed webhooks") || !context.includes("Stripe webhooks")) {
+  const context = getWebKnowledgeContext(
+    "Add Stripe subscriptions, checkout and webhook fulfillment",
+    "React + Vite",
+    4,
+  );
+  if (
+    !context.includes("### payments") || !context.includes("signed webhooks") ||
+    !context.includes("Stripe webhooks")
+  ) {
     throw new Error("Expected secure payment and webhook guidance.");
   }
 });
 
 Deno.test("knowledge catalog is bounded and links public documentation", () => {
   const catalog = getKnowledgeCatalog();
-  if (catalog.length < 8 || catalog.some((entry) => !entry.sources.length || entry.sources.some((source) => !source.url.startsWith("https://")))) {
-    throw new Error("Knowledge entries must have public HTTPS documentation sources.");
+  if (
+    catalog.length < 8 || catalog.some((entry) =>
+      !entry.sources.length ||
+      entry.sources.some((source) => !source.url.startsWith("https://"))
+    )
+  ) {
+    throw new Error(
+      "Knowledge entries must have public HTTPS documentation sources.",
+    );
   }
 });
 
@@ -37,29 +74,48 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
       const url = String(input);
       requested.push(url);
       if (url === "https://docs.example.com/start") {
-        return new Response('<html><body><h1>API docs</h1><a href="/guides/payments">Payments guide</a><a href="https://attacker.example/steal">External</a></body></html>', {
-          status: 200, headers: { "content-type": "text/html" }
-        });
+        return new Response(
+          '<html><body><h1>API docs</h1><a href="/guides/payments">Payments guide</a><a href="https://attacker.example/steal">External</a></body></html>',
+          {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          },
+        );
       }
       if (url === "https://docs.example.com/llms.txt") {
-        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+        return new Response("Not found", {
+          status: 404,
+          headers: { "content-type": "text/plain" },
+        });
       }
       if (url === "https://docs.example.com/llms-full.txt") {
-        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+        return new Response("Not found", {
+          status: 404,
+          headers: { "content-type": "text/plain" },
+        });
       }
       if (url === "https://docs.example.com/guides/payments") {
-        return new Response('<html><body><h1>Payment API</h1><p>Use signed webhooks and verify event signatures.</p></body></html>', {
-          status: 200, headers: { "content-type": "text/html" }
-        });
+        return new Response(
+          "<html><body><h1>Payment API</h1><p>Use signed webhooks and verify event signatures.</p></body></html>",
+          {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          },
+        );
       }
       throw new Error("Unexpected documentation host or page: " + url);
     };
-    const docs = await fetchConnectorDocsContext([{ name: "Example", docs_url: "https://docs.example.com/start" }], "add payments webhook integration");
+    const docs = await fetchConnectorDocsContext([{
+      name: "Example",
+      docs_url: "https://docs.example.com/start",
+    }], "add payments webhook integration");
     if (!docs.includes("Payment API") || !docs.includes("signed webhooks")) {
       throw new Error("Expected relevant provider documentation page content.");
     }
     if (requested.some((url) => url.includes("attacker.example"))) {
-      throw new Error("Documentation retrieval must never follow cross-origin links.");
+      throw new Error(
+        "Documentation retrieval must never follow cross-origin links.",
+      );
     }
   } finally {
     globalThis.fetch = originalFetch;
@@ -73,23 +129,41 @@ Deno.test("connector documentation retrieval supports official Markdown docs", a
       await Promise.resolve();
       const url = String(input);
       if (url === "https://md.example.com/llms.txt") {
-        return new Response("# API docs\\n[Payments reference](/api/payments)", {
-          status: 200, headers: { "content-type": "text/markdown" }
-        });
+        return new Response(
+          "# API docs\\n[Payments reference](/api/payments)",
+          {
+            status: 200,
+            headers: { "content-type": "text/markdown" },
+          },
+        );
       }
       if (url === "https://md.example.com/llms-full.txt") {
-        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+        return new Response("Not found", {
+          status: 404,
+          headers: { "content-type": "text/plain" },
+        });
       }
       if (url === "https://md.example.com/api/payments") {
-        return new Response("# Payments API\\nVerify signed webhooks before granting access.", {
-          status: 200, headers: { "content-type": "text/markdown" }
-        });
+        return new Response(
+          "# Payments API\\nVerify signed webhooks before granting access.",
+          {
+            status: 200,
+            headers: { "content-type": "text/markdown" },
+          },
+        );
       }
       throw new Error("Unexpected Markdown documentation request: " + url);
     };
-    const docs = await fetchConnectorDocsContext([{ name: "Markdown API", docs_url: "https://md.example.com/llms.txt" }], "payment webhook");
-    if (!docs.includes("Payments API") || !docs.includes("Verify signed webhooks")) {
-      throw new Error("Expected Markdown documentation pages to be retrieved and included.");
+    const docs = await fetchConnectorDocsContext([{
+      name: "Markdown API",
+      docs_url: "https://md.example.com/llms.txt",
+    }], "payment webhook");
+    if (
+      !docs.includes("Payments API") || !docs.includes("Verify signed webhooks")
+    ) {
+      throw new Error(
+        "Expected Markdown documentation pages to be retrieved and included.",
+      );
     }
   } finally {
     globalThis.fetch = originalFetch;

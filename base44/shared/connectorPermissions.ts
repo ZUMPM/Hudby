@@ -2,9 +2,15 @@
 // Explicit project selection grants ordinary read/create/update actions only.
 // Destructive operations require a separate explicit permission in connector settings.
 
-export function isProjectAutoApprovedTool(tool: { name?: string; annotations?: Record<string, unknown> } | null | undefined): boolean {
+export function isProjectAutoApprovedTool(
+  tool:
+    | { name?: string; annotations?: Record<string, unknown> }
+    | null
+    | undefined,
+): boolean {
   if (!tool) return false;
   if (tool.annotations?.destructiveHint === true) return false;
   const name = String(tool.name || "");
-  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate)(?=$|[^a-z])/i.test(name);
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate)(?=$|[^a-z])/i
+    .test(name);
 }
