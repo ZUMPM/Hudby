@@ -250,12 +250,14 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
 
   // Generate one complete file per model call. Checkpoint each successful file before
   // starting the next so output-limit errors never throw away already finished work.
+  // Inject the live MIT sample into only the first React component file to limit token cost.
+  let designSourcePending = Boolean(designSources);
   for (const target of batch) {
     const current = await readFile(ghToken, project.repo_full_name, branch, target.path);
     const written = [...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project, target, targets, allPaths, current, written,
-      instruction: task.request, botSuffix, designSources: /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : '', connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
+      instruction: task.request, botSuffix, designSources: designSourcePending && /\.(jsx|tsx)$/i.test(target.path) ? designSources : '', connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
     });
     const generateFile = async (filePrompt: string, maxTokens: number) => {
       if (activeConnectors?.length) {
@@ -296,6 +298,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     }
 
     generatedByPath.set(target.path, { path: target.path, content });
+    if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     generatedNow.push(target.path);
     usage = {
       cache_miss_tokens: usage.cache_miss_tokens + (fileUsage?.cache_miss_tokens || 0),
