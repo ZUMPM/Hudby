@@ -370,33 +370,9 @@ export default async function (req: Request): Promise<Response> {
         }
       }
 
-      // 4b. Ensure a 50% rev_share override exists for every product (per-product rate).
-      // The global override above covers all products account-wide, but we also set
-      // an explicit per-product override so both the global and normal rates are 50%.
-      try {
-        const productsList = await whopGet('/products?per_page=100', apiKey);
-        const products = asArray(productsList);
-        for (const product of products) {
-          const hasProductFifty = overrides.some(
-            (o: any) => o.override_type === "rev_share" && o.product_id === product.id && Number(o.commission_value) === 50,
-          );
-          if (!hasProductFifty) {
-            try {
-              const created = await whopPost(`/affiliates/${affiliate.id}/overrides`, apiKey, {
-                id: affiliate.id,
-                override_type: "rev_share",
-                commission_value: 50,
-                product_id: product.id,
-              });
-              overrides.push(created);
-            } catch (e: any) {
-              // If it already exists or the rate is locked, keep going.
-            }
-          }
-        }
-      } catch (e: any) {
-        // If the products endpoint is unavailable, the global override still covers all products.
-      }
+      // The account-wide 50% rev_share override above applies across products.
+      // Avoid per-product API fan-out here: it can turn portal login into dozens
+      // of sequential Whop requests and leave the affiliate page waiting.
 
       // 5. Read the admin-configured affiliate links.
       const base44 = createClientFromRequest(req);
