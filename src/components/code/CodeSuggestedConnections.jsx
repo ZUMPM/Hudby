@@ -30,6 +30,9 @@ export default function CodeSuggestedConnections({ project, connections = [], se
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={panelId}
         disabled={disabled}
         className="hudby-surface-2 hudby-border hudby-text flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)] disabled:opacity-50"
         title="Connect databases, backend services, payments and automations to this project"
@@ -53,7 +56,11 @@ export default function CodeSuggestedConnections({ project, connections = [], se
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.98 }}
               transition={{ duration: 0.14 }}
-              id={panelId}\n              role="dialog"\n              aria-label="Suggested project integrations"\n              onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}\n              className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-[min(92vw,390px)] overflow-hidden rounded-xl border shadow-2xl"
+              id={panelId}
+              role="dialog"
+              aria-label="Suggested project integrations"
+              onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+              className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-[min(92vw,390px)] overflow-hidden rounded-xl border shadow-2xl"
             >
               <div className="hudby-border border-b px-3.5 py-3">
                 <div className="flex items-center gap-2">
@@ -62,7 +69,8 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                   </div>
                   <div className="min-w-0">
                     <p className="hudby-text-bright text-[12.5px] font-semibold">Connect your app's services</p>
-                    <p className="hudby-muted text-[10.5px]">For {project?.title || "this project"} · add more at any time.</p>\n                    <p className="hudby-muted mt-1 text-[10px] leading-relaxed">The builder can use these services on your next message to create or reuse resources and connect your app.</p>
+                    <p className="hudby-muted text-[10.5px]">For {project?.title || "this project"} · add more at any time.</p>
+                    <p className="hudby-muted mt-1 text-[10px] leading-relaxed">The builder can use these services on your next message to create or reuse resources and connect your app.</p>
                   </div>
                 </div>
               </div>
