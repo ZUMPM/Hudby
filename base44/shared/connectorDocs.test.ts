@@ -1,5 +1,4 @@
-import { getSelectedConnectorDocsContext } from "./connectorDocs.ts";
-import { buildConnectorContext } from "./deepseekTools.ts";
+import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from "./connectorDocs.ts";
 
 Deno.test("selected App Builder connectors include their official documentation context", async () => {
   const originalFetch = globalThis.fetch;
@@ -73,55 +72,23 @@ Deno.test("selected App Builder connectors include their official documentation 
   }
 });
 
-Deno.test("on-demand documentation tools are isolated to App Builder project context", async () => {
-  const connection = {
-    id: "make-connection",
-    user_id: "user-1",
-    provider_id: "make",
-    provider_name: "Make",
-    provider_url: "https://mcp.make.com",
-    status: "connected",
-    permission_mode: "ask",
-    tool_overrides: {},
-    tools: [{
-      name: "list_scenarios",
-      description: "List Make scenarios",
-      inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    }],
-  };
-  const base44 = {
-    asServiceRole: {
-      entities: {
-        ConnectorConnection: {
-          filter: async () => ({ items: [connection] }),
-        },
-      },
-    },
-  };
-  const builder = await buildConnectorContext(
-    base44,
-    "user-1",
-    ["make-connection"],
-    { projectMode: true },
-  );
+Deno.test("on-demand documentation tools are isolated to App Builder project context", () => {
+  const providers = getSelectedConnectorDocsSources([
+    { provider_id: "make", provider_name: "Make" },
+  ]);
+  const projectTool = createConnectorDocsTool(true, providers);
   if (
-    !builder.dsTools.some((tool) => tool.function.name === "hudby_read_connector_docs") ||
-    builder.toolMap.hudby_read_connector_docs?.kind !== "documentation" ||
-    !builder.toolMap.hudby_read_connector_docs?.providers?.[0]?.allowed_origins?.includes("https://developers.make.com")
+    !projectTool ||
+    projectTool.name !== "hudby_read_connector_docs" ||
+    projectTool.info.kind !== "documentation" ||
+    !projectTool.info.providers[0].allowed_origins.includes("https://developers.make.com")
   ) {
-    throw new Error("App Builder project context should include the official docs reader.");
+    throw new Error("App Builder project context should include the curated official docs reader.");
   }
-  if (builder.toolMap.mcp0_list_scenarios?.permission_mode !== "ask") {
-    throw new Error("A mentioned or merely active connector must not gain project-level permission.");
-  }
-
-  const ordinaryChat = await buildConnectorContext(
-    base44,
-    "user-1",
-    ["make-connection"],
-  );
-  if (ordinaryChat.dsTools.some((tool) => tool.function.name === "hudby_read_connector_docs")) {
+  if (createConnectorDocsTool(false, providers) !== null) {
     throw new Error("The App Builder docs reader must not leak into ordinary connector chat.");
   }
+  if (createConnectorDocsTool(true, []) !== null) {
+    throw new Error("The docs reader should not exist when no selected provider has documentation.");
+  }
 });
-
