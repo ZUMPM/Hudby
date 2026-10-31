@@ -120,7 +120,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       while (remaining > 0) {
         if (stopped()) return null;
         const r = await retryWithBackoff(() => codeBuilder("implement_all", {
-          project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
+          project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 2,
         }));
         (r.files || []).forEach((path) => log("progress", `✓ ${path}`, "file", path));
         remaining = Number(r.remaining || 0);
