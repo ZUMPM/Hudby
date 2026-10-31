@@ -98,6 +98,19 @@ export default function Code() {
     } catch { setConnections({}); }
   };
 
+  const refreshBuilderProject = async () => {
+    await loadConnections();
+    const projectId = activeProject?.id;
+    if (!projectId) return;
+    try {
+      const full = await base44.entities.CodeProject.get(projectId);
+      setActiveProject(full);
+      setPreviewUrl(full.deployment_url || null);
+      setDeployStatus(full.deploy_status || null);
+      setSelectedHosting(full.hosting_provider || "netlify");
+    } catch {}
+  };
+
   const loadProjects = async () => {
     setLoadingProjects(true);
     try {
@@ -491,7 +504,7 @@ export default function Code() {
             project={activeProject}
             connections={connections}
             onRevert={handleRevert}
-            onRefresh={loadConnections}
+            onRefresh={refreshBuilderProject}
             busy={busy}
           />
         )}
