@@ -309,7 +309,7 @@ export async function deepSeekWithTools(
           const args = JSON.parse(tc.function.arguments || "{}");
           const provider = info.providers.find((item: any) => item.id === args.provider_id);
           content = provider
-            ? await fetchConnectorDocsPage(provider.docs_url, String(args.path_or_url || ""))
+            ? await fetchConnectorDocsPage(provider.docs_url, String(args.path_or_url || ""), provider.allowed_origins || [])
             : "Error: That provider is not enabled for this project.";
         } catch {
           content = "Error: Invalid documentation request. Provide a selected provider_id and an official documentation path or URL.";
