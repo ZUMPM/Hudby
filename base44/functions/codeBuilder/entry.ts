@@ -475,6 +475,9 @@ export default async function(req) {
           if (stage === 'failure') {
             const msg = 'The Cloudflare build failed. Check the Cloudflare dashboard for build logs, then click Continue.';
             await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: d.id, error_message: msg });
+            if (project.current_task_id) {
+              await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });
+            }
             return Response.json({ status: 'failed', error: msg });
           }
           return Response.json({ status: 'building', state: stage });
@@ -500,6 +503,9 @@ export default async function(req) {
             ? `Netlify skipped the build, which usually means your Netlify account is out of build minutes. Check your Netlify plan, then click Continue. (Netlify: ${d.error_message || 'no details'})`
             : `The Netlify build failed: ${d.error_message || 'no details from Netlify'}`;
           await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: d.id, error_message: msg });
+          if (project.current_task_id) {
+            await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });
+          }
           return Response.json({ status: 'failed', error: msg });
         }
         return Response.json({ status: 'building', state });
