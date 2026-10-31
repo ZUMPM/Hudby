@@ -217,7 +217,7 @@ export default async function(req) {
         const { token: ghToken } = await githubAuth(base44, user.id);
         if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
 
-        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title);
+        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title, project.id);
         const siteUrl = site.ssl_url || site.url || '';
         await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl });
 
