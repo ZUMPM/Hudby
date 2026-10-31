@@ -143,6 +143,9 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       "Keep components focused and reusable, but do not abstract every small element. Separate domain logic, data access and presentation where it improves testability.",
       "For data-heavy products, use table semantics, sorting/filtering/pagination with explicit empty, loading, error and success states. Keep filters and important state in URLs when users need shareable views.",
       "Copy-in source libraries only after checking the exact component license, dependencies and peer versions. Preserve required notices. A free preview or free tier is not proof that all source is MIT or commercially unrestricted.",
+      "Use the components.build specification as a quality checklist for composability, accessibility, customization, performance and documentation; it is a specification, not a component package.",
+      "When the project is React and its existing stack fits, consult Once UI Core's MIT design tokens, component catalog and agent-oriented docs as an optional reference. Do not assume Once UI's separate free templates are MIT: Magic Portfolio, Magic Docs and Magic Bio are CC BY-NC and must not be copied into commercial customer projects.",
+      "Treat any design system as a reference, not a mandate. Do not replace an existing project's design system or add an entire UI framework solely to imitate a showcase; adapt the smallest useful pattern to the existing stack.",
     ],
     sources: [
       { label: "shadcn/ui", url: "https://ui.shadcn.com/docs", license: "MIT" },
@@ -157,6 +160,9 @@ const KNOWLEDGE: KnowledgeEntry[] = [
         license: "MIT",
       },
       { label: "React documentation", url: "https://react.dev/learn" },
+      { label: "components.build open component specification", url: "https://github.com/vercel/components.build", license: "MIT" },
+      { label: "Once UI Core design system and agent documentation", url: "https://docs.once-ui.com/", license: "MIT" },
+      { label: "Once UI Core source repository (MIT core only; templates have separate licenses)", url: "https://github.com/once-ui-system/core", license: "MIT" },
     ],
   },
   {
