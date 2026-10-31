@@ -90,9 +90,9 @@ jobs:
             cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
             node --check /tmp/codebuilder-check/index.mjs
             (cd /tmp/codebuilder-check && deno cache index.ts)
-            deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts
-            deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
-            deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
+            deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts
+            deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
+            deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
             if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts; then
               echo "Generated function and npm lockfile are already current."
               exit 0
