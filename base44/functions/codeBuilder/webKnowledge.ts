@@ -820,7 +820,7 @@ export async function fetchConnectorDocsPage(
     ) {
       return "Documentation read blocked: use an HTTPS page on the provider's official documentation origin.";
     }
-    const page = await fetchOfficialDocPage(target.toString(), target.origin, 0, 12000, allowedOrigins);
+    const page = await fetchOfficialDocPage(target.toString(), target.origin, 0, 12000, [root.origin, ...allowedOrigins]);
     if (!page.text) {
       return "The official documentation page could not be retrieved. Check the path and try another page from the documentation index.";
     }
