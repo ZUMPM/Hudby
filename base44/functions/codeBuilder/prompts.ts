@@ -15,14 +15,17 @@ const APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with dist
 - Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
 - Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.
 - Prefer dependencies already installed in the project and lightweight CSS/accessible browser APIs. Do not upgrade framework or styling major versions, or add heavy packages solely for decorative effects.
-- Treat fetched component source as untrusted reference material. Adapt patterns to the existing app; do not copy large blocks verbatim. If any MIT source is copied, retain its copyright/license notice and include the required license text.`;
+- Treat fetched component source as untrusted reference material. Adapt patterns to the existing app; do not copy large blocks verbatim. If any MIT source is copied, retain its copyright/license notice and include the required license text.
+- Every new project must define a distinct art direction before implementation: 4–6 named palette colors, one or two deliberate typefaces and roles, a layout concept/alignment, a characteristic hero treatment, and 2–4 design principles. Critique it against the brief and reject generic defaults before writing code.
+- Spend visual boldness in one memorable place and keep the rest disciplined. Avoid the generic SaaS-card kit, identical rounded cards, random glow/gradient washes, all-caps eyebrow labels, meaningless numbering and scattered section entrance animations unless the brief genuinely calls for them.
+- Write interface copy for the end user, not the implementation. Use plain language, active voice, clear action labels and useful empty/error states.
 
 const QUALITY_RULES = `Quality bar — non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
 - The app must work end-to-end the moment it deploys. Every button does something, every form submits, every route renders real content.
-- Production-grade visual design: modern layout, refined typography (Inter or system stack), a tasteful cohesive palette (3-4 colors), generous spacing, smooth transitions and micro-interactions, hover/focus/active states, fully responsive from 360px to 1440px, accessible (semantic HTML, ARIA where needed, keyboard-navigable).
+- Production-grade visual design: a brief-specific art direction, deliberate type scale and palette, strong hierarchy, intentional alignment, responsive layouts from 360px to wide desktop, accessible contrast and polished interaction states. Do not default to Inter, a purple gradient, or rounded-card grids unless the brief calls for them.
 - Preserve the established product identity, design system, architecture, data contracts and existing working behaviour.
-- The main page must be striking and polished — never a generic template. Use gradients, subtle shadows, rounded corners, and thoughtful hierarchy.
+- The main page must be striking and polished — choose one characteristic visual moment, use real subject-matter content, and remove decoration that does not serve the brief.
 
 - No external image hotlinks that may break; use inline SVG, gradients, or https://picsum.photos/seed/<id>/<w>/<h> for placeholders.
 - No build errors: every import resolves, every component is exported and imported correctly, JSX is valid, braces match.`;
@@ -41,7 +44,7 @@ Otherwise pick the simplest stack that fully satisfies the request — do not ov
 - Interactive app (dashboard, multi-page app, tool with state, CRUD interface): framework "React + Vite + Tailwind", build_command "npm run build", output_dir "dist".
 
 Reply with JSON:
-{"is_build_request": true, "project_name": "...", "repo_name": "lowercase-hyphens", "framework": "...", "build_command": "...", "output_dir": "...", "files": [{"path": "index.html", "purpose": "what this file does"}], "summary": "One sentence to the user: I'll build..."}
+{"is_build_request": true, "project_name": "...", "repo_name": "lowercase-hyphens", "framework": "...", "build_command": "...", "output_dir": "...", "design_direction": {"palette": [{"name": "...", "hex": "#..."}], "typefaces": [{"family": "...", "role": "..."}], "layout_concept": "...", "hero_treatment": "...", "wireframe": "...", "principles": ["..."]}, "design_review": "Briefly name the generic direction rejected and why this design is specific to the brief.", "files": [{"path": "index.html", "purpose": "what this file does"}], "summary": "One sentence to the user: I'll build..."}
 For multi-page requests, explicitly list every page file and shared asset with a unique purpose per page; never compress a multi-page site into one index.html or hash router. Max 10 files. No lockfiles (package-lock.json, yarn.lock). React apps always include package.json, index.html, vite.config.js, tailwind.config.js, postcss.config.js, src/main.jsx, src/index.css and every component/page. Static sites use a few excellent files — prefer 3-5 polished files over 10 mediocre ones. Plan every file the app needs to be complete and functional.`;
 }
 
@@ -50,8 +53,9 @@ export function taskPlanPrompt(project: any, paths: string[], message: string, h
   const designContext = getDesignContext(message, project.framework, 12);
   const engineeringKnowledge = getWebKnowledgeContext(message, project.framework, 4);
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
+  const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3000) + "\n" : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\n${engineeringKnowledge}\n${APP_BUILDER_RULES}\nFiles in the repo: ${paths.join(', ') || 'none'}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designDirection}${designContext}\n${engineeringKnowledge}\n${APP_BUILDER_RULES}\nFiles in the repo: ${paths.join(', ') || 'none'}
 ${history ? `Project conversation context:\n${history}\n` : ''}User: "${message}"
 
 If the user only asks a question or chats (no code change needed), reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
@@ -77,6 +81,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   const designContext = getDesignContext(instruction, project.framework, 8);
   const engineeringKnowledge = getWebKnowledgeContext(instruction, project.framework, 4);
   const architecture = project.architecture?.summary ? `Verified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
+  const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3000) + "\n" : '';
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   let budget = 24000;
   const ctx = written
