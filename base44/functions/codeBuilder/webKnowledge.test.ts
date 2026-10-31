@@ -214,6 +214,12 @@ Deno.test("on-demand connector docs reader follows official pages and blocks cro
           { status: 200, headers: { "content-type": "text/html" } },
         );
       }
+      if (url === "https://developers.make.com/mcp-server") {
+        return new Response(
+          "<html><body><h1>Make MCP reference</h1><p>Configure scenarios and tools.</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
       throw new Error("Unexpected docs request: " + url);
     };
     const page = await fetchConnectorDocsPage(
@@ -226,6 +232,14 @@ Deno.test("on-demand connector docs reader follows official pages and blocks cro
       !page.includes("https://docs.example.com/reference/policies")
     ) {
       throw new Error("Expected the full official docs page and its same-origin links.");
+    }
+    const crossOriginOfficial = await fetchConnectorDocsPage(
+      "https://www.make.com/en/mcp",
+      "https://developers.make.com/mcp-server",
+      ["https://developers.make.com"],
+    );
+    if (!crossOriginOfficial.includes("Make MCP reference")) {
+      throw new Error("Curated official documentation subdomains should be readable.");
     }
     const blocked = await fetchConnectorDocsPage(
       "https://docs.example.com/start",
