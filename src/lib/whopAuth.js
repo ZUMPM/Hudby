@@ -52,6 +52,9 @@ export async function clearTokens() {
 
 // Returns a valid access token, refreshing server-side if needed. Returns null if the user must re-auth.
 export async function getValidAccessToken() {
+  // Reuse the token returned by the OAuth callback for this page session.
+  // The backend still owns refresh tokens and persists the session securely.
+  if (memoryAccessToken) return memoryAccessToken;
   try {
     const res = await base44.functions.invoke("affiliatePortal", { action: "get_token" });
     if (res.data?.error || !res.data?.access_token) return null;
