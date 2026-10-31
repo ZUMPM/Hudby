@@ -270,6 +270,10 @@ async function entry_default(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    // The signed-in Supabase Auth email is required for every Whop checkout.
+    if (typeof user.email !== "string" || !user.email.trim()) {
+      return Response.json({ error: "Your Hudby account must have a verified email before checkout." }, { status: 400 });
+    }
     try {
       await checkRpm(base44, user.id);
     } catch (e) {
@@ -371,7 +375,8 @@ async function entry_default(req) {
       amount_cents: amountCents,
       credit_cents: creditCents,
       frequency,
-      plan_id: planId
+      plan_id: planId,
+      customer_email: user.email
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
