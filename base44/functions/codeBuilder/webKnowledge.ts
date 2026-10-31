@@ -330,15 +330,19 @@ export async function fetchConnectorDocsContext(providers: { name: string; docs_
       if (root.protocol !== "https:") return "";
       const first = await fetchOfficialDocPage(root.toString(), root.origin);
       if (!first.text) return "";
-      const candidates = first.links.map((url) => {
+      const llms = root.pathname.endsWith("/llms.txt")
+        ? { text: "", links: [] as string[] }
+        : await fetchOfficialDocPage(new URL("/llms.txt", root).toString(), root.origin);
+      const discoveredLinks = [...new Set([...first.links, ...llms.links])];
+      const candidates = discoveredLinks.map((url) => {
         const lower = url.toLowerCase();
         let score = /docs|api|guide|reference|developer|quickstart|getting-started/.test(lower) ? 2 : 0;
         for (const term of terms) if (lower.includes(term)) score += 4;
         return { url, score };
       }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 2);
       const pages = await Promise.all(candidates.map((item) => fetchOfficialDocPage(item.url, root.origin)));
-      const text = [first.text, ...pages.map((page) => page.text).filter(Boolean)].join("\n\n").slice(0, 9500);
-      const discovered = first.links.filter((url) => /docs|api|guide|reference|developer|quickstart/i.test(url)).slice(0, 16);
+      const text = [first.text, llms.text, ...pages.map((page) => page.text).filter(Boolean)].filter(Boolean).join("\n\n").slice(0, 9500);
+      const discovered = discoveredLinks.filter((url) => /docs|api|guide|reference|developer|quickstart/i.test(url)).slice(0, 16);
       return "### " + provider.name + " official documentation (retrieved from " + root.origin + ")\nDocs index: " + root.toString() +
         "\nRelevant pages: " + discovered.join(", ") + "\n" + text;
     } catch { return ""; }
