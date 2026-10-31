@@ -75,7 +75,11 @@ Deno.test("selected App Builder connectors include their official documentation 
 Deno.test("on-demand documentation tools are isolated to App Builder project context", () => {
   const providers = getSelectedConnectorDocsSources([
     { provider_id: "make", provider_name: "Make" },
+    { provider_id: "make", provider_name: "Make secondary account" },
   ]);
+  if (providers.length !== 1) {
+    throw new Error("Documentation sources should be deduplicated per provider.");
+  }
   const projectTool = createConnectorDocsTool(true, providers);
   if (
     !projectTool ||
