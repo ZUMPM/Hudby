@@ -275,7 +275,8 @@ export default function Code() {
 
   const toggleBuilderConnector = async (connection) => {
     if (!connection?.id || !activeProject?.id) return;
-    const next = new Set(builderConnectors);
+    const previous = new Set(builderConnectors);
+    const next = new Set(previous);
     if (next.has(connection.id)) next.delete(connection.id);
     else next.add(connection.id);
     setBuilderConnectors(next);
@@ -284,6 +285,8 @@ export default function Code() {
     try {
       await base44.entities.CodeProject.update(activeProject.id, { active_connectors: ids });
     } catch (error) {
+      setBuilderConnectors(previous);
+      setActiveProject((current) => current ? { ...current, active_connectors: [...previous] } : current);
       console.warn("[codeBuilder] Could not save project integrations:", error?.message || error);
     }
   };
