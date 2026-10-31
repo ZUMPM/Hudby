@@ -84,8 +84,8 @@ export default function Billing() {
     setCheckoutError("Your payment was submitted. We are still waiting for Whop to confirm it. Your credits will appear automatically once confirmed.");
   }
 
-  // Whop's embed callback returns a receipt ID, not the payment ID used by our webhook.
-  // Confirm against the credited wallet balance instead of assuming those IDs match.
+  // The Elements completion event only starts confirmation; the webhook remains
+  // authoritative and the wallet balance confirms that credits were actually applied.
   async function handleWhopComplete() {
     await confirmCheckoutPayment();
   }
@@ -118,7 +118,10 @@ export default function Billing() {
     try {
       const res = await base44.functions.invoke("createCheckout", { amount: amountNum, frequency });
       const data = res.data;
-      const accountEmail = data?.customer_email;
+      if (!data?.checkout_url) {
+        throw new Error(data?.error || "Failed to create checkout session");
+      }
+      const accountEmail = data.customer_email;
       if (!accountEmail || accountEmail !== user?.email) {
         throw new Error("We could not verify your Hudby account email. Please refresh your session and try again.");
       }
@@ -135,8 +138,6 @@ export default function Billing() {
           creditCents: Number(data.credit_cents || 0),
           startingBalance: Number(wallet?.balance || 0),
         });
-      } else {
-        setError(data?.error || "Failed to create checkout session");
       }
     } catch (err) {
       setError(err?.response?.data?.error || err.message || "Failed to create checkout");
