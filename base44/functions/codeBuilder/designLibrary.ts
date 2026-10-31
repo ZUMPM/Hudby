@@ -3185,3 +3185,50 @@ export function getDesignContext(request:string, framework="", limit=12) {
  const refs=selected.map(({item})=>{const registry=item.source==="velora"?"https://velora.colorlib.com/r/"+item.slug+".json":"https://reactbits.dev/r/{component-variant}.json (select the matching TS/CSS or TS/Tailwind variant from docs)";return "- "+item.name+" ["+item.source+" / "+item.category+"; license: "+item.license+"]: "+item.description+" Docs: "+item.url+" Registry: "+registry;});
  return "Design reference shortlist (selected from "+DESIGN_COMPONENTS.length+" catalogued component references):\n"+refs.join("\n")+"\n\nUse only components that genuinely improve this product. Inspect linked documentation/registry before copying implementation details when network/reference tools are available. Velora components are MIT and target React 19 + Tailwind CSS 4 + shadcn; adapt carefully rather than upgrading an existing Tailwind v3 project blindly. React Bits is MIT + Commons Clause: treat it as a design reference unless its commercial redistribution terms are confirmed compatible; do not copy its source into customer projects by default. Prefer lightweight CSS/React implementations, shared design tokens, genuinely distinct page layouts, reduced-motion support, keyboard access, semantic HTML, responsive layouts and bundle performance. Do not stack effects indiscriminately.";
 }
+
+
+// Fetch a tiny, license-safe source sample from the MIT-licensed Velora registry.
+// Network failures are non-fatal: the prompt still receives the full documentation shortlist.
+export async function fetchDesignSources(request: string, framework = "", limit = 2): Promise<string> {
+  if (!/react|vite|next/i.test(framework)) return "";
+  const query = String(request || "").toLowerCase();
+  const candidates = DESIGN_COMPONENTS
+    .filter((item) => item.source === "velora")
+    .map((item) => {
+      const name = item.name.toLowerCase();
+      const description = item.description.toLowerCase();
+      let score = PRIORITY.includes(name) ? 2 : 0;
+      for (const word of query.split(/[^a-z0-9]+/).filter((value) => value.length > 3)) {
+        if (name.includes(word)) score += 5;
+        else if (description.includes(word)) score += 1;
+      }
+      return { item, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.item.number - b.item.number)
+    .slice(0, Math.max(1, Math.min(2, limit)));
+
+  const results = await Promise.all(candidates.map(async ({ item }) => {
+    try {
+      const url = "https://velora.colorlib.com/r/" + item.slug + ".json";
+      const response = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { Accept: "application/json" } });
+      if (!response.ok) return "";
+      const raw = await response.text();
+      if (raw.length > 180000) return "";
+      const registry = JSON.parse(raw);
+      const files = Array.isArray(registry.files) ? registry.files : [];
+      const source = files
+        .filter((file: any) => typeof file.content === "string" && file.content.trim())
+        .slice(0, 2)
+        .map((file: any) => "--- " + String(file.path || item.slug) + " ---\\n" + file.content.slice(0, 6500))
+        .join("\\n\\n")
+        .slice(0, 12000);
+      if (!source) return "";
+      const dependencies = Array.isArray(registry.dependencies) ? registry.dependencies.join(", ") : "none listed";
+      return "### " + item.name + " (Velora, MIT)\\nDocs: " + item.url + "\\nRegistry dependencies: " + dependencies + "\\n" + source;
+    } catch {
+      return "";
+    }
+  }));
+  return results.filter(Boolean).join("\\n\\n").slice(0, 18000);
+}
