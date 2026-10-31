@@ -218,9 +218,10 @@ function htmlToText(html: string): string {
     .replace(/\\n{3,}/g, "\\n\\n").trim();
 }
 
-async function fetchOfficialDocPage(url: string, origin: string): Promise<{ text: string; links: string[] }> {
+async function fetchOfficialDocPage(url: string, origin: string, redirects = 0): Promise<{ text: string; links: string[] }> {
   try {
     const parsed = new URL(url);
+    if (redirects > 3) return { text: '', links: [] };
     if (parsed.protocol !== "https:" || parsed.origin !== origin) return { text: "", links: [] };
     const response = await fetch(parsed.toString(), {
       redirect: "manual",
@@ -232,7 +233,7 @@ async function fetchOfficialDocPage(url: string, origin: string): Promise<{ text
       if (!location) return { text: "", links: [] };
       const next = new URL(location, parsed);
       if (next.origin !== origin || next.protocol !== "https:") return { text: "", links: [] };
-      return await fetchOfficialDocPage(next.toString(), origin);
+      return await fetchOfficialDocPage(next.toString(), origin, redirects + 1);
     }
     if (!response.ok) return { text: "", links: [] };
     const type = response.headers.get("content-type") || "";
