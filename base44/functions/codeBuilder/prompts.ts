@@ -64,6 +64,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   written: { path: string; content: string }[];
   instruction: string;
   connectorContext?: string;
+  botSuffix?: string;
 }) {
   const designContext = getDesignContext(instruction, project.framework, 8);
   const architecture = project.architecture?.summary ? `Verified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
