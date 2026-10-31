@@ -513,22 +513,55 @@ const KNOWLEDGE: KnowledgeEntry[] = [
   },
   {
     id: "smart-contracts",
-    tags: ["solidity", "smart contract", "smart contracts", "contract", "contracts", "foundry", "hardhat", "erc20", "erc721", "erc1155", "deploy contract", "token contract", "audit"],
+    tags: [
+      "solidity",
+      "smart contract",
+      "smart contracts",
+      "contract",
+      "contracts",
+      "foundry",
+      "hardhat",
+      "erc20",
+      "erc721",
+      "erc1155",
+      "deploy contract",
+      "token contract",
+      "audit",
+    ],
     guidance: [
       "Prefer established, version-pinned libraries over custom primitives. For common EVM standards and access control, evaluate OpenZeppelin Contracts; import the installed package rather than copying contract source from a website.",
       "Use Foundry or Hardhat for reproducible builds, unit tests, fuzzing, invariant tests and fork tests. Include negative-path tests for unauthorized callers, invalid values, reentrancy, pause states and failed external calls.",
       "Apply checks-effects-interactions, least-privilege roles, explicit ownership transfer, safe initialization, bounded loops and carefully reviewed external calls. Do not invent an audit claim or describe generated contracts as audited.",
       "For upgradeable contracts, explicitly model initializer safety, storage layout compatibility, admin ownership, upgrade authorization and rollback limits. Do not add proxy complexity unless the product needs it.",
       "Pin compiler and dependency versions; record chain ID, deployed address, deployment transaction and verified source metadata. Never fabricate a deployment or verified contract.",
-      "Before mainnet deployment, require a human review of the threat model, tests, permissions, economic assumptions and deployment parameters. Generated code is a starting point, not a security audit."
+      "Before mainnet deployment, require a human review of the threat model, tests, permissions, economic assumptions and deployment parameters. Generated code is a starting point, not a security audit.",
     ],
     sources: [
-      { label: "OpenZeppelin Contracts", url: "https://docs.openzeppelin.com/contracts/5.x", license: "MIT" },
-      { label: "OpenZeppelin Contracts repository", url: "https://github.com/OpenZeppelin/openzeppelin-contracts", license: "MIT" },
-      { label: "Foundry Book", url: "https://book.getfoundry.sh/", license: "MIT" },
-      { label: "Scaffold-ETH 2 AI-assisted dapp patterns", url: "https://docs.scaffoldeth.io/", license: "MIT" },
-      { label: "Solidity documentation", url: "https://docs.soliditylang.org/" }
-    ]
+      {
+        label: "OpenZeppelin Contracts",
+        url: "https://docs.openzeppelin.com/contracts/5.x",
+        license: "MIT",
+      },
+      {
+        label: "OpenZeppelin Contracts repository",
+        url: "https://github.com/OpenZeppelin/openzeppelin-contracts",
+        license: "MIT",
+      },
+      {
+        label: "Foundry Book",
+        url: "https://book.getfoundry.sh/",
+        license: "MIT",
+      },
+      {
+        label: "Scaffold-ETH 2 AI-assisted dapp patterns",
+        url: "https://docs.scaffoldeth.io/",
+        license: "MIT",
+      },
+      {
+        label: "Solidity documentation",
+        url: "https://docs.soliditylang.org/",
+      },
+    ],
   },
   {
     id: "deno-quality",
