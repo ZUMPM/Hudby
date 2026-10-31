@@ -55,6 +55,11 @@ Deno.test("destructive connector actions remain blocked by project-level selecti
     "burn_tokens",
     "bridge_assets",
     "swap_assets",
+    "approve_token",
+    "approve_spender",
+    "deploy_contract",
+    "create_wallet",
+    "import_wallet",
   ];
   for (const name of destructiveNames) {
     if (isProjectAutoApprovedTool({ name })) {
