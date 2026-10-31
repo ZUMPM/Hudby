@@ -93,7 +93,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                           const isSelected = !!connection && selected.has(connection.id);
                           return (
                             <div key={providerId} className="hudby-surface-2 hudby-border flex items-center gap-2.5 rounded-lg border px-2.5 py-2">
-                              <Favicon domain={provider.domain} size={25} />
+                              <Favicon domain={provider.domain} url={undefined} size={25} style={{ flexShrink: 0 }} />
                               <div className="min-w-0 flex-1">
                                 <div className="hudby-text-bright text-[11.5px] font-semibold">{provider.name}</div>
                                 <div className="hudby-muted truncate text-[10px]">
