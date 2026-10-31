@@ -40,6 +40,11 @@ Deno.test("destructive connector actions remain blocked by project-level selecti
     "revoke_token",
     "disable_integration",
     "cancel_subscription",
+    "create_subscription",
+    "create_payment_intent",
+    "execute_transaction",
+    "initiate_bank_transfer",
+    "submit_wire",
   ];
   for (const name of destructiveNames) {
     if (isProjectAutoApprovedTool({ name })) {
