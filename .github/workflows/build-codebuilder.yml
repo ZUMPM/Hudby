@@ -1,0 +1,59 @@
+name: Rebuild Code Builder Edge Function
+
+on:
+  push:
+    branches:
+      - feature/app-builder-reliability
+    paths-ignore:
+      - supabase/functions/codeBuilder/index.ts
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: codebuilder-bundle-feature
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/app-builder-reliability
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Install pinned bundler
+        run: npm install --prefix /tmp/hudby-esbuild --no-audit --no-fund esbuild@0.28.2
+
+      - name: Bundle current Base44 function source
+        env:
+          ESBUILD_MODULE: /tmp/hudby-esbuild/node_modules/esbuild/lib/main.js
+        run: node scripts/build-codebuilder.mjs
+
+      - name: Validate generated Edge Function
+        run: deno check supabase/functions/codeBuilder/index.ts
+
+      - name: Commit generated function to feature branch
+        run: |
+          if git diff --quiet -- supabase/functions/codeBuilder/index.ts; then
+            echo "Generated function is already current."
+            exit 0
+          fi
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions/codeBuilder/index.ts
+          git commit -m "Build validated Code Builder Supabase function"
+          git push origin HEAD:feature/app-builder-reliability
