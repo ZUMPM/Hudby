@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
-import { Button } from "@/components/ui/button";
+import { supabase } from "@/lib/supabaseClient";
+import { getAuthRedirectUrl } from "@/lib/authConfig";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, ArrowLeft, Loader2 } from "lucide-react";
@@ -11,17 +11,24 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
     setLoading(true);
     try {
-      await base44.auth.resetPasswordRequest(email, { redirectTo: window.location.origin + "/reset-password" });
-    } catch {
-      // Always show success regardless
+      const { error: requestError } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo: getAuthRedirectUrl("/reset-password") }
+      );
+      if (requestError) throw requestError;
+      setSent(true);
+    } catch (requestError) {
+      console.error("Password recovery request failed:", requestError);
+      setError(requestError.message || "Unable to send a reset link. Please try again.");
     } finally {
       setLoading(false);
-      setSent(true);
     }
   };
 
@@ -36,6 +43,7 @@ export default function ForgotPassword() {
         </Link>
       }
     >
+      {error && <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
       {sent ? (
         <p className="text-sm text-foreground text-center">
           If an account exists with that email, you'll receive a password reset link shortly.
@@ -53,21 +61,15 @@ export default function ForgotPassword() {
                 autoFocus
                 placeholder="you@example.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(event) => setEmail(event.target.value)}
                 className="pl-10 h-12"
                 required
+                disabled={loading}
               />
             </div>
           </div>
           <button type="submit" className="hudby-glass-btn w-full h-12 font-medium" disabled={loading}>
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              "Send reset link"
-            )}
+            {loading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Sending...</> : "Send reset link"}
           </button>
         </form>
       )}
