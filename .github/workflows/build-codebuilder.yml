@@ -66,12 +66,12 @@ jobs:
           deno cache index.ts
 
       - name: Test App Builder design and prompt safeguards
-        run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts
+        run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts
 
       - name: Lint and format-check App Builder knowledge modules
         run: |
-          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
-          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts
+          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
+          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts
 
       - name: Commit generated function to feature branch
         run: |
