@@ -10,6 +10,10 @@
       "type": "string",
       "description": "Owner user ID \u2014 set by backend since service role creates tasks"
     },
+    "request_id": {
+      "type": "string",
+      "description": "Client-generated idempotency key for task creation"
+    },
     "request": {
       "type": "string",
       "description": "User's original message for this task"
