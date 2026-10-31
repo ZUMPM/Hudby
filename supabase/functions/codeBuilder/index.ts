@@ -4978,12 +4978,15 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
   }
   const targets = task.plan?.impacted_files || [];
   const alreadyPushed = new Set((task.changes || []).filter((change) => change.status === "pushed").map((change) => change.path));
+  const contentTargets = targets.filter((target) => target.action !== "delete" && !alreadyPushed.has(target.path));
+  const allowedPaths = new Set(contentTargets.map((target) => target.path));
   const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
   const generatedByPath = /* @__PURE__ */ new Map();
   for (const file of generatedFiles) {
-    if (file?.path && typeof file.content === "string" && file.content.trim()) generatedByPath.set(file.path, { path: file.path, content: file.content });
+    if (file?.path && allowedPaths.has(file.path) && typeof file.content === "string" && file.content.trim()) {
+      generatedByPath.set(file.path, { path: file.path, content: file.content });
+    }
   }
-  const contentTargets = targets.filter((target) => target.action !== "delete" && !alreadyPushed.has(target.path));
   const pending = contentTargets.filter((target) => !generatedByPath.has(target.path));
   const limit = Math.max(1, Math.min(2, Number(fileLimit) || 1));
   const batch = pending.slice(0, limit);
@@ -5585,7 +5588,8 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
       case "get_task": {
         const task = await loadTask();
         if (!task) return fail("Task not found", 404);
-        return Response.json({ task });
+        const { generated_files, design_references, ...clientTask } = task;
+        return Response.json({ task: clientTask });
       }
       // Writes and commits ONE file of the task — the pipeline calls this per file.
       case "implement_file": {
