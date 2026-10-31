@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Plug, Check, Plus, ShieldCheck, Database, Server, CreditCard, Workflow } from "lucide-react";
 import { CATALOG } from "@/lib/connectorCatalog";
@@ -14,6 +14,7 @@ const GROUPS = [
 
 export default function CodeSuggestedConnections({ project, connections = [], selectedIds = [], onToggle, onConnected, disabled = false }) {
   const [open, setOpen] = useState(false);
+  const panelId = useId();
   const connectedByProvider = useMemo(() => {
     const map = new Map();
     (connections || []).forEach((connection) => {
@@ -52,7 +53,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.98 }}
               transition={{ duration: 0.14 }}
-              className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-[min(92vw,390px)] overflow-hidden rounded-xl border shadow-2xl"
+              id={panelId}\n              role="dialog"\n              aria-label="Suggested project integrations"\n              onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}\n              className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-[min(92vw,390px)] overflow-hidden rounded-xl border shadow-2xl"
             >
               <div className="hudby-border border-b px-3.5 py-3">
                 <div className="flex items-center gap-2">
@@ -61,7 +62,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                   </div>
                   <div className="min-w-0">
                     <p className="hudby-text-bright text-[12.5px] font-semibold">Connect your app's services</p>
-                    <p className="hudby-muted text-[10.5px]">For {project?.title || "this project"} · add more at any time.</p>
+                    <p className="hudby-muted text-[10.5px]">For {project?.title || "this project"} · add more at any time.</p>\n                    <p className="hudby-muted mt-1 text-[10px] leading-relaxed">The builder can use these services on your next message to create or reuse resources and connect your app.</p>
                   </div>
                 </div>
               </div>
