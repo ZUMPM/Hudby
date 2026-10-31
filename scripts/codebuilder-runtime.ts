@@ -6,10 +6,10 @@ const CORS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 };
 
-Deno.serve(async (req, info) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const response = await handler(req, info);
+    const response = await handler(req);
     if (!(response instanceof Response) || response.status === 101) return response;
     const headers = new Headers(response.headers);
     for (const [key, value] of Object.entries(CORS)) {
