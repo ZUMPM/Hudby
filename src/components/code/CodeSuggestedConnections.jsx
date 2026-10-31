@@ -132,7 +132,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                 <div className="flex items-start gap-2">
                   <ShieldCheck size={13} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                   <p className="hudby-muted text-[10px] leading-relaxed">
-                    Enabling a connection allows Hudby to use its available tools for this project. Provider permissions still apply. You can remove access here at any time.
+                    Enabling a connection lets Hudby read and create/update resources for this project. Destructive actions remain blocked unless separately permitted. Provider permissions still apply; remove access here at any time.
                   </p>
                 </div>
               </div>
