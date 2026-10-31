@@ -3187,13 +3187,13 @@ export function getDesignContext(request:string, framework="", limit=12) {
 }
 
 
-// Fetch a tiny, license-safe source sample from the MIT-licensed Velora registry.
-// Network failures are non-fatal: the prompt still receives the full documentation shortlist.
-export async function fetchDesignSources(request: string, framework = "", limit = 2): Promise<string> {
-  const targetStack = String(framework || "the existing project stack");
+// Fetch one small, license-safe source sample for React-based App Builder projects.
+// Static HTML projects still receive the curated design shortlist, but should not be fed React source.
+export async function fetchDesignSources(request: string, framework = "", limit = 1): Promise<string> {
+  if (!/react|vite|next/i.test(framework)) return "";
   const query = String(request || "").toLowerCase();
   const candidates = DESIGN_COMPONENTS
-    .filter((item) => item.source === "velora")
+    .filter((item) => item.source === "velora" && item.license === "MIT")
     .map((item) => {
       const name = item.name.toLowerCase();
       const description = item.description.toLowerCase();
@@ -3208,28 +3208,29 @@ export async function fetchDesignSources(request: string, framework = "", limit 
     .sort((a, b) => b.score - a.score || a.item.number - b.item.number)
     .slice(0, Math.max(1, Math.min(1, limit)));
 
-  const results = await Promise.all(candidates.map(async ({ item }) => {
+  for (const { item } of candidates) {
     try {
       const url = "https://velora.colorlib.com/r/" + item.slug + ".json";
       const response = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { Accept: "application/json" } });
-      if (!response.ok) return "";
+      if (!response.ok) continue;
       const raw = await response.text();
-      if (raw.length > 180000) return "";
+      if (raw.length > 180000) continue;
       const registry = JSON.parse(raw);
+      const registryLicense = String(registry.license || item.license || "").toLowerCase();
+      if (!registryLicense.startsWith("mit")) continue;
       const files = Array.isArray(registry.files) ? registry.files : [];
       const source = files
         .filter((file: any) => typeof file.content === "string" && file.content.trim())
         .slice(0, 1)
-        .map((file: any) => "--- " + String(file.path || item.slug) + " ---\\n" + file.content.slice(0, 6500))
+        .map((file: any) => "--- " + String(file.path || item.slug) + " ---\\n" + file.content.slice(0, 3200))
         .join("\\n\\n")
-        .slice(0, 7000);
-      if (!source) return "";
+        .slice(0, 3600);
+      if (!source) continue;
       const dependencies = Array.isArray(registry.dependencies) ? registry.dependencies.join(", ") : "none listed";
       return "### " + item.name + " (Velora, MIT)\\nDocs: " + item.url + "\\nRegistry dependencies: " + dependencies + "\\n" + source;
     } catch {
-      return "";
+      // Optional reference fetches must never block a build.
     }
-  }));
-  const sourceContext = results.filter(Boolean).join("\\n\\n").slice(0, 7000);
-  return sourceContext ? "Target stack: " + targetStack + ". Port the React component pattern to this stack without replacing its framework or upgrading major dependencies blindly.\\n\\n" + sourceContext : "";
+  }
+  return "";
 }
