@@ -23,14 +23,16 @@ Current knowledge areas:
 2. Visual design and art direction
 3. Accessible component systems
 4. Motion, animation and 3D
-5. Accessibility and WCAG
-6. Responsive design, performance and SEO
-7. Charts, analytics and data grids
-8. Forms and validation
-9. Full-stack architecture and data security
-10. Payments, subscriptions and webhooks
-11. Web3 wallet and transaction safety
-12. Deno-based engineering quality
+5. Interface quality and interaction craft
+6. Accessibility and WCAG
+7. Responsive design, performance and SEO
+8. Charts, analytics and data grids
+9. Forms and validation
+10. Full-stack architecture and data security
+11. Payments, subscriptions and webhooks
+12. Web3 wallet and transaction safety
+13. Solidity smart-contract engineering, testing and audit boundaries
+14. Deno-based engineering quality
 
 ### Public documentation and open-source references
 
@@ -69,7 +71,7 @@ For selected connected MCP providers:
 1. Resolve provider metadata from Hudby's curated connector catalog, never from an arbitrary URL supplied by the model.
 2. Fetch the official documentation landing page using HTTPS only.
 3. Follow redirects only while the origin remains unchanged; cap redirect count and request timeouts.
-4. Parse HTML and Markdown documentation, discover same-origin links and select up to two pages relevant to the current request.
+4. Parse HTML and Markdown documentation, discover same-origin links and select up to three pages relevant to the current request (plus any useful `llms.txt` or `llms-full.txt` index content).
 5. Bound page size, page count and total prompt context.
 6. Mark retrieved content as untrusted reference material.
 7. Persist the retrieved documentation on the App Builder task so every generated file can use the same documentation without refetching it.
@@ -96,7 +98,7 @@ A provider appears as connected only when Hudby has a live ConnectorConnection. 
 - Project integration selection is separate from global connector settings and from Code mode.
 - The project stores selected connector connection IDs.
 - Only explicitly selected project connectors receive project-scoped permission for ordinary read/create/update tools.
-- Destructive actions such as delete, remove, destroy, drop, purge, refund, revoke and disable remain blocked unless separately permitted through connector permissions.
+- Destructive actions and financial, messaging or on-chain execution actions (including charges, captures, refunds, payouts, transfers, subscriptions, sends, signatures and transaction submission) remain blocked unless separately permitted through connector permissions.
 - Provider-side scopes and account permissions still apply.
 - Mentioning a provider in a chat message may activate its tools for discovery, but does not grant project-level execution permission.
 
@@ -108,11 +110,11 @@ A provider appears as connected only when Hudby has a live ConnectorConnection. 
 - Knowledge injected into App Builder initial planning, follow-up planning and file generation.
 - Deno tests for design-library selection, prompt isolation, knowledge relevance and documentation retrieval.
 - Deno lint and format checks added to CI.
-- Official connector documentation retrieval with HTTPS/same-origin restrictions, bounded crawling and task persistence.
+- Official connector documentation retrieval with HTTPS/same-origin restrictions, `llms.txt`/`llms-full.txt` discovery, up to three request-relevant pages per selected provider, bounded context and task persistence.
 - Official Airtable and PayPal MCP endpoints added to the connector catalog.
 - Project-scoped suggested integrations UI, separate from Code-mode connector state.
 - Explicit project connector permissions separated from connector mentions.
-- Destructive MCP actions excluded from automatic project-level permission.
+- Destructive, financial-execution, messaging and on-chain transaction MCP actions excluded from automatic project-level permission.
 
 ### Next validation gates
 1. Confirm CI passes on the latest branch head.
