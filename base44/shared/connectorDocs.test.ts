@@ -14,14 +14,23 @@ Deno.test("selected App Builder connectors include their official documentation 
           { status: 200, headers: { "content-type": "text/html" } },
         );
       }
-      if (
-        url === "https://supabase.com/llms.txt" ||
-        url === "https://supabase.com/llms-full.txt"
-      ) {
+      if (url === "https://supabase.com/llms.txt") {
         return new Response("Not found", {
           status: 404,
           headers: { "content-type": "text/plain" },
         });
+      }
+      if (url === "https://supabase.com/llms-full.txt") {
+        return new Response(
+          "# Supabase JavaScript\nUse createClient to initialize the Supabase client.\n[JavaScript reference](/docs/reference/javascript/introduction)",
+          { status: 200, headers: { "content-type": "text/markdown" } },
+        );
+      }
+      if (url === "https://supabase.com/docs/reference/javascript/introduction") {
+        return new Response(
+          "# JavaScript reference\nUse createClient with your project URL and publishable key.",
+          { status: 200, headers: { "content-type": "text/markdown" } },
+        );
       }
       if (url === "https://supabase.com/docs/guides/database") {
         return new Response(
@@ -38,7 +47,7 @@ Deno.test("selected App Builder connectors include their official documentation 
     );
     if (
       !docs.includes("Supabase official documentation") ||
-      !docs.includes("row-level security") ||
+      !docs.includes("row-level security") ||\n      !docs.includes("createClient") ||
       !requested.includes("https://supabase.com/docs/guides/database")
     ) {
       throw new Error(
