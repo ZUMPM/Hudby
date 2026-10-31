@@ -77,6 +77,20 @@ export default function Code() {
     loadCodeProjects();
   }, []);
 
+  // Persist builder conversation checkpoints while work is running, not only when the
+  // browser request finishes. The cleanup prevents a previous project's messages from
+  // being written into the newly selected project.
+  useEffect(() => {
+    const projectId = activeProject?.id;
+    if (!projectId || !messages.length) return;
+    const snapshot = messages.slice(-80);
+    const timer = setTimeout(() => {
+      base44.entities.CodeProject.update(projectId, { messages: snapshot })
+        .catch((error) => console.warn("[codeBuilder] Conversation checkpoint could not be saved:", error?.message || error));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [messages, activeProject?.id]);
+
   const loadConnections = async () => {
     try {
       const res = await base44.functions.invoke("codeBuilder", { action: "get_state" });
