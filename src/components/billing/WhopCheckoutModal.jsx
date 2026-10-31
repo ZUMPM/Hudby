@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { X, Loader2, CheckCircle2, AlertCircle, Lock } from "lucide-react";
 import { loadWhop } from "@whop/elements";
 import { Checkout as WhopCheckout, CheckoutElement, WhopElements } from "@whop/elements-react";
 
@@ -55,6 +55,16 @@ export default function WhopCheckoutModal({ checkoutId, checkoutUrl, email, retu
           ) : (
             <div className="min-h-[420px] overflow-y-auto bg-[rgb(var(--hudby-bg-rgb))] p-3 sm:p-5">
               {error && <p className="mb-3 rounded-lg border p-3 text-[12px]" style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
+              <div className="mb-4 flex items-center gap-3 rounded-xl border px-4 py-3" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.28)", background: "rgba(var(--hudby-accent-rgb),0.08)" }}>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.15)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>
+                  <Lock size={15} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="hudby-muted text-[10px] font-semibold uppercase tracking-[0.12em]">Hudby account email</div>
+                  <div className="hudby-text-bright mt-0.5 truncate text-[13px] font-medium">{email}</div>
+                </div>
+                <span className="shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold" style={{ borderColor: "rgba(var(--hudby-success-rgb),0.28)", color: "rgb(var(--hudby-success-rgb))", background: "rgba(var(--hudby-success-rgb),0.08)" }}>Locked</span>
+              </div>
               <WhopElements elements={loadWhop()} environment="production" appearance={{ theme: { appearance: "dark", accentColor: "#8B5CF6" } }}>
                 <WhopCheckout
                   key={checkoutId}
