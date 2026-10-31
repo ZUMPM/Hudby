@@ -121,9 +121,10 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveCodeProject(full);
-      setCodeFiles(full.code_files || []);
-      setCodeMessages(full.messages || []);
-      setActiveFile(full.code_files?.[0]?.path || null);
+      const files = Array.isArray(full.code_files) ? full.code_files : [];
+      setCodeFiles(files);
+      setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
+      setActiveFile(files[0]?.path || null);
       setCodeView("code");
     } catch {
       setActiveCodeProject(proj);
@@ -200,7 +201,7 @@ export default function Code() {
   };
 
   // Runs the orchestration and shows its outcome. Errors bubble up to the caller.
-  const runOrchestration = async ({ projectId, message, isNew, resume, isCurrent, requestId }) => {
+  const runOrchestration = async ({ projectId, message = "", isNew = false, resume = false, isCurrent, requestId = "" }) => {
     const result = await orchestrate({
       projectId,
       message,
@@ -213,7 +214,6 @@ export default function Code() {
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
-      onPermission: requestPermission,
     });
     if (!isCurrent()) return;
 
