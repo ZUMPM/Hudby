@@ -29,6 +29,41 @@ export function getSelectedConnectorDocsSources(
   });
 }
 
+export function createConnectorDocsTool(
+  projectMode: boolean,
+  providers: { id: string; name: string; docs_url: string; allowed_origins: string[] }[],
+): { name: string; info: any; definition: any } | null {
+  if (!projectMode || !providers.length) return null;
+  const name = "hudby_read_connector_docs";
+  return {
+    name,
+    info: { kind: "documentation", providers },
+    definition: {
+      type: "function",
+      function: {
+        name,
+        description: "Read a page from the official documentation of a connector enabled for this App Builder project. Use this when supplied documentation snippets are not enough. Only selected providers and curated official HTTPS documentation origins are allowed.",
+        parameters: {
+          type: "object",
+          properties: {
+            provider_id: {
+              type: "string",
+              enum: providers.map((provider) => provider.id),
+              description: "The selected connector provider ID.",
+            },
+            path_or_url: {
+              type: "string",
+              description: "A relative documentation path or an absolute HTTPS URL on that provider's official documentation origin.",
+            },
+          },
+          required: ["provider_id", "path_or_url"],
+          additionalProperties: false,
+        },
+      },
+    },
+  };
+}
+
 export async function getSelectedConnectorDocsContext(
   connections: { provider_id: string; provider_name?: string }[],
   request: string,
