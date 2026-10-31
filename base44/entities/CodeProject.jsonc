@@ -69,6 +69,14 @@
       "type": "string",
       "description": "Hosting project name (Netlify site name or Cloudflare Pages project name)"
     },
+    "deploy_key_id": {
+      "type": "string",
+      "description": "Persisted Netlify deploy key ID for resumable repository linking"
+    },
+    "deploy_key_public": {
+      "type": "string",
+      "description": "Public SSH key corresponding to the persisted Netlify deploy key"
+    },
     "netlify_linked": {
       "type": "boolean",
       "default": false,
