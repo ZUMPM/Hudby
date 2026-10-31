@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { WhopCheckoutEmbed } from "@whop/checkout/react";
 
-export default function WhopCheckoutModal({ checkoutId, planId, returnUrl, status = "paying", error = "", onComplete, onClose }) {
+export default function WhopCheckoutModal({ checkoutId, planId, checkoutUrl, returnUrl, status = "paying", error = "", onComplete, onClose }) {
   if (!checkoutId) return null;
 
   return (
@@ -64,6 +64,11 @@ export default function WhopCheckoutModal({ checkoutId, planId, returnUrl, statu
                 onComplete={onComplete}
                 fallback={<div className="flex min-h-[320px] items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /><span className="hudby-muted text-[13px]">Loading secure checkout…</span></div>}
               />
+              {checkoutUrl && (
+                <div className="hudby-muted mt-3 text-center text-[12px]">
+                  Checkout not loading? <a href={checkoutUrl} target="_blank" rel="noreferrer" className="hudby-text underline underline-offset-2">Open secure checkout in a new tab</a>.
+                </div>
+              )}
             </div>
           )}
         </motion.div>
