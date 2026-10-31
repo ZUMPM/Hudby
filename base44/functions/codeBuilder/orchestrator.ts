@@ -264,7 +264,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors);
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', context) }],
-          { tools: { dsTools, toolMap }, model, maxTokens },
+          { tools: { dsTools, toolMap }, model, maxTokens, throwOnLength: true },
         );
       }
       return await callDeepSeek(filePrompt, { model, maxTokens, base44, userId: task.user_id });
