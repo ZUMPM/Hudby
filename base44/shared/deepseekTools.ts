@@ -155,7 +155,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
         connection_id: conn.id,
         tool_name: tool.name,
         server_url: conn.provider_url,
-        permission_mode: override === 'allow' || (options.allowSelected && activeIds?.includes(conn.id) && tool.annotations?.destructiveHint !== true && !/\\b(delete|remove|destroy|drop|purge|refund|revoke|disable)\\b/i.test(tool.name)) ? 'approve_all' : conn.permission_mode,
+        permission_mode: override === 'allow' || (options.allowSelected && activeIds?.includes(conn.id) && tool.annotations?.destructiveHint !== true && !/\b(delete|remove|destroy|drop|purge|refund|revoke|disable)\b/i.test(tool.name)) ? 'approve_all' : conn.permission_mode,
         provider_name: conn.provider_name,
         favicon_url: conn.favicon_url,
       };
