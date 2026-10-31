@@ -3,10 +3,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { AUTH_SITE_URL } from "@/lib/authConfig";
 import { toast } from "@/components/ui/use-toast";
-
-// This is the existing Site URL and allowed redirect origin in Supabase Auth.
-const AUTH_SITE_URL = "https://project-z6dxc-1453443bcltd-5981s-projects.vercel.app/";
 
 export default function useEmailLinkLogin() {
   const [email, setEmail] = useState("");
@@ -21,14 +19,15 @@ export default function useEmailLinkLogin() {
     if (!isAuthenticated || redirectStarted.current) return;
     redirectStarted.current = true;
     const finishSignIn = async () => {
-      // Preserve the previous new-account affiliate attribution behavior.
       const created = user?.created_at;
       const isNew = created && Date.now() - new Date(created).getTime() < 120000;
       const referral = document.cookie.match(/(?:^|; )hudby_aff=([^;]+)/);
       if (isNew && referral) {
         try {
           await base44.functions.invoke("affiliatePortal", { action: "record_signup", code: referral[1] });
-        } catch { /* Attribution must not block sign-in. */ }
+        } catch {
+          // Affiliate attribution must never block authentication.
+        }
       }
       window.location.replace(returnTo);
     };
@@ -49,12 +48,16 @@ export default function useEmailLinkLogin() {
       setSent(true);
       if (isResend) toast({ title: "Link sent", description: "Check your email for a new confirmation link." });
     } catch (sendError) {
+      console.error("Email sign-in link request failed:", sendError);
       setError(sendError.message || "Unable to send the confirmation link. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const changeEmail = () => { setSent(false); setError(""); };
+  const changeEmail = () => {
+    setSent(false);
+    setError("");
+  };
   return { email, setEmail, sent, error, loading, sendLink, changeEmail };
 }
