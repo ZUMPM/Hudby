@@ -62,7 +62,7 @@ function normalizeFiles(list: any[]) {
 
 // New projects reuse the file list from the first plan (no second AI call).
 // Existing projects get one short planning call with the repo's file list.
-export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; botSuffix?: string; repairAttempts?: number; requestId?: string }) {
+export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; botSuffix?: string; repairAttempts?: number; requestId?: string; approvedConnectors?: string[] }) {
   if (opts.requestId) {
     const prior = await base44.asServiceRole.entities.CodeTask.filter(
       { project_id: project.id, user_id: userId, request_id: opts.requestId }, { limit: 1 }
@@ -100,7 +100,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .map((m: any) => `${m.role}: ${String(m.text || '').slice(0, 1200)}`)
       .join('\n');
     if (opts.activeConnectors?.length) {
-      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelected: true });
+      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [] });
       connectorDocumentation = documentation;
       const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, [context, documentation].filter(Boolean).join('\n\n'), opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
       plan = parseJsonContent(r.content);
@@ -131,6 +131,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     plan: { summary: plan.summary || '', impacted_files: plan.impacted_files },
     changes: plan.impacted_files.map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
     active_connectors: opts.activeConnectors || [],
+    approved_connectors: opts.approvedConnectors || [],
     connector_documentation: connectorDocumentation,
     repair_attempts: opts.repairAttempts ? 1 : 0,
     status: 'planning',
@@ -157,7 +158,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
 
   let raw; let usage;
   if (activeConnectors?.length) {
-    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelected: true });
+    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [] });
     const connectorContext = [connCtx, task.connector_documentation].filter(Boolean).join('\n\n');
     const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
     raw = res.content;
