@@ -3222,12 +3222,12 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       const source = files
         .filter((file: any) => typeof file.content === "string" && file.content.trim())
         .slice(0, 1)
-        .map((file: any) => "--- " + String(file.path || item.slug) + " ---\\n" + file.content.slice(0, 3200))
-        .join("\\n\\n")
+        .map((file: any) => "--- " + String(file.path || item.slug) + " ---\n" + file.content.slice(0, 3200))
+        .join("\n\n")
         .slice(0, 3600);
       if (!source) continue;
       const dependencies = Array.isArray(registry.dependencies) ? registry.dependencies.join(", ") : "none listed";
-      return "### " + item.name + " (Velora, MIT)\\nDocs: " + item.url + "\\nRegistry dependencies: " + dependencies + "\\n" + source;
+      return "### " + item.name + " (Velora, MIT)\nDocs: " + item.url + "\nRegistry dependencies: " + dependencies + "\n" + source;
     } catch {
       // Optional reference fetches must never block a build.
     }
