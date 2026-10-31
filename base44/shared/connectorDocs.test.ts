@@ -1,4 +1,8 @@
-import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from "./connectorDocs.ts";
+import {
+  createConnectorDocsTool,
+  getSelectedConnectorDocsContext,
+  getSelectedConnectorDocsSources,
+} from "./connectorDocs.ts";
 
 Deno.test("selected App Builder connectors include their official documentation context", async () => {
   const originalFetch = globalThis.fetch;
@@ -78,21 +82,31 @@ Deno.test("on-demand documentation tools are isolated to App Builder project con
     { provider_id: "make", provider_name: "Make secondary account" },
   ]);
   if (providers.length !== 1) {
-    throw new Error("Documentation sources should be deduplicated per provider.");
+    throw new Error(
+      "Documentation sources should be deduplicated per provider.",
+    );
   }
   const projectTool = createConnectorDocsTool(true, providers);
   if (
     !projectTool ||
     projectTool.name !== "hudby_read_connector_docs" ||
     projectTool.info.kind !== "documentation" ||
-    !projectTool.info.providers[0].allowed_origins.includes("https://developers.make.com")
+    !projectTool.info.providers[0].allowed_origins.includes(
+      "https://developers.make.com",
+    )
   ) {
-    throw new Error("App Builder project context should include the curated official docs reader.");
+    throw new Error(
+      "App Builder project context should include the curated official docs reader.",
+    );
   }
   if (createConnectorDocsTool(false, providers) !== null) {
-    throw new Error("The App Builder docs reader must not leak into ordinary connector chat.");
+    throw new Error(
+      "The App Builder docs reader must not leak into ordinary connector chat.",
+    );
   }
   if (createConnectorDocsTool(true, []) !== null) {
-    throw new Error("The docs reader should not exist when no selected provider has documentation.");
+    throw new Error(
+      "The docs reader should not exist when no selected provider has documentation.",
+    );
   }
 });

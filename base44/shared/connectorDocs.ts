@@ -80,7 +80,8 @@ export function createConnectorDocsTool(
       type: "function",
       function: {
         name,
-        description: "Read a page from the official documentation of a connector available to this App Builder task. Use this when supplied documentation snippets are not enough. Only selected providers and curated official HTTPS documentation origins are allowed.",
+        description:
+          "Read a page from the official documentation of a connector available to this App Builder task. Use this when supplied documentation snippets are not enough. Only selected providers and curated official HTTPS documentation origins are allowed.",
         parameters: {
           type: "object",
           properties: {
@@ -91,7 +92,8 @@ export function createConnectorDocsTool(
             },
             path_or_url: {
               type: "string",
-              description: "A relative documentation path or an absolute HTTPS URL on that provider's official documentation origin.",
+              description:
+                "A relative documentation path or an absolute HTTPS URL on that provider's official documentation origin.",
             },
           },
           required: ["provider_id", "path_or_url"],
@@ -109,7 +111,11 @@ export async function getSelectedConnectorDocsContext(
   const providers = getSelectedConnectorDocsSources(connections);
   return providers.length
     ? await fetchConnectorDocsContext(
-      providers.map(({ name, docs_url, allowed_origins }) => ({ name, docs_url, allowed_origins })),
+      providers.map(({ name, docs_url, allowed_origins }) => ({
+        name,
+        docs_url,
+        allowed_origins,
+      })),
       request,
     )
     : "";

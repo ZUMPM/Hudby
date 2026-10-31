@@ -150,7 +150,10 @@ Deno.test("connector documentation retrieval follows relevant same-origin and cu
       docs_url: "https://docs.example.com/start",
       allowed_origins: ["https://developer.example.com"],
     }], "add payments webhook integration");
-    if (!docs.includes("Payment API") || !docs.includes("signed webhooks") || !docs.includes("Official payment API")) {
+    if (
+      !docs.includes("Payment API") || !docs.includes("signed webhooks") ||
+      !docs.includes("Official payment API")
+    ) {
       throw new Error("Expected relevant provider documentation page content.");
     }
     if (requested.some((url) => url.includes("attacker.example"))) {
@@ -242,7 +245,9 @@ Deno.test("on-demand connector docs reader follows official pages and blocks cro
       !page.includes("Validate the session on the server") ||
       !page.includes("https://docs.example.com/reference/policies")
     ) {
-      throw new Error("Expected the full official docs page and its same-origin links.");
+      throw new Error(
+        "Expected the full official docs page and its same-origin links.",
+      );
     }
     const crossOriginOfficial = await fetchConnectorDocsPage(
       "https://www.make.com/en/mcp",
@@ -250,7 +255,9 @@ Deno.test("on-demand connector docs reader follows official pages and blocks cro
       ["https://developers.make.com"],
     );
     if (!crossOriginOfficial.includes("Make MCP reference")) {
-      throw new Error("Curated official documentation subdomains should be readable.");
+      throw new Error(
+        "Curated official documentation subdomains should be readable.",
+      );
     }
     const blocked = await fetchConnectorDocsPage(
       "https://docs.example.com/start",
@@ -260,10 +267,11 @@ Deno.test("on-demand connector docs reader follows official pages and blocks cro
       !blocked.includes("blocked") ||
       requested.some((url) => url.includes("attacker.example"))
     ) {
-      throw new Error("The on-demand docs reader must block cross-origin URLs.");
+      throw new Error(
+        "The on-demand docs reader must block cross-origin URLs.",
+      );
     }
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
-
