@@ -8,21 +8,17 @@ Deno.test("App Builder design references are stack-aware and license-safe", asyn
   try {
     globalThis.fetch = async () => {
       fetchCalls += 1;
-      throw new Error("Static projects must not fetch React component source.");
-    };
-    const staticResult = await fetchDesignSources("aurora background", "static-html", 1);
-    if (staticResult !== "" || fetchCalls !== 0) {
-      throw new Error("Static HTML projects should receive design docs, not React source fetches.");
-    }
-
-    globalThis.fetch = async () => {
-      fetchCalls += 1;
       return new Response(JSON.stringify({
         license: "MIT",
         dependencies: ["framer-motion"],
         files: [{ path: "AuroraBackground.tsx", content: "export default function AuroraBackground() { return <div />; }" }],
       }), { status: 200, headers: { "content-type": "application/json" } });
     };
+    const staticResult = await fetchDesignSources("aurora background", "static-html", 1);
+    if (!staticResult.includes("Velora, MIT") || !staticResult.includes("AuroraBackground.tsx") || fetchCalls !== 1) {
+      throw new Error("Static HTML projects should receive a bounded MIT reference for native HTML/CSS/JS adaptation.");
+    }
+
     const reactResult = await fetchDesignSources("aurora background", "React + Vite", 1);
     if (!reactResult.includes("Velora, MIT") || !reactResult.includes("AuroraBackground.tsx") || !reactResult.includes("Registry dependencies: framer-motion")) {
       throw new Error("Expected the selected MIT component source and dependency metadata.");
