@@ -36,6 +36,7 @@ Current knowledge areas:
 These are free-to-read documentation sources or permissively licensed projects. Package licenses, hosted service terms and commercial usage limits must still be checked per project; free documentation does not mean every hosted API or service is unlimited.
 
 - Design systems and components: shadcn/ui, Radix UI, Base UI, CMS Design System, US Web Design System.
+- Distinctive art direction: Anthropic's Apache-2.0 Frontend Design skill; Vercel's MIT Web Interface Guidelines (full source copies and license notices are stored in `docs/app-builder-sources/`).
 - Icons: Lucide (ISC; some Feather-derived icons retain MIT notices).
 - Motion and 3D: Motion for React, Three.js, React Three Fiber.
 - Responsive and browser fundamentals: MDN, web.dev, Tailwind CSS docs.
@@ -101,7 +102,8 @@ A provider appears as connected only when Hudby has a live ConnectorConnection. 
 ## 7. Implementation order
 
 ### Completed in the current feature branch
-- Curated contextual knowledge library and retrieval.
+- Curated contextual knowledge library and retrieval, expanded with Anthropic's distinctive-design process and Vercel's interface quality rules.
+- Two-pass new-project design plan: named palette, type roles, layout concept, hero treatment, wireframe and self-critique; the accepted direction is reused for every generated file.
 - Knowledge injected into App Builder initial planning, follow-up planning and file generation.
 - Deno tests for design-library selection, prompt isolation, knowledge relevance and documentation retrieval.
 - Deno lint and format checks added to CI.
