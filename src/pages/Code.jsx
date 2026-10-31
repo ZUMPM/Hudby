@@ -209,6 +209,7 @@ export default function Code() {
       model,
       activeConnectors,
       botId: botContext?.id,
+      requestId,
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
@@ -273,6 +274,7 @@ export default function Code() {
       : prompt;
 
     const isCurrent = startRun();
+    const requestId = globalThis.crypto?.randomUUID?.() || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setInput("");
     addMessage("user", prompt);
 
@@ -357,6 +359,7 @@ export default function Code() {
         projectId,
         message,
         isNew: false,
+        requestId: globalThis.crypto?.randomUUID?.() || `repair-${Date.now()}`,
         isCurrent,
       });
     } catch (err) {
