@@ -6,6 +6,8 @@ import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
+import { getProviderById } from './connectorCatalog.ts';
+import { fetchConnectorDocsContext } from '../functions/codeBuilder/webKnowledge.ts';
 
 // ─── Schema sanitization ───
 // DeepSeek (OpenAI-compatible) rejects function names outside [a-zA-Z0-9_-] and
@@ -107,7 +109,7 @@ export async function runConnectorTool(base44: any, info: any, rawArgs: string):
 // ─── Build DeepSeek tool definitions from the user's active connections ───
 // activeIds null = every connected connector; otherwise only the listed ids.
 
-export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null) {
+export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string } = {}) {
   const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
     { user_id: userId, status: 'connected' },
     { limit: 50 }
@@ -173,7 +175,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     ? `The user has connected these services and expects you to USE their tools to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.\n- If a tool returns an error, tell the user exactly what failed, then give numbered steps to fix it (follow any guidance included with the error). Never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.\n- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.`
     : '';
 
-  return { dsTools, toolMap, context };
+  return { dsTools, toolMap, context, documentation };
 }
 
 // Back-compat alias for deepseekChat.
