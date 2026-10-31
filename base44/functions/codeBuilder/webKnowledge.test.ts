@@ -106,7 +106,7 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
       requested.push(url);
       if (url === "https://docs.example.com/start") {
         return new Response(
-          '<html><body><h1>API docs</h1><a href="/guides/payments">Payments guide</a><a href="https://attacker.example/steal">External</a></body></html>',
+          '<html><body><h1>API docs</h1><a href="/guides/payments">Payments guide</a><a href="https://developer.example.com/docs/payments">Official payment API</a><a href="https://attacker.example/steal">External</a></body></html>',
           {
             status: 200,
             headers: { "content-type": "text/html" },
@@ -134,13 +134,23 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
           },
         );
       }
+      if (url === "https://developer.example.com/docs/payments") {
+        return new Response(
+          "<html><body><h1>Official payment API</h1><p>Use the provider's checkout API.</p></body></html>",
+          {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          },
+        );
+      }
       throw new Error("Unexpected documentation host or page: " + url);
     };
     const docs = await fetchConnectorDocsContext([{
       name: "Example",
       docs_url: "https://docs.example.com/start",
+      allowed_origins: ["https://developer.example.com"],
     }], "add payments webhook integration");
-    if (!docs.includes("Payment API") || !docs.includes("signed webhooks")) {
+    if (!docs.includes("Payment API") || !docs.includes("signed webhooks") || !docs.includes("Official payment API")) {
       throw new Error("Expected relevant provider documentation page content.");
     }
     if (requested.some((url) => url.includes("attacker.example"))) {
