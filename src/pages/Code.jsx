@@ -312,7 +312,7 @@ export default function Code() {
       }
 
       await persistMessages(projectId);
-      await runOrchestration({ projectId, message: fullPrompt, isNew, isCurrent });
+      await runOrchestration({ projectId, message: fullPrompt, isNew, requestId, isCurrent });
     } catch (err) {
       await handleFailure(err, projectId, isCurrent);
     } finally {
