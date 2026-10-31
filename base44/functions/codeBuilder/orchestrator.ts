@@ -241,7 +241,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     const written = [...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project, target, targets, allPaths, current, written,
-      instruction: task.request, botSuffix,
+      instruction: task.request, botSuffix, connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
     });
     const generateFile = async (filePrompt: string, maxTokens: number) => {
       if (activeConnectors?.length) {
@@ -256,9 +256,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     let raw: any;
     let fileUsage: TokenUsage;
     try {
-      const promptWithConnectorSlot = activeConnectors?.length
-        ? prompt.replace('${connectorContext}', '[[CONNECTOR_CONTEXT]]')
-        : prompt;
+      const promptWithConnectorSlot = prompt;
       const result: any = await generateFile(promptWithConnectorSlot, 14000);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
