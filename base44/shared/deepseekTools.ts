@@ -176,7 +176,9 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     }
   }
 
-  const documentationProviders = getSelectedConnectorDocsSources(connections);
+  const documentationProviders = options.projectMode
+    ? getSelectedConnectorDocsSources(connections)
+    : [];
   const docsTool = createConnectorDocsTool(options.projectMode === true, documentationProviders);
   if (docsTool) {
     contextLines.push(
