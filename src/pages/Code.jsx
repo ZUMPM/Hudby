@@ -332,7 +332,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id });
+        const { plan, connector_documentation } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id });
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -350,6 +350,7 @@ export default function Code() {
           branch: "main",
           hosting_provider: selectedHosting,
           plan,
+          connector_documentation: connector_documentation || '',
           active_connectors: [...builderConnectors],
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
