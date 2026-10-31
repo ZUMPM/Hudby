@@ -36,7 +36,7 @@ export async function getSelectedConnectorDocsContext(
   const providers = getSelectedConnectorDocsSources(connections);
   return providers.length
     ? await fetchConnectorDocsContext(
-      providers.map(({ name, docs_url }) => ({ name, docs_url })),
+      providers.map(({ name, docs_url, allowed_origins }) => ({ name, docs_url, allowed_origins })),
       request,
     )
     : "";
