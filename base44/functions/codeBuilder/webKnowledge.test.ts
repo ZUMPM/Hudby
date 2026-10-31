@@ -1,5 +1,6 @@
 import {
   fetchConnectorDocsContext,
+  fetchConnectorDocsPage,
   getKnowledgeCatalog,
   getWebKnowledgeContext,
 } from "./webKnowledge.ts";
@@ -199,3 +200,45 @@ Deno.test("connector documentation retrieval supports official Markdown docs", a
     globalThis.fetch = originalFetch;
   }
 });
+
+Deno.test("on-demand connector docs reader follows official pages and blocks cross-origin URLs", async () => {
+  const originalFetch = globalThis.fetch;
+  const requested: string[] = [];
+  try {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requested.push(url);
+      if (url === "https://docs.example.com/reference/auth") {
+        return new Response(
+          '<html><body><h1>Auth reference</h1><p>Validate the session on the server.</p><a href="/reference/policies">Policies</a></body></html>',
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
+      throw new Error("Unexpected docs request: " + url);
+    };
+    const page = await fetchConnectorDocsPage(
+      "https://docs.example.com/start",
+      "/reference/auth",
+    );
+    if (
+      !page.includes("Auth reference") ||
+      !page.includes("Validate the session on the server") ||
+      !page.includes("https://docs.example.com/reference/policies")
+    ) {
+      throw new Error("Expected the full official docs page and its same-origin links.");
+    }
+    const blocked = await fetchConnectorDocsPage(
+      "https://docs.example.com/start",
+      "https://attacker.example/exfil",
+    );
+    if (
+      !blocked.includes("blocked") ||
+      requested.some((url) => url.includes("attacker.example"))
+    ) {
+      throw new Error("The on-demand docs reader must block cross-origin URLs.");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
