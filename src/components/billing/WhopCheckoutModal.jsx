@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
-import { WhopCheckoutEmbed } from "@whop/checkout/react";
+import { loadWhop } from "@whop/elements";
+import { Checkout as WhopCheckout, CheckoutElement, WhopElements } from "@whop/elements-react";
 
-export default function WhopCheckoutModal({ checkoutId, checkoutUrl, returnUrl, status = "paying", error = "", onComplete, onClose }) {
+export default function WhopCheckoutModal({ checkoutId, checkoutUrl, returnUrl, status = "paying", error = "", onComplete, onError, onClose }) {
   if (!checkoutId) return null;
 
   return (
@@ -54,15 +55,20 @@ export default function WhopCheckoutModal({ checkoutId, checkoutUrl, returnUrl, 
           ) : (
             <div className="min-h-[420px] overflow-y-auto p-3 sm:p-5">
               {error && <p className="mb-3 rounded-lg border p-3 text-[12px]" style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
-              <WhopCheckoutEmbed
-                sessionId={checkoutId}
-                returnUrl={returnUrl}
-                environment="production"
-                theme="dark"
-                skipRedirect
-                onComplete={onComplete}
-                fallback={<div className="flex min-h-[320px] items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /><span className="hudby-muted text-[13px]">Loading secure checkout…</span></div>}
-              />
+              <WhopElements elements={loadWhop()} environment="production">
+                <WhopCheckout
+                  key={checkoutId}
+                  checkoutConfiguration={checkoutId}
+                  returnUrl={returnUrl}
+                  onComplete={(completion) => {
+                    if (completion?.result === "payment") onComplete?.(completion.paymentId);
+                  }}
+                  onError={(checkoutError) => onError?.(checkoutError?.message || "Whop could not load this checkout.")}
+                  fallback={<div className="flex min-h-[360px] items-center justify-center gap-2"><Loader2 size={18} className="animate-spin" /><span className="hudby-muted text-[13px]">Loading secure checkout…</span></div>}
+                >
+                  <CheckoutElement />
+                </WhopCheckout>
+              </WhopElements>
               {checkoutUrl && (
                 <div className="hudby-muted mt-3 text-center text-[12px]">
                   Checkout not loading? <a href={checkoutUrl} target="_blank" rel="noreferrer" className="hudby-text underline underline-offset-2">Open secure checkout in a new tab</a>.
