@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import TransactionHistory from "@/components/billing/TransactionHistory";
+import WhopCheckoutModal from "@/components/billing/WhopCheckoutModal";
 import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
 import { useT } from "@/lib/i18n";
 
@@ -116,11 +117,17 @@ export default function Billing() {
       const res = await base44.functions.invoke("createCheckout", { amount: amountNum, frequency });
       const data = res.data;
       if (data?.checkout_url) {
-        // Use the fresh checkout configuration URL returned by Whop.
-        // Do not embed a plan ID here: that bypasses this configuration and
-        // drops its user/payment metadata required by our webhook.
-        const checkoutTab = window.open(data.checkout_url, "_blank", "noopener,noreferrer");
-        if (!checkoutTab) setError("Please allow popups for Hudby to open secure Whop checkout.");
+        // Embed the exact checkout configuration returned by Whop. Its session ID
+        // preserves the selected amount, billing interval, and webhook metadata.
+        if (!data.checkout_session_id) throw new Error("Whop did not return a checkout session.");
+        setCheckoutStatus("paying");
+        setCheckoutError("");
+        setCheckoutSession({
+          id: data.checkout_session_id,
+          checkoutUrl: data.checkout_url,
+          creditCents: Number(data.credit_cents || 0),
+          startingBalance: Number(wallet?.balance || 0),
+        });
       } else {
         setError(data?.error || "Failed to create checkout session");
       }
@@ -317,6 +324,16 @@ export default function Billing() {
             <TransactionHistory transactions={transactions} txPage={txPage} pageLoading={pageLoading} hasMore={hasMore} goToPage={goToPage} onExport={exportCSV} className="h-[560px] lg:absolute lg:inset-0 lg:h-auto" />
           </div>
         </div>
+
+        <WhopCheckoutModal
+          checkoutId={checkoutSession?.id}
+          checkoutUrl={checkoutSession?.checkoutUrl}
+          returnUrl={`${window.location.origin}/billing?status=success`}
+          status={checkoutStatus}
+          error={checkoutError}
+          onComplete={handleWhopComplete}
+          onClose={() => setCheckoutSession(null)}
+        />
 
         {/* Affiliate promo */}
         <div className="hudby-surface hudby-border mt-4 flex flex-col items-start gap-3 rounded-xl border p-5 sm:flex-row sm:items-center sm:justify-between">
