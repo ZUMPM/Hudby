@@ -57,7 +57,7 @@ task_type is one of build, modify, fix, feature. List ONLY files that must chang
 }
 
 // Writes one file. Files already written in this change are included so names and imports match.
-export function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction, connectorContext = '', botSuffix = '' }: {
+export function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction, connectorContext = '', botSuffix = '', designSources = '' }: {
   project: any;
   target: { path: string; summary?: string };
   targets: { path: string; summary?: string }[];
@@ -67,6 +67,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   instruction: string;
   connectorContext?: string;
   botSuffix?: string;
+  designSources?: string;
 }) {
   const designContext = getDesignContext(instruction, project.framework, 8);
   const architecture = project.architecture?.summary ? `Verified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
