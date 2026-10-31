@@ -91,7 +91,8 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                                   {providerId === "supabase" ? "Auth · Postgres · Functions · Storage" :
                                     providerId === "neon" ? "Serverless Postgres database" :
                                     providerId === "airtable" ? "No-code database and workspace" :
-                                    providerId === "cloudflare" ? "Workers · APIs · R2 storage" :\n                                    providerId === "netlify" ? "Functions · environment secrets · deploys" :
+                                    providerId === "cloudflare" ? "Workers · APIs · R2 storage" :
+                                    providerId === "netlify" ? "Functions · environment secrets · deploys" :
                                     providerId === "stripe" ? "Payments · Checkout · Subscriptions" :
                                     providerId === "paypal" ? "Orders · Payments · Invoicing" :
                                     providerId === "make" ? "Visual workflow automation" :
