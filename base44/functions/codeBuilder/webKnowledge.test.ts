@@ -215,7 +215,7 @@ Deno.test("on-demand connector docs reader follows official pages and blocks cro
   const originalFetch = globalThis.fetch;
   const requested: string[] = [];
   try {
-    globalThis.fetch = async (input: RequestInfo | URL) => {
+    globalThis.fetch = (input: RequestInfo | URL) => {
       const url = String(input);
       requested.push(url);
       if (url === "https://docs.example.com/reference/auth") {
