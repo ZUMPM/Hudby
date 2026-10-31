@@ -6,5 +6,5 @@ export function isProjectAutoApprovedTool(tool: { name?: string; annotations?: R
   if (!tool) return false;
   if (tool.annotations?.destructiveHint === true) return false;
   const name = String(tool.name || "");
-  return !/\b(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate)\b/i.test(name);
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate)(?=$|[^a-z])/i.test(name);
 }
