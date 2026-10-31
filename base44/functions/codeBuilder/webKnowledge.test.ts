@@ -33,6 +33,7 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
   const requested: string[] = [];
   try {
     globalThis.fetch = async (input: RequestInfo | URL) => {
+      await Promise.resolve();
       const url = String(input);
       requested.push(url);
       if (url === "https://docs.example.com/start") {
