@@ -448,9 +448,9 @@ export default async function(req) {
             const hash = String(x.deployment_trigger?.metadata?.commit_hash || '');
             return hash && (hash === sha || (hash.length >= 7 && sha.startsWith(hash.slice(0, 7))));
           });
-          // Fallback to the most recent deployment when the commit hash field is missing or differently named.
-          const d = matched || (deploys || [])[0];
-          if (!d) return Response.json({ status: 'waiting' });
+          // Never report success for a deployment that cannot be tied to this exact Git commit.
+          const d = matched;
+          if (!d) return Response.json({ status: 'waiting', reason: 'waiting_for_matching_commit' });
           const stage = String(d.latest_stage?.status || '').toLowerCase();
           if (stage === 'success') {
             const url = d.url || `https://${project.site_name}.pages.dev`;
