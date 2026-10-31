@@ -209,13 +209,13 @@ export function getKnowledgeCatalog() {
 
 function htmlToText(html: string): string {
   return html
-    .replace(/<(script|style|noscript|svg)[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
-    .replace(/<\\/(p|div|section|article|h[1-6]|li|tr|pre|blockquote)>/gi, "\\n")
+    .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/(p|div|section|article|h[1-6]|li|tr|pre|blockquote)>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
-    .replace(/[ \\t]+/g, " ").replace(/\\n[ \\t]+/g, "\\n")
-    .replace(/\\n{3,}/g, "\\n\\n").trim();
+    .replace(/[ \t]+/g, " ").replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n").trim();
 }
 
 async function fetchOfficialDocPage(url: string, origin: string, redirects = 0): Promise<{ text: string; links: string[] }> {
@@ -237,10 +237,10 @@ async function fetchOfficialDocPage(url: string, origin: string, redirects = 0):
     }
     if (!response.ok) return { text: "", links: [] };
     const type = response.headers.get("content-type") || "";
-    if (!/text\\/(html|plain)|application\\/(xhtml\\+xml|json)/i.test(type)) return { text: "", links: [] };
+    if (!/text\/(html|plain)|application\/(xhtml\+xml|json)/i.test(type)) return { text: "", links: [] };
     const raw = (await response.text()).slice(0, 100000);
     const links: string[] = [];
-    for (const match of raw.matchAll(/<a\\b[^>]*href=["']([^"'#]+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)) {
+    for (const match of raw.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
       try {
         const href = new URL(match[1], parsed);
         const label = htmlToText(match[2]).slice(0, 120);
