@@ -196,7 +196,7 @@ export default async function(req) {
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
         plan.active_connectors = activeIds || [];
-        return Response.json({ plan });
+        return Response.json({ plan, connector_documentation: documentation || '' });
       }
 
       case 'create_repo': {
