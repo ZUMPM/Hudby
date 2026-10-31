@@ -55,16 +55,20 @@ export default function Billing() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function confirmCheckoutPayment(paymentId) {
-    if (!paymentId) return;
+  async function confirmCheckoutPayment() {
     setCheckoutStatus("checking");
     setCheckoutError("");
+    const startingBalance = checkoutSession?.startingBalance ?? wallet?.balance ?? 0;
+    const expectedCreditCents = checkoutSession?.creditCents ?? Math.round(amountNum * 100);
+
     for (let attempt = 0; attempt < 30; attempt++) {
       try {
-        const page = await base44.entities.Transaction.filter({ reference: paymentId }, { limit: 1 });
-        if (page.items?.length) {
+        const page = await base44.entities.Wallet.filter({}, { limit: 1 });
+        const currentWallet = page.items?.[0];
+        if (currentWallet && Number(currentWallet.balance || 0) >= startingBalance + expectedCreditCents) {
           setCheckoutStatus("success");
           setSuccess(true);
+          setWallet(currentWallet);
           await load();
           if (checkoutCloseTimerRef.current) clearTimeout(checkoutCloseTimerRef.current);
           checkoutCloseTimerRef.current = setTimeout(() => setCheckoutSession(null), 2200);
@@ -78,8 +82,10 @@ export default function Billing() {
     setCheckoutError("Your payment was submitted. We are still waiting for Whop to confirm it. Your credits will appear automatically once confirmed.");
   }
 
-  async function handleWhopComplete(_planId, paymentId) {
-    if (paymentId) await confirmCheckoutPayment(paymentId);
+  // Whop's embed callback returns a receipt ID, not the payment ID used by our webhook.
+  // Confirm against the credited wallet balance instead of assuming those IDs match.
+  async function handleWhopComplete() {
+    await confirmCheckoutPayment();
   }
 
   useEffect(() => {
@@ -91,7 +97,7 @@ export default function Billing() {
       if (status === "failed" || status === "canceled") {
         setCheckoutError("The payment was not completed. You can try again.");
       } else {
-        confirmCheckoutPayment(paymentId);
+        confirmCheckoutPayment();
       }
     }
   }, []);
@@ -112,12 +118,19 @@ export default function Billing() {
       const data = res.data;
       if (data?.checkout_url) {
         const checkoutUrl = new URL(data.checkout_url);
-        const sessionId = checkoutUrl.searchParams.get("session");
-        const planId = data.plan_id || checkoutUrl.pathname.match(/(plan_[^/]+)/)?.[1];
-        if (!sessionId || !planId) throw new Error("Whop did not return a complete embedded checkout session. Please try again.");
+        const sessionId = data.checkout_session_id || checkoutUrl.searchParams.get("session");
+        const planId = data.plan_id || checkoutUrl.pathname.match(/(plan_[^/]+)/)?.[1] || null;
+        if (!sessionId) throw new Error("Whop did not return a checkout session. Please try again.");
         setCheckoutError("");
         setCheckoutStatus("paying");
-        setCheckoutSession({ id: sessionId, planId, returnUrl: `${window.location.origin}/billing` });
+        setCheckoutSession({
+          id: sessionId,
+          planId,
+          checkoutUrl: data.checkout_url,
+          startingBalance: Number(wallet?.balance || 0),
+          creditCents: Number(data.credit_cents || Math.round(amountNum * 100)),
+          returnUrl: `${window.location.origin}/billing`,
+        });
       } else {
         setError(data?.error || "Failed to create checkout session");
       }
@@ -335,6 +348,7 @@ export default function Billing() {
       <WhopCheckoutModal
         checkoutId={checkoutSession?.id}
         planId={checkoutSession?.planId}
+        checkoutUrl={checkoutSession?.checkoutUrl}
         returnUrl={checkoutSession?.returnUrl}
         status={checkoutStatus}
         error={checkoutError}
