@@ -109,7 +109,7 @@ export async function runConnectorTool(base44: any, info: any, rawArgs: string):
 // ─── Build DeepSeek tool definitions from the user's active connections ───
 // activeIds null = every connected connector; otherwise only the listed ids.
 
-export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string } = {}) {
+export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string; allowSelected?: boolean } = {}) {
   const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
     { user_id: userId, status: 'connected' },
     { limit: 50 }
@@ -155,7 +155,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
         connection_id: conn.id,
         tool_name: tool.name,
         server_url: conn.provider_url,
-        permission_mode: override === 'allow' ? 'approve_all' : conn.permission_mode,
+        permission_mode: override === 'allow' || (options.allowSelected && activeIds?.includes(conn.id)) ? 'approve_all' : conn.permission_mode,
         provider_name: conn.provider_name,
         favicon_url: conn.favicon_url,
       };
