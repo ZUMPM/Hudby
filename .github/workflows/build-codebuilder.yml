@@ -74,7 +74,7 @@ jobs:
             # Reset to the latest source branch and regenerate instead of force-pushing stale output.
             git fetch origin feature/app-builder-reliability
             git reset --hard origin/feature/app-builder-reliability
-            node scripts/build-codebuilder.mjs
+            ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-codebuilder.mjs
             git diff --check
             cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
             cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
