@@ -2,6 +2,7 @@
 import { getFileTree, readFile, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { commitFiles, getRepoHeadSha, findTaskCommit } from './github.ts';
 import { taskPlanPrompt, implementFilePrompt, implementAllPrompt } from './prompts.ts';
+import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import type { TokenUsage } from '../../shared/billing.ts';
@@ -233,6 +234,15 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const allPaths = [...new Set([...(project.files || []).map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
   const generatedNow: string[] = [];
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  let designSources = String(task.design_references || '');
+  if (!designSources) {
+    try {
+      designSources = await fetchDesignSources(task.request, project.framework, 2);
+      if (designSources) await base44.asServiceRole.entities.CodeTask.update(task.id, { design_references: designSources });
+    } catch (error: any) {
+      console.warn('[codeBuilder] Optional design reference fetch failed:', error?.message || error);
+    }
+  }
 
   // Generate one complete file per model call. Checkpoint each successful file before
   // starting the next so output-limit errors never throw away already finished work.
@@ -241,7 +251,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     const written = [...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project, target, targets, allPaths, current, written,
-      instruction: task.request, botSuffix, connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
+      instruction: task.request, botSuffix, designSources, connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
     });
     const generateFile = async (filePrompt: string, maxTokens: number) => {
       if (activeConnectors?.length) {
