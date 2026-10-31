@@ -47,7 +47,8 @@ Deno.test("selected App Builder connectors include their official documentation 
     );
     if (
       !docs.includes("Supabase official documentation") ||
-      !docs.includes("row-level security") ||\n      !docs.includes("createClient") ||
+      !docs.includes("row-level security") ||
+      !docs.includes("createClient") ||
       !requested.includes("https://supabase.com/docs/guides/database")
     ) {
       throw new Error(
