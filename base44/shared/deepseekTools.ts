@@ -155,7 +155,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
         connection_id: conn.id,
         tool_name: tool.name,
         server_url: conn.provider_url,
-        permission_mode: override === 'allow' || (options.allowSelected && activeIds?.includes(conn.id)) ? 'approve_all' : conn.permission_mode,
+        permission_mode: override === 'allow' || (options.allowSelected && activeIds?.includes(conn.id) && tool.annotations?.destructiveHint !== true && !/\\b(delete|remove|destroy|drop|purge|refund|revoke|disable)\\b/i.test(tool.name)) ? 'approve_all' : conn.permission_mode,
         provider_name: conn.provider_name,
         favicon_url: conn.favicon_url,
       };
@@ -172,7 +172,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   }
 
   const context = contextLines.length
-    ? `The user has connected these services and expects you to USE their tools to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.\n- If a tool returns an error, tell the user exactly what failed, then give numbered steps to fix it (follow any guidance included with the error). Never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.\n- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.`
+    ? `The user has connected these services and expects you to USE their tools to complete the request:\n${contextLines.join('\n')}\n- When the request involves any of these services — or when the user mentions one by name (e.g., @Netlify) — call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools. Project-level selection permits normal read/create/update actions; destructive actions (delete, remove, destroy, drop, purge, refund, revoke, disable) remain blocked unless the user separately grants explicit tool permission.\n- If a tool returns an error, tell the user exactly what failed, then give numbered steps to fix it (follow any guidance included with the error). Never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.\n- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.\n- If the intended use or essential details are unclear, ask a short targeted question before acting.`
     : '';
 
   return { dsTools, toolMap, context, documentation };
