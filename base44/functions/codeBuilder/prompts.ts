@@ -9,16 +9,18 @@ export const isStaticProject = (p: any) => !p.build_command || /static/i.test(p.
 const STATIC_RULES = 'Plain HTML, CSS and JS (no npm, no build step). Load Tailwind with <script src="https://cdn.tailwindcss.com"></script>. Use relative paths between files. Vanilla JS only — no imports/exports, no JSX.';
 const appRules = (p: any) => `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency with pinned versions. Tailwind CSS v3 with postcss and autoprefixer. Vite config with the React plugin. All imports use relative paths or the project root.`;
 
+const APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with distinct page-specific layouts, content, section order and purpose. Never route every navigation item to the same repeated page or render identical content for every URL. Keep a clear page map and shared header/footer, but make each page meaningfully unique.
+- For multi-page static sites, create separate HTML files with real relative links. For React apps, create separate page components and real routes; do not fake pages with one hash-switched content array.
+- Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
+- Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.`;
+
 const QUALITY_RULES = `Quality bar — non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
 - The app must work end-to-end the moment it deploys. Every button does something, every form submits, every route renders real content.
 - Production-grade visual design: modern layout, refined typography (Inter or system stack), a tasteful cohesive palette (3-4 colors), generous spacing, smooth transitions and micro-interactions, hover/focus/active states, fully responsive from 360px to 1440px, accessible (semantic HTML, ARIA where needed, keyboard-navigable).
 - Preserve the established product identity, design system, architecture, data contracts and existing working behaviour.
 - The main page must be striking and polished — never a generic template. Use gradients, subtle shadows, rounded corners, and thoughtful hierarchy.
-- Multi-page means genuinely separate pages with distinct page-specific layouts, content, section order and purpose. Never route every navigation item to the same repeated page or render identical content for every URL. Keep a clear page map and shared header/footer, but make each page meaningfully unique.
-- For multi-page static sites, create separate HTML files with real relative links. For React apps, create separate page components and real routes; do not fake pages with one hash-switched content array.
-- Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
-- Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.
+
 - No external image hotlinks that may break; use inline SVG, gradients, or https://picsum.photos/seed/<id>/<w>/<h> for placeholders.
 - No build errors: every import resolves, every component is exported and imported correctly, JSX is valid, braces match.`;
 
