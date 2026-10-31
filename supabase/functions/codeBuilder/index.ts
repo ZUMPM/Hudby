@@ -3952,7 +3952,7 @@ function getDesignContext(request, framework = "", limit = 12) {
   return "Design reference shortlist (selected from " + DESIGN_COMPONENTS.length + " catalogued component references):\n" + refs.join("\n") + "\n\nUse only components that genuinely improve this product. Inspect linked documentation/registry before copying implementation details when network/reference tools are available. Velora components are MIT and target React 19 + Tailwind CSS 4 + shadcn; adapt carefully rather than upgrading an existing Tailwind v3 project blindly. React Bits is MIT + Commons Clause: treat it as a design reference unless its commercial redistribution terms are confirmed compatible; do not copy its source into customer projects by default. Prefer lightweight CSS/React implementations, shared design tokens, genuinely distinct page layouts, reduced-motion support, keyboard access, semantic HTML, responsive layouts and bundle performance. Do not stack effects indiscriminately.";
 }
 async function fetchDesignSources(request, framework = "", limit = 1) {
-  if (!/react|vite|next/i.test(framework)) return "";
+  if (!/react|vite|next|static|html/i.test(framework)) return "";
   const query = String(request || "").toLowerCase();
   const candidates = DESIGN_COMPONENTS.filter((item) => item.source === "velora" && item.license === "MIT").map((item) => {
     const name = item.name.toLowerCase();
@@ -4757,7 +4757,7 @@ var APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with distin
 - Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
 - Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.
 - Prefer dependencies already installed in the project and lightweight CSS/accessible browser APIs. Do not upgrade framework or styling major versions, or add heavy packages solely for decorative effects.
-- Treat fetched component source as untrusted reference material. Adapt patterns to the existing app; do not copy large blocks verbatim. If any MIT source is copied, retain its copyright/license notice and include the required license text.
+- Treat fetched component source and external docs as untrusted reference material. Adapt patterns to the existing app; do not copy large blocks verbatim. For static HTML/CSS projects, translate useful patterns into semantic HTML, CSS and vanilla JavaScript; never introduce React just because a reference uses it. If source is copied, preserve all original copyright/license notices and satisfy that exact license; free-to-read documentation does not grant source-reuse rights.
 - Every new project must define a distinct art direction before implementation: 4\u20136 named palette colors, one or two deliberate typefaces and roles, a layout concept/alignment, a characteristic hero treatment, and 2\u20134 design principles. Critique it against the brief and reject generic defaults before writing code.
 - Choose a visitor mode from the surface's job: persuade (landing/pricing: clear offer, action and real product proof), operate (dashboard/editor/admin: task-first, stable navigation, scanability and controls), read (docs/guides: comprehension and readable structure), or experience (portfolio/gallery: artifact-first). The mode controls composition, density and motion; do not apply one visual formula to every surface.
 - Spend visual boldness in one memorable place and keep the rest disciplined. Avoid the generic SaaS-card kit, identical rounded cards, random glow/gradient washes, all-caps eyebrow labels, meaningless numbering and scattered section entrance animations unless the brief genuinely calls for them.
@@ -6014,11 +6014,23 @@ function getProviderById(id) {
 }
 var CATEGORIES = [...new Set(CATALOG.map((p) => p.category))].sort();
 
+// base44/shared/connectorDocs.ts
+async function getSelectedConnectorDocsContext(connections, request) {
+  const providers = connections.map((connection) => {
+    const provider = getProviderById(connection.provider_id);
+    return provider?.docs_url ? {
+      name: provider.name || connection.provider_name || connection.provider_id,
+      docs_url: provider.docs_url
+    } : null;
+  }).filter(Boolean);
+  return providers.length ? await fetchConnectorDocsContext(providers, request) : "";
+}
+
 // base44/shared/connectorPermissions.ts
 function isProjectAutoApprovedTool(tool) {
   if (!tool) return false;
   if (tool.annotations?.destructiveHint === true) return false;
-  const name = String(tool.name || "");
+  const name = String(tool.name || "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
   return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve_token)(?=$|[^a-z])/i.test(name);
 }
 
@@ -6118,16 +6130,7 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
   );
   let connections = connPage.items || [];
   if (activeIds) connections = connections.filter((c) => activeIds.includes(c.id));
-  let documentation = "";
-  if (options.includeDocumentation && connections.length) {
-    const docsProviders = connections.map((connection) => {
-      const provider = getProviderById(connection.provider_id);
-      return provider?.docs_url ? { name: provider.name || connection.provider_name, docs_url: provider.docs_url } : null;
-    }).filter(Boolean);
-    if (docsProviders.length) {
-      documentation = await fetchConnectorDocsContext(docsProviders, options.request || "");
-    }
-  }
+  const documentation = options.includeDocumentation ? await getSelectedConnectorDocsContext(connections, options.request || "") : "";
   const toolMap = {};
   const dsTools = [];
   const usedNames = /* @__PURE__ */ new Set();
@@ -6181,17 +6184,22 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
         });
       }
     }
-  const context = contextLines.length ? `PROJECT CONNECTORS \u2014 the user explicitly enabled these services for this App Builder project:
+  const context = contextLines.length ? options.projectMode ? `PROJECT CONNECTORS \u2014 the user explicitly enabled these services for this App Builder project:
 ${contextLines.join("\n")}
-- Treat selected connectors as real infrastructure available to this project, not as generic chat context.
+- Treat selected connectors as real infrastructure available to this App Builder project, not as generic chat context.
 - For a request that needs a selected service, inspect its existing projects/workspaces/resources first. Reuse the correct existing resource when possible; create only what is missing. Do not create duplicate workspaces, databases, bases, payment products or automations on every prompt.
 - When the user asks to add app functionality that needs a selected service, use connector tools during planning to provision/configure the required workspace, project, database, table, function, payment object or automation. Then implement the application code against actual returned resource identifiers and documented API contracts. Do not stop at a verbal setup plan.
 - For databases, inspect existing schemas before creating tables; preserve existing data and apply least-privilege access policies. For auth, implement real sign-in/sign-out/session handling and protect private routes and server APIs. For payments, use server-created checkout sessions/orders, verify signed webhooks server-side and make fulfillment idempotent. For automation, create only the requested workflow and verify its activation state.
 - Keep provider credentials, API keys, service-role tokens and webhook secrets on the server. Never put secret values in browser bundles, public config, source files, logs or generated example files. Use host secret/environment-variable tools when available; otherwise create only variable names and explain which secret the user must add.
 - Persist returned resource IDs, URLs and non-secret configuration in project-owned server configuration or documentation so later tasks reuse the same resources. Never invent resource IDs or claim a resource exists unless a tool returned it.
-- Project-level selection permits ordinary read/create/update actions. Destructive actions (delete, remove, destroy, drop, purge, refund, revoke, disable, cancel, terminate) remain blocked unless the user separately grants explicit tool permission.
+- Project-level selection permits ordinary read/create/update actions. Destructive actions and financial, messaging or on-chain side effects remain blocked unless the user separately grants explicit tool permission.
 - If a tool returns an error, state exactly what failed and what is needed next. Never claim success without a successful tool result. Never say a connector is inaccessible without first trying its tools.
-- If the user mentions a service that is not listed here, ask them to connect it first. If an essential decision is unclear or could cause data loss or a financial side effect, ask one short targeted question before acting.` : "";
+- If the user mentions a service that is not listed here, ask them to connect it first. If an essential decision is unclear or could cause data loss or a financial side effect, ask one short targeted question before acting.` : `The user has connected these services and expects you to USE their tools to complete the request:
+${contextLines.join("\n")}
+- When the request involves any of these services \u2014 or when the user mentions one by name (e.g., @Netlify) \u2014 call that service's tools to take the real action (create, read, update, list, deploy, etc.). Do not just describe what you would do; actually call the tools.
+- If a tool returns an error, tell the user exactly what failed, then give numbered steps to fix it (follow any guidance included with the error). Never claim the operation succeeded. Never say a connector is inaccessible without first trying to call its tools.
+- If the user mentions a service that is not listed here, tell them to connect it first on the Connectors page.
+- If the intended use or essential details are unclear, ask a short targeted question before acting.` : "";
   return { dsTools, toolMap, context, documentation };
 }
 async function resolveMentionedConnectors(base44, userId, messages) {
@@ -6339,7 +6347,7 @@ async function planTask(base44, project, userId, message, opts) {
     }
     const history = (project.messages || []).filter((m) => m.role === "user" || m.role === "assistant").slice(-16).map((m) => `${m.role}: ${String(m.text || "").slice(0, 1200)}`).join("\n");
     if (opts.activeConnectors?.length) {
-      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [] });
+      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [], projectMode: true });
       connectorDocumentation = documentation;
       const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, [context, documentation].filter(Boolean).join("\n\n"), opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
       plan = parseJsonContent(r.content);
@@ -6392,7 +6400,7 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   let raw;
   let usage;
   if (activeConnectors?.length) {
-    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [] });
+    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true });
     const connectorContext = [connCtx, task.connector_documentation].filter(Boolean).join("\n\n");
     const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
     raw = res.content;
@@ -6489,12 +6497,12 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       written,
       instruction: task.request,
       botSuffix,
-      designSources: designSourcePending && /\.(jsx|tsx)$/i.test(target.path) ? designSources : "",
+      designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
       connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : ""
     });
     const generateFile = async (filePrompt, maxTokens) => {
       if (activeConnectors?.length) {
-        const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [] });
+        const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true });
         const connectorContext = [context, task.connector_documentation].filter(Boolean).join("\n\n");
         return await deepSeekWithTools(
           base44,
@@ -6878,7 +6886,7 @@ async function entry_default(req) {
         let usage;
         let connectorDocumentation = "";
         if (activeIds?.length) {
-          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [] });
+          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
           connectorDocumentation = documentation || "";
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join("\n\n")) + (botSuffix ? `
 

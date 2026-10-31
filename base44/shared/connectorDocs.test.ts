@@ -25,7 +25,7 @@ Deno.test("selected App Builder connectors include their official documentation 
       }
       if (url === "https://supabase.com/docs/guides/database") {
         return new Response(
-          '<html><body><h1>Database guide</h1><p>Use row-level security for tenant data.</p></body></html>',
+          "<html><body><h1>Database guide</h1><p>Use row-level security for tenant data.</p></body></html>",
           { status: 200, headers: { "content-type": "text/html" } },
         );
       }
@@ -41,14 +41,20 @@ Deno.test("selected App Builder connectors include their official documentation 
       !docs.includes("row-level security") ||
       !requested.includes("https://supabase.com/docs/guides/database")
     ) {
-      throw new Error("Expected official provider docs to be fetched and returned.");
+      throw new Error(
+        "Expected official provider docs to be fetched and returned.",
+      );
     }
 
     const noDocs = await getSelectedConnectorDocsContext(
       [{ provider_id: "unknown-provider" }],
       "build an app",
     );
-    if (noDocs) throw new Error("Unknown providers must not produce fabricated documentation.");
+    if (noDocs) {
+      throw new Error(
+        "Unknown providers must not produce fabricated documentation.",
+      );
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
