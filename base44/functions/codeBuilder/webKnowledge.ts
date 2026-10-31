@@ -20,6 +20,11 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       "Use composition and contrast to create visual interest: strong editorial typography, deliberate negative space, layered surfaces, asymmetric grids, restrained gradients, subtle texture, purposeful imagery and carefully aligned details.",
       "Do not repeat the same hero/cards/three-column sections on every page. Each page needs a distinct purpose, information hierarchy and section composition while sharing the design system.",
       "Avoid generic AI aesthetics: endless purple gradients, identical glass cards, meaningless glowing blobs, random charts, fake testimonials, fake metrics and decorative code that communicates nothing.",
+      "Design in two passes: define a compact design system with 4–6 named palette colors, typefaces and roles, layout concept/alignment, and visual principles; critique whether those choices are specific to this brief or generic defaults; revise before implementation.",
+      "Ground visual decisions in the product's actual subject matter and audience. Make the hero characteristic of that world; a headline, live demo, product screenshot, image, animation or interactive moment may be right, but never default to the same hero treatment.",
+      "Spend boldness in one place: make one memorable visual element, then keep supporting elements disciplined. Prefer one orchestrated motion moment over scattered fade-and-slide entrances on every section and hover animations on every card.",
+      "Use typography deliberately: usually one or two type families, a clear scale, intentional weight/width/spacing, readable line lengths under roughly 80 characters, and avoid default generated-page tells such as random all-caps eyebrows, isolated italic words, or unnecessary labels.",
+      "Structure is information, not decoration. Only use numbering for real sequences; only use borders, labels, dividers and eyebrow text when they communicate hierarchy or meaning.",
       "For Web3 interfaces, use a precise data-dense visual language: clear chain/network context, wallet state, asset units, transaction status, risk disclosures, timestamps, confirmations and legible numeric alignment. Never imply a transaction succeeded before chain confirmation."
     ],
     sources: [
@@ -27,7 +32,9 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       { label: "Lucide icons", url: "https://lucide.dev/guide/", license: "ISC" },
       { label: "Base UI accessible primitives", url: "https://base-ui.com/react/overview", license: "MIT" },
       { label: "US Web Design System principles", url: "https://designsystem.digital.gov/" },
-      { label: "CMS Design System", url: "https://design.cms.gov/", license: "Open source" }
+      { label: "CMS Design System", url: "https://design.cms.gov/", license: "Open source" },
+      { label: "Anthropic Frontend Design skill", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" },
+      { label: "Vercel Web Interface Guidelines", url: "https://github.com/vercel-labs/web-interface-guidelines/blob/main/AGENTS.md", license: "MIT" }
     ]
   },
   {
@@ -96,6 +103,25 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       { label: "Motion useReducedMotion", url: "https://motion.dev/docs/react-use-reduced-motion", license: "MIT" },
       { label: "Three.js fundamentals", url: "https://threejs.org/manual/" },
       { label: "Tailwind animation", url: "https://tailwindcss.com/docs/animation" }
+    ]
+  },
+  {
+    id: "interface-quality",
+    tags: ["interface", "interaction", "navigation", "mobile", "forms", "loading", "state", "responsive", "polish", "ux", "usability"],
+    guidance: [
+      "Treat interface quality as hundreds of small decisions: every interactive control must work, every action must have feedback, and every screen needs loading, empty, error and success states.",
+      "Use keyboard-operable controls, visible unobscured focus rings, managed dialog focus, semantic links for navigation and buttons for actions. Icon-only controls need accessible names; async feedback should be announced politely.",
+      "Aim for at least 44px mobile touch targets, 16px mobile input text, and never disable browser zoom. Preserve paste, autofill and password-manager support.",
+      "Persist shareable filters, tabs, pagination and expanded states in URLs where appropriate; preserve browser Back/Forward behavior and scroll position.",
+      "Use explicit transition properties, never transition: all. Prefer CSS animation, then Web Animations API, then JS libraries; animate transform/opacity and honor reduced motion.",
+      "Use nested radii, intentional alignment, crisp borders and layered shadows. Tint borders/shadows toward the surface hue. Set color-scheme for dark themes and use tabular numerals for numeric comparisons.",
+      "Forms must allow incomplete submission to reveal validation, show errors next to fields, focus the first error, use autocomplete/name/type/inputmode correctly and prevent duplicate side effects with idempotency.",
+      "Avoid dead ends: every error explains the cause and a next step; every empty state offers a useful action; destructive actions require confirmation or undo."
+    ],
+    sources: [
+      { label: "Vercel Web Interface Guidelines", url: "https://github.com/vercel-labs/web-interface-guidelines/blob/main/AGENTS.md", license: "MIT" },
+      { label: "WAI-ARIA Authoring Practices", url: "https://www.w3.org/WAI/ARIA/apg/" },
+      { label: "Anthropic Frontend Design skill", url: "https://github.com/anthropics/skills/tree/main/skills/frontend-design", license: "Apache-2.0" }
     ]
   },
   {
