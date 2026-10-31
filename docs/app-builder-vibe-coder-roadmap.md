@@ -39,7 +39,7 @@ Current knowledge areas:
 These are free-to-read documentation sources or permissively licensed projects. Package licenses, hosted service terms and commercial usage limits must still be checked per project; free documentation does not mean every hosted API or service is unlimited.
 
 - Design systems and components: shadcn/ui, Radix UI, Base UI, CMS Design System, US Web Design System.
-- Distinctive art direction: Anthropic's Apache-2.0 Frontend Design skill; Vercel's MIT Web Interface Guidelines; Impeccable's Apache-2.0 visitor-mode, typography, layout, motion and craft playbooks (full source copies and license notices for the first two are stored in `docs/app-builder-sources/`).
+- Distinctive art direction: Anthropic's Apache-2.0 Frontend Design skill; Vercel's MIT Web Interface Guidelines; Impeccable's Apache-2.0 visitor-mode, typography, layout, motion and craft playbooks; Once UI Core's MIT agent-oriented design system; and the MIT `components.build` component specification (full source copies and license notices for Anthropic and Vercel are stored in `docs/app-builder-sources/`). Once UI's Core is MIT, but its separate Magic Portfolio, Magic Docs and Magic Bio templates are CC BY-NC 4.0 and must not be copied into commercial customer projects.
 - Icons: Lucide (ISC; some Feather-derived icons retain MIT notices).
 - Motion and 3D: Motion for React, Three.js, React Three Fiber.
 - Responsive and browser fundamentals: MDN, web.dev, Tailwind CSS docs.
@@ -47,7 +47,7 @@ These are free-to-read documentation sources or permissively licensed projects. 
 - Forms: React Hook Form (MIT), Zod.
 - Backend and security: OWASP Cheat Sheet Series, OWASP ASVS, Supabase RLS docs, Neon docs.
 - Payments: Stripe Checkout/webhooks docs, PayPal developer docs.
-- Web3: Wagmi (MIT), Viem (MIT), Ethereum developer docs. Reown AppKit has a Community License, so it must not be treated as an unrestricted MIT dependency.
+- Web3: Wagmi (MIT), Viem (MIT), OpenZeppelin Contracts (MIT), Foundry Book (MIT), Scaffold-ETH 2 (MIT) and Ethereum developer docs. Reown AppKit has a Community License, so it must not be treated as an unrestricted MIT dependency.
 - Deno: runtime, permissions, lint, formatter, test runner, configuration and npm compatibility docs.
 
 React Bits remains a reference-only catalog entry because its repository license includes the Commons Clause. Do not copy it into generated customer projects by default. Velora MIT source references are fetched only for React projects, bounded to a small sample, and adapted to the existing stack.
@@ -106,7 +106,7 @@ A provider appears as connected only when Hudby has a live ConnectorConnection. 
 
 ### Completed in the current feature branch
 - Curated contextual knowledge library and retrieval, expanded with Anthropic's distinctive-design process and Vercel's interface quality rules.
-- Two-pass new-project design plan: visitor mode, named palette, type roles, layout concept, hero treatment, wireframe and self-critique; the accepted direction is reused for every generated file.
+- Structured new-project art-direction plan: visitor mode, named palette, type roles, layout concept, hero treatment, wireframe and self-critique; the accepted direction is reused for every generated file.
 - Knowledge injected into App Builder initial planning, follow-up planning and file generation.
 - Deno tests for design-library selection, prompt isolation, knowledge relevance and documentation retrieval.
 - Deno lint and format checks added to CI.
