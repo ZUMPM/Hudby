@@ -89,49 +89,101 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
   }
   if (stopped()) return null;
 
-  // Write all files in one AI call — much faster and cheaper than one call per file.
-  const files = task.plan.impacted_files || [];
-  const pushed = new Set((task.changes || []).filter((c) => c.status === "pushed").map((c) => c.path));
-  const todo = files.filter((f) => !pushed.has(f.path));
-  if (todo.length) {
-    log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
-    const taskConnectors = [...new Set([...(activeConnectors || []), ...(task.active_connectors || [])])];
-    const r = await retryWithBackoff(() => codeBuilder("implement_all", { project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId }));
-    (r.files || []).forEach((p) => log("progress", `✓ ${p}`, "file", p));
-  }
-  if (stopped()) return null;
-
-  // Publish — one GitHub push, which the hosting provider picks up and deploys by itself.
+  // A failed hosting build gets one bounded, automatic AI repair attempt.
+  // Existing repair tasks do not get an unbounded retry loop when resumed.
+  const repairBudget = Number(task.repair_attempts || 0) >= 1 ? 0 : 1;
   const providerName = project.hosting_provider === "cloudflare" ? "Cloudflare" : "Netlify";
-  log("progress", `Publishing to GitHub — ${providerName} deploys it automatically...`, "deploy");
-  const { commit_sha } = await codeBuilder("publish", { project_id: projectId, task_id: task.id });
-  await refresh();
 
-  // Watch the hosting provider (read-only).
-  let failures = 0;
-  let last = "waiting";
-  for (let i = 0; i < 75; i++) {
+  for (let attempt = 0; attempt <= repairBudget; attempt++) {
+    const files = task.plan.impacted_files || [];
+    const pushed = new Set((task.changes || []).filter((c) => c.status === "pushed").map((c) => c.path));
+    const todo = files.filter((f) => !pushed.has(f.path));
+    if (todo.length) {
+      log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
+      const taskConnectors = [...new Set([...(activeConnectors || []), ...(project.active_connectors || []), ...(task.active_connectors || [])])];
+      const r = await retryWithBackoff(() => codeBuilder("implement_all", {
+        project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId,
+      }));
+      (r.files || []).forEach((path) => log("progress", `✓ ${path}`, "file", path));
+      task = (await codeBuilder("get_task", { task_id: task.id })).task || task;
+    }
     if (stopped()) return null;
-    await sleep(4000);
-    let s;
+
+    log("progress", `Publishing to GitHub — ${providerName} deploys it automatically...`, "deploy");
+    const { commit_sha } = await codeBuilder("publish", { project_id: projectId, task_id: task.id });
+    project = await refresh();
+
+    let failures = 0;
+    let last = "waiting";
+    let failureMessage = "";
+    for (let i = 0; i < 75; i++) {
+      if (stopped()) return null;
+      await sleep(4000);
+      let status;
+      try {
+        status = await codeBuilder("deploy_status", { project_id: projectId, commit_sha });
+        failures = 0;
+      } catch (error) {
+        if (++failures >= 3) throw error;
+        continue;
+      }
+      if (status.status === "published") {
+        log("progress", `✓ Live at ${status.url}`, "deploy");
+        await refresh();
+        return status.url;
+      }
+      if (status.status === "failed") {
+        failureMessage = status.error || `${providerName} build failed.`;
+        break;
+      }
+      if (status.status === "building" && last !== "building") {
+        log("progress", `${providerName} is building your site...`, "deploy");
+      }
+      last = status.status;
+    }
+
+    if (!failureMessage) {
+      log("progress", last === "waiting"
+        ? `${providerName} hasn't picked up the GitHub push yet. The preview appears here once it deploys.`
+        : `${providerName} is still building. The preview appears here once it finishes.`, "deploy");
+      return null;
+    }
+
+    if (attempt >= repairBudget) throw new Error(failureMessage);
+
+    log("progress", `${providerName} reported a build error. I'm reading the logs and attempting one automatic repair...`, "repair");
+    let rawLogs = "";
     try {
-      s = await codeBuilder("deploy_status", { project_id: projectId, commit_sha });
-      failures = 0;
-    } catch (e) {
-      if (++failures >= 3) throw e;
-      continue;
+      const result = await codeBuilder("deploy_logs", { project_id: projectId });
+      rawLogs = String(result.logs || "");
+    } catch (error) {
+      rawLogs = `Could not retrieve provider logs: ${error?.message || "unknown error"}`;
     }
-    if (s.status === "published") {
-      log("progress", `✓ Live at ${s.url}`, "deploy");
-      await refresh();
-      return s.url;
-    }
-    if (s.status === "failed") throw new Error(s.error);
-    if (s.status === "building" && last !== "building") log("progress", `${providerName} is building your site...`, "deploy");
-    last = s.status;
+    // Redact common credential formats before build output is sent to the AI.
+    const safeLogs = rawLogs
+      .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+/gi, "Bearer [REDACTED]")
+      .replace(/((?:api[_-]?key|secret|token|password|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
+      .replace(/\\beyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, "[REDACTED_JWT]")
+      .slice(0, 6000);
+    const repairMessage = `The previous deployment failed. Diagnose the real build failure and make the smallest safe fix. Preserve the existing app, database schema, integrations, design system and working behaviour. Do not remove functionality to make the build pass.
+
+Deployment error: ${failureMessage}
+
+Provider build logs (secrets redacted):
+${safeLogs || "No build logs were available."}`;
+    const connectors = [...new Set([...(activeConnectors || []), ...(project.active_connectors || []), ...(task.active_connectors || [])])];
+    const repair = await codeBuilder("start_task", {
+      project_id: projectId,
+      message: repairMessage,
+      active_connectors: connectors,
+      bot_id: botId,
+      repair_attempts: 1,
+    });
+    if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not identify a safe repair from the deployment failure.");
+    task = (await codeBuilder("get_task", { task_id: repair.task_id })).task;
+    if (!task?.plan?.impacted_files?.length) throw new Error("Hudby could not identify any files to repair. Review the deployment logs and try again.");
+    project = await refresh();
+    log("progress", repair.plan?.summary || "Applying the deployment repair...", "repair");
   }
-  log("progress", last === "waiting"
-    ? `${providerName} hasn't picked up the GitHub push yet. The preview appears here once it deploys.`
-    : `${providerName} is still building. The preview appears here once it finishes.`, "deploy");
   return null;
 }
