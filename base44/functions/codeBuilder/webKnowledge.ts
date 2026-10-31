@@ -735,6 +735,7 @@ async function fetchOfficialDocPage(
   url: string,
   origin: string,
   redirects = 0,
+  maxTextChars = 6500,
 ): Promise<{ text: string; links: string[] }> {
   try {
     const parsed = new URL(url);
@@ -757,7 +758,7 @@ async function fetchOfficialDocPage(
       if (next.origin !== origin || next.protocol !== "https:") {
         return { text: "", links: [] };
       }
-      return await fetchOfficialDocPage(next.toString(), origin, redirects + 1);
+      return await fetchOfficialDocPage(next.toString(), origin, redirects + 1, maxTextChars);
     }
     if (!response.ok) return { text: "", links: [] };
     const type = response.headers.get("content-type") || "";
@@ -792,11 +793,42 @@ async function fetchOfficialDocPage(
       } catch { /* Ignore malformed Markdown documentation links. */ }
     }
     return {
-      text: htmlToText(raw).slice(0, 6500),
+      text: htmlToText(raw).slice(0, maxTextChars),
       links: [...new Set(links)].slice(0, 80),
     };
   } catch {
     return { text: "", links: [] };
+  }
+}
+
+// On-demand docs reads let App Builder navigate beyond the initial shortlist.
+// The caller supplies a catalogued provider root; absolute URLs and redirects must remain on that exact HTTPS origin.
+export async function fetchConnectorDocsPage(
+  docsUrl: string,
+  pathOrUrl: string,
+): Promise<string> {
+  try {
+    const root = new URL(docsUrl);
+    const target = new URL(pathOrUrl, root);
+    if (
+      root.protocol !== "https:" || target.protocol !== "https:" ||
+      target.origin !== root.origin
+    ) {
+      return "Documentation read blocked: use an HTTPS page on the provider's official documentation origin.";
+    }
+    const page = await fetchOfficialDocPage(target.toString(), root.origin, 0, 12000);
+    if (!page.text) {
+      return "The official documentation page could not be retrieved. Check the path and try another page from the documentation index.";
+    }
+    return [
+      "Official documentation page: " + target.toString(),
+      page.text,
+      page.links.length
+        ? "Other same-origin documentation links:\n" + page.links.slice(0, 60).join("\n")
+        : "",
+    ].filter(Boolean).join("\n\n").slice(0, 14000);
+  } catch {
+    return "The documentation URL or path was invalid.";
   }
 }
 
