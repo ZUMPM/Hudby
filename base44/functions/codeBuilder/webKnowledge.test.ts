@@ -40,6 +40,9 @@ Deno.test("connector documentation retrieval follows only relevant same-origin p
           status: 200, headers: { "content-type": "text/html" }
         });
       }
+      if (url === "https://docs.example.com/llms.txt") {
+        return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+      }
       if (url === "https://docs.example.com/guides/payments") {
         return new Response('<html><body><h1>Payment API</h1><p>Use signed webhooks and verify event signatures.</p></body></html>', {
           status: 200, headers: { "content-type": "text/html" }
