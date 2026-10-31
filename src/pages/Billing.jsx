@@ -8,7 +8,6 @@ import {
 import { base44 } from "@/api/base44Client";
 import TransactionHistory from "@/components/billing/TransactionHistory";
 import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
-import WhopCheckoutModal from "@/components/billing/WhopCheckoutModal";
 import { useT } from "@/lib/i18n";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
@@ -117,20 +116,11 @@ export default function Billing() {
       const res = await base44.functions.invoke("createCheckout", { amount: amountNum, frequency });
       const data = res.data;
       if (data?.checkout_url) {
-        const checkoutUrl = new URL(data.checkout_url);
-        const sessionId = data.checkout_session_id || checkoutUrl.searchParams.get("session");
-        const planId = data.plan_id || checkoutUrl.pathname.match(/(plan_[^/]+)/)?.[1] || null;
-        if (!sessionId) throw new Error("Whop did not return a checkout session. Please try again.");
-        setCheckoutError("");
-        setCheckoutStatus("paying");
-        setCheckoutSession({
-          id: sessionId,
-          planId,
-          checkoutUrl: data.checkout_url,
-          startingBalance: Number(wallet?.balance || 0),
-          creditCents: Number(data.credit_cents || Math.round(amountNum * 100)),
-          returnUrl: `${window.location.origin}/billing`,
-        });
+        // Use the fresh checkout configuration URL returned by Whop.
+        // Do not embed a plan ID here: that bypasses this configuration and
+        // drops its user/payment metadata required by our webhook.
+        const checkoutTab = window.open(data.checkout_url, "_blank", "noopener,noreferrer");
+        if (!checkoutTab) setError("Please allow popups for Hudby to open secure Whop checkout.");
       } else {
         setError(data?.error || "Failed to create checkout session");
       }
@@ -345,16 +335,7 @@ export default function Billing() {
         </div>
       </div>
 
-      <WhopCheckoutModal
-        checkoutId={checkoutSession?.id}
-        planId={checkoutSession?.planId}
-        checkoutUrl={checkoutSession?.checkoutUrl}
-        returnUrl={checkoutSession?.returnUrl}
-        status={checkoutStatus}
-        error={checkoutError}
-        onComplete={handleWhopComplete}
-        onClose={() => setCheckoutSession(null)}
-      />
+
     </div>
   );
 }
