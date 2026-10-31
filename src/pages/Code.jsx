@@ -168,12 +168,14 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveProject(full);
+      setBuilderConnectors(new Set(Array.isArray(full.active_connectors) ? full.active_connectors : []));
       syncMessages(full.messages || []);
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
       setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
+      setBuilderConnectors(new Set(Array.isArray(proj.active_connectors) ? proj.active_connectors : []));
       syncMessages([]);
       setPreviewUrl(proj.deployment_url || null);
     }
@@ -184,6 +186,7 @@ export default function Code() {
     runRef.current++;
     setBusy(false);
     setActiveProject(null);
+    setBuilderConnectors(new Set());
     syncMessages([]);
     setPreviewUrl(null);
     setDeployStatus(null);
@@ -225,7 +228,7 @@ export default function Code() {
       isNew,
       resume,
       model,
-      activeConnectors,
+      activeConnectors: builderConnectors,
       botId: botContext?.id,
       requestId,
       log: (...args) => isCurrent() && addMessage(...args),
