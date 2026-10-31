@@ -26,12 +26,14 @@ function backoff(attempt: number, base = 1500, cap = 20000) {
 // writes when it trips — we throw a typed error so callers stop and surface a cooldown to the user.
 export class GitHubRateLimitError extends Error {
   retryAfter: number;
+  code: string;
   isRateLimit = true;
   constructor(retryAfter: number) {
     super(retryAfter > 0
       ? `GitHub is temporarily limiting requests. Your work has been saved — please retry in about ${retryAfter}s.`
       : 'GitHub is temporarily limiting requests. Your work has been saved — please try again shortly.');
     this.retryAfter = retryAfter;
+    this.code = 'github_rate_limit';
     this.name = 'GitHubRateLimitError';
   }
 }
@@ -185,7 +187,7 @@ export async function ensureInitialized(token: string, fullName: string, title: 
 export async function commitFiles(token: string, fullName: string, branch: string, files: { path: string; content?: string; delete?: boolean }[], message: string) {
   let ref: any;
   for (let i = 0; i < 5; i++) {
-    try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`); break; }
+    try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`); break; }
     catch (e) {
       if (e.isRateLimit) throw e;
       if (i === 4 || (e.status !== 404 && e.status !== 409)) throw e;
@@ -226,6 +228,13 @@ export async function commitFiles(token: string, fullName: string, branch: strin
 }
 
 // A commit with no file changes. This single push is what makes Netlify deploy the whole change.
+export async function findTaskCommit(token: string, fullName: string, branch: string, taskId: string): Promise<string | null> {
+  const commits = await gh(token, 'GET', `/repos/${fullName}/commits?sha=${encodeURIComponent(branch)}&per_page=50`);
+  const marker = `[hudby-task:${taskId}]`;
+  const match = (commits || []).find((commit: any) => String(commit.commit?.message || '').includes(marker));
+  return match?.sha || null;
+}
+
 export async function emptyCommit(token: string, fullName: string, branch: string, message: string) {
   const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`);
   const parent = await gh(token, 'GET', `/repos/${fullName}/git/commits/${ref.object.sha}`);
