@@ -30,7 +30,7 @@ function mergeConnectorIds(...values) {
 
 // Transient errors (network blips, slow AI, provider 5xx) shouldn't stop a whole build.
 // Retry up to 3 times with backoff. Auth, rate-limit, and insufficient-credit errors are not retried.
-const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits"]);
+const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits", "rate_limit", "output_limit"]);
 async function retryWithBackoff(fn, attempts = 3) {
   let lastErr;
   for (let i = 0; i < attempts; i++) {
