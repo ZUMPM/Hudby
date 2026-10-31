@@ -280,7 +280,7 @@ export async function revertToCommit(token: string, fullName: string, branch: st
 }
 
 export async function addWebhook(token: string, fullName: string, url: string) {
-  const hooks = await gh(token, 'GET', `/repos/${fullName}/hooks?per_page=100`).catch(() => []);
+  const hooks = await gh(token, 'GET', `/repos/${fullName}/hooks?per_page=100`);
   if ((hooks || []).some((h: any) => h.config?.url === url)) return;
   try {
     await gh(token, 'POST', `/repos/${fullName}/hooks`, {
