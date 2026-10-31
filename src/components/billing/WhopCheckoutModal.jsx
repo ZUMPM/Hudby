@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { WhopCheckoutEmbed } from "@whop/checkout/react";
 
-export default function WhopCheckoutModal({ checkoutId, planId, checkoutUrl, returnUrl, status = "paying", error = "", onComplete, onClose }) {
+export default function WhopCheckoutModal({ checkoutId, checkoutUrl, returnUrl, status = "paying", error = "", onComplete, onClose }) {
   if (!checkoutId) return null;
 
   return (
@@ -55,7 +55,6 @@ export default function WhopCheckoutModal({ checkoutId, planId, checkoutUrl, ret
             <div className="min-h-[420px] overflow-y-auto p-3 sm:p-5">
               {error && <p className="mb-3 rounded-lg border p-3 text-[12px]" style={{ borderColor: "rgba(var(--hudby-danger-rgb),0.3)", color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
               <WhopCheckoutEmbed
-                planId={planId || undefined}
                 sessionId={checkoutId}
                 returnUrl={returnUrl}
                 environment="production"
