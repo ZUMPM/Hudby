@@ -332,6 +332,7 @@ export default function Billing() {
           status={checkoutStatus}
           error={checkoutError}
           onComplete={handleWhopComplete}
+          onError={(message) => setCheckoutError(message)}
           onClose={() => setCheckoutSession(null)}
         />
 
