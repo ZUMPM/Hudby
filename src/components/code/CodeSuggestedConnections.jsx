@@ -61,7 +61,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                   </div>
                   <div className="min-w-0">
                     <p className="hudby-text-bright text-[12.5px] font-semibold">Connect your app's services</p>
-                    <p className="hudby-muted text-[10.5px]">Choose what this project needs. Add more at any time.</p>
+                    <p className="hudby-muted text-[10.5px]">For {project?.title || "this project"} · add more at any time.</p>
                   </div>
                 </div>
               </div>
