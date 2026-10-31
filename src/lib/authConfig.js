@@ -5,5 +5,5 @@
 export const AUTH_SITE_URL = 'https://project-z6dxc.vercel.app/';
 
 export function getAuthRedirectUrl(path) {
-  return new URL(String(path).replace(/^\\/+/, ''), AUTH_SITE_URL).toString();
+  return new URL(String(path).replace(/^\/+/, ''), AUTH_SITE_URL).toString();
 }
