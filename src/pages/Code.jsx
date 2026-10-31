@@ -200,7 +200,7 @@ export default function Code() {
   };
 
   // Runs the orchestration and shows its outcome. Errors bubble up to the caller.
-  const runOrchestration = async ({ projectId, message, isNew, resume, isCurrent }) => {
+  const runOrchestration = async ({ projectId, message, isNew, resume, isCurrent, requestId }) => {
     const result = await orchestrate({
       projectId,
       message,
