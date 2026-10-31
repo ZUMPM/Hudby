@@ -237,7 +237,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   let designSources = String(task.design_references || '');
   if (!designSources) {
     try {
-      designSources = await fetchDesignSources(task.request, project.framework, 2);
+      designSources = await fetchDesignSources(task.request, project.framework, 1);
       if (designSources) await base44.asServiceRole.entities.CodeTask.update(task.id, { design_references: designSources });
     } catch (error: any) {
       console.warn('[codeBuilder] Optional design reference fetch failed:', error?.message || error);
@@ -251,7 +251,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     const written = [...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project, target, targets, allPaths, current, written,
-      instruction: task.request, botSuffix, designSources, connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
+      instruction: task.request, botSuffix, designSources: /\\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : '', connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
     });
     const generateFile = async (filePrompt: string, maxTokens: number) => {
       if (activeConnectors?.length) {
