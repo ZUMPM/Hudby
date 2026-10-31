@@ -82,7 +82,7 @@ const KNOWLEDGE: KnowledgeEntry[] = [
   },
   {
     id: "motion",
-    tags: ["animation", "motion", "interactive", "scroll", "transition", "microinteraction", "3d", "webgl", "visual"],
+    tags: ["animation", "animated", "motion", "interactive", "scroll", "transition", "microinteraction", "3d", "webgl", "visual"],
     guidance: [
       "Motion must explain hierarchy, state or cause-and-effect. Use a small motion vocabulary: entrance, hover, press, reveal, progress and feedback. Avoid animating every element independently.",
       "Use transform and opacity for common transitions; avoid animating layout-heavy properties or triggering continuous React renders on every scroll frame.",
