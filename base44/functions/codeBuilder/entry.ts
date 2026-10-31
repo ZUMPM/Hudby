@@ -364,7 +364,7 @@ export default async function(req) {
         const mentionedIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.message }]);
         if (mentionedIds.length) activeIds = [...new Set([...activeIds, ...mentionedIds])];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0 });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || '') });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
