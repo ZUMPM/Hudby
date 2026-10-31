@@ -1,6 +1,6 @@
 // Code builder steps: plan a task, then write and commit one file per request.
 import { getFileTree, readFile, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
-import { commitFiles, getRepoHeadSha } from './github.ts';
+import { commitFiles, getRepoHeadSha, findTaskCommit } from './github.ts';
 import { taskPlanPrompt, implementFilePrompt, implementAllPrompt } from './prompts.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
@@ -182,6 +182,33 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
   const branch = project.branch || 'main';
   const targets = task.plan?.impacted_files || [];
+
+  // Idempotency recovery: if GitHub accepted the commit but the function response or
+  // database checkpoint was lost, reconcile the task from the durable commit marker.
+  const recoveredSha = await findTaskCommit(ghToken, project.repo_full_name, branch, task.id);
+  if (recoveredSha) {
+    const committedPaths = new Set(targets.map((target: any) => target.path));
+    const changes = (task.changes || []).map((change: any) =>
+      committedPaths.has(change.path) ? { ...change, status: 'pushed' } : change
+    );
+    for (const target of targets) {
+      if (!changes.some((change: any) => change.path === target.path)) {
+        changes.push({ path: target.path, action: target.action, status: 'pushed', summary: target.summary || '' });
+      }
+    }
+    const merged = new Map((project.files || []).map((file: any) => [file.path, file]));
+    for (const target of targets) {
+      if (target.action === 'delete') merged.delete(target.path);
+      else merged.set(target.path, { path: target.path, status: 'pushed' });
+    }
+    await base44.entities.CodeProject.update(project.id, {
+      files: [...merged.values()], last_commit_sha: recoveredSha, status: 'deploying', deploy_status: 'building',
+    });
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      changes, status: 'deploying', commit_sha: recoveredSha,
+    });
+    return { files: targets.map((target: any) => target.path), remaining: 0, usage: null, recovered: true };
+  }
   const pushedPaths = new Set((task.changes || []).filter((c: any) => c.status === 'pushed').map((c: any) => c.path));
   const contentTargets = targets.filter((t: any) => t.action !== 'delete');
   const todo = contentTargets.filter((t: any) => !pushedPaths.has(t.path));
@@ -229,7 +256,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   if (!toCommit.length) throw new Error('There are no validated file changes to commit.');
 
   // One atomic Git tree commit. Explicit deletions are included; partial AI responses never publish.
-  const sha = await commitFiles(ghToken, project.repo_full_name, branch, toCommit, `Build: ${String(task.request || '').slice(0, 60)}`);
+  const sha = await commitFiles(ghToken, project.repo_full_name, branch, toCommit, `Build: ${String(task.request || '').slice(0, 60)} [hudby-task:${task.id}]`);
 
   const committedPaths = new Set(toCommit.map((f: any) => f.path));
   const changes: any[] = (task.changes || []).map((change: any) =>
