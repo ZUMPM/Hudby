@@ -66,7 +66,7 @@ await build({
   plugins: [{
     name: "staticbot-base44-compatibility",
     setup(build) {
-      build.onResolve({ filter: /^npm:@base44\\/sdk@/ }, () => ({
+      build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({
         path: sdkVirtual, namespace: "hudby-virtual",
       }));
       build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
