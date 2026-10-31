@@ -26,7 +26,7 @@ const QUALITY_RULES = `Quality bar — non-negotiable:
 export function planPrompt(message: string, connectorContext = '', framework = '') {
   const designContext = getDesignContext(message, framework || 'React + Vite + Tailwind', 12);
   return `You plan a website or web app that will be deployed automatically from GitHub.
-${connectorContext ? `${connectorContext}\n` : ''}Request: "${message}"
+${connectorContext ? `${connectorContext}\n` : ''}${designContext}\nRequest: "${message}"
 
 If this is not a build request (greeting, question, or chat), reply with JSON {"is_build_request": false, "reply": "short friendly answer that asks what to build"}.
 
@@ -44,7 +44,7 @@ export function taskPlanPrompt(project: any, paths: string[], message: string, h
   const designContext = getDesignContext(message, project.framework, 12);
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}Files in the repo: ${paths.join(', ') || 'none'}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\nFiles in the repo: ${paths.join(', ') || 'none'}
 ${history ? `Project conversation context:\n${history}\n` : ''}User: "${message}"
 
 If the user only asks a question or chats (no code change needed), reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
@@ -79,7 +79,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
     .join('\n\n');
 
   return `Write the file ${target.path} for the project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}Stack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
 This file: ${target.summary || '-'}
 ${others ? `Other files in this change:\n${others}\n` : ''}All project files: ${allPaths.join(', ')}
@@ -100,13 +100,13 @@ export function implementAllPrompt({ project, targets, allPaths, currentFiles, i
   connectorContext?: string;
   botSuffix?: string;
 }) {
-  const architecture = project.architecture?.summary ? `\nVerified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
+  const designContext = getDesignContext(instruction, project.framework, 8);\n  const architecture = project.architecture?.summary ? `\nVerified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const fileList = targets.map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   const current = currentFiles.length
     ? `\nExisting files in the repo (keep what still works, modify only what needs changing):\n${currentFiles.map((f) => `--- ${f.path} ---\n${f.content.slice(0, 5000)}`).join('\n\n')}\n`
     : '';
   return `Write every file for the project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}Stack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designContext}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
 Files to write (create or replace):
 ${fileList}
