@@ -24,6 +24,7 @@ const KNOWLEDGE: KnowledgeEntry[] = [
     ],
     sources: [
       { label: "shadcn/ui design system and components", url: "https://ui.shadcn.com/docs", license: "MIT" },
+      { label: "Lucide icons", url: "https://lucide.dev/guide/", license: "ISC" },
       { label: "Base UI accessible primitives", url: "https://base-ui.com/react/overview", license: "MIT" },
       { label: "US Web Design System principles", url: "https://designsystem.digital.gov/" },
       { label: "CMS Design System", url: "https://design.cms.gov/", license: "Open source" }
@@ -44,6 +45,39 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       { label: "Radix UI Primitives", url: "https://www.radix-ui.com/primitives/docs/overview/introduction", license: "MIT" },
       { label: "Base UI", url: "https://base-ui.com/react/overview", license: "MIT" },
       { label: "React documentation", url: "https://react.dev/learn" }
+    ]
+  },
+  {
+    id: "data-visualization",
+    tags: ["chart", "charts", "graph", "analytics", "metrics", "dashboard", "table", "datagrid", "financial", "trading", "web3"],
+    guidance: [
+      "Choose a visualization that matches the question: time series for change over time, bars for category comparison, scatter plots for relationships, distributions for spread, and tables for exact values.",
+      "Use honest scales, units, labels, time zones and date ranges. Do not truncate axes deceptively, fabricate sample metrics, hide missing data or imply real-time data when it is stale.",
+      "Provide tooltips, keyboard-accessible alternatives and a compact data table or textual summary for complex charts. Do not rely on color alone; use labels, patterns or line styles.",
+      "For financial and Web3 dashboards, align numeric columns, show currency/token units, precision, timestamps, chain/network and data freshness. Make estimated, cached and confirmed values visually distinct.",
+      "Use existing chart packages first. Recharts is a React/SVG library; TanStack Table is headless and leaves visual styling to the app. Avoid adding multiple competing chart libraries.",
+      "Large tables need stable sorting, filters, pagination or virtualization, visible result counts, empty states and URL-persisted filters when useful."
+    ],
+    sources: [
+      { label: "Recharts", url: "https://recharts.github.io/en-US/guide/", license: "MIT" },
+      { label: "TanStack Table", url: "https://tanstack.com/table/latest/docs/introduction", license: "MIT" },
+      { label: "D3 documentation", url: "https://d3js.org/" }
+    ]
+  },
+  {
+    id: "forms-validation",
+    tags: ["form", "forms", "validation", "input", "signup", "login", "checkout", "onboarding", "settings"],
+    guidance: [
+      "Treat forms as workflows: group related fields, explain why sensitive data is needed, validate inline, preserve user input on recoverable errors and provide clear next steps.",
+      "Use native input types, autocomplete attributes, inputMode, constraints and labels. Do not rely on placeholder text as a label.",
+      "Validate on both client and server. Client validation improves UX but is never a security boundary; the server must validate types, ranges, ownership, permissions and business rules again.",
+      "For complex React forms, consider React Hook Form with Zod schemas when those packages fit the existing stack. Avoid adding them for a tiny one-field form.",
+      "Prevent duplicate submissions, show pending state, disable only the relevant submit action and return accessible success/error feedback. Preserve idempotency for payment or external side effects."
+    ],
+    sources: [
+      { label: "React Hook Form", url: "https://react-hook-form.com/get-started", license: "MIT" },
+      { label: "Zod", url: "https://zod.dev/" },
+      { label: "MDN form validation", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Form_validation" }
     ]
   },
   {
