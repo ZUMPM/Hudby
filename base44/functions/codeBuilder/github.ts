@@ -30,8 +30,8 @@ export class GitHubRateLimitError extends Error {
   isRateLimit = true;
   constructor(retryAfter: number) {
     super(retryAfter > 0
-      ? `GitHub is temporarily limiting requests. Your work has been saved — please retry in about ${retryAfter}s.`
-      : 'GitHub is temporarily limiting requests. Your work has been saved — please try again shortly.');
+      ? `GitHub is temporarily limiting requests. Hudby stopped sending requests to protect your repository. Please retry in about ${retryAfter}s.`
+      : 'GitHub is temporarily limiting requests. Hudby stopped sending requests to protect your repository. Please try again shortly.');
     this.retryAfter = retryAfter;
     this.code = 'github_rate_limit';
     this.name = 'GitHubRateLimitError';
