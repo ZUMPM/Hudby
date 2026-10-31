@@ -38,7 +38,7 @@ async function retryWithBackoff(fn, attempts = 3) {
 // Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
-export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors, botId }) {
+export async function orchestrate({ projectId, message, isNew, resume, model, log, stopped, onProject, activeConnectors, botId, requestId }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -74,13 +74,15 @@ export async function orchestrate({ projectId, message, isNew, resume, model, lo
     log("progress", "Picking up where the build stopped...", "plan");
   } else {
     if (!isNew) log("progress", "Planning the changes...", "plan");
-    const { task_id, plan } = await codeBuilder("start_task", {
+    const taskRequestId = requestId || `${projectId}-${Date.now()}`;
+    const { task_id, plan } = await retryWithBackoff(() => codeBuilder("start_task", {
       project_id: projectId,
+      request_id: taskRequestId,
       message: message || project.description,
       use_plan: isNew,
       active_connectors: [...new Set([...(activeConnectors || []), ...(project.active_connectors || [])])],
       bot_id: botId,
-    });
+    }));
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");
     const fileList = plan.impacted_files.map((f) => `${f.action === "create" ? "+" : f.action === "delete" ? "-" : "~"}${f.path}`).join(", ");
@@ -172,13 +174,14 @@ Deployment error: ${failureMessage}
 Provider build logs (secrets redacted):
 ${safeLogs || "No build logs were available."}`;
     const connectors = [...new Set([...(activeConnectors || []), ...(project.active_connectors || []), ...(task.active_connectors || [])])];
-    const repair = await codeBuilder("start_task", {
+    const repair = await retryWithBackoff(() => codeBuilder("start_task", {
       project_id: projectId,
+      request_id: `${task.id}-repair-1`,
       message: repairMessage,
       active_connectors: connectors,
       bot_id: botId,
       repair_attempts: 1,
-    });
+    }));
     if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not identify a safe repair from the deployment failure.");
     task = (await codeBuilder("get_task", { task_id: repair.task_id })).task;
     if (!task?.plan?.impacted_files?.length) throw new Error("Hudby could not identify any files to repair. Review the deployment logs and try again.");
