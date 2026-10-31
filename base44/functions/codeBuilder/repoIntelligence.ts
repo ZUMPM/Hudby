@@ -4,18 +4,20 @@ import { gh, fromBase64 } from './github.ts';
 
 export interface FileEntry { path: string; size: number; }
 
-const ARCHITECTURE_FILE = /(^|\/)(package\.json|README(?:\.md)?|vite\.config\.[^/]+|next\.config\.[^/]+|astro\.config\.[^/]+|tsconfig\.json|schema\.prisma|drizzle\.config\.[^/]+|supabase\/config\.toml|[^/]*routes?[^/]*\.[jt]sx?|[^/]*router[^/]*\.[jt]sx?|App\.[jt]sx?|main\.[jt]sx?|index\.[jt]sx?|[^/]*\.sql)$/i;
+const ARCHITECTURE_FILE = /(^|\/)(package\.json|README(?:\.md)?|vite\.config\.[^/]+|next\.config\.[^/]+|astro\.config\.[^/]+|tsconfig\.json|schema\.prisma|drizzle\.config\.[^/]+|supabase\/config\.toml|[^/]*(?:routes?|router|database|db|supabase|firebase|convex|prisma|drizzle|trpc|api|integration|connector|auth)[^/]*\.[jt]sx?|App\.[jt]sx?|main\.[jt]sx?|index\.[jt]sx?|[^/]*\.sql)$/i;
+const ARCHITECTURE_DIRECTORY = /(^|\/)(integrations?|connectors?)\/[^/]+\.[jt]sx?$/i;
 const SKIP_ARCHITECTURE = /(^|\/)(node_modules|\.git|dist|build|\.next|coverage|vendor)(\/|$)|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|\.env(?:\..*)?)$/i;
 
 // Small, high-signal file set for the project map. Never upload secrets or lockfiles.
 export function selectArchitectureFiles(tree: FileEntry[], limit = 18): string[] {
   return tree
     .filter((file) => !SKIP_ARCHITECTURE.test(file.path) && file.size > 0 && file.size <= 120000)
-    .filter((file) => ARCHITECTURE_FILE.test(file.path))
+     .filter((file) => ARCHITECTURE_FILE.test(file.path) || ARCHITECTURE_DIRECTORY.test(file.path))
     .sort((a, b) => {
-      const score = (p: string) => /^(package\.json|README|supabase\/config|prisma\/schema)/i.test(p) ? 0
+      const score = (p: string) => /^(package\.json|README|supabase\/config|prisma\/schema|drizzle\.config)/i.test(p) ? 0
         : /(^|\/)(src\/)?(main|App|index)\.[jt]sx?$/i.test(p) ? 1
-        : /config|route|router|schema|\.sql$/i.test(p) ? 2 : 3;
+        : /database|(^|\/)db\.|supabase|firebase|convex|prisma|drizzle|trpc|auth/i.test(p) ? 2
+        : /api|integration|connector|config|route|router|schema|\.sql$/i.test(p) ? 3 : 4;
       return score(a.path) - score(b.path) || a.path.localeCompare(b.path);
     })
     .slice(0, limit)
