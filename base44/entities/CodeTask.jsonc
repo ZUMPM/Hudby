@@ -118,6 +118,10 @@
       "type": "string",
       "description": "Small set of MIT component source references fetched once for this task and reused across file generation."
     },
+    "connector_documentation": {
+      "type": "string",
+      "description": "Bounded official documentation pages retrieved for selected MCP integrations and reused throughout this App Builder task."
+    },
     "generated_files": {
       "type": "array",
       "description": "Complete file contents checkpointed individually before the atomic Git commit, allowing safe continuation after model output limits.",
