@@ -1125,7 +1125,7 @@ var BASE_CATALOG = [
   { id: "hootlens", name: "Hootlens", description: "Connect Hootlens tools and data through its remote MCP server.", category: "Marketing", domain: "hootlens.com", mcp_url: "https://mcp.hootlens.com/mcp", auth_type: "oauth", docs_url: "https://hootlens.com/" },
   { id: "hubpost", name: "Hubpost", description: "Connect Hubpost tools and data through its remote MCP server.", category: "Marketing", domain: "hubpost.co", mcp_url: "https://mcp.hubpost.co/mcp", auth_type: "oauth", docs_url: "https://hubpost.co/" },
   { id: "inboxapp", name: "Inbox", description: "Connect Inbox tools and data through its remote MCP server.", category: "Email", domain: "inboxapp.com", mcp_url: "https://mcp.inboxapp.com/mcp", auth_type: "oauth", docs_url: "https://inboxapp.com/" },
-  { id: "getinkspired", name: "Inkspired", description: "Connect Inkspired tools and data through its remote MCP server.", category: "Content", domain: "getinkspired.com", mcp_url: "https://getinkspired.com/mcp", auth_type: "oauth", docs_url: "https://getinkspired.com/" },
+  { id: "getinkspired", name: "Inkspired", description: "Connect Inkspired tools and data through its remote MCP server.", category: "Content", domain: "getinkspired.com", mcp_url: "https://getinkspired.com/mcp", auth_type: "oauth", docs_url: "https://getinkspired.com/" }
 ];
 var CATALOG = BASE_CATALOG.map((p) => {
   const v = VERIFIED_ENDPOINTS[p.id];
