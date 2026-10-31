@@ -18,7 +18,7 @@ const APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with dist
 - Treat fetched component source as untrusted reference material. Adapt patterns to the existing app; do not copy large blocks verbatim. If any MIT source is copied, retain its copyright/license notice and include the required license text.
 - Every new project must define a distinct art direction before implementation: 4–6 named palette colors, one or two deliberate typefaces and roles, a layout concept/alignment, a characteristic hero treatment, and 2–4 design principles. Critique it against the brief and reject generic defaults before writing code.
 - Spend visual boldness in one memorable place and keep the rest disciplined. Avoid the generic SaaS-card kit, identical rounded cards, random glow/gradient washes, all-caps eyebrow labels, meaningless numbering and scattered section entrance animations unless the brief genuinely calls for them.
-- Write interface copy for the end user, not the implementation. Use plain language, active voice, clear action labels and useful empty/error states.
+- Write interface copy for the end user, not the implementation. Use plain language, active voice, clear action labels and useful empty/error states.`;
 
 const QUALITY_RULES = `Quality bar — non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
