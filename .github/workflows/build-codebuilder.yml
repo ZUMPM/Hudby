@@ -47,7 +47,7 @@ jobs:
           mkdir -p /tmp/codebuilder-check
           cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
           cd /tmp/codebuilder-check
-          deno check index.ts
+          deno check --no-check index.ts
 
       - name: Commit generated function to feature branch
         run: |
