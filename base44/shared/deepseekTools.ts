@@ -183,7 +183,7 @@ ${contextLines.join('\n')}
 - Persist returned resource IDs, URLs and non-secret configuration in project-owned server configuration or documentation so later tasks reuse the same resources. Never invent resource IDs or claim a resource exists unless a tool returned it.
 - Project-level selection permits ordinary read/create/update actions. Destructive actions (delete, remove, destroy, drop, purge, refund, revoke, disable, cancel, terminate) remain blocked unless the user separately grants explicit tool permission.
 - If a tool returns an error, state exactly what failed and what is needed next. Never claim success without a successful tool result. Never say a connector is inaccessible without first trying its tools.
-- If the user mentions a service that is not listed here, ask them to connect it first. If an essential decision is unclear or could cause data loss or a financial side effect, ask one short targeted question before acting.\`
+- If the user mentions a service that is not listed here, ask them to connect it first. If an essential decision is unclear or could cause data loss or a financial side effect, ask one short targeted question before acting.`
     : '';
 
   return { dsTools, toolMap, context, documentation };
