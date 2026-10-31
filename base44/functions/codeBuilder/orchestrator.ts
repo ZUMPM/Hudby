@@ -117,6 +117,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     type: ['build', 'modify', 'fix', 'feature'].includes(plan.task_type) ? plan.task_type : 'modify',
     plan: { summary: plan.summary || '', impacted_files: plan.impacted_files },
     changes: plan.impacted_files.map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
+    active_connectors: opts.activeConnectors || [],
     status: 'planning',
   });
   await base44.entities.CodeProject.update(project.id, { current_task_id: task.id });
