@@ -390,7 +390,7 @@ export default async function(req) {
         if (!task) return fail('Task not found', 404);
         // Source checkpoints can be large. They are server-only resume data; the client
         // needs the plan/status/changes, not the full generated source or design context.
-        const { generated_files, design_references, ...clientTask } = task;
+        const { generated_files, design_references, connector_documentation, ...clientTask } = task;
         return Response.json({ task: clientTask });
       }
 
