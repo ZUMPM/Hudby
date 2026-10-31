@@ -20,6 +20,23 @@ Deno.test("engineering knowledge retrieval selects relevant Web3 guidance", () =
   }
 });
 
+Deno.test("engineering knowledge retrieval selects secure smart-contract guidance", () => {
+  const context = getWebKnowledgeContext(
+    "Build a Solidity ERC20 token contract with Foundry tests",
+    "Deno",
+    4,
+  );
+  if (
+    !context.includes("### smart-contracts") ||
+    !context.includes("OpenZeppelin Contracts") ||
+    !context.includes("security audit")
+  ) {
+    throw new Error(
+      "Expected secure Solidity, Foundry and audit-boundary guidance.",
+    );
+  }
+});
+
 Deno.test("engineering knowledge retrieval includes reduced-motion and responsive guidance", () => {
   const context = getWebKnowledgeContext(
     "Create a highly animated responsive mobile landing page",
