@@ -281,7 +281,7 @@ async function fetchOfficialDocPage(url: string, origin: string, redirects = 0):
         if (href.origin === origin && href.protocol === "https:" && label) links.push(href.toString());
       } catch { /* Ignore malformed documentation links. */ }
     }
-    for (const match of raw.matchAll(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^)]+|[^)]+)\\)/g)) {
+    for (const match of raw.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)]+|[^)]+)\)/g)) {
       try {
         const href = new URL(match[2], parsed);
         if (href.origin === origin && href.protocol === "https:" && match[1].trim()) links.push(href.toString());
