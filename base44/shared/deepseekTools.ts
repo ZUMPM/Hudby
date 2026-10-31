@@ -6,8 +6,7 @@ import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
-import { getProviderById } from './connectorCatalog.ts';
-import { fetchConnectorDocsContext } from '../functions/codeBuilder/webKnowledge.ts';
+import { getSelectedConnectorDocsContext } from './connectorDocs.ts';
 import { isProjectAutoApprovedTool } from './connectorPermissions.ts';
 
 // ─── Schema sanitization ───
@@ -118,18 +117,9 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   let connections = connPage.items || [];
   if (activeIds) connections = connections.filter((c: any) => activeIds.includes(c.id));
 
-  let documentation = "";
-  if (options.includeDocumentation && connections.length) {
-    const docsProviders = connections.map((connection: any) => {
-      const provider = getProviderById(connection.provider_id);
-      return provider?.docs_url
-        ? { name: provider.name || connection.provider_name, docs_url: provider.docs_url }
-        : null;
-    }).filter(Boolean) as { name: string; docs_url: string }[];
-    if (docsProviders.length) {
-      documentation = await fetchConnectorDocsContext(docsProviders, options.request || "");
-    }
-  }
+  const documentation = options.includeDocumentation
+    ? await getSelectedConnectorDocsContext(connections, options.request || "")
+    : "";
 
   const toolMap: any = {};
   const dsTools: any[] = [];
