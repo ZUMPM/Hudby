@@ -181,6 +181,7 @@ export default async function(req) {
             .slice(0, 10);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
+        plan.active_connectors = activeIds || [];
         return Response.json({ plan });
       }
 
@@ -352,7 +353,9 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
-        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const mentionedIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.message }]);
+        if (mentionedIds.length) activeIds = [...new Set([...activeIds, ...mentionedIds])];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix });
         if (usage && hasTokens(usage)) {
