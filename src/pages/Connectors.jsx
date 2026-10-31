@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Loader2, Check, AlertCircle, Plug, Sparkles } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { CATALOG } from "@/lib/connectorCatalog";
+import { BROAD_CONNECTOR_CATEGORIES, getBroadConnectorCategory } from "@/lib/connectorCategories";
 import ConnectorCard from "@/components/connectors/ConnectorCard";
 import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
@@ -309,6 +310,7 @@ export default function Connectors() {
   const t = useT();
   const [tab, setTab] = useState("discover");
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All categories");
   const [connections, setConnections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
@@ -386,11 +388,13 @@ export default function Connectors() {
   connections.forEach((c) => { connectionMap[c.provider_id] = c; });
 
   const filteredCatalog = ONE_CLICK.filter((p) => {
-    const q = search.toLowerCase();
+    if (category !== "All categories" && getBroadConnectorCategory(p.category) !== category) return false;
+    const q = search.trim().toLowerCase();
     if (!q) return true;
     return p.name.toLowerCase().includes(q) ||
            p.description.toLowerCase().includes(q) ||
-           p.category.toLowerCase().includes(q);
+           p.category.toLowerCase().includes(q) ||
+           getBroadConnectorCategory(p.category).toLowerCase().includes(q);
   });
 
   const filteredConnections = connections.filter((c) => {
@@ -552,7 +556,7 @@ export default function Connectors() {
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Switcher tab={tab} setTab={setTab} yoursCount={connections.length} />
           <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-64 sm:flex-none">
+            <div className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
               <Search size={14} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={search}
@@ -561,6 +565,19 @@ export default function Connectors() {
                 className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border py-2 pl-9 pr-3 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
               />
             </div>
+            {tab === "discover" && (
+              <select
+                aria-label="Filter connectors by category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="hudby-border hudby-surface-2 hudby-text min-w-[148px] rounded-lg border px-3 py-2 text-[13px] focus:outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
+              >
+                <option value="All categories">All categories</option>
+                {BROAD_CONNECTOR_CATEGORIES.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+            )}
             <GlassButton onClick={() => setShowCustom(true)} className="shrink-0 px-3.5 py-2 text-[12.5px]">
               <Plus size={14} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
               {t("connectors.addYourOwn")}
@@ -578,7 +595,7 @@ export default function Connectors() {
             {filteredCatalog.map((provider) => (
               <ConnectorCard
                 key={provider.id}
-                provider={provider}
+                provider={{ ...provider, category: getBroadConnectorCategory(provider.category) }}
                 connection={connectionMap[provider.id]}
                 audit={audits[provider.id]}
                 isAdmin={isAdmin}
