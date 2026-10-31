@@ -141,30 +141,10 @@ export default async function(req) {
     const amountCents = dollarsToCents(amountDollars);
     const creditCents = amountCents; // $1 = 1 credit = 100 cents
 
-    // --- Check for an existing pending Payment with same amount + frequency ---
-    // Reuse the checkout URL so we don't create duplicate Whop checkout links.
-    const existingPage = await base44.asServiceRole.entities.Payment.filter(
-      {
-        user_id: user.id,
-        amount_cents: amountCents,
-        status: 'pending',
-        // Supabase JSON fields use ->>; a dot is interpreted as a table relationship.
-        "metadata->>frequency": frequency,
-      },
-      { sort: '-created_date', limit: 1 }
-    );
-    const existing = existingPage.items?.[0];
-    if (existing?.checkout_url) {
-      return Response.json({
-        checkout_url: existing.checkout_url,
-        checkout_session_id: existing.provider_order_id,
-        plan_id: existing.metadata?.plan_id || null,
-        payment_id: existing.id,
-        amount_cents: amountCents,
-        credit_cents: creditCents,
-        frequency,
-      });
-    }
+    // Always create a fresh Whop checkout configuration for each checkout attempt.
+    // Whop checkout configuration URLs are short-lived and must never be reused
+    // from an older pending Payment record. The existing plan is still reused
+    // below, preserving the exact dynamic amount and billing frequency.
 
     // --- Get or create the single "Hudby Refill" product ---
     const product = await getOrCreateProduct();
