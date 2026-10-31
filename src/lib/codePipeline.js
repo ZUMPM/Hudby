@@ -116,10 +116,16 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
     if (todo.length) {
       log("progress", `Generating ${todo.length} file${todo.length > 1 ? "s" : ""}...`, "file");
       const taskConnectors = mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors);
-      const r = await retryWithBackoff(() => codeBuilder("implement_all", {
-        project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId,
-      }));
-      (r.files || []).forEach((path) => log("progress", `✓ ${path}`, "file", path));
+      let remaining = todo.length;
+      while (remaining > 0) {
+        if (stopped()) return null;
+        const r = await retryWithBackoff(() => codeBuilder("implement_all", {
+          project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
+        }));
+        (r.files || []).forEach((path) => log("progress", `✓ ${path}`, "file", path));
+        remaining = Number(r.remaining || 0);
+        if (remaining > 0) log("progress", `Saved progress. ${remaining} file${remaining === 1 ? "" : "s"} remaining...`, "file");
+      }
       task = (await codeBuilder("get_task", { task_id: task.id })).task || task;
     }
     if (stopped()) return null;
