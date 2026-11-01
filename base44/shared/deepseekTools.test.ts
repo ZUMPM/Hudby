@@ -1,0 +1,33 @@
+import {
+  CONNECTOR_TOOLS_REFRESH_TTL_MS,
+  MAX_DEEPSEEK_CONNECTOR_TOOLS,
+  shouldRefreshConnectorTools,
+} from "./deepseekTools.ts";
+
+Deno.test("empty connector tool catalogs are always refreshed", () => {
+  if (!shouldRefreshConnectorTools([], new Date().toISOString())) {
+    throw new Error("An empty MCP tool catalog must be rediscovered.");
+  }
+});
+
+Deno.test("fresh MCP tool catalogs are reused within the refresh window", () => {
+  const now = Date.now();
+  const lastTestedAt = new Date(now - CONNECTOR_TOOLS_REFRESH_TTL_MS + 1000).toISOString();
+  if (shouldRefreshConnectorTools([{ name: "list_bases" }], lastTestedAt, now)) {
+    throw new Error("A recently refreshed MCP tool catalog should be reused.");
+  }
+});
+
+Deno.test("stale MCP tool catalogs are refreshed", () => {
+  const now = Date.now();
+  const lastTestedAt = new Date(now - CONNECTOR_TOOLS_REFRESH_TTL_MS - 1000).toISOString();
+  if (!shouldRefreshConnectorTools([{ name: "list_bases" }], lastTestedAt, now)) {
+    throw new Error("A stale MCP tool catalog must be rediscovered.");
+  }
+});
+
+Deno.test("connector tool budget leaves room for the official docs tool", () => {
+  if (MAX_DEEPSEEK_CONNECTOR_TOOLS !== 127 || MAX_DEEPSEEK_CONNECTOR_TOOLS + 1 > 128) {
+    throw new Error("App Builder must stay within DeepSeek's 128-function limit.");
+  }
+});
