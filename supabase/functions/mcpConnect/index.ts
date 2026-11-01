@@ -454,6 +454,37 @@ function buildAuthUrl(metadata, clientId, redirectUri, state, codeChallenge, sco
   if (metadata?._client?.resource) url.searchParams.set("resource", metadata._client.resource);
   return url.toString();
 }
+async function isOAuthClientRecognized(metadata, clientId, redirectUri, scopes = "", resource = "") {
+  try {
+    validateOAuthEndpoint(metadata.authorization_endpoint, metadata.issuer);
+    const verifier = generateCodeVerifier();
+    const challenge = await generateCodeChallenge(verifier);
+    const url = new URL(metadata.authorization_endpoint);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("client_id", clientId);
+    url.searchParams.set("redirect_uri", redirectUri);
+    url.searchParams.set("state", generateState());
+    url.searchParams.set("code_challenge", challenge);
+    url.searchParams.set("code_challenge_method", "S256");
+    if (scopes) url.searchParams.set("scope", scopes);
+    if (resource) url.searchParams.set("resource", resource);
+    let response;
+    try {
+      response = await safeFetch(url.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(1e4)
+      }, 1);
+    } catch (error) {
+      if (/too many redirects/i.test(error?.message || "")) return true;
+      return true;
+    }
+    const body = await response.text().catch(() => "");
+    return !/unrecognized client[_ ]id/i.test(body);
+  } catch {
+    return true;
+  }
+}
 async function mcpListTools(serverUrl, token, authHeader) {
   const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
   const tools = [];
@@ -1360,6 +1391,21 @@ async function entry_default(req) {
     if (!client) {
       const resolved = await resolveClient(base44, appKey, auth.metadata);
       client = resolved.client;
+    }
+    if (client && provider?.id === "supabase" && client.source === "dcr") {
+      const recognized = await isOAuthClientRecognized(
+        auth.metadata,
+        client.client_id,
+        REDIRECT_URI,
+        auth.scopes.join(" "),
+        auth.resource || ""
+      );
+      if (!recognized) {
+        console.warn("[mcpConnect] Supabase DCR client is stale; registering a fresh client.");
+        await forgetDcrClient(base44, appKey);
+        const refreshed = await resolveClient(base44, appKey, auth.metadata);
+        client = refreshed.client;
+      }
     }
     if (!client) {
       const why = auth.metadata.registration_endpoint ? "rejected automatic app registration" : "doesn't support automatic app registration";
