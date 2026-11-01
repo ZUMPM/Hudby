@@ -536,7 +536,7 @@ export default function Code() {
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
-        {mode === "builder" && activeProject && (activeProject.deployment_url || activeProject.files?.some((file) => ["generated", "pushed"].includes(file.status))) && (
+        {mode === "builder" && activeProject && (
           <CodeSuggestedConnections
             project={activeProject}
             connections={connections?.connected_connectors || []}
