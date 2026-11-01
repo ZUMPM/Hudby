@@ -25,8 +25,27 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
       const res = await base44.functions.invoke("mcpConnect", { provider_id: providerId, ...extra });
       const data = res.data || res;
       if (data.authorization_url) {
-        // Signed in from a new tab (editor preview) → refresh once the user comes back here.
-        if (openAuthUrl(data.authorization_url) === "tab") window.addEventListener("focus", () => onConnected?.(), { once: true });
+        // The callback page notifies its opener after the provider has actually connected.
+        // Keep focus as a fallback for providers/browsers that don't preserve window.opener.
+        let completed = false;
+        const cleanup = () => {
+          window.removeEventListener("message", handleMessage);
+          window.removeEventListener("focus", handleFocus);
+        };
+        const refresh = () => {
+          if (completed) return;
+          completed = true;
+          cleanup();
+          onConnected?.();
+        };
+        const handleMessage = (event) => {
+          if (event.origin === window.location.origin && event.data?.type === "hudby:connector-connected") refresh();
+        };
+        const handleFocus = () => refresh();
+        window.addEventListener("message", handleMessage);
+        window.addEventListener("focus", handleFocus);
+        const navigation = openAuthUrl(data.authorization_url);
+        if (navigation !== "tab") cleanup();
         return;
       }
       if (data.success) {
