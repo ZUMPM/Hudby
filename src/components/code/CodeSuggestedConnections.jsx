@@ -38,7 +38,7 @@ export default function CodeSuggestedConnections({
 }) {
   const [open, setOpen] = useState(false);
   const [configuringId, setConfiguringId] = useState(null);
-  const [resourceMode, setResourceMode] = useState("create");
+  const [resourceMode, setResourceMode] = useState("existing");
   const [resourceReference, setResourceReference] = useState("");
   const [savingId, setSavingId] = useState(null);
   const [saveError, setSaveError] = useState("");
@@ -65,16 +65,12 @@ export default function CodeSuggestedConnections({
   const openConfiguration = (connection) => {
     const saved = integrationConfig?.[connection.id] || {};
     setConfiguringId(connection.id);
-    setResourceMode(saved.mode === "existing" ? "existing" : "create");
+    setResourceMode(saved.mode === "create" ? "create" : "existing");
     setResourceReference(saved.resource_reference || "");
     setSaveError("");
   };
 
   const saveConfiguration = async (connection, provider) => {
-    if (resourceMode === "existing" && !resourceReference.trim()) {
-      setSaveError(`Enter the existing ${resourceLabel(provider.id)} before adding this integration.`);
-      return;
-    }
     setSavingId(connection.id);
     setSaveError("");
     try {
@@ -257,7 +253,7 @@ export default function CodeSuggestedConnections({
                                     </div>
                                     {resourceMode === "existing" && (
                                       <div className="mt-2">
-                                        <label className="hudby-muted mb-1 block text-[10px] font-medium">Existing {resourceLabel(provider.id)} reference</label>
+                                        <label className="hudby-muted mb-1 block text-[10px] font-medium">Existing {resourceLabel(provider.id)} reference (optional)</label>
                                         <input
                                           value={resourceReference}
                                           onChange={(event) => setResourceReference(event.target.value)}
@@ -275,7 +271,7 @@ export default function CodeSuggestedConnections({
                                       <button
                                         type="button"
                                         onClick={() => saveConfiguration(connection, provider)}
-                                        disabled={disabled || savingId === connection.id || (resourceMode === "existing" && !resourceReference.trim())}
+                                        disabled={disabled || savingId === connection.id}
                                         className="hudby-glass-btn flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] disabled:opacity-50"
                                       >
                                         {savingId === connection.id ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}

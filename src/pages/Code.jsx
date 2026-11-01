@@ -291,7 +291,7 @@ export default function Code() {
       nextConfig[connection.id] = {
         provider_id: connection.provider_id || connection.id,
         provider_name: connection.provider_name || connection.name || connection.provider_id || connection.id,
-        mode: "existing",
+        mode: "unspecified",
         resource_reference: "",
       };
     }
