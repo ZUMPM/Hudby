@@ -10,7 +10,10 @@ Deno.test("MCP tool ranking prioritizes actions relevant to the App Builder task
     {
       connection: { provider_name: "Stripe" },
       connectionIndex: 1,
-      tool: { name: "create_checkout_session", description: "Create a payment checkout session" },
+      tool: {
+        name: "create_checkout_session",
+        description: "Create a payment checkout session",
+      },
     },
     {
       connection: { provider_name: "Supabase" },
@@ -52,6 +55,8 @@ Deno.test("MCP tool ranking preserves original provider order without task conte
     ranked[0]?.tool.name !== "first_tool" ||
     ranked[1]?.tool.name !== "second_tool"
   ) {
-    throw new Error("Tool order should remain stable when no request is supplied.");
+    throw new Error(
+      "Tool order should remain stable when no request is supplied.",
+    );
   }
 });
