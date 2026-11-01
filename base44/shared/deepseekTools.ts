@@ -36,8 +36,7 @@ export function cleanSchemaProperties(props: any): any {
 export const MAX_DEEPSEEK_CONNECTOR_TOOLS = 127;
 export const CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1000;
 
-export function shouldRefreshConnectorTools(tools: any[], lastTestedAt?: string | null, now = Date.now()): boolean {
-  if (!Array.isArray(tools) || tools.length === 0) return true;
+export function shouldRefreshConnectorTools(_tools: any[], lastTestedAt?: string | null, now = Date.now()): boolean {
   const timestamp = Date.parse(String(lastTestedAt || ""));
   return !Number.isFinite(timestamp) || now - timestamp > CONNECTOR_TOOLS_REFRESH_TTL_MS;
 }
