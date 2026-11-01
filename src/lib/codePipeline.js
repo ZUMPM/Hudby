@@ -10,11 +10,46 @@ export async function codeBuilder(action, payload = {}) {
       new Error(e?.response?.data?.error || e?.message || "Something went wrong"),
       {
         code: e?.response?.data?.code,
+        permission_request: e?.response?.data?.permission_request,
         status: e?.response?.status || e?.status || 0,
       },
     );
     throw err;
   }
+}
+
+// Builder connector calls pause on an explicit permission request, show the same
+// in-chat approval surface as normal chat, then retry with a one-call grant.
+export async function codeBuilderWithPermission(action, payload = {}, onPermissionRequest) {
+  let approvedToolCalls = [];
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      return await codeBuilder(action, { ...payload, approved_tool_calls: approvedToolCalls });
+    } catch (error) {
+      if (error?.code !== "connector_permission_required" || !error.permission_request) throw error;
+      if (typeof onPermissionRequest !== "function") {
+        throw new Error("This integration action needs your approval. Retry it from the App Builder so you can review the permission request.");
+      }
+      const decision = await onPermissionRequest(error.permission_request);
+      if (decision === "deny" || !decision) {
+        throw Object.assign(new Error(`You denied ${error.permission_request.connector}'s ${error.permission_request.tool_name} action. No further action was taken.`), { code: "connector_permission_denied" });
+      }
+      if (decision === "always_allow") {
+        await codeBuilder("set_connector_tool_permission", {
+          connection_id: error.permission_request.connection_id,
+          tool_name: error.permission_request.tool_name,
+          permission: "allow",
+        });
+      } else {
+        approvedToolCalls = [...approvedToolCalls, {
+          connection_id: error.permission_request.connection_id,
+          tool_name: error.permission_request.tool_name,
+          arguments: error.permission_request.arguments || {},
+        }];
+      }
+    }
+  }
+  throw new Error("The integration requested approval too many times in one build. Review the integration permissions and try again.");
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,7 +86,7 @@ async function retryWithBackoff(fn, attempts = 3) {
 // Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
-export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, log, stopped, onProject, activeConnectors, botId, requestId = "" }) {
+export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -88,14 +123,14 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
   } else {
     if (!isNew) log("progress", "Planning the changes...", "plan");
     const taskRequestId = requestId || `${projectId}-${Date.now()}`;
-    const { task_id, plan } = await retryWithBackoff(() => codeBuilder("start_task", {
+    const { task_id, plan } = await retryWithBackoff(() => codeBuilderWithPermission("start_task", {
       project_id: projectId,
       request_id: taskRequestId,
       message: message || project.description,
       use_plan: isNew,
       active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors),
       bot_id: botId,
-    }));
+    }, onPermissionRequest));
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");
     const fileList = plan.impacted_files.map((f) => `${f.action === "create" ? "+" : f.action === "delete" ? "-" : "~"}${f.path}`).join(", ");
@@ -119,9 +154,9 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       let remaining = todo.length;
       while (remaining > 0) {
         if (stopped()) return null;
-        const r = await retryWithBackoff(() => codeBuilder("implement_all", {
+        const r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
           project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 2,
-        }));
+        }, onPermissionRequest));
         (r.files || []).forEach((path) => log("progress", `✓ ${path}`, "file", path));
         remaining = Number(r.remaining || 0);
         if (remaining > 0) log("progress", `Saved progress. ${remaining} file${remaining === 1 ? "" : "s"} remaining...`, "file");
@@ -200,7 +235,7 @@ ${safeLogs || "No build logs were available."}`;
       active_connectors: connectors,
       bot_id: botId,
       repair_attempts: 1,
-    }));
+    }, onPermissionRequest));
     if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not identify a safe repair from the deployment failure.");
     task = (await codeBuilder("get_task", { task_id: repair.task_id })).task;
     if (!task?.plan?.impacted_files?.length) throw new Error("Hudby could not identify any files to repair. Review the deployment logs and try again.");
