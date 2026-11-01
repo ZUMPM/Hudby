@@ -10,6 +10,7 @@ import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedCo
 import { fetchConnectorDocsPage } from '../functions/codeBuilder/webKnowledge.ts';
 import { isProjectAutoApprovedTool } from './connectorPermissions.ts';
 import { rankConnectorTools } from './connectorToolRanking.ts';
+import { MAX_DEEPSEEK_CONNECTOR_TOOLS, shouldRefreshConnectorTools } from './connectorToolRuntime.ts';
 
 // ─── Schema sanitization ───
 // DeepSeek (OpenAI-compatible) rejects function names outside [a-zA-Z0-9_-] and
@@ -33,13 +34,7 @@ export function cleanSchemaProperties(props: any): any {
   return out;
 }
 
-export const MAX_DEEPSEEK_CONNECTOR_TOOLS = 127;
-export const CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1000;
-
-export function shouldRefreshConnectorTools(_tools: any[], lastTestedAt?: string | null, now = Date.now()): boolean {
-  const timestamp = Date.parse(String(lastTestedAt || ""));
-  return !Number.isFinite(timestamp) || now - timestamp > CONNECTOR_TOOLS_REFRESH_TTL_MS;
-}
+export { MAX_DEEPSEEK_CONNECTOR_TOOLS, shouldRefreshConnectorTools } from './connectorToolRuntime.ts';
 
 export function cleanToolSchema(schema: any): any {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return undefined;
