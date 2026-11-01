@@ -135,7 +135,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   const toolMap: any = {};
   const dsTools: any[] = [];
   const usedNames = new Set<string>();
-  const MAX_TOOLS = 127; // DeepSeek supports up to 128 function tools; reserve one slot for the docs reader.
+  const MAX_TOOLS = MAX_DEEPSEEK_CONNECTOR_TOOLS; // Reserve one of DeepSeek's 128 slots for the docs reader.
   const contextLines: string[] = [];
   const candidates: { connection: any; connectionIndex: number; tool: any }[] = [];
 
