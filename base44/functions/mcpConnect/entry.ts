@@ -5,7 +5,7 @@ import {
   generateState, buildAuthUrl, isUrlSafe, mcpListTools, pickTokenAuthMethod,
 } from '../../shared/mcpClient.ts';
 import { getProviderById, REDIRECT_URI, faviconUrl } from '../../shared/connectorCatalog.ts';
-import { resolveClient, markVerified, recordFailure } from '../../shared/oauthApps.ts';
+import { resolveClient, markVerified, recordFailure, forgetDcrClient } from '../../shared/oauthApps.ts';
 
 // Connect flow — detects the real auth method from the live MCP server:
 //   public server → connect directly
@@ -18,7 +18,7 @@ export default async function(req) {
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { provider_id, provider_url, display_name, description, api_key } = await req.json();
+    const { provider_id, provider_url, display_name, description, api_key, reset_oauth_registration } = await req.json();
     const provider = provider_id ? getProviderById(provider_id) : undefined;
     if (provider_id && !provider) return Response.json({ error: 'Unknown provider' }, { status: 400 });
 
@@ -170,6 +170,13 @@ export default async function(req) {
           source: 'manual',
         };
       }
+    }
+
+    if (reset_oauth_registration && provider?.id === 'supabase') {
+      // The hosted Supabase MCP OAuth server can invalidate a previously registered
+      // dynamic client. Its authorize endpoint then returns a raw "Unrecognized client_id"
+      // response before the callback can run, so provide an explicit fresh-registration path.
+      await forgetDcrClient(base44, appKey);
     }
 
     if (!client) {
