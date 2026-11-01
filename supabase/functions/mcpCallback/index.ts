@@ -346,11 +346,11 @@ async function exchangeCodeForToken(metadata, code, redirectUri, codeVerifier, c
   if (codeVerifier) params.code_verifier = codeVerifier;
   return await tokenRequest(metadata, params, clientId, clientSecret);
 }
-async function mcpListTools(serverUrl, token, authHeader) {
+async function mcpListTools(serverUrl, token, authHeader, maxPages = 5) {
   const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
   const tools = [];
   let cursor;
-  for (let page = 0; page < 5; page++) {
+  for (let page = 0; page < Math.max(1, Math.min(20, Math.floor(Number(maxPages) || 5))); page++) {
     const result = await rpc(serverUrl, headers, "tools/list", cursor ? { cursor } : {}, 3e4);
     tools.push(...result?.tools || []);
     cursor = result?.nextCursor;

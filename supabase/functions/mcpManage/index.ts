@@ -376,11 +376,11 @@ async function tokenRequest(metadata, params, clientId, clientSecret) {
 async function refreshAccessToken(metadata, refreshToken, clientId, clientSecret) {
   return await tokenRequest(metadata, { grant_type: "refresh_token", refresh_token: refreshToken }, clientId, clientSecret);
 }
-async function mcpListTools(serverUrl, token, authHeader) {
+async function mcpListTools(serverUrl, token, authHeader, maxPages = 5) {
   const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
   const tools = [];
   let cursor;
-  for (let page = 0; page < 5; page++) {
+  for (let page = 0; page < Math.max(1, Math.min(20, Math.floor(Number(maxPages) || 5))); page++) {
     const result = await rpc(serverUrl, headers, "tools/list", cursor ? { cursor } : {}, 3e4);
     tools.push(...result?.tools || []);
     cursor = result?.nextCursor;
@@ -1067,6 +1067,9 @@ var CATALOG = BASE_CATALOG.map((p) => {
   return SIGNIN_REQUIRED.has(p.id) ? { ...merged, requires_signin: true } : merged;
 });
 var CATEGORIES = [...new Set(CATALOG.map((p) => p.category))].sort();
+
+// shared/connectorToolRuntime.ts
+var CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1e3;
 
 // shared/deepseekTools.ts
 async function getCredentials(base44, connectionId) {
