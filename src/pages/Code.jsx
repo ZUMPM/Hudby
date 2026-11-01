@@ -276,7 +276,7 @@ export default function Code() {
 
   const toggleBuilderConnector = async (connection) => {
     const projectId = activeProject?.id;
-    if (!connection?.id || !projectId) return false;
+    if (!connection?.id) return false;
     const previousIds = [...builderConnectors];
     const previousConfig = activeProject?.integration_config || {};
     const next = new Set(builderConnectors);
@@ -298,6 +298,7 @@ export default function Code() {
 
     const ids = [...next];
     setBuilderConnectors(next);
+    if (!projectId) return true;
     setActiveProject((current) => current?.id === projectId
       ? { ...current, active_connectors: ids, integration_config: nextConfig }
       : current);
@@ -408,6 +409,11 @@ export default function Code() {
           plan,
           connector_documentation: connector_documentation || '',
           active_connectors: [...builderConnectors],
+          integration_config: Object.fromEntries([...builderConnectors].map((id) => [id, {
+            provider_id: id,
+            mode: "unspecified",
+            resource_reference: "",
+          }])),
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
           github_connection_id: connections.github.id,
