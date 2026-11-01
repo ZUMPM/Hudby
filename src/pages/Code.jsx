@@ -109,6 +109,7 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(projectId);
       setActiveProject(full);
+      setBuilderConnectors(new Set(Array.isArray(full.active_connectors) ? full.active_connectors : []));
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
       setSelectedHosting(String(full.hosting_provider || "netlify"));
@@ -274,27 +275,82 @@ export default function Code() {
   };
 
   const toggleBuilderConnector = async (connection) => {
-    if (!connection?.id || !activeProject?.id) return;
-    const previous = new Set(builderConnectors);
-    const next = new Set(previous);
-    if (next.has(connection.id)) next.delete(connection.id);
+    const projectId = activeProject?.id;
+    if (!connection?.id || !projectId) return false;
+    const previousIds = [...builderConnectors];
+    const previousConfig = activeProject?.integration_config || {};
+    const next = new Set(builderConnectors);
+    const wasEnabled = next.has(connection.id);
+    if (wasEnabled) next.delete(connection.id);
     else next.add(connection.id);
-    setBuilderConnectors(next);
+
+    const nextConfig = { ...previousConfig };
+    if (wasEnabled) {
+      delete nextConfig[connection.id];
+    } else if (!nextConfig[connection.id]) {
+      nextConfig[connection.id] = {
+        provider_id: connection.provider_id || connection.id,
+        provider_name: connection.provider_name || connection.name || connection.provider_id || connection.id,
+        mode: "existing",
+        resource_reference: "",
+      };
+    }
+
     const ids = [...next];
-    setActiveProject((current) => current ? { ...current, active_connectors: ids } : current);
+    setBuilderConnectors(next);
+    setActiveProject((current) => current?.id === projectId
+      ? { ...current, active_connectors: ids, integration_config: nextConfig }
+      : current);
     try {
-      await base44.entities.CodeProject.update(activeProject.id, { active_connectors: ids });
+      await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: nextConfig });
+      return true;
     } catch (error) {
-      setBuilderConnectors(previous);
-      setActiveProject((current) => current ? { ...current, active_connectors: [...previous] } : current);
+      setBuilderConnectors(new Set(previousIds));
+      setActiveProject((current) => current?.id === projectId
+        ? { ...current, active_connectors: previousIds, integration_config: previousConfig }
+        : current);
       console.warn("[codeBuilder] Could not save project integrations:", error?.message || error);
+      return false;
     }
   };
 
-  const handleSuggestedConnectionReady = async (providerId) => {
-    const state = await loadConnections();
-    const connection = (state?.connected_connectors || []).find((item) => item.provider_id === providerId);
-    if (connection && !builderConnectors.has(connection.id)) await toggleBuilderConnector(connection);
+  const saveBuilderIntegration = async (connection, config) => {
+    const projectId = activeProject?.id;
+    if (!connection?.id || !projectId || !config) return false;
+    const previousIds = [...builderConnectors];
+    const previousConfig = activeProject?.integration_config || {};
+    const next = new Set(builderConnectors);
+    next.add(connection.id);
+    const nextConfig = {
+      ...previousConfig,
+      [connection.id]: {
+        provider_id: connection.provider_id || config.provider_id || connection.id,
+        provider_name: connection.provider_name || connection.name || config.provider_name || connection.provider_id || connection.id,
+        mode: config.mode === "existing" ? "existing" : "create",
+        resource_reference: config.mode === "existing" ? String(config.resource_reference || "").trim().slice(0, 240) : "",
+        updated_at: new Date().toISOString(),
+      },
+    };
+    const ids = [...next];
+    setBuilderConnectors(next);
+    setActiveProject((current) => current?.id === projectId
+      ? { ...current, active_connectors: ids, integration_config: nextConfig }
+      : current);
+    try {
+      await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: nextConfig });
+      return true;
+    } catch (error) {
+      setBuilderConnectors(new Set(previousIds));
+      setActiveProject((current) => current?.id === projectId
+        ? { ...current, active_connectors: previousIds, integration_config: previousConfig }
+        : current);
+      console.warn("[codeBuilder] Could not save project integration setup:", error?.message || error);
+      return false;
+    }
+  };
+
+  const handleSuggestedConnectionReady = async () => {
+    await loadConnections();
   };
 
   const toggleBuilderConnectorById = (connectionId) => {
@@ -541,7 +597,9 @@ export default function Code() {
             project={activeProject}
             connections={connections?.connected_connectors || []}
             selectedIds={[...builderConnectors]}
-            onToggle={toggleBuilderConnector}
+            integrationConfig={activeProject.integration_config || {}}
+            onAdd={saveBuilderIntegration}
+            onRemove={toggleBuilderConnector}
             onConnected={handleSuggestedConnectionReady}
             disabled={busy}
           />

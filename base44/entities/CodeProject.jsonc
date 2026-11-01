@@ -219,6 +219,11 @@
       "items": { "type": "string" },
       "default": []
     },
+    "integration_config": {
+      "type": "object",
+      "description": "Per-project integration resource choices: create a new project/resource or connect to a named existing one",
+      "default": {}
+    },
     "architecture": {
       "type": "object",
       "description": "Persistent project intelligence \u2014 framework, languages, packages, routes, components, APIs, data models, build config",

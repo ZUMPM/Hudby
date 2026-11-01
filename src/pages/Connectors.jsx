@@ -10,7 +10,7 @@ import ConnectorDetail from "@/components/connectors/ConnectorDetail";
 import CustomConnectorModal from "@/components/connectors/CustomConnectorModal";
 import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 import GlassButton from "@/components/connectors/GlassButton";
-import { openAuthUrl } from "@/lib/openAuthUrl";
+import { openAuthUrl, prepareAuthWindow, closeAuthWindow } from "@/lib/openAuthUrl";
 import { useT } from "@/lib/i18n";
 
 // The curated one-click catalog: exactly the connectors that were live and working.
@@ -374,8 +374,8 @@ export default function Connectors() {
     };
   }, [loadConnections, loadAudits]);
 
-  const startSignIn = (url, name) => {
-    if (openAuthUrl(url, "/connectors") !== "tab") return;
+  const startSignIn = (url, name, authWindow = null) => {
+    if (openAuthUrl(url, "/connectors", authWindow) !== "tab") return;
     awaitingTab.current = true;
     setCallbackState({
       status: "processing",
@@ -405,22 +405,26 @@ export default function Connectors() {
            (c.category || "").toLowerCase().includes(q);
   });
 
-  const handleConnect = async (provider) => {
+  const handleConnect = async (provider, authWindow = prepareAuthWindow()) => {
     setConnectingId(provider.id);
     try {
       const res = await base44.functions.invoke("mcpConnect", { provider_id: provider.id });
       const data = res.data || res;
       if (data.authorization_url) {
-        startSignIn(data.authorization_url, provider.name);
+        startSignIn(data.authorization_url, provider.name, authWindow);
       } else if (data.success) {
+        closeAuthWindow(authWindow);
         loadConnections();
         loadAudits();
       } else if (data.setup_required) {
+        closeAuthWindow(authWindow);
         setAuthModal({ provider, authInfo: data });
       } else {
+        closeAuthWindow(authWindow);
         setCallbackState({ status: "error", message: data.error || "Failed to connect" });
       }
     } catch (e) {
+      closeAuthWindow(authWindow);
       const errData = e?.response?.data || {};
       const msg = errData.error || e?.message || "Failed to connect";
       if (errData.setup_required) {
@@ -448,31 +452,37 @@ export default function Connectors() {
 
   // Called by ConnectorAuthModal after user enters credentials
   const handleAuthConnect = async (params) => {
+    const authWindow = prepareAuthWindow();
     const res = await base44.functions.invoke("mcpConnect", params);
     const data = res.data || res;
     if (data.authorization_url) {
       const name = authModal?.provider?.name || "the service";
       setAuthModal(null);
-      startSignIn(data.authorization_url, name);
+      startSignIn(data.authorization_url, name, authWindow);
     } else if (data.success) {
+      closeAuthWindow(authWindow);
       setAuthModal(null);
       loadConnections();
       loadAudits();
     } else {
+      closeAuthWindow(authWindow);
       throw new Error(data.error || "Connection failed");
     }
   };
 
   const handleConnectOAuth = async (params) => {
+    const authWindow = prepareAuthWindow();
     const res = await base44.functions.invoke("mcpConnect", params);
     const data = res.data || res;
     if (data.authorization_url) {
       setShowCustom(false);
-      startSignIn(data.authorization_url, params.display_name || "your service");
+      startSignIn(data.authorization_url, params.display_name || "your service", authWindow);
     } else if (data.success) {
+      closeAuthWindow(authWindow);
       loadConnections();
       loadAudits();
     } else {
+      closeAuthWindow(authWindow);
       throw new Error(data.error || "Failed to start OAuth flow");
     }
   };
@@ -495,11 +505,18 @@ export default function Connectors() {
   };
 
   const handleSaveApp = async (params) => {
-    await base44.functions.invoke("mcpAdmin", { action: "save_app", ...params });
-    const provider = authModal?.provider;
-    setAuthModal(null);
-    await loadAudits();
-    if (provider) handleConnect(provider);
+    const authWindow = prepareAuthWindow();
+    try {
+      await base44.functions.invoke("mcpAdmin", { action: "save_app", ...params });
+      const provider = authModal?.provider;
+      setAuthModal(null);
+      await loadAudits();
+      if (provider) handleConnect(provider, authWindow);
+      else closeAuthWindow(authWindow);
+    } catch (error) {
+      closeAuthWindow(authWindow);
+      throw error;
+    }
   };
 
   return (
