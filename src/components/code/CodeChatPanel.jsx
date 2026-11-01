@@ -22,7 +22,7 @@ import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
-  connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onContinue,
+  connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange,
 }) {
   const scrollRef = useRef(null);
@@ -174,6 +174,7 @@ export default function CodeChatPanel({
                 request={permissionRequest}
                 onApprove={() => onApprovePermission()}
                 onDeny={() => onDenyPermission()}
+                onAlwaysAllow={() => onAlwaysAllowPermission()}
               />
             )}
           </div>
