@@ -294,10 +294,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     const generateFile = async (filePrompt: string, maxTokens: number) => {
       if (activeConnectors?.length) {
         const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
-        const connectorContext = [context, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
+        const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens, throwOnLength: true, approved_tool_calls: approvedToolCalls || [] },
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] },
         );
       }
       return await callDeepSeek(filePrompt, { model, maxTokens, base44, userId: task.user_id });
@@ -306,15 +306,15 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     let fileUsage: TokenUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result: any = await generateFile(promptWithConnectorSlot, 14000);
+      const result: any = await generateFile(promptWithConnectorSlot, 7000);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error: any) {
       if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
       // One compact fallback is cheaper and safer than retrying the same oversized response.
       try {
-        const compactPrompt = prompt + '\n\nThe previous response exceeded the output limit. Write a compact but complete implementation of ONLY this file. Keep the file under roughly 250 lines where practical, remove decorative code that is not essential, and preserve all required functionality and visual quality.';
-        const result: any = await generateFile(compactPrompt, 10000);
+        const compactPrompt = prompt + '\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.';
+        const result: any = await generateFile(compactPrompt, 6000);
         raw = activeConnectors?.length ? result.content : result.result;
         fileUsage = result.usage;
       } catch (fallbackError: any) {
