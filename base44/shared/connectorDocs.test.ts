@@ -115,20 +115,45 @@ Deno.test("on-demand documentation tools are isolated to App Builder project con
 
 Deno.test("suggested infrastructure providers expose storage and current official MCP endpoints", () => {
   const backendSupabase = getProviderById("supabase");
-  const frontendSupabase = FRONTEND_CATALOG.find((provider) => provider.id === "supabase");
-  for (const [label, provider] of [["backend", backendSupabase], ["frontend", frontendSupabase]] as const) {
+  const frontendSupabase = FRONTEND_CATALOG.find((provider) =>
+    provider.id === "supabase"
+  );
+  for (
+    const [label, provider] of [["backend", backendSupabase], [
+      "frontend",
+      frontendSupabase,
+    ]] as const
+  ) {
     const url = new URL(provider?.mcp_url || "");
-    const features = new Set((url.searchParams.get("features") || "").split(","));
-    if (url.origin !== "https://mcp.supabase.com" || !features.has("functions") || !features.has("storage")) {
-      throw new Error("Supabase " + label + " catalog must enable the official Functions and Storage feature groups.");
+    const features = new Set(
+      (url.searchParams.get("features") || "").split(","),
+    );
+    if (
+      url.origin !== "https://mcp.supabase.com" || !features.has("functions") ||
+      !features.has("storage")
+    ) {
+      throw new Error(
+        "Supabase " + label +
+          " catalog must enable the official Functions and Storage feature groups.",
+      );
     }
   }
 
   const backendPayPal = getProviderById("paypal");
-  const frontendPayPal = FRONTEND_CATALOG.find((provider) => provider.id === "paypal");
-  for (const [label, provider] of [["backend", backendPayPal], ["frontend", frontendPayPal]] as const) {
+  const frontendPayPal = FRONTEND_CATALOG.find((provider) =>
+    provider.id === "paypal"
+  );
+  for (
+    const [label, provider] of [["backend", backendPayPal], [
+      "frontend",
+      frontendPayPal,
+    ]] as const
+  ) {
     if (provider?.mcp_url !== "https://mcp.paypal.com/http") {
-      throw new Error("PayPal " + label + " catalog must use the official Streamable HTTP endpoint.");
+      throw new Error(
+        "PayPal " + label +
+          " catalog must use the official Streamable HTTP endpoint.",
+      );
     }
   }
 });
