@@ -420,6 +420,10 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       "functions",
       "saas",
       "fullstack",
+      "mcp",
+      "connector",
+      "integration",
+      "airtable",
     ],
     guidance: [
       "Before implementing backend features, map the data model, identity model, authorization boundaries, API contracts, lifecycle and failure states. Do not invent a backend service or credentials.",
@@ -443,6 +447,18 @@ const KNOWLEDGE: KnowledgeEntry[] = [
       {
         label: "Neon MCP server",
         url: "https://neon.com/guides/neon-mcp-server-github-copilot-vs-code",
+      },
+      {
+        label: "Airtable MCP server documentation",
+        url: "https://airtable.com/developers/agents/mcp/other",
+      },
+      {
+        label: "Airtable MCP getting started",
+        url: "https://airtable.com/developers/agents/mcp/getting-started",
+      },
+      {
+        label: "Airtable Web API introduction",
+        url: "https://airtable.com/developers/web/api/introduction",
       },
       {
         label: "OWASP Cheat Sheet Series",
