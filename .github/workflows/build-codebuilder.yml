@@ -1,10 +1,11 @@
 name: Rebuild Code Builder Edge Function
 
-# Keep the feature-branch bundle/build check as the release gate for App Builder changes.
+# Validate App Builder changes on both the feature branch and production main.
 on:
   push:
     branches:
       - feature/app-builder-reliability
+      - main
     paths-ignore:
       - supabase/functions/codeBuilder/index.ts
   workflow_dispatch:
@@ -13,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: codebuilder-bundle-feature
+  group: codebuilder-bundle-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +24,7 @@ jobs:
       - name: Check out feature branch
         uses: actions/checkout@v4
         with:
-          ref: feature/app-builder-reliability
+          ref: ${{ github.ref_name }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -81,8 +82,8 @@ jobs:
           for attempt in 1 2 3; do
             # Another workflow run may have updated the generated bundle while this one built.
             # Reset to the latest source branch and regenerate instead of force-pushing stale output.
-            git fetch origin feature/app-builder-reliability
-            git reset --hard origin/feature/app-builder-reliability
+            git fetch origin "${GITHUB_REF_NAME}"
+            git reset --hard "origin/${GITHUB_REF_NAME}"
             deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
             ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-codebuilder.mjs
             git diff --check
@@ -99,7 +100,7 @@ jobs:
             fi
             git add package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
             git commit -m "Validate app build and rebuild Code Builder function"
-            if git push origin HEAD:feature/app-builder-reliability; then
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
               exit 0
             fi
             echo "Branch moved during push; rebuilding against latest source (attempt $attempt/3)."
