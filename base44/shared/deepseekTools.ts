@@ -266,7 +266,7 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; approved_tool_calls?: any[] } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[] } = {}
 ): Promise<{ content: string; usage: TokenUsage }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
@@ -280,8 +280,11 @@ export async function deepSeekWithTools(
   let toolsOn = dsTools.length > 0;
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let choice: any = null;
+  let assembledContent = '';
+  let continuations = 0;
+  const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
 
-  for (let depth = 0; depth < 8; depth++) {
+  for (let depth = 0; depth < 16; depth++) {
     const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: 240000, base44, userId });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
     if (!r.toolsUsed) toolsOn = false;
@@ -289,7 +292,27 @@ export async function deepSeekWithTools(
     total = addUsage(total, extractUsage(r.data.usage));
 
     const toolCalls = choice?.message?.tool_calls;
-    if (!toolCalls?.length) break;
+    if (!toolCalls?.length) {
+      const part = String(choice?.message?.content || '');
+      if (opts.continueOnLength && choice?.finish_reason === 'length') {
+        if (part) assembledContent += part;
+        if (!part.trim() || continuations >= maxContinuations) {
+          throw new Error('The AI response was too long and got cut off after multiple continuation chunks.');
+        }
+        continuations += 1;
+        // Preserve the exact partial output in context and request only the next
+        // segment. Concatenation is intentional: the model may have stopped mid-token
+        // or mid-line, so adding separators could corrupt the generated source file.
+        msgs.push({ role: 'assistant', content: part });
+        msgs.push({
+          role: 'user',
+          content: 'Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions.',
+        });
+        continue;
+      }
+      if (part) assembledContent += part;
+      break;
+    }
 
     // Check every requested call before executing any of them. This prevents a
     // mixed batch from performing earlier side effects before a later call asks
@@ -348,7 +371,7 @@ export async function deepSeekWithTools(
   if (opts.throwOnLength && choice?.finish_reason === 'length') {
     throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');
   }
-  return { content: choice?.message?.content || '', usage: total };
+  return { content: assembledContent || choice?.message?.content || '', usage: total };
 }
 
 export function parseJsonContent(text: string): any {
