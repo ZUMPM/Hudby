@@ -418,6 +418,53 @@ export function buildAuthUrl(metadata: any, clientId: string, redirectUri: strin
   return url.toString();
 }
 
+// Preflight a stored Supabase DCR client before sending the user to the browser.
+// Supabase can stop recognizing an older, previously valid client_id and returns
+// 422 {"message":"Unrecognized client_id"}. A valid client redirects to login/consent.
+// We stop after the first redirect; network failures fail open so sign-in is not blocked.
+export async function isOAuthClientRecognized(
+  metadata: any,
+  clientId: string,
+  redirectUri: string,
+  scopes = '',
+  resource = '',
+): Promise<boolean> {
+  try {
+    validateOAuthEndpoint(metadata.authorization_endpoint, metadata.issuer);
+    const verifier = generateCodeVerifier();
+    const challenge = await generateCodeChallenge(verifier);
+    const url = new URL(metadata.authorization_endpoint);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('client_id', clientId);
+    url.searchParams.set('redirect_uri', redirectUri);
+    url.searchParams.set('state', generateState());
+    url.searchParams.set('code_challenge', challenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+    if (scopes) url.searchParams.set('scope', scopes);
+    if (resource) url.searchParams.set('resource', resource);
+
+    let response: Response;
+    try {
+      response = await safeFetch(url.toString(), {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(10000),
+      }, 1);
+    } catch (error: any) {
+      // A valid authorization request normally redirects to the provider's login/consent page.
+      if (/too many redirects/i.test(error?.message || '')) return true;
+      // DNS, timeout, or transient provider errors must not prevent the normal OAuth attempt.
+      return true;
+    }
+
+    const body = await response.text().catch(() => '');
+    return !/unrecognized client[_ ]id/i.test(body);
+  } catch {
+    // The preflight is best-effort. Never block sign-in because the health check failed.
+    return true;
+  }
+}
+
 // ─── Token endpoint (exchange + refresh) ───
 
 async function tokenRequest(metadata: any, params: Record<string, string>, clientId: string, clientSecret?: string) {

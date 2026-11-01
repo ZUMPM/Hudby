@@ -3,6 +3,7 @@ import { secrets } from 'base44:runtime';
 import {
   mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
   generateState, buildAuthUrl, isUrlSafe, mcpListTools, pickTokenAuthMethod,
+  isOAuthClientRecognized,
 } from '../../shared/mcpClient.ts';
 import { getProviderById, REDIRECT_URI, faviconUrl } from '../../shared/connectorCatalog.ts';
 import { resolveClient, markVerified, recordFailure, forgetDcrClient } from '../../shared/oauthApps.ts';
@@ -182,6 +183,25 @@ export default async function(req) {
     if (!client) {
       const resolved = await resolveClient(base44, appKey, auth.metadata);
       client = resolved.client;
+    }
+
+    // Supabase hosted MCP registrations can become stale while still looking valid in our DB.
+    // Check the authorize endpoint before reusing one; if it returns the known unrecognized-client
+    // response, discard only that DCR registration and transparently create a fresh one.
+    if (client && provider?.id === 'supabase' && client.source === 'dcr') {
+      const recognized = await isOAuthClientRecognized(
+        auth.metadata,
+        client.client_id,
+        REDIRECT_URI,
+        auth.scopes.join(' '),
+        auth.resource || '',
+      );
+      if (!recognized) {
+        console.warn('[mcpConnect] Supabase DCR client is stale; registering a fresh client.');
+        await forgetDcrClient(base44, appKey);
+        const refreshed = await resolveClient(base44, appKey, auth.metadata);
+        client = refreshed.client;
+      }
     }
 
     if (!client) {
