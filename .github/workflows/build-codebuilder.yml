@@ -67,13 +67,13 @@ jobs:
           deno cache index.ts
 
       - name: Test App Builder design and prompt safeguards
-        run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts
+        run: deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts
 
       - name: Format and lint App Builder knowledge modules
         run: |
-          deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
-          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
-          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
+          deno fmt base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
+          deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
+          deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
 
       - name: Commit generated function to feature branch
         run: |
@@ -94,7 +94,7 @@ jobs:
             deno test base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts
             deno lint base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
             deno fmt --check base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts
-            if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts; then
+            if git diff --quiet -- package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts; then
               echo "Generated function and npm lockfile are already current."
               exit 0
             fi
