@@ -8,7 +8,7 @@ import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
 import CodeModeSwitcher from "@/components/code/CodeModeSwitcher";
 import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
-import { codeBuilder, orchestrate } from "@/lib/codePipeline";
+import { codeBuilder, codeBuilderWithPermission, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSuggestedConnections from "@/components/code/CodeSuggestedConnections";
@@ -64,10 +64,10 @@ export default function Code() {
     return new Promise((resolve) => { permissionResolver.current = resolve; });
   };
 
-  const resolvePermission = (approved) => {
+  const resolvePermission = (decision) => {
     setPermissionRequest(null);
     if (permissionResolver.current) {
-      permissionResolver.current(approved);
+      permissionResolver.current(decision);
       permissionResolver.current = null;
     }
   };
@@ -235,6 +235,7 @@ export default function Code() {
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
+      onPermissionRequest: requestPermission,
     });
     if (!isCurrent()) return;
 
@@ -389,7 +390,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan, connector_documentation } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id });
+        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id }, requestPermission);
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -688,8 +689,9 @@ export default function Code() {
             connections={connections}
             selectedHosting={selectedHosting}
             permissionRequest={permissionRequest}
-            onApprovePermission={() => resolvePermission(true)}
-            onDenyPermission={() => resolvePermission(false)}
+            onApprovePermission={() => resolvePermission('approve')}
+            onDenyPermission={() => resolvePermission('deny')}
+            onAlwaysAllowPermission={() => resolvePermission('always_allow')}
             onContinue={handleContinue}
           />
         </div>
