@@ -5,9 +5,21 @@ const TOOL_QUERY_STOPWORDS = new Set([
 ]);
 
 export type ConnectorToolCandidate = {
-  connection: any;
+  connection: {
+    provider_name?: string;
+    id?: string;
+    provider_url?: string;
+    permission_mode?: string;
+    tool_overrides?: Record<string, string>;
+    favicon_url?: string;
+  };
   connectionIndex: number;
-  tool: any;
+  tool: {
+    name?: string;
+    description?: string;
+    annotations?: Record<string, unknown>;
+    inputSchema?: Record<string, unknown>;
+  };
 };
 
 // Keep MCP tool selection relevant when a provider exposes more tools than the model
