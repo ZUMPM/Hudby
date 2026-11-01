@@ -6406,6 +6406,13 @@ async function resolveMentionedConnectors(base44, userId, messages) {
     });
   }).map((c) => c.id);
 }
+function stableToolArgs(value) {
+  if (Array.isArray(value)) return `[${value.map(stableToolArgs).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableToolArgs(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   let dsTools, toolMap;
   if (opts.tools) {
@@ -6427,6 +6434,39 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     total = addUsage(total, extractUsage(r.data.usage));
     const toolCalls = choice?.message?.tool_calls;
     if (!toolCalls?.length) break;
+    const pendingCall = toolCalls.find((tc) => {
+      const info = toolMap[tc.function?.name];
+      if (!info || info.kind === "documentation" || info.permission_mode === "approve_all") return false;
+      let args = {};
+      try {
+        args = JSON.parse(tc.function.arguments || "{}");
+      } catch {
+      }
+      return !(opts.approved_tool_calls || []).some(
+        (grant) => grant.connection_id === info.connection_id && grant.tool_name === info.tool_name && stableToolArgs(grant.arguments || {}) === stableToolArgs(args)
+      );
+    });
+    if (pendingCall) {
+      const info = toolMap[pendingCall.function?.name];
+      let args = {};
+      try {
+        args = JSON.parse(pendingCall.function.arguments || "{}");
+      } catch {
+      }
+      const permissionError = new Error(`${info.provider_name} needs your approval before running ${info.tool_name}.`);
+      permissionError.code = "connector_permission_required";
+      permissionError.permission_request = {
+        connection_id: info.connection_id,
+        connector: info.provider_name,
+        provider_name: info.provider_name,
+        tool_name: info.tool_name,
+        action: `Run ${info.tool_name}`,
+        reason: "This action is not covered by the integration's existing permissions. Review the exact arguments before allowing it.",
+        scope: JSON.stringify(args, null, 2).slice(0, 1800),
+        arguments: args
+      };
+      throw permissionError;
+    }
     msgs.push(choice.message);
     for (const tc of toolCalls) {
       const info = toolMap[tc.function?.name];
@@ -6440,7 +6480,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
           content = "Error: Invalid documentation request. Provide a selected provider_id and an official documentation path or URL.";
         }
       } else if (info) {
-        content = info.permission_mode !== "approve_all" ? `Error: ${info.provider_name} requires per-action approval, which isn't available here. Tell the user to open the Connectors page, set ${info.provider_name} to "Approve all", and retry.` : await runConnectorTool(base44, info, tc.function.arguments);
+        content = await runConnectorTool(base44, info, tc.function.arguments);
       }
       msgs.push({ role: "tool", tool_call_id: tc.id, content });
     }
@@ -6572,7 +6612,7 @@ async function planTask(base44, project, userId, message, opts) {
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join("\n\n");
-      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model });
+      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [] });
       plan = parseJsonContent(r.content);
       usage = {
         cache_miss_tokens: usage.cache_miss_tokens + r.usage.cache_miss_tokens,
@@ -6608,7 +6648,7 @@ async function planTask(base44, project, userId, message, opts) {
   await base44.entities.CodeProject.update(project.id, { current_task_id: task.id, connector_documentation: "" });
   return { task, plan, usage };
 }
-async function implementFile(base44, task, project, ghToken, path, model, activeConnectors) {
+async function implementFile(base44, task, project, ghToken, path, model, activeConnectors, approvedToolCalls) {
   if (!project.repo_full_name) throw new Error("The GitHub repository has not been created yet.");
   const branch = project.branch || "main";
   const targets = (task.plan?.impacted_files || []).filter((f) => f.action !== "delete");
@@ -6625,7 +6665,7 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384, approved_tool_calls: approvedToolCalls || [] });
     raw = res.content;
     usage = res.usage;
   } else {
@@ -6651,7 +6691,7 @@ function stripFences(text) {
   const m = text.trim().match(/^```[\w.+-]*\s*\n([\s\S]*?)\n?```$/);
   return m ? m[1] : text;
 }
-async function implementAllFiles(base44, task, project, ghToken, model, activeConnectors, botSuffix, fileLimit = 1) {
+async function implementAllFiles(base44, task, project, ghToken, model, activeConnectors, botSuffix, fileLimit = 1, approvedToolCalls) {
   if (!project.repo_full_name) throw new Error("The GitHub repository has not been created yet.");
   const branch = project.branch || "main";
   const recoveredSha = await findTaskCommit(ghToken, project.repo_full_name, branch, task.id);
@@ -6731,7 +6771,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens, throwOnLength: true }
+          { tools: { dsTools, toolMap }, model, maxTokens, throwOnLength: true, approved_tool_calls: approvedToolCalls || [] }
         );
       }
       return await callDeepSeek(filePrompt, { model, maxTokens, base44, userId: task.user_id });
@@ -7113,7 +7153,7 @@ async function entry_default(req) {
           connectorDocumentation = documentation || "";
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join("\n\n")) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, approved_tool_calls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
@@ -7299,7 +7339,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         const mentionedIds = await resolveMentionedConnectors(base44, user.id, [{ role: "user", content: body.message }]);
         if (mentionedIds.length) activeIds = [.../* @__PURE__ */ new Set([...activeIds, ...mentionedIds])];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || "") });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ""), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
         if (usage && hasTokens(usage)) {
           try {
             await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code task plan \u2014 ${project.title}` });
@@ -7308,6 +7348,23 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
           }
         }
         return Response.json({ task_id: task?.id || null, plan });
+      }
+      case "set_connector_tool_permission": {
+        const connectionId = String(body.connection_id || "");
+        const toolName = String(body.tool_name || "");
+        if (!connectionId || !toolName || body.permission !== "allow") return fail("A connector, tool and allow permission are required.");
+        const page = await base44.asServiceRole.entities.ConnectorConnection.filter(
+          { id: connectionId, user_id: user.id, status: "connected" },
+          { limit: 1 }
+        );
+        const connection = page.items?.[0];
+        if (!connection) return fail("Connected integration not found.", 404);
+        const toolExists = (connection.tools || []).some((tool) => tool.name === toolName);
+        if (!toolExists) return fail("That tool is no longer available on this integration. Refresh the connector and try again.", 409);
+        await base44.asServiceRole.entities.ConnectorConnection.update(connection.id, {
+          tool_overrides: { ...connection.tool_overrides || {}, [toolName]: "allow" }
+        });
+        return Response.json({ ok: true, connection_id: connection.id, tool_name: toolName });
       }
       case "get_task": {
         const task = await loadTask();
@@ -7334,7 +7391,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         }
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
+        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
           try {
             await chargeUsage(base44, user.id, wallet, modelKey, result.usage, "code", { description: `Code file \u2014 ${body.path}` });
@@ -7363,7 +7420,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1);
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
           try {
             await chargeUsage(base44, user.id, wallet, modelKey, result.usage, "code", { description: `Code build \u2014 ${project.title}` });
@@ -7571,6 +7628,9 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
     }
   } catch (error) {
     console.error("[codeBuilder]", error.message);
+    if (error?.code === "connector_permission_required" && error?.permission_request) {
+      return Response.json({ error: error.message, code: error.code, permission_request: error.permission_request }, { status: 428 });
+    }
     return Response.json({ error: error.message, code: error.isRateLimit ? "github_rate_limit" : error.code }, { status: error.status && error.status < 500 ? 400 : 500 });
   }
 }
