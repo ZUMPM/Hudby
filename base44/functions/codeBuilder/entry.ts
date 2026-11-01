@@ -181,7 +181,7 @@ export default async function(req) {
         if (activeIds?.length) {
           const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
           connectorDocumentation = documentation || '';
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, approved_tool_calls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
@@ -381,11 +381,28 @@ export default async function(req) {
         const mentionedIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.message }]);
         if (mentionedIds.length) activeIds = [...new Set([...activeIds, ...mentionedIds])];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || '') });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ''), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
         return Response.json({ task_id: task?.id || null, plan });
+      }
+
+      case 'set_connector_tool_permission': {
+        const connectionId = String(body.connection_id || '');
+        const toolName = String(body.tool_name || '');
+        if (!connectionId || !toolName || body.permission !== 'allow') return fail('A connector, tool and allow permission are required.');
+        const page = await base44.asServiceRole.entities.ConnectorConnection.filter(
+          { id: connectionId, user_id: user.id, status: 'connected' }, { limit: 1 }
+        );
+        const connection = page.items?.[0];
+        if (!connection) return fail('Connected integration not found.', 404);
+        const toolExists = (connection.tools || []).some((tool: any) => tool.name === toolName);
+        if (!toolExists) return fail('That tool is no longer available on this integration. Refresh the connector and try again.', 409);
+        await base44.asServiceRole.entities.ConnectorConnection.update(connection.id, {
+          tool_overrides: { ...(connection.tool_overrides || {}), [toolName]: 'allow' },
+        });
+        return Response.json({ ok: true, connection_id: connection.id, tool_name: toolName });
       }
 
       case 'get_task': {
@@ -414,7 +431,7 @@ export default async function(req) {
         }
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds);
+        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -438,7 +455,7 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1);
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -653,8 +670,11 @@ export default async function(req) {
       default:
         return fail(`Unknown action: ${action}`);
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('[codeBuilder]', error.message);
+    if (error?.code === 'connector_permission_required' && error?.permission_request) {
+      return Response.json({ error: error.message, code: error.code, permission_request: error.permission_request }, { status: 428 });
+    }
     return Response.json({ error: error.message, code: error.isRateLimit ? 'github_rate_limit' : error.code }, { status: error.status && error.status < 500 ? 400 : 500 });
   }
 }
