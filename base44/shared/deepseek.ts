@@ -11,29 +11,59 @@ export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 // Returns parsed JSON when `json` is set, otherwise the raw text.
 export async function callDeepSeek(
   prompt: string,
-  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string } = {},
+  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
-  const r = await deepseekRequest({
-    model: CODE_MODELS.includes(internalModel) ? internalModel : 'deepseek-flash',
-    messages: [{ role: 'system', content: HUDBY_IDENTITY }, { role: 'user', content: prompt }],
-    stream: false,
-    max_tokens: opts.maxTokens || 16384,
-    thinking: { type: 'disabled' },
-    ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
-  }, { budgetMs: 240000, base44: opts.base44, userId: opts.userId });
-  if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI service ${r.status || 'network'} error)`);
+  const model = CODE_MODELS.includes(internalModel) ? internalModel : 'deepseek-flash';
+  const messages: any[] = [{ role: 'system', content: HUDBY_IDENTITY }, { role: 'user', content: prompt }];
+  const total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
+  let output = '';
+  let choice: any = null;
 
-  const data = r.data;
-  const choice = data.choices?.[0];
-  const text = choice?.message?.content || '';
-  if (choice?.finish_reason === 'length') throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');
-  const usage = extractUsage(data.usage);
-  if (!opts.json) return { result: text, usage };
+  for (let continuation = 0; continuation <= maxContinuations; continuation++) {
+    const r = await deepseekRequest({
+      model,
+      messages,
+      stream: false,
+      max_tokens: opts.maxTokens || 16384,
+      thinking: { type: 'disabled' },
+      ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+    }, { budgetMs: 240000, base44: opts.base44, userId: opts.userId });
+    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI service ${r.status || 'network'} error)`);
 
-  const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const data = r.data;
+    choice = data.choices?.[0];
+    const part = String(choice?.message?.content || '');
+    const usage = extractUsage(data.usage);
+    total.cache_miss_tokens += usage.cache_miss_tokens;
+    total.cache_hit_tokens += usage.cache_hit_tokens;
+    total.completion_tokens += usage.completion_tokens;
+
+    if (choice?.finish_reason === 'length') {
+      if (!opts.continueOnLength) {
+        throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');
+      }
+      if (!part.trim() || continuation >= maxContinuations) {
+        throw new Error('The AI response was too long and got cut off after multiple continuation chunks.');
+      }
+      output += part;
+      messages.push({ role: 'assistant', content: part });
+      messages.push({
+        role: 'user',
+        content: 'Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions.',
+      });
+      continue;
+    }
+
+    output += part;
+    break;
+  }
+
+  if (!opts.json) return { result: output, usage: total };
+  const cleaned = output.replace(/^\x60\x60\x60(?:json)?\\s*/i, '').replace(/\\s*\x60\x60\x60$/i, '').trim();
   try {
-    return { result: JSON.parse(cleaned), usage };
+    return { result: JSON.parse(cleaned), usage: total };
   } catch {
     throw new Error('The AI returned an unreadable response. Please try again.');
   }
