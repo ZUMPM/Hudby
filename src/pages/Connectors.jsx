@@ -453,37 +453,47 @@ export default function Connectors() {
   // Called by ConnectorAuthModal after user enters credentials
   const handleAuthConnect = async (params) => {
     const authWindow = prepareAuthWindow();
-    const res = await base44.functions.invoke("mcpConnect", params);
-    const data = res.data || res;
-    if (data.authorization_url) {
-      const name = authModal?.provider?.name || "the service";
-      setAuthModal(null);
-      startSignIn(data.authorization_url, name, authWindow);
-    } else if (data.success) {
+    try {
+      const res = await base44.functions.invoke("mcpConnect", params);
+      const data = res.data || res;
+      if (data.authorization_url) {
+        const name = authModal?.provider?.name || "the service";
+        setAuthModal(null);
+        startSignIn(data.authorization_url, name, authWindow);
+      } else if (data.success) {
+        closeAuthWindow(authWindow);
+        setAuthModal(null);
+        loadConnections();
+        loadAudits();
+      } else {
+        closeAuthWindow(authWindow);
+        throw new Error(data.error || "Connection failed");
+      }
+    } catch (error) {
       closeAuthWindow(authWindow);
-      setAuthModal(null);
-      loadConnections();
-      loadAudits();
-    } else {
-      closeAuthWindow(authWindow);
-      throw new Error(data.error || "Connection failed");
+      throw error;
     }
   };
 
   const handleConnectOAuth = async (params) => {
     const authWindow = prepareAuthWindow();
-    const res = await base44.functions.invoke("mcpConnect", params);
-    const data = res.data || res;
-    if (data.authorization_url) {
-      setShowCustom(false);
-      startSignIn(data.authorization_url, params.display_name || "your service", authWindow);
-    } else if (data.success) {
+    try {
+      const res = await base44.functions.invoke("mcpConnect", params);
+      const data = res.data || res;
+      if (data.authorization_url) {
+        setShowCustom(false);
+        startSignIn(data.authorization_url, params.display_name || "your service", authWindow);
+      } else if (data.success) {
+        closeAuthWindow(authWindow);
+        loadConnections();
+        loadAudits();
+      } else {
+        closeAuthWindow(authWindow);
+        throw new Error(data.error || "Failed to start OAuth flow");
+      }
+    } catch (error) {
       closeAuthWindow(authWindow);
-      loadConnections();
-      loadAudits();
-    } else {
-      closeAuthWindow(authWindow);
-      throw new Error(data.error || "Failed to start OAuth flow");
+      throw error;
     }
   };
 

@@ -7,7 +7,7 @@ import { openAuthUrl, prepareAuthWindow, closeAuthWindow } from "@/lib/openAuthU
 // Handles the full connect flow for a single provider.
 // In embedded previews, the auth tab is opened synchronously before the network request,
 // so logged-out users still reach the provider's real sign-in page.
-export default function CodeConnectButton({ providerId, connected, onConnected, label, compact }) {
+export default function CodeConnectButton({ providerId, connected, onConnected, label }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [needsKey, setNeedsKey] = useState(false);
@@ -41,7 +41,10 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
         const handleMessage = (event) => {
           if (event.origin === window.location.origin && event.data?.type === "hudby:connector-connected") refresh();
         };
-        const handleFocus = () => refresh();
+        const handleFocus = () => {
+          if (authWindow.popup?.closed) refresh();
+          else onConnected?.();
+        };
         window.addEventListener("message", handleMessage);
         window.addEventListener("focus", handleFocus);
         const navigation = openAuthUrl(data.authorization_url, window.location.pathname, authWindow);
