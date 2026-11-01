@@ -17,6 +17,10 @@ export default async function(req) {
       const name = s?.display_name || 'The service';
       if (s) {
         await base44.asServiceRole.entities.OAuthSession.update(s.id, { status: 'failed' });
+        const clientInfo = s.auth_metadata?._client || {};
+        if (clientInfo.source === 'dcr' && /invalid_client|unauthorized_client|unrecognized client[_ ]id/i.test(`${providerError} ${error_description || ''}`)) {
+          await forgetDcrClient(base44, clientInfo.app_key);
+        }
         const id = getProviderById(s.provider_id)?.id;
         if (id) await recordFailure(base44, id, `Sign-in refused: ${providerError} ${error_description || ''}`.trim());
       }
@@ -53,7 +57,7 @@ export default async function(req) {
     } catch (e) {
       await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: 'failed' });
       // A stale auto-registered client is dropped so the next attempt registers a fresh one.
-      if (clientInfo.source === 'dcr' && /invalid_client|unauthorized_client/i.test(e.message)) {
+      if (clientInfo.source === 'dcr' && /invalid_client|unauthorized_client|unrecognized client[_ ]id/i.test(e.message)) {
         await forgetDcrClient(base44, clientInfo.app_key);
       }
       if (catalogId) await recordFailure(base44, catalogId, `Token exchange failed: ${e.message}`);
