@@ -6155,33 +6155,7 @@ function isProjectAutoApprovedTool(tool) {
   return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer)(?=$|[^a-z])/i.test(name);
 }
 
-// base44/shared/deepseekTools.ts
-function cleanSchemaProperties(props) {
-  if (!props || typeof props !== "object" || Array.isArray(props)) return {};
-  const out = {};
-  for (const [k, v] of Object.entries(props)) {
-    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
-    const { $schema, $defs, definitions, $ref, $comment, ...rest } = v;
-    if (rest.properties && typeof rest.properties === "object") rest.properties = cleanSchemaProperties(rest.properties);
-    if (rest.items && typeof rest.items === "object" && !Array.isArray(rest.items)) {
-      const { $schema: s2, $defs: d2, definitions: df2, $ref: r2, $comment: c2, ...it } = rest.items;
-      if (it.properties && typeof it.properties === "object") it.properties = cleanSchemaProperties(it.properties);
-      rest.items = it;
-    }
-    out[k] = rest;
-  }
-  return out;
-}
-function cleanToolSchema(schema) {
-  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return void 0;
-  const { $schema, $defs, definitions, $ref, $comment, ...rest } = schema;
-  if (rest.type && rest.type !== "object") return void 0;
-  if (rest.properties && typeof rest.properties === "object") rest.properties = cleanSchemaProperties(rest.properties);
-  return { type: "object", ...rest };
-}
-function sanitizeToolBase(raw) {
-  return String(raw || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "").slice(0, 55) || "tool";
-}
+// base44/shared/connectorToolRanking.ts
 var TOOL_QUERY_STOPWORDS = /* @__PURE__ */ new Set([
   "the",
   "and",
@@ -6229,6 +6203,34 @@ function rankConnectorTools(candidates, request = "") {
     connectionIndex,
     tool
   }));
+}
+
+// base44/shared/deepseekTools.ts
+function cleanSchemaProperties(props) {
+  if (!props || typeof props !== "object" || Array.isArray(props)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const { $schema, $defs, definitions, $ref, $comment, ...rest } = v;
+    if (rest.properties && typeof rest.properties === "object") rest.properties = cleanSchemaProperties(rest.properties);
+    if (rest.items && typeof rest.items === "object" && !Array.isArray(rest.items)) {
+      const { $schema: s2, $defs: d2, definitions: df2, $ref: r2, $comment: c2, ...it } = rest.items;
+      if (it.properties && typeof it.properties === "object") it.properties = cleanSchemaProperties(it.properties);
+      rest.items = it;
+    }
+    out[k] = rest;
+  }
+  return out;
+}
+function cleanToolSchema(schema) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return void 0;
+  const { $schema, $defs, definitions, $ref, $comment, ...rest } = schema;
+  if (rest.type && rest.type !== "object") return void 0;
+  if (rest.properties && typeof rest.properties === "object") rest.properties = cleanSchemaProperties(rest.properties);
+  return { type: "object", ...rest };
+}
+function sanitizeToolBase(raw) {
+  return String(raw || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "").slice(0, 55) || "tool";
 }
 async function getCredentials(base44, connectionId) {
   const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
@@ -6593,7 +6595,7 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   let raw;
   let usage;
   if (activeConnectors?.length) {
-    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true });
+    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
     const connectorContext = [connCtx, task.connector_documentation].filter(Boolean).join("\n\n");
     const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384 });
     raw = res.content;
@@ -6695,7 +6697,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     });
     const generateFile = async (filePrompt, maxTokens) => {
       if (activeConnectors?.length) {
-        const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true });
+        const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
         const connectorContext = [context, task.connector_documentation].filter(Boolean).join("\n\n");
         return await deepSeekWithTools(
           base44,
@@ -7441,7 +7443,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         let res;
         let usage;
         if (activeIds?.length) {
-          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
+          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(body.prompt, files, context) + (botSuffix ? `
 
 ${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
