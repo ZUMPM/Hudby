@@ -91,14 +91,42 @@ async function listGitConnections(serverUrl: string, token: string, accountId: s
   return await cfExecute(serverUrl, token, 'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/connections" });' + OK + ' }', accountId);
 }
 
-// Looks up an existing Pages project so retries do not create duplicate resources.
+// Cloudflare's Pages list APIs support page/per_page pagination. Keep page sizes
+// conservative: the previous per_page=100 request is rejected by the API/MCP schema.
+export function pagesProjectListPath(accountId: string, page = 1, perPage = 10) {
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const safePerPage = Math.max(1, Math.min(10, Math.floor(Number(perPage) || 10)));
+  return `/accounts/${encodeURIComponent(accountId)}/pages/projects?page=${safePage}&per_page=${safePerPage}`;
+}
+
+export function pagesDeploymentListPath(accountId: string, name: string, page = 1, perPage = 10) {
+  const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const safePerPage = Math.max(1, Math.min(10, Math.floor(Number(perPage) || 10)));
+  return `/accounts/${encodeURIComponent(accountId)}/pages/projects/${safeName}/deployments?page=${safePage}&per_page=${safePerPage}`;
+}
+
+export function pagesDeploymentHistoryLogsPath(accountId: string, name: string, deploymentId: string) {
+  const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
+  const safeDeploymentId = encodeURIComponent(String(deploymentId || ''));
+  return `/accounts/${encodeURIComponent(accountId)}/pages/projects/${safeName}/deployments/${safeDeploymentId}/history/logs`;
+}
+
+// Looks up all Pages project list pages so retries do not create duplicates even
+// when the target project is not on the first page.
 async function findPagesProject(serverUrl: string, token: string, accountId: string, name: string) {
-  const projects = await cfExecute(
-    serverUrl, token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects?per_page=100" });' + OK + ' }',
-    accountId,
-  );
-  return (Array.isArray(projects) ? projects : []).find((project: any) => project.name === name) || null;
+  const allProjects: any[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const projects = await cfExecute(
+      serverUrl, token,
+      'async () => { const r = await cloudflare.request({ method: "GET", path: "' + pagesProjectListPath(accountId, page) + '" });' + OK + ' }',
+      accountId,
+    );
+    const items = Array.isArray(projects) ? projects : [];
+    allProjects.push(...items);
+    if (items.length < 10) break;
+  }
+  return allProjects.find((project: any) => project.name === name) || null;
 }
 
 // Creates a Pages project linked to a GitHub repo via the Cloudflare GitHub app.
@@ -154,19 +182,24 @@ export async function createPagesProject(serverUrl: string, token: string, accou
 
 // Fetches build logs for a specific Cloudflare Pages deployment.
 export async function getDeploymentLogs(serverUrl: string, token: string, accountId: string, name: string, deploymentId: string) {
-  const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
   return await cfExecute(
     serverUrl, token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects/' + safeName + '/deployments/' + deploymentId + '/logs" });' + OK + ' }',
+    'async () => { const r = await cloudflare.request({ method: "GET", path: "' + pagesDeploymentHistoryLogsPath(accountId, name, deploymentId) + '" });' + OK + ' }',
     accountId,
   );
 }
 
 export async function listPagesDeployments(serverUrl: string, token: string, accountId: string, name: string) {
-  const safeName = String(name || '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
-  return await cfExecute(
-    serverUrl, token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects/' + safeName + '/deployments?per_page=10&sort_by=created_on&sort_order=desc" });' + OK + ' }',
-    accountId,
-  );
+  const allDeployments: any[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const deployments = await cfExecute(
+      serverUrl, token,
+      'async () => { const r = await cloudflare.request({ method: "GET", path: "' + pagesDeploymentListPath(accountId, name, page) + '" });' + OK + ' }',
+      accountId,
+    );
+    const items = Array.isArray(deployments) ? deployments : [];
+    allDeployments.push(...items);
+    if (items.length < 10) break;
+  }
+  return allDeployments;
 }
