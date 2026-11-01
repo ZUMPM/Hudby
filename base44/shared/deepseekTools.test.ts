@@ -2,7 +2,7 @@ import {
   CONNECTOR_TOOLS_REFRESH_TTL_MS,
   MAX_DEEPSEEK_CONNECTOR_TOOLS,
   shouldRefreshConnectorTools,
-} from "./deepseekTools.ts";
+} from "./connectorToolRuntime.ts";
 
 Deno.test("empty connector tool catalogs are refreshed when no check timestamp exists", () => {
   if (!shouldRefreshConnectorTools([], null)) {
