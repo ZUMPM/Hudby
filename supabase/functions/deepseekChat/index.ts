@@ -1708,6 +1708,54 @@ function cleanToolSchema(schema) {
 function sanitizeToolBase(raw) {
   return String(raw || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "").slice(0, 55) || "tool";
 }
+var TOOL_QUERY_STOPWORDS = /* @__PURE__ */ new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "into",
+  "this",
+  "that",
+  "your",
+  "you",
+  "please",
+  "want",
+  "need",
+  "build",
+  "make",
+  "app",
+  "site",
+  "using",
+  "use",
+  "create",
+  "add",
+  "update",
+  "connect",
+  "integrate",
+  "integration"
+]);
+function rankConnectorTools(candidates, request = "") {
+  const tokens = [...new Set(
+    String(request || "").toLowerCase().match(/[a-z0-9_-]{3,}/g) || []
+  )].filter((token) => !TOOL_QUERY_STOPWORDS.has(token));
+  return candidates.map((candidate, index) => {
+    const name = String(candidate.tool?.name || "").toLowerCase();
+    const description = String(candidate.tool?.description || "").toLowerCase();
+    const provider = String(candidate.connection?.provider_name || "").toLowerCase();
+    let score = 0;
+    for (const token of tokens) {
+      if (name.includes(token)) score += 6;
+      if (description.includes(token)) score += 2;
+      if (provider.includes(token)) score += 3;
+    }
+    return { ...candidate, score, originalIndex: index };
+  }).sort((a, b) => b.score - a.score || a.originalIndex - b.originalIndex).map(({ connection, connectionIndex, tool }) => ({
+    connection,
+    connectionIndex,
+    tool
+  }));
+}
 async function getCredentials(base44, connectionId) {
   const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
     { connection_id: connectionId },
@@ -1783,54 +1831,57 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
   const usedNames = /* @__PURE__ */ new Set();
   const MAX_TOOLS = options.projectMode ? 19 : 20;
   const contextLines = [];
-  outer:
-    for (let i = 0; i < connections.length; i++) {
-      const conn = connections[i];
-      let connTools = conn.tools || [];
-      if (connTools.length === 0) {
-        try {
-          const authHeader = await connectionAuthHeader(base44, conn.id);
-          const discovered = await mcpListTools(conn.provider_url, "", authHeader || void 0);
-          if (!discovered.length) throw new Error("No tools returned");
-          connTools = discovered;
-          await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: "connected", error_message: "" });
-        } catch (e) {
-          console.warn(`[deepseekTools] Auto-discovery failed for ${conn.provider_name}:`, e?.message || e);
-        }
-      }
-      const usable = connTools.filter((t) => conn.permission_mode !== "deny_all" && conn.tool_overrides?.[t.name] !== "deny");
-      if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t) => t.name).join(", ")}`);
-      else if (conn.permission_mode !== "deny_all") contextLines.push(`- ${conn.provider_name} (connected but no tools discovered — tell the user to reconnect this service on the Connectors page)`);
-      if (conn.permission_mode === "deny_all") continue;
-      for (const tool of connTools) {
-        if (dsTools.length >= MAX_TOOLS) break outer;
-        const override = conn.tool_overrides?.[tool.name];
-        if (override === "deny") continue;
-        let name = `mcp${i}_${sanitizeToolBase(tool.name)}`;
-        let n = 2;
-        while (usedNames.has(name)) {
-          name = `mcp${i}_${sanitizeToolBase(tool.name)}_${n++}`;
-        }
-        usedNames.add(name);
-        toolMap[name] = {
-          connection_id: conn.id,
-          tool_name: tool.name,
-          server_url: conn.provider_url,
-          permission_mode: override === "allow" || options.allowSelectedIds?.includes(conn.id) && isProjectAutoApprovedTool(tool) ? "approve_all" : conn.permission_mode,
-          provider_name: conn.provider_name,
-          favicon_url: conn.favicon_url
-        };
-        const params = cleanToolSchema(tool.inputSchema);
-        dsTools.push({
-          type: "function",
-          function: {
-            name,
-            description: `[${conn.provider_name}] ${tool.description || tool.name}`.slice(0, 1024),
-            ...params ? { parameters: params } : {}
-          }
-        });
+  const candidates = [];
+  for (let i = 0; i < connections.length; i++) {
+    const conn = connections[i];
+    let connTools = conn.tools || [];
+    if (connTools.length === 0) {
+      try {
+        const authHeader = await connectionAuthHeader(base44, conn.id);
+        const discovered = await mcpListTools(conn.provider_url, "", authHeader || void 0);
+        if (!discovered.length) throw new Error("No tools returned");
+        connTools = discovered;
+        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: "connected", error_message: "" });
+      } catch (e) {
+        console.warn(`[deepseekTools] Auto-discovery failed for ${conn.provider_name}:`, e?.message || e);
       }
     }
+    const usable = connTools.filter((t) => conn.permission_mode !== "deny_all" && conn.tool_overrides?.[t.name] !== "deny");
+    if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t) => t.name).join(", ")}`);
+    else if (conn.permission_mode !== "deny_all") contextLines.push(`- ${conn.provider_name} (connected but no tools discovered — tell the user to reconnect this service on the Connectors page)`);
+    if (conn.permission_mode === "deny_all") continue;
+    for (const tool of connTools) {
+      if (conn.tool_overrides?.[tool.name] === "deny") continue;
+      candidates.push({ connection: conn, connectionIndex: i, tool });
+    }
+  }
+  const rankedTools = rankConnectorTools(candidates, options.request || "");
+  for (const { connection: conn, connectionIndex, tool } of rankedTools.slice(0, MAX_TOOLS)) {
+    let name = `mcp${connectionIndex}_${sanitizeToolBase(tool.name)}`;
+    let n = 2;
+    while (usedNames.has(name)) {
+      name = `mcp${connectionIndex}_${sanitizeToolBase(tool.name)}_${n++}`;
+    }
+    usedNames.add(name);
+    const override = conn.tool_overrides?.[tool.name];
+    toolMap[name] = {
+      connection_id: conn.id,
+      tool_name: tool.name,
+      server_url: conn.provider_url,
+      permission_mode: override === "allow" || options.allowSelectedIds?.includes(conn.id) && isProjectAutoApprovedTool(tool) ? "approve_all" : conn.permission_mode,
+      provider_name: conn.provider_name,
+      favicon_url: conn.favicon_url
+    };
+    const params = cleanToolSchema(tool.inputSchema);
+    dsTools.push({
+      type: "function",
+      function: {
+        name,
+        description: `[${conn.provider_name}] ${tool.description || tool.name}`.slice(0, 1024),
+        ...params ? { parameters: params } : {}
+      }
+    });
+  }
   const documentationProviders = options.projectMode ? getSelectedConnectorDocsSources(connections) : [];
   const docsTool = createConnectorDocsTool(options.projectMode === true, documentationProviders);
   if (docsTool) {
