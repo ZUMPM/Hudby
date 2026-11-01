@@ -273,11 +273,11 @@ async function tokenRequest(metadata, params, clientId, clientSecret) {
 async function refreshAccessToken(metadata, refreshToken, clientId, clientSecret) {
   return await tokenRequest(metadata, { grant_type: "refresh_token", refresh_token: refreshToken }, clientId, clientSecret);
 }
-async function mcpListTools(serverUrl, token, authHeader) {
+async function mcpListTools(serverUrl, token, authHeader, maxPages = 5) {
   const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
   const tools = [];
   let cursor;
-  for (let page = 0; page < 5; page++) {
+  for (let page = 0; page < Math.max(1, Math.min(20, Math.floor(Number(maxPages) || 5))); page++) {
     const result = await rpc(serverUrl, headers, "tools/list", cursor ? { cursor } : {}, 3e4);
     tools.push(...result?.tools || []);
     cursor = result?.nextCursor;
@@ -6251,6 +6251,13 @@ function cleanSchemaProperties(props) {
   }
   return out;
 }
+var MAX_DEEPSEEK_CONNECTOR_TOOLS = 127;
+var CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1e3;
+function shouldRefreshConnectorTools(tools, lastTestedAt, now = Date.now()) {
+  if (!Array.isArray(tools) || tools.length === 0) return true;
+  const timestamp = Date.parse(String(lastTestedAt || ""));
+  return !Number.isFinite(timestamp) || now - timestamp > CONNECTOR_TOOLS_REFRESH_TTL_MS;
+}
 function cleanToolSchema(schema) {
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) return void 0;
   const { $schema, $defs, definitions, $ref, $comment, ...rest } = schema;
@@ -6334,21 +6341,21 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
   const toolMap = {};
   const dsTools = [];
   const usedNames = /* @__PURE__ */ new Set();
-  const MAX_TOOLS = options.projectMode ? 19 : 20;
+  const MAX_TOOLS = MAX_DEEPSEEK_CONNECTOR_TOOLS;
   const contextLines = [];
   const candidates = [];
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
-    let connTools = conn.tools || [];
-    if (connTools.length === 0) {
+    let connTools = Array.isArray(conn.tools) ? conn.tools : [];
+    if (shouldRefreshConnectorTools(connTools, conn.last_tested_at)) {
       try {
         const authHeader = await connectionAuthHeader(base44, conn.id);
-        const discovered = await mcpListTools(conn.provider_url, "", authHeader || void 0);
+        const discovered = await mcpListTools(conn.provider_url, "", authHeader || void 0, 20);
         if (!discovered.length) throw new Error("No tools returned");
         connTools = discovered;
-        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: "connected", error_message: "" });
+        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, last_tested_at: (/* @__PURE__ */ new Date()).toISOString(), last_test_result: "success", status: "connected", error_message: "" });
       } catch (e) {
-        console.warn(`[deepseekTools] Auto-discovery failed for ${conn.provider_name}:`, e?.message || e);
+        console.warn(`[deepseekTools] Tool refresh failed for ${conn.provider_name}; using ${connTools.length} cached tools:`, e?.message || e);
       }
     }
     const usable = connTools.filter((t) => conn.permission_mode !== "deny_all" && conn.tool_overrides?.[t.name] !== "deny");
