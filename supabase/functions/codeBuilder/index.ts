@@ -4413,7 +4413,11 @@ var KNOWLEDGE = [
       "storage",
       "functions",
       "saas",
-      "fullstack"
+      "fullstack",
+      "mcp",
+      "connector",
+      "integration",
+      "airtable"
     ],
     guidance: [
       "Before implementing backend features, map the data model, identity model, authorization boundaries, API contracts, lifecycle and failure states. Do not invent a backend service or credentials.",
@@ -4436,6 +4440,18 @@ var KNOWLEDGE = [
       {
         label: "Neon MCP server",
         url: "https://neon.com/guides/neon-mcp-server-github-copilot-vs-code"
+      },
+      {
+        label: "Airtable MCP server documentation",
+        url: "https://airtable.com/developers/agents/mcp/other"
+      },
+      {
+        label: "Airtable MCP getting started",
+        url: "https://airtable.com/developers/agents/mcp/getting-started"
+      },
+      {
+        label: "Airtable Web API introduction",
+        url: "https://airtable.com/developers/web/api/introduction"
       },
       {
         label: "OWASP Cheat Sheet Series",
@@ -6234,6 +6250,14 @@ function rankConnectorTools(candidates, request = "") {
   }));
 }
 
+// base44/shared/connectorToolRuntime.ts
+var MAX_DEEPSEEK_CONNECTOR_TOOLS = 127;
+var CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1e3;
+function shouldRefreshConnectorTools(_tools, lastTestedAt, now = Date.now()) {
+  const timestamp = Date.parse(String(lastTestedAt || ""));
+  return !Number.isFinite(timestamp) || now - timestamp > CONNECTOR_TOOLS_REFRESH_TTL_MS;
+}
+
 // base44/shared/deepseekTools.ts
 function cleanSchemaProperties(props) {
   if (!props || typeof props !== "object" || Array.isArray(props)) return {};
@@ -6250,13 +6274,6 @@ function cleanSchemaProperties(props) {
     out[k] = rest;
   }
   return out;
-}
-var MAX_DEEPSEEK_CONNECTOR_TOOLS = 127;
-var CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1e3;
-function shouldRefreshConnectorTools(tools, lastTestedAt, now = Date.now()) {
-  if (!Array.isArray(tools) || tools.length === 0) return true;
-  const timestamp = Date.parse(String(lastTestedAt || ""));
-  return !Number.isFinite(timestamp) || now - timestamp > CONNECTOR_TOOLS_REFRESH_TTL_MS;
 }
 function cleanToolSchema(schema) {
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) return void 0;
