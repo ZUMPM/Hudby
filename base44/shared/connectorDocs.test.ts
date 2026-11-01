@@ -114,7 +114,8 @@ Deno.test("on-demand documentation tools are isolated to App Builder project con
 });
 
 Deno.test("suggested infrastructure providers expose the current official MCP endpoints", () => {
-  const expectedSupabaseUrl = "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback";
+  const expectedSupabaseUrl =
+    "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback";
   const backendSupabase = getProviderById("supabase");
   const frontendSupabase = FRONTEND_CATALOG.find((provider) =>
     provider.id === "supabase"
