@@ -6426,14 +6426,34 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   let toolsOn = dsTools.length > 0;
   let total = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let choice = null;
-  for (let depth = 0; depth < 8; depth++) {
+  let assembledContent = "";
+  let continuations = 0;
+  const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
+  for (let depth = 0; depth < 16; depth++) {
     const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: 24e4, base44, userId });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || "network"} error)`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
     total = addUsage(total, extractUsage(r.data.usage));
     const toolCalls = choice?.message?.tool_calls;
-    if (!toolCalls?.length) break;
+    if (!toolCalls?.length) {
+      const part = String(choice?.message?.content || "");
+      if (opts.continueOnLength && choice?.finish_reason === "length") {
+        if (part) assembledContent += part;
+        if (!part.trim() || continuations >= maxContinuations) {
+          throw new Error("The AI response was too long and got cut off after multiple continuation chunks.");
+        }
+        continuations += 1;
+        msgs.push({ role: "assistant", content: part });
+        msgs.push({
+          role: "user",
+          content: "Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions."
+        });
+        continue;
+      }
+      if (part) assembledContent += part;
+      break;
+    }
     const pendingCall = toolCalls.find((tc) => {
       const info = toolMap[tc.function?.name];
       if (!info || info.kind === "documentation" || info.permission_mode === "approve_all") return false;
@@ -6488,7 +6508,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   if (opts.throwOnLength && choice?.finish_reason === "length") {
     throw new Error("The AI response was too long and got cut off. Try asking for a smaller piece.");
   }
-  return { content: choice?.message?.content || "", usage: total };
+  return { content: assembledContent || choice?.message?.content || "", usage: total };
 }
 function parseJsonContent(text) {
   const cleaned = String(text || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
@@ -6766,12 +6786,12 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     const generateFile = async (filePrompt, maxTokens) => {
       if (activeConnectors?.length) {
         const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
-        const connectorContext = [context, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
+        const connectorContext = [context, String(task.connector_documentation || "").slice(0, 9e3), integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
         return await deepSeekWithTools(
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens, throwOnLength: true, approved_tool_calls: approvedToolCalls || [] }
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7e3), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] }
         );
       }
       return await callDeepSeek(filePrompt, { model, maxTokens, base44, userId: task.user_id });
@@ -6780,14 +6800,14 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     let fileUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result = await generateFile(promptWithConnectorSlot, 14e3);
+      const result = await generateFile(promptWithConnectorSlot, 7e3);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error) {
       if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
       try {
-        const compactPrompt = prompt + "\n\nThe previous response exceeded the output limit. Write a compact but complete implementation of ONLY this file. Keep the file under roughly 250 lines where practical, remove decorative code that is not essential, and preserve all required functionality and visual quality.";
-        const result = await generateFile(compactPrompt, 1e4);
+        const compactPrompt = prompt + "\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.";
+        const result = await generateFile(compactPrompt, 6e3);
         raw = activeConnectors?.length ? result.content : result.result;
         fileUsage = result.usage;
       } catch (fallbackError) {
