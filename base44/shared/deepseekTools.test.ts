@@ -4,9 +4,15 @@ import {
   shouldRefreshConnectorTools,
 } from "./deepseekTools.ts";
 
-Deno.test("empty connector tool catalogs are always refreshed", () => {
-  if (!shouldRefreshConnectorTools([], new Date().toISOString())) {
-    throw new Error("An empty MCP tool catalog must be rediscovered.");
+Deno.test("empty connector tool catalogs are refreshed when no check timestamp exists", () => {
+  if (!shouldRefreshConnectorTools([], null)) {
+    throw new Error("An unchecked empty MCP tool catalog must be rediscovered.");
+  }
+});
+
+Deno.test("recently checked empty catalogs are not rediscovered on every file", () => {
+  if (shouldRefreshConnectorTools([], new Date().toISOString())) {
+    throw new Error("A recently checked empty catalog should respect the refresh window.");
   }
 });
 
