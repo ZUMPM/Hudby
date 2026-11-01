@@ -33,6 +33,15 @@ export function cleanSchemaProperties(props: any): any {
   return out;
 }
 
+export const MAX_DEEPSEEK_CONNECTOR_TOOLS = 127;
+export const CONNECTOR_TOOLS_REFRESH_TTL_MS = 15 * 60 * 1000;
+
+export function shouldRefreshConnectorTools(tools: any[], lastTestedAt?: string | null, now = Date.now()): boolean {
+  if (!Array.isArray(tools) || tools.length === 0) return true;
+  const timestamp = Date.parse(String(lastTestedAt || ""));
+  return !Number.isFinite(timestamp) || now - timestamp > CONNECTOR_TOOLS_REFRESH_TTL_MS;
+}
+
 export function cleanToolSchema(schema: any): any {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return undefined;
   const { $schema, $defs, definitions, $ref, $comment, ...rest }: any = schema;
@@ -126,23 +135,24 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   const toolMap: any = {};
   const dsTools: any[] = [];
   const usedNames = new Set<string>();
-  const MAX_TOOLS = options.projectMode ? 19 : 20;
+  const MAX_TOOLS = 127; // DeepSeek supports up to 128 function tools; reserve one slot for the docs reader.
   const contextLines: string[] = [];
   const candidates: { connection: any; connectionIndex: number; tool: any }[] = [];
 
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
-    let connTools = conn.tools || [];
-    // Auto-discover tools if the connection has none stored.
-    if (connTools.length === 0) {
+    let connTools = Array.isArray(conn.tools) ? conn.tools : [];
+    // MCP tool catalogs evolve. Refresh cached schemas periodically so newly added
+    // provider capabilities (and changed input schemas) reach App Builder projects.
+    if (shouldRefreshConnectorTools(connTools, conn.last_tested_at)) {
       try {
         const authHeader = await connectionAuthHeader(base44, conn.id);
-        const discovered = await mcpListTools(conn.provider_url, '', authHeader || undefined);
+        const discovered = await mcpListTools(conn.provider_url, '', authHeader || undefined, 20);
         if (!discovered.length) throw new Error('No tools returned');
         connTools = discovered;
-        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, status: 'connected', error_message: '' });
+        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, last_tested_at: new Date().toISOString(), last_test_result: 'success', status: 'connected', error_message: '' });
       } catch (e: any) {
-        console.warn(`[deepseekTools] Auto-discovery failed for ${conn.provider_name}:`, e?.message || e);
+        console.warn(`[deepseekTools] Tool refresh failed for ${conn.provider_name}; using ${connTools.length} cached tools:`, e?.message || e);
       }
     }
     const usable = connTools.filter((t: any) => conn.permission_mode !== 'deny_all' && conn.tool_overrides?.[t.name] !== 'deny');
