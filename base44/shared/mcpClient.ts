@@ -503,11 +503,11 @@ export async function refreshAccessToken(metadata: any, refreshToken: string, cl
 
 // ─── MCP operations ───
 
-export async function mcpListTools(serverUrl: string, token: string, authHeader?: string): Promise<any[]> {
+export async function mcpListTools(serverUrl: string, token: string, authHeader?: string, maxPages = 5): Promise<any[]> {
   const headers = await openSession(serverUrl, toAuthHeader(token, authHeader));
   const tools: any[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < 5; page++) {
+  for (let page = 0; page < Math.max(1, Math.min(20, Math.floor(Number(maxPages) || 5)); page++) {
     const result = await rpc(serverUrl, headers, 'tools/list', cursor ? { cursor } : {}, 30000);
     tools.push(...(result?.tools || []));
     cursor = result?.nextCursor;
