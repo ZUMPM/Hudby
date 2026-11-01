@@ -254,11 +254,19 @@ export async function resolveMentionedConnectors(base44: any, userId: string, me
 // Auto-executes approve_all tools. Tools in "ask" mode are denied with a message
 // (there is no approval UI in the builder). If the tools payload is rejected by
 // DeepSeek, retries once without tools. Returns the final message content.
+function stableToolArgs(value: any): string {
+  if (Array.isArray(value)) return `[${value.map(stableToolArgs).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableToolArgs(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; approved_tool_calls?: any[] } = {}
 ): Promise<{ content: string; usage: TokenUsage }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
@@ -282,6 +290,40 @@ export async function deepSeekWithTools(
 
     const toolCalls = choice?.message?.tool_calls;
     if (!toolCalls?.length) break;
+
+    // Check every requested call before executing any of them. This prevents a
+    // mixed batch from performing earlier side effects before a later call asks
+    // for permission.
+    const pendingCall = toolCalls.find((tc: any) => {
+      const info = toolMap[tc.function?.name];
+      if (!info || info.kind === "documentation" || info.permission_mode === "approve_all") return false;
+      let args: any = {};
+      try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
+      return !(opts.approved_tool_calls || []).some((grant: any) =>
+        grant.connection_id === info.connection_id &&
+        grant.tool_name === info.tool_name &&
+        stableToolArgs(grant.arguments || {}) === stableToolArgs(args)
+      );
+    });
+    if (pendingCall) {
+      const info = toolMap[pendingCall.function?.name];
+      let args: any = {};
+      try { args = JSON.parse(pendingCall.function.arguments || "{}"); } catch {}
+      const permissionError: any = new Error(`${info.provider_name} needs your approval before running ${info.tool_name}.`);
+      permissionError.code = "connector_permission_required";
+      permissionError.permission_request = {
+        connection_id: info.connection_id,
+        connector: info.provider_name,
+        provider_name: info.provider_name,
+        tool_name: info.tool_name,
+        action: `Run ${info.tool_name}`,
+        reason: "This action is not covered by the integration's existing permissions. Review the exact arguments before allowing it.",
+        scope: JSON.stringify(args, null, 2).slice(0, 1800),
+        arguments: args,
+      };
+      throw permissionError;
+    }
+
     msgs.push(choice.message);
     for (const tc of toolCalls) {
       const info = toolMap[tc.function?.name];
@@ -297,9 +339,7 @@ export async function deepSeekWithTools(
           content = "Error: Invalid documentation request. Provide a selected provider_id and an official documentation path or URL.";
         }
       } else if (info) {
-        content = info.permission_mode !== 'approve_all'
-          ? `Error: ${info.provider_name} requires per-action approval, which isn't available here. Tell the user to open the Connectors page, set ${info.provider_name} to "Approve all", and retry.`
-          : await runConnectorTool(base44, info, tc.function.arguments);
+        content = await runConnectorTool(base44, info, tc.function.arguments);
       }
       msgs.push({ role: 'tool', tool_call_id: tc.id, content });
     }
