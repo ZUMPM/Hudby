@@ -550,7 +550,7 @@ export default async function(req) {
         }
         let res; let usage;
         if (activeIds?.length) {
-          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
+          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(body.prompt, files, context) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
           res = parseJsonContent(r.content);
           usage = r.usage;
