@@ -193,7 +193,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 16384, base44, userId: task.user_id },
+      { model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id },
     );
     raw = res.result;
     usage = res.usage;
@@ -300,7 +300,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
           { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] },
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens, base44, userId: task.user_id });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id });
     };
     let raw: any;
     let fileUsage: TokenUsage;
