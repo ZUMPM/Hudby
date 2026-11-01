@@ -11,6 +11,7 @@ import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, orchestrate } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
+import CodeSuggestedConnections from "@/components/code/CodeSuggestedConnections";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -39,6 +40,7 @@ export default function Code() {
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("hudby-flash");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
+  const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
@@ -77,11 +79,40 @@ export default function Code() {
     loadCodeProjects();
   }, []);
 
+  // Persist builder conversation checkpoints while work is running, not only when the
+  // browser request finishes. The cleanup prevents a previous project's messages from
+  // being written into the newly selected project.
+  useEffect(() => {
+    const projectId = activeProject?.id;
+    if (!projectId || !messages.length) return;
+    const snapshot = messages.slice(-80);
+    const timer = setTimeout(() => {
+      base44.entities.CodeProject.update(projectId, { messages: snapshot })
+        .catch((error) => console.warn("[codeBuilder] Conversation checkpoint could not be saved:", error?.message || error));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [messages, activeProject?.id]);
+
   const loadConnections = async () => {
     try {
       const res = await base44.functions.invoke("codeBuilder", { action: "get_state" });
-      setConnections(res.data?.connections || {});
-    } catch { setConnections({}); }
+      const next = { ...(res.data?.connections || {}), connected_connectors: res.data?.connected_connectors || [] };
+      setConnections(next);
+      return next;
+    } catch { setConnections({ connected_connectors: [] }); return { connected_connectors: [] }; }
+  };
+
+  const refreshBuilderProject = async () => {
+    await loadConnections();
+    const projectId = activeProject?.id;
+    if (!projectId) return;
+    try {
+      const full = await base44.entities.CodeProject.get(projectId);
+      setActiveProject(full);
+      setPreviewUrl(full.deployment_url || null);
+      setDeployStatus(full.deploy_status || null);
+      setSelectedHosting(String(full.hosting_provider || "netlify"));
+    } catch {}
   };
 
   const loadProjects = async () => {
@@ -107,9 +138,10 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveCodeProject(full);
-      setCodeFiles(full.code_files || []);
-      setCodeMessages(full.messages || []);
-      setActiveFile(full.code_files?.[0]?.path || null);
+      const files = Array.isArray(full.code_files) ? full.code_files : [];
+      setCodeFiles(files);
+      setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
+      setActiveFile(files[0]?.path || null);
       setCodeView("code");
     } catch {
       setActiveCodeProject(proj);
@@ -136,12 +168,14 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveProject(full);
+      setBuilderConnectors(new Set(Array.isArray(full.active_connectors) ? full.active_connectors : []));
       syncMessages(full.messages || []);
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
-      setSelectedHosting(full.hosting_provider || "netlify");
+      setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
+      setBuilderConnectors(new Set(Array.isArray(proj.active_connectors) ? proj.active_connectors : []));
       syncMessages([]);
       setPreviewUrl(proj.deployment_url || null);
     }
@@ -152,6 +186,7 @@ export default function Code() {
     runRef.current++;
     setBusy(false);
     setActiveProject(null);
+    setBuilderConnectors(new Set());
     syncMessages([]);
     setPreviewUrl(null);
     setDeployStatus(null);
@@ -186,19 +221,19 @@ export default function Code() {
   };
 
   // Runs the orchestration and shows its outcome. Errors bubble up to the caller.
-  const runOrchestration = async ({ projectId, message, isNew, resume, isCurrent }) => {
+  const runOrchestration = async ({ projectId, message = "", isNew = false, resume = false, isCurrent, requestId = "" }) => {
     const result = await orchestrate({
       projectId,
       message,
       isNew,
       resume,
       model,
-      activeConnectors,
+      activeConnectors: builderConnectors,
       botId: botContext?.id,
+      requestId,
       log: (...args) => isCurrent() && addMessage(...args),
       stopped: () => stopRef.current || !isCurrent(),
       onProject: (p) => isCurrent() && setActiveProject(p),
-      onPermission: requestPermission,
     });
     if (!isCurrent()) return;
 
@@ -238,6 +273,35 @@ export default function Code() {
     loadProjects();
   };
 
+  const toggleBuilderConnector = async (connection) => {
+    if (!connection?.id || !activeProject?.id) return;
+    const previous = new Set(builderConnectors);
+    const next = new Set(previous);
+    if (next.has(connection.id)) next.delete(connection.id);
+    else next.add(connection.id);
+    setBuilderConnectors(next);
+    const ids = [...next];
+    setActiveProject((current) => current ? { ...current, active_connectors: ids } : current);
+    try {
+      await base44.entities.CodeProject.update(activeProject.id, { active_connectors: ids });
+    } catch (error) {
+      setBuilderConnectors(previous);
+      setActiveProject((current) => current ? { ...current, active_connectors: [...previous] } : current);
+      console.warn("[codeBuilder] Could not save project integrations:", error?.message || error);
+    }
+  };
+
+  const handleSuggestedConnectionReady = async (providerId) => {
+    const state = await loadConnections();
+    const connection = (state?.connected_connectors || []).find((item) => item.provider_id === providerId);
+    if (connection && !builderConnectors.has(connection.id)) await toggleBuilderConnector(connection);
+  };
+
+  const toggleBuilderConnectorById = (connectionId) => {
+    const connection = (connections?.connected_connectors || []).find((item) => item.id === connectionId);
+    if (connection) toggleBuilderConnector(connection);
+  };
+
   // ─── Main build flow ───
   // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
   // plans the task, writes the files one by one, reviews, and deploys.
@@ -259,6 +323,7 @@ export default function Code() {
       : prompt;
 
     const isCurrent = startRun();
+    const requestId = globalThis.crypto?.randomUUID?.() || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setInput("");
     addMessage("user", prompt);
 
@@ -267,7 +332,7 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...activeConnectors], bot_id: botContext?.id });
+        const { plan, connector_documentation } = await codeBuilder("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id });
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -285,6 +350,8 @@ export default function Code() {
           branch: "main",
           hosting_provider: selectedHosting,
           plan,
+          connector_documentation: connector_documentation || '',
+          active_connectors: [...builderConnectors],
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
           github_connection_id: connections.github.id,
@@ -295,7 +362,7 @@ export default function Code() {
       }
 
       await persistMessages(projectId);
-      await runOrchestration({ projectId, message: fullPrompt, isNew, isCurrent });
+      await runOrchestration({ projectId, message: fullPrompt, isNew, requestId, isCurrent });
     } catch (err) {
       await handleFailure(err, projectId, isCurrent);
     } finally {
@@ -342,6 +409,7 @@ export default function Code() {
         projectId,
         message,
         isNew: false,
+        requestId: globalThis.crypto?.randomUUID?.() || `repair-${Date.now()}`,
         isCurrent,
       });
     } catch (err) {
@@ -468,12 +536,22 @@ export default function Code() {
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
-        {mode === "builder" && activeProject?.repo_full_name && (
+        {mode === "builder" && activeProject && (activeProject.deployment_url || activeProject.files?.some((file) => ["generated", "pushed"].includes(file.status))) && (
+          <CodeSuggestedConnections
+            project={activeProject}
+            connections={connections?.connected_connectors || []}
+            selectedIds={[...builderConnectors]}
+            onToggle={toggleBuilderConnector}
+            onConnected={handleSuggestedConnectionReady}
+            disabled={busy}
+          />
+        )}
+        {mode === "builder" && activeProject && (
           <CodeProjectToolbar
             project={activeProject}
             connections={connections}
             onRevert={handleRevert}
-            onRefresh={loadConnections}
+            onRefresh={refreshBuilderProject}
             busy={busy}
           />
         )}
@@ -532,8 +610,8 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
-            activeConnectors={activeConnectors}
-            onToggleConnector={toggleConnector}
+            activeConnectors={builderConnectors}
+            onToggleConnector={toggleBuilderConnectorById}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -563,8 +641,8 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
-            activeConnectors={activeConnectors}
-            onToggleConnector={toggleConnector}
+            activeConnectors={builderConnectors}
+            onToggleConnector={toggleBuilderConnectorById}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -590,7 +668,7 @@ export default function Code() {
             busy={busy}
             deployStatus={deployStatus}
             previewUrl={previewUrl}
-            onRefresh={loadConnections}
+            onRefresh={refreshBuilderProject}
             connections={connections}
             selectedHosting={selectedHosting}
             onSelectHosting={setSelectedHosting}

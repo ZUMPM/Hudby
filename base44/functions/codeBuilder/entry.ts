@@ -12,6 +12,7 @@ import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { toInternalModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
+import { getProviderById } from '../../shared/connectorCatalog.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
 // Returns '' when no bot is selected, so the flow stays identical when unused.
@@ -134,6 +135,18 @@ export default async function(req) {
         const hasCloudflare = conns.some((c) => c.provider_id === 'cloudflare');
         const netlify = hasNetlify ? (await netlifyAuth(base44, user.id)).conn : null;
         const cloudflare = hasCloudflare ? (await cloudflareAuth(base44, user.id)).conn : null;
+        const connected_connectors = conns.map((c) => {
+          const provider = getProviderById(c.provider_id);
+          return {
+            id: c.id,
+            provider_id: c.provider_id,
+            name: c.provider_name,
+            category: c.category || provider?.category || '',
+            favicon_url: c.favicon_url || '',
+            docs_url: provider?.docs_url || '',
+            tool_count: Array.isArray(c.tools) ? c.tools.length : 0,
+          };
+        });
         return Response.json({
           connections: {
             github: summarize(github),
@@ -141,6 +154,7 @@ export default async function(req) {
             cloudflare: summarize(cloudflare),
             aws: summarize(conns.find((c) => c.provider_id === 'aws')),
           },
+          connected_connectors,
           netlify_reconnect: hasNetlify && !netlify,
           cloudflare_reconnect: hasCloudflare && !cloudflare,
         });
@@ -163,9 +177,11 @@ export default async function(req) {
           activeIds = activeIds ? [...new Set([...activeIds, ...mentionedPlanIds])] : mentionedPlanIds;
         }
         let plan; let usage;
+        let connectorDocumentation = '';
         if (activeIds?.length) {
-          const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds);
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, context) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
+          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
+          connectorDocumentation = documentation || '';
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey });
           plan = parseJsonContent(r.content);
           usage = r.usage;
         } else {
@@ -181,7 +197,8 @@ export default async function(req) {
             .slice(0, 10);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
-        return Response.json({ plan });
+        plan.active_connectors = activeIds || [];
+        return Response.json({ plan, connector_documentation: connectorDocumentation });
       }
 
       case 'create_repo': {
@@ -191,7 +208,7 @@ export default async function(req) {
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
 
-        const repo = await createRepo(token, slug(project.repo_name || project.title), String(project.description || '').slice(0, 300));
+        const repo = await createRepo(token, slug(project.repo_name || project.title), String(project.description || '').slice(0, 260), project.id);
         await ensureInitialized(token, repo.full_name, project.title);
         await updateProject(project.id, {
           status: 'repo_created',
@@ -216,13 +233,20 @@ export default async function(req) {
         const { token: ghToken } = await githubAuth(base44, user.id);
         if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
 
-        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title);
+        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title, project.id);
         const siteUrl = site.ssl_url || site.url || '';
         await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl });
 
         const isStatic = isStaticProject(project);
         const repo = await getRepo(ghToken, project.repo_full_name);
-        const key = await createDeployKey(nfAuth.token);
+        const key = project.deploy_key_id && project.deploy_key_public
+          ? { id: project.deploy_key_id, public_key: project.deploy_key_public }
+          : await createDeployKey(nfAuth.token);
+        // Persist the generated key before linking so a retry reuses it instead of creating
+        // another Netlify deploy key after a partially completed setup.
+        if (!project.deploy_key_id) {
+          await updateProject(project.id, { deploy_key_id: key.id, deploy_key_public: key.public_key });
+        }
         await addDeployKey(ghToken, repo.full_name, key.public_key);
         const linked = await linkRepo(nfAuth.token, site.id, {
           repo,
@@ -258,6 +282,7 @@ export default async function(req) {
           owner,
           repoName,
           branch: project.branch || 'main',
+          projectId: project.id,
           buildCommand: isStatic ? '' : (project.build_command || ''),
           outputDir: isStatic ? '' : (project.output_dir || ''),
         });
@@ -295,6 +320,7 @@ export default async function(req) {
             owner,
             repoName,
             branch: project.branch || 'main',
+            projectId: project.id,
             buildCommand: isStatic ? '' : (project.build_command || ''),
             outputDir: isStatic ? '' : (project.output_dir || ''),
           });
@@ -350,9 +376,12 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
-        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const approvedIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), ...activeIds])];
+        const mentionedIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.message }]);
+        if (mentionedIds.length) activeIds = [...new Set([...activeIds, ...mentionedIds])];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, model: modelKey, botSuffix });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || '') });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -362,7 +391,10 @@ export default async function(req) {
       case 'get_task': {
         const task = await loadTask();
         if (!task) return fail('Task not found', 404);
-        return Response.json({ task });
+        // Source checkpoints can be large. They are server-only resume data; the client
+        // needs the plan/status/changes, not the full generated source or design context.
+        const { generated_files, design_references, connector_documentation, ...clientTask } = task;
+        return Response.json({ task: clientTask });
       }
 
       // Writes and commits ONE file of the task — the pipeline calls this per file.
@@ -389,7 +421,7 @@ export default async function(req) {
         return Response.json(result);
       }
 
-      // Writes ALL remaining files in one AI call and commits them together — far faster and cheaper than per-file.
+      // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
       case 'implement_all': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
@@ -406,7 +438,7 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix);
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -448,9 +480,9 @@ export default async function(req) {
             const hash = String(x.deployment_trigger?.metadata?.commit_hash || '');
             return hash && (hash === sha || (hash.length >= 7 && sha.startsWith(hash.slice(0, 7))));
           });
-          // Fallback to the most recent deployment when the commit hash field is missing or differently named.
-          const d = matched || (deploys || [])[0];
-          if (!d) return Response.json({ status: 'waiting' });
+          // Never report success for a deployment that cannot be tied to this exact Git commit.
+          const d = matched;
+          if (!d) return Response.json({ status: 'waiting', reason: 'waiting_for_matching_commit' });
           const stage = String(d.latest_stage?.status || '').toLowerCase();
           if (stage === 'success') {
             const url = d.url || `https://${project.site_name}.pages.dev`;
@@ -463,6 +495,9 @@ export default async function(req) {
           if (stage === 'failure') {
             const msg = 'The Cloudflare build failed. Check the Cloudflare dashboard for build logs, then click Continue.';
             await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: d.id, error_message: msg });
+            if (project.current_task_id) {
+              await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });
+            }
             return Response.json({ status: 'failed', error: msg });
           }
           return Response.json({ status: 'building', state: stage });
@@ -488,6 +523,9 @@ export default async function(req) {
             ? `Netlify skipped the build, which usually means your Netlify account is out of build minutes. Check your Netlify plan, then click Continue. (Netlify: ${d.error_message || 'no details'})`
             : `The Netlify build failed: ${d.error_message || 'no details from Netlify'}`;
           await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: d.id, error_message: msg });
+          if (project.current_task_id) {
+            await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });
+          }
           return Response.json({ status: 'failed', error: msg });
         }
         return Response.json({ status: 'building', state });

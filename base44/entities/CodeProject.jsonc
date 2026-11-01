@@ -69,6 +69,14 @@
       "type": "string",
       "description": "Hosting project name (Netlify site name or Cloudflare Pages project name)"
     },
+    "deploy_key_id": {
+      "type": "string",
+      "description": "Persisted Netlify deploy key ID for resumable repository linking"
+    },
+    "deploy_key_public": {
+      "type": "string",
+      "description": "Public SSH key corresponding to the persisted Netlify deploy key"
+    },
     "netlify_linked": {
       "type": "boolean",
       "default": false,
@@ -91,6 +99,10 @@
     "plan": {
       "type": "object",
       "description": "AI-generated project plan"
+    },
+    "connector_documentation": {
+      "type": "string",
+      "description": "Bounded official documentation retrieved for connectors selected during initial project planning."
     },
     "files": {
       "type": "array",
@@ -200,6 +212,12 @@
     },
     "hosting_connection_id": {
       "type": "string"
+    },
+    "active_connectors": {
+      "type": "array",
+      "description": "Connector connection IDs selected or automatically resolved for this project",
+      "items": { "type": "string" },
+      "default": []
     },
     "architecture": {
       "type": "object",

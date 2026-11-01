@@ -346,14 +346,14 @@ export async function probeServer(serverUrl: string): Promise<any> {
   let init;
   try {
     init = await mcpInitialize(serverUrl, undefined, 10000);
-  } catch (e) {
+  } catch (e: any) {
     return { mode: 'unavailable', error: e.message };
   }
   if (!init.needsAuth) return { mode: 'none' };
   try {
     const auth = await discoverAuthServer(serverUrl, init.metadataUrl);
     return { mode: 'oauth', auth, scope: init.scope };
-  } catch (e) {
+  } catch (e: any) {
     return { mode: 'token', error: e.message };
   }
 }

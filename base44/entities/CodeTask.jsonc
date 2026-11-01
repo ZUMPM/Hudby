@@ -10,6 +10,10 @@
       "type": "string",
       "description": "Owner user ID \u2014 set by backend since service role creates tasks"
     },
+    "request_id": {
+      "type": "string",
+      "description": "Client-generated idempotency key for task creation"
+    },
     "request": {
       "type": "string",
       "description": "User's original message for this task"
@@ -103,6 +107,32 @@
           }
         }
       }
+    },
+    "active_connectors": {
+      "type": "array",
+      "description": "Connector connection IDs selected or automatically resolved for this task",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "approved_connectors": {
+      "type": "array",
+      "description": "Connector connection IDs explicitly enabled by the user for this project; only these receive project-scoped non-destructive tool permission.",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "design_references": {
+      "type": "string",
+      "description": "Small set of MIT component source references fetched once for this task and reused across file generation."
+    },
+    "connector_documentation": {
+      "type": "string",
+      "description": "Bounded official documentation pages retrieved for selected MCP integrations and reused throughout this App Builder task."
+    },
+    "generated_files": {
+      "type": "array",
+      "description": "Complete file contents checkpointed individually before the atomic Git commit, allowing safe continuation after model output limits.",
+      "items": { "type": "object", "properties": { "path": { "type": "string" }, "content": { "type": "string" } } },
+      "default": []
     },
     "changes": {
       "type": "array",

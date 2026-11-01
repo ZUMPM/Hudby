@@ -26,12 +26,14 @@ function backoff(attempt: number, base = 1500, cap = 20000) {
 // writes when it trips — we throw a typed error so callers stop and surface a cooldown to the user.
 export class GitHubRateLimitError extends Error {
   retryAfter: number;
+  code: string;
   isRateLimit = true;
   constructor(retryAfter: number) {
     super(retryAfter > 0
-      ? `GitHub is temporarily limiting requests. Your work has been saved — please retry in about ${retryAfter}s.`
-      : 'GitHub is temporarily limiting requests. Your work has been saved — please try again shortly.');
+      ? `GitHub is temporarily limiting requests. Hudby stopped sending requests to protect your repository. Please retry in about ${retryAfter}s.`
+      : 'GitHub is temporarily limiting requests. Hudby stopped sending requests to protect your repository. Please try again shortly.');
     this.retryAfter = retryAfter;
+    this.code = 'github_rate_limit';
     this.name = 'GitHubRateLimitError';
   }
 }
@@ -52,45 +54,82 @@ function parseRetryAfter(res: Response): number {
   return 0;
 }
 
-function isSecondaryRateLimit(status: number, data: any): boolean {
+function isRateLimit(status: number, data: any, res: Response): boolean {
   if (status === 429) return true;
-  if (status === 403) {
-    const msg = String(data?.message || '').toLowerCase();
-    return /secondary rate limit|abuse|temporarily blocked|too many requests/i.test(msg);
-  }
-  return false;
+  if (status !== 403) return false;
+  const msg = String(data?.message || '').toLowerCase();
+  return res.headers.get('x-ratelimit-remaining') === '0' ||
+    /secondary rate limit|api rate limit exceeded|abuse|temporarily blocked|too many requests/i.test(msg);
 }
 
+function requestDelay(res: Response, attempt: number): number {
+  const retryAfter = parseRetryAfter(res);
+  if (retryAfter > 0) return retryAfter * 1000;
+  return Math.min(8000, 500 * (2 ** attempt)) + Math.floor(Math.random() * 300);
+}
+
+// Reads are safe to retry. Writes are deliberately not retried automatically because a timeout
+// can happen after GitHub has accepted the mutation; callers must reconcile before retrying.
 export async function gh(token: string, method: string, path: string, body?: any) {
-  const res = await fetch(`${GH}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'echo-ai',
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
-  const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!res.ok) {
-    if (isSecondaryRateLimit(res.status, data)) throw new GitHubRateLimitError(parseRetryAfter(res));
-    const details = Array.isArray(data?.errors) ? data.errors.map((e: any) => e.message || e.code).filter(Boolean).join('; ') : '';
-    const msg = res.status === 401
-      ? 'GitHub rejected the saved sign-in. Reconnect GitHub and try again.'
-      : `GitHub: ${data?.message || `HTTP ${res.status}`}${details ? ` (${details})` : ''}`;
-    const err: any = new Error(msg);
-    err.status = res.status;
-    throw err;
+  const isRead = method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD';
+  const maxAttempts = isRead ? 3 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`${GH}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'hudby',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (e: any) {
+      if (isRead && attempt < maxAttempts - 1) {
+        await sleep(Math.min(8000, 500 * (2 ** attempt)) + Math.floor(Math.random() * 300));
+        continue;
+      }
+      const err: any = new Error(`GitHub network request failed: ${e?.message || 'connection error'}. Your repository was not changed by this request.`);
+      err.code = 'github_network';
+      throw err;
+    }
+
+    const text = await res.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+
+    if (!res.ok) {
+      if (isRateLimit(res.status, data, res)) {
+        const retryAfter = parseRetryAfter(res);
+        throw new GitHubRateLimitError(retryAfter);
+      }
+      if (isRead && attempt < maxAttempts - 1 && [408, 500, 502, 503, 504].includes(res.status)) {
+        await sleep(requestDelay(res, attempt));
+        continue;
+      }
+      const details = Array.isArray(data?.errors) ? data.errors.map((e: any) => e.message || e.code).filter(Boolean).join('; ') : '';
+      const msg = res.status === 401
+        ? 'GitHub rejected the saved sign-in. Reconnect GitHub and try again.'
+        : `GitHub: ${data?.message || `HTTP ${res.status}`}${details ? ` (${details})` : ''}`;
+      const err: any = new Error(msg);
+      err.status = res.status;
+      err.code = res.status === 404 ? 'github_not_found' : res.status === 409 || res.status === 422 ? 'github_conflict' : undefined;
+      throw err;
+    }
+    return data;
   }
-  return data;
+  throw new Error('GitHub request failed after retries.');
 }
 
 export const getRepo = (token: string, fullName: string) => gh(token, 'GET', `/repos/${fullName}`);
+export const getRepoHeadSha = async (token: string, fullName: string, branch: string) => {
+  const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`);
+  return String(ref?.object?.sha || '');
+};
 
 async function hasNoCommits(token: string, fullName: string) {
   try { await gh(token, 'GET', `/repos/${fullName}/commits?per_page=1`); return false; }
@@ -117,22 +156,37 @@ function randomSuffix() {
 // repo names — the random suffix makes collisions effectively impossible, so we just retry
 // with a fresh suffix on the rare 422 collision. auto_init=false keeps the repo empty until
 // ensureInitialized seeds the first commit.
-export async function createRepo(token: string, name: string, description: string) {
+export async function createRepo(token: string, name: string, description: string, projectId?: string) {
   const base = sanitizeRepoName(name);
-  let lastError = '';
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt > 0) await sleep(backoff(attempt)); // never burst content-creation requests
-    const candidate = `${base}-${randomSuffix()}`;
-    try {
-      return await gh(token, 'POST', '/user/repos', { name: candidate, description, private: true, auto_init: false });
-    } catch (e) {
-      if (e.isRateLimit) throw e; // a cooldown means stop — never keep firing POST /user/repos
-      if (e.status !== 422) throw e;
-      lastError = e.message;
-      // Collision with the random suffix is astronomically unlikely — just pick a fresh suffix.
-    }
+  // A stable project-derived suffix makes retries idempotent without searching or reusing
+  // unrelated repositories. The marker proves that a same-name repo belongs to this project.
+  const suffix = String(projectId || '').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(-8) || randomSuffix();
+  const candidate = `${base}-${suffix}`;
+  const marker = projectId ? `[hudby-project:${projectId}]` : '[hudby-project:legacy]';
+  const repoDescription = `${marker} ${String(description || '').slice(0, 260)}`;
+  const account = await gh(token, 'GET', '/user');
+  const fullName = `${account.login}/${candidate}`;
+
+  try {
+    const existing = await getRepo(token, fullName);
+    if (String(existing.description || '').includes(marker)) return existing;
+    throw new Error(`A GitHub repository named ${candidate} already exists but is not owned by this Hudby project. No existing repository was changed.`);
+  } catch (error: any) {
+    if (error?.status !== 404 && error?.code !== 'github_not_found') throw error;
   }
-  throw new Error(`Could not create a repository in your GitHub account. Last GitHub error: ${lastError}`);
+
+  try {
+    return await gh(token, 'POST', '/user/repos', {
+      name: candidate, description: repoDescription, private: true, auto_init: false,
+    });
+  } catch (error: any) {
+    // A POST can time out after GitHub accepted it. Reconcile by exact name + ownership marker
+    // rather than issuing another create request or generating a second repository.
+    if (error?.isRateLimit) throw error;
+    const recovered = await getRepo(token, fullName).catch(() => null);
+    if (recovered && String(recovered.description || '').includes(marker)) return recovered;
+    throw error;
+  }
 }
 
 // The Git Data API needs at least one commit — give empty repos an initial README.
@@ -145,28 +199,57 @@ export async function ensureInitialized(token: string, fullName: string, title: 
 }
 
 // Commits all files in a single commit: ref → base tree → new tree → commit → move ref.
-export async function commitFiles(token: string, fullName: string, branch: string, files: { path: string; content: string }[], message: string) {
+export async function commitFiles(token: string, fullName: string, branch: string, files: { path: string; content?: string; delete?: boolean }[], message: string) {
   let ref: any;
   for (let i = 0; i < 5; i++) {
-    try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`); break; }
+    try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`); break; }
     catch (e) {
       if (e.isRateLimit) throw e;
       if (i === 4 || (e.status !== 404 && e.status !== 409)) throw e;
       await sleep(backoff(i));
     }
   }
+  if (!Array.isArray(files) || !files.length) throw new Error('There are no file changes to commit.');
+  const seen = new Set<string>();
+  for (const file of files) {
+    const path = String(file.path || '').replace(/\\/g, '/');
+    if (!path || path.startsWith('/') || path.split('/').some((part) => !part || part === '.' || part === '..') || path.startsWith('.git/')) {
+      throw new Error(`Unsafe repository path: ${file.path}`);
+    }
+    if (seen.has(path)) throw new Error(`Duplicate file in commit: ${path}`);
+    if (!file.delete && typeof file.content !== 'string') throw new Error(`Missing content for ${path}`);
+    seen.add(path);
+  }
   const parentSha = ref.object.sha;
   const parent = await gh(token, 'GET', `/repos/${fullName}/git/commits/${parentSha}`);
   const tree = await gh(token, 'POST', `/repos/${fullName}/git/trees`, {
     base_tree: parent.tree.sha,
-    tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })),
+    tree: files.map((f) => f.delete
+      ? ({ path: f.path, mode: '100644', type: 'blob', sha: null })
+      : ({ path: f.path, mode: '100644', type: 'blob', content: f.content })),
   });
   const commit = await gh(token, 'POST', `/repos/${fullName}/git/commits`, { message, tree: tree.sha, parents: [parentSha] });
-  await gh(token, 'PATCH', `/repos/${fullName}/git/refs/heads/${branch}`, { sha: commit.sha });
+  // Reconcile the branch before moving it. Never overwrite a commit pushed by the user
+  // or another Hudby task while this build was generating files.
+  const latest = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`);
+  if (latest?.object?.sha !== parentSha) {
+    const err: any = new Error('The GitHub branch changed while Hudby was preparing this update. Your existing work was preserved; continue again to rebuild against the latest version.');
+    err.code = 'github_branch_changed';
+    err.status = 409;
+    throw err;
+  }
+  await gh(token, 'PATCH', `/repos/${fullName}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit.sha, force: false });
   return commit.sha;
 }
 
 // A commit with no file changes. This single push is what makes Netlify deploy the whole change.
+export async function findTaskCommit(token: string, fullName: string, branch: string, taskId: string): Promise<string | null> {
+  const commits = await gh(token, 'GET', `/repos/${fullName}/commits?sha=${encodeURIComponent(branch)}&per_page=50`);
+  const marker = `[hudby-task:${taskId}]`;
+  const match = (commits || []).find((commit: any) => String(commit.commit?.message || '').includes(marker));
+  return match?.sha || null;
+}
+
 export async function emptyCommit(token: string, fullName: string, branch: string, message: string) {
   const ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${branch}`);
   const parent = await gh(token, 'GET', `/repos/${fullName}/git/commits/${ref.object.sha}`);
@@ -212,7 +295,7 @@ export async function revertToCommit(token: string, fullName: string, branch: st
 }
 
 export async function addWebhook(token: string, fullName: string, url: string) {
-  const hooks = await gh(token, 'GET', `/repos/${fullName}/hooks?per_page=100`).catch(() => []);
+  const hooks = await gh(token, 'GET', `/repos/${fullName}/hooks?per_page=100`);
   if ((hooks || []).some((h: any) => h.config?.url === url)) return;
   try {
     await gh(token, 'POST', `/repos/${fullName}/hooks`, {

@@ -29,24 +29,38 @@ export async function nf(token: string, method: string, path: string, body?: any
 // true when the token works with the Netlify REST API
 export async function checkNetlifyToken(token: string) {
   try { await nf(token, 'GET', '/user'); return true; }
-  catch (e) { return !(e.status === 401 || e.status === 403); }
+  catch (error: any) {
+    if ([401, 403].includes(Number(error?.status))) return false;
+    throw error;
+  }
 }
 
 // Site names are global on Netlify — fall back to a suffix, then to a Netlify-generated name.
-export async function createSite(token: string, name: string) {
-  const base = (name || 'echo-site').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'echo-site';
-  const rand = () => Math.random().toString(36).slice(2, 6);
-  for (const candidate of [base, `${base}-${rand()}`, `${base}-${rand()}`]) {
-    try { return await nf(token, 'POST', '/sites', { name: candidate }); }
-    catch (e) { if (e.status !== 422) throw e; }
+export async function createSite(token: string, name: string, projectId?: string) {
+  const base = (name || 'hudby-app').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'hudby-app';
+  // Stable project-derived name lets Hudby recover a site after an ambiguous create response.
+  const suffix = String(projectId || '').replace(/[^a-z0-9]/gi, '').toLowerCase().slice(-8) || Math.random().toString(36).slice(2, 6);
+  const candidate = `${base}-${suffix}`;
+  const findExisting = async () => {
+    const sites = await nf(token, 'GET', `/sites?name=${encodeURIComponent(candidate)}&per_page=100`);
+    return (Array.isArray(sites) ? sites : []).find((site: any) => site.name === candidate) || null;
+  };
+  const existing = await findExisting();
+  if (existing) return existing;
+  try {
+    return await nf(token, 'POST', '/sites', { name: candidate });
+  } catch (error: any) {
+    // A create may have succeeded even if the response was lost. Reconcile before retrying.
+    const recovered = await findExisting().catch(() => null);
+    if (recovered) return recovered;
+    throw error;
   }
-  return await nf(token, 'POST', '/sites', {});
 }
 
 export const getSite = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}`);
 export const createDeployKey = (token: string) => nf(token, 'POST', '/deploy_keys', {});
 // Read-only: Hudby never starts Netlify builds itself — Netlify builds when GitHub receives a push.
-export const listDeploys = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}/deploys?per_page=10`);
+export const listDeploys = (token: string, siteId: string) => nf(token, 'GET', `/sites/${siteId}/deploys?per_page=100`);
 export const getDeploy = (token: string, siteId: string, deployId: string) => nf(token, 'GET', `/sites/${siteId}/deploys/${deployId}`);
 
 // Links the GitHub repo for continuous deployment — same payload the Netlify CLI sends.
