@@ -17,7 +17,6 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
   const [needsUrl, setNeedsUrl] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [serverUrl, setServerUrl] = useState("");
-  const [oauthLaunched, setOauthLaunched] = useState(false);
 
   const startOAuth = async (extra = {}) => {
     setLoading(true);
@@ -26,11 +25,12 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
       const res = await base44.functions.invoke("mcpConnect", { provider_id: providerId, ...extra });
       const data = res.data || res;
       if (data.authorization_url) {
-        setOauthLaunched(true);
-        // The callback page notifies its opener only after the provider has actually connected.
+        // The callback page notifies its opener after the provider has actually connected.
+        // Keep focus as a fallback for providers/browsers that do not preserve window.opener.
         let completed = false;
         const cleanup = () => {
           window.removeEventListener("message", handleMessage);
+          window.removeEventListener("focus", handleFocus);
         };
         const refresh = () => {
           if (completed) return;
@@ -41,7 +41,9 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
         const handleMessage = (event) => {
           if (event.origin === window.location.origin && event.data?.type === "hudby:connector-connected") refresh();
         };
+        const handleFocus = () => refresh();
         window.addEventListener("message", handleMessage);
+        window.addEventListener("focus", handleFocus);
         const navigation = openAuthUrl(data.authorization_url);
         if (navigation !== "tab") cleanup();
         return;
@@ -49,7 +51,6 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
       if (data.success) {
         setNeedsKey(false);
         setNeedsUrl(false);
-        setOauthLaunched(false);
         onConnected?.();
         return;
       }
@@ -63,7 +64,6 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
         }
         return;
       }
-      setOauthLaunched(false);
       setError(data.error || "Failed to connect");
     } catch (e) {
       const errData = e?.response?.data || {};
@@ -186,7 +186,7 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
           <><KeyRound size={12} /> {label || "Connect"}</>
         )}
       </button>
-      {providerId === "supabase" && oauthLaunched && (
+      {providerId === "supabase" && (
         <div className="space-y-1">
           <p className="text-[10.5px] leading-relaxed" style={{ color: "var(--hudby-text-muted)" }}>
             If Supabase shows “Unrecognized client_id”, the saved OAuth registration may be stale.
