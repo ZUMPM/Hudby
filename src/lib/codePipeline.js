@@ -122,12 +122,23 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
     log("progress", "Picking up where the build stopped...", "plan");
   } else {
     if (!isNew) log("progress", "Planning the changes...", "plan");
+    // If hosting setup failed before the first CodeTask was created, reuse the
+    // original saved project plan instead of asking the model to invent a new file list.
+    const useSavedInitialPlan = isNew || (
+      resume &&
+      !project.current_task_id &&
+      Array.isArray(project.plan?.files) &&
+      project.plan.files.length > 0 &&
+      Array.isArray(project.files) &&
+      project.files.length > 0 &&
+      project.files.every((file) => file.status === "pending")
+    );
     const taskRequestId = requestId || `${projectId}-${Date.now()}`;
     const { task_id, plan } = await retryWithBackoff(() => codeBuilderWithPermission("start_task", {
       project_id: projectId,
       request_id: taskRequestId,
       message: message || project.description,
-      use_plan: isNew,
+      use_plan: useSavedInitialPlan,
       active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors),
       bot_id: botId,
     }, onPermissionRequest));
