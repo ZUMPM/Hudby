@@ -107,7 +107,7 @@ export default function CodeSuggestedConnections({ project, connections = [], se
                               <div className="min-w-0 flex-1">
                                 <div className="hudby-text-bright text-[11.5px] font-semibold">{provider.name}</div>
                                 <div className="hudby-muted truncate text-[10px]">
-                                  {providerId === "supabase" ? "Auth · Postgres · Functions · Storage" :
+                                  {providerId === "supabase" ? "Auth · Postgres · Functions" :
                                     providerId === "neon" ? "Serverless Postgres database" :
                                     providerId === "airtable" ? "No-code database and workspace" :
                                     providerId === "cloudflare" ? "Workers · APIs · R2 storage" :
