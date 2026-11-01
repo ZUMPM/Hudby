@@ -683,14 +683,36 @@ var CF_GIT_REINSTALL = "Cloudflare has a GitHub link on file, but it is broken (
 async function listGitConnections(serverUrl, token, accountId) {
   return await cfExecute(serverUrl, token, 'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/connections" });' + OK + " }", accountId);
 }
+function pagesProjectListPath(accountId, page = 1, perPage = 10) {
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const safePerPage = Math.max(1, Math.min(10, Math.floor(Number(perPage) || 10)));
+  return `/accounts/${encodeURIComponent(accountId)}/pages/projects?page=${safePage}&per_page=${safePerPage}`;
+}
+function pagesDeploymentListPath(accountId, name, page = 1, perPage = 10) {
+  const safeName2 = String(name || "").replace(/[^a-z0-9-]/gi, "").toLowerCase();
+  const safePage = Math.max(1, Math.floor(Number(page) || 1));
+  const safePerPage = Math.max(1, Math.min(10, Math.floor(Number(perPage) || 10)));
+  return `/accounts/${encodeURIComponent(accountId)}/pages/projects/${safeName2}/deployments?page=${safePage}&per_page=${safePerPage}`;
+}
+function pagesDeploymentHistoryLogsPath(accountId, name, deploymentId) {
+  const safeName2 = String(name || "").replace(/[^a-z0-9-]/gi, "").toLowerCase();
+  const safeDeploymentId = encodeURIComponent(String(deploymentId || ""));
+  return `/accounts/${encodeURIComponent(accountId)}/pages/projects/${safeName2}/deployments/${safeDeploymentId}/history/logs`;
+}
 async function findPagesProject(serverUrl, token, accountId, name) {
-  const projects = await cfExecute(
-    serverUrl,
-    token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + '/pages/projects?per_page=100" });' + OK + " }",
-    accountId
-  );
-  return (Array.isArray(projects) ? projects : []).find((project) => project.name === name) || null;
+  const allProjects = [];
+  for (let page = 1; page <= 50; page++) {
+    const projects = await cfExecute(
+      serverUrl,
+      token,
+      'async () => { const r = await cloudflare.request({ method: "GET", path: "' + pagesProjectListPath(accountId, page) + '" });' + OK + " }",
+      accountId
+    );
+    const items = Array.isArray(projects) ? projects : [];
+    allProjects.push(...items);
+    if (items.length < 10) break;
+  }
+  return allProjects.find((project) => project.name === name) || null;
 }
 async function createPagesProject(serverUrl, token, accountId, opts) {
   const base = cfProjectName(opts.name).slice(0, 39);
@@ -733,22 +755,27 @@ async function createPagesProject(serverUrl, token, accountId, opts) {
   return result;
 }
 async function getDeploymentLogs(serverUrl, token, accountId, name, deploymentId) {
-  const safeName2 = String(name || "").replace(/[^a-z0-9-]/gi, "").toLowerCase();
   return await cfExecute(
     serverUrl,
     token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + "/pages/projects/" + safeName2 + "/deployments/" + deploymentId + '/logs" });' + OK + " }",
+    'async () => { const r = await cloudflare.request({ method: "GET", path: "' + pagesDeploymentHistoryLogsPath(accountId, name, deploymentId) + '" });' + OK + " }",
     accountId
   );
 }
 async function listPagesDeployments(serverUrl, token, accountId, name) {
-  const safeName2 = String(name || "").replace(/[^a-z0-9-]/gi, "").toLowerCase();
-  return await cfExecute(
-    serverUrl,
-    token,
-    'async () => { const r = await cloudflare.request({ method: "GET", path: "/accounts/' + accountId + "/pages/projects/" + safeName2 + '/deployments?per_page=10&sort_by=created_on&sort_order=desc" });' + OK + " }",
-    accountId
-  );
+  const allDeployments = [];
+  for (let page = 1; page <= 5; page++) {
+    const deployments = await cfExecute(
+      serverUrl,
+      token,
+      'async () => { const r = await cloudflare.request({ method: "GET", path: "' + pagesDeploymentListPath(accountId, name, page) + '" });' + OK + " }",
+      accountId
+    );
+    const items = Array.isArray(deployments) ? deployments : [];
+    allDeployments.push(...items);
+    if (items.length < 10) break;
+  }
+  return allDeployments;
 }
 
 // base44/functions/codeBuilder/designLibrary.ts
