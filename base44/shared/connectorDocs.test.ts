@@ -113,7 +113,8 @@ Deno.test("on-demand documentation tools are isolated to App Builder project con
   }
 });
 
-Deno.test("suggested infrastructure providers expose storage and current official MCP endpoints", () => {
+Deno.test("suggested infrastructure providers expose the current official MCP endpoints", () => {
+  const expectedSupabaseUrl = "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback";
   const backendSupabase = getProviderById("supabase");
   const frontendSupabase = FRONTEND_CATALOG.find((provider) =>
     provider.id === "supabase"
@@ -124,17 +125,10 @@ Deno.test("suggested infrastructure providers expose storage and current officia
       frontendSupabase,
     ]] as const
   ) {
-    const url = new URL(provider?.mcp_url || "");
-    const features = new Set(
-      (url.searchParams.get("features") || "").split(","),
-    );
-    if (
-      url.origin !== "https://mcp.supabase.com" || !features.has("functions") ||
-      !features.has("storage")
-    ) {
+    if (provider?.mcp_url !== expectedSupabaseUrl) {
       throw new Error(
         "Supabase " + label +
-          " catalog must enable the official Functions and Storage feature groups.",
+          " catalog must use the exact current official MCP endpoint.",
       );
     }
   }
