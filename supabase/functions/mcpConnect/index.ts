@@ -1191,6 +1191,11 @@ async function resolveClient(base44, key, metadata) {
   }
   return { client: null, dcrError };
 }
+async function forgetDcrClient(base44, key) {
+  if (!key) return;
+  const stored = await getStoredApp(base44, key);
+  if (stored?.source === "dcr") await base44.asServiceRole.entities.OAuthApp.delete(stored.id);
+}
 async function getAudit(base44, providerId) {
   const page = await base44.asServiceRole.entities.ProviderAudit.filter({ provider_id: providerId }, { limit: 1 });
   return page.items?.[0] || null;
@@ -1212,7 +1217,7 @@ async function entry_default(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    const { provider_id, provider_url, display_name, description, api_key } = await req.json();
+    const { provider_id, provider_url, display_name, description, api_key, reset_oauth_registration } = await req.json();
     const provider = provider_id ? getProviderById(provider_id) : void 0;
     if (provider_id && !provider) return Response.json({ error: "Unknown provider" }, { status: 400 });
     const serverUrl = String(provider_url || provider?.mcp_url || "").trim();
@@ -1348,6 +1353,9 @@ async function entry_default(req) {
           source: "manual"
         };
       }
+    }
+    if (reset_oauth_registration && provider?.id === "supabase") {
+      await forgetDcrClient(base44, appKey);
     }
     if (!client) {
       const resolved = await resolveClient(base44, appKey, auth.metadata);
