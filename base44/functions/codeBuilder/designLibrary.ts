@@ -3190,7 +3190,8 @@ export function getDesignContext(request:string, framework="", limit=12) {
 // Fetch one small, license-safe source sample for React-based App Builder projects.
 // Static HTML projects still receive the curated design shortlist, but should not be fed React source.
 export async function fetchDesignSources(request: string, framework = "", limit = 1): Promise<string> {
-  if (!/react|vite|next|static|html/i.test(framework)) return "";
+  // Never inject React registry source into plain HTML/CSS/JS projects; the catalog remains available as design guidance.
+  if (!framework || /static|html|vanilla/i.test(framework) || !/react|vite|next/i.test(framework)) return "";
   const query = String(request || "").toLowerCase();
   const candidates = DESIGN_COMPONENTS
     .filter((item) => item.source === "velora" && item.license === "MIT")
