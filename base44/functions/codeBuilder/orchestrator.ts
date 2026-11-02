@@ -231,7 +231,8 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   }
   const content = stripFences(stripGeneratedTransportArtifacts(String(raw || '')));
   if (!content.trim()) throw continuationError(`The AI returned an empty ${path}. Previous completed files are saved; click Continue to retry this file.`);
-  const validation = validateGeneratedFile(path, content);
+  const packageType = await getProjectPackageType(ghToken, project, branch, task.generated_files || []);
+  const validation = validateGeneratedFile(path, content, packageType);
   if (!validation.valid) throw continuationError(`Generated ${path} failed structural validation: ${validation.message} Previous completed files are saved; click Continue to retry this file.`);
 
   const sha = await commitFiles(ghToken, project.repo_full_name, branch, [{ path, content }], `${current === null ? 'Add' : 'Update'} ${path} [skip netlify]`);
@@ -253,6 +254,18 @@ function continuationError(message: string) {
   const error: any = new Error(message);
   error.code = 'builder_continue';
   return error;
+}
+
+async function getProjectPackageType(ghToken: string, project: any, branch: string, generatedFiles: any[] = []) {
+  const generatedPackage = generatedFiles.find((file: any) => file?.path === 'package.json' && typeof file.content === 'string');
+  const packageContent = generatedPackage?.content ?? await readFile(ghToken, project.repo_full_name, branch, 'package.json');
+  if (!packageContent) return null;
+  try {
+    const parsed = JSON.parse(packageContent);
+    return parsed?.type === 'module' ? 'module' : 'commonjs';
+  } catch {
+    return null;
+  }
 }
 
 function stripFences(text: string) {
@@ -295,13 +308,14 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const contentTargets = targets.filter((target: any) => target.action !== 'delete' && !alreadyPushed.has(target.path));
   const allowedPaths = new Set(contentTargets.map((target: any) => target.path));
   const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
+  const packageType = await getProjectPackageType(ghToken, project, branch, generatedFiles);
   const generatedByPath = new Map<string, { path: string; content: string }>();
   const restoredValidationFailures: { path: string; message: string }[] = [];
   for (const file of generatedFiles) {
     // Only restore checkpoints for files in this task's validated plan. Never let stale
     // or malformed checkpoint data introduce extra paths into the eventual Git commit.
     if (file?.path && allowedPaths.has(file.path) && typeof file.content === 'string' && file.content.trim()) {
-      const validation = validateGeneratedFile(file.path, file.content);
+      const validation = validateGeneratedFile(file.path, file.content, packageType);
       if (validation.valid) generatedByPath.set(file.path, { path: file.path, content: file.content });
       else restoredValidationFailures.push({ path: file.path, message: validation.message });
     }
@@ -387,7 +401,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       throw continuationError('The AI response for ' + target.path + ' looks incomplete. Previous completed files are saved; click Continue to retry this file.');
     }
 
-    let validation = validateGeneratedFile(target.path, content);
+    let validation = validateGeneratedFile(target.path, content, packageType);
     let corrected = false;
     if (!validation.valid) {
       try {
@@ -396,7 +410,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         const retry: any = await generateFile(repairPrompt, 5000);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || '')));
-        const retryValidation = validateGeneratedFile(target.path, retryContent);
+        const retryValidation = validateGeneratedFile(target.path, retryContent, packageType);
         if (retryContent.trim() && retryValidation.valid) {
           content = retryContent;
           validation = retryValidation;
