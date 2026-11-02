@@ -15,8 +15,8 @@ Deno.test("App Builder design references are stack-aware and license-safe", asyn
       }), { status: 200, headers: { "content-type": "application/json" } });
     };
     const staticResult = await fetchDesignSources("aurora background", "static-html", 1);
-    if (!staticResult.includes("Velora, MIT") || !staticResult.includes("AuroraBackground.tsx") || fetchCalls !== 1) {
-      throw new Error("Static HTML projects should receive a bounded MIT reference for native HTML/CSS/JS adaptation.");
+    if (staticResult !== "" || fetchCalls !== 0) {
+      throw new Error("Static HTML projects must not receive React registry source.");
     }
 
     const reactResult = await fetchDesignSources("aurora background", "React + Vite", 1);
