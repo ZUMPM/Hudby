@@ -217,7 +217,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 16384, approved_tool_calls: approvedToolCalls || [] });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] });
     raw = res.content;
     usage = res.usage;
   } else {
