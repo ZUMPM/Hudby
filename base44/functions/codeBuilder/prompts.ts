@@ -55,14 +55,15 @@ export function taskPlanPrompt(project: any, paths: string[], message: string, h
   const engineeringKnowledge = getWebKnowledgeContext(message, project.framework, 4);
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3000) + "\n" : '';
+  const projectMemory = project.plan?.project_memory ? "Persistent project memory (durable user decisions and verified project facts; preserve these unless explicitly changed):\n" + JSON.stringify(project.plan.project_memory).slice(0, 7000) + "\n" : '';
   return `You update the ${project.framework || 'static'} project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designDirection}${designContext}\n${engineeringKnowledge}\n${APP_BUILDER_RULES}\nFiles in the repo: ${paths.join(', ') || 'none'}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${projectMemory}${designDirection}${designContext}\n${engineeringKnowledge}\n${APP_BUILDER_RULES}\nFiles in the repo: ${paths.join(', ') || 'none'}
 ${history ? `Project conversation context:\n${history}\n` : ''}User: "${message}"
 
 If the user only asks a question or chats (no code change needed), reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
 
 Otherwise reply with JSON:
-{"task_type": "modify", "reply": "1-2 sentences to the user", "summary": "short plan", "impacted_files": [{"path": "...", "action": "create" or "modify" or "delete", "summary": "what to change"}]}
+{"task_type": "modify", "reply": "1-2 sentences to the user", "summary": "short plan", "acceptance_criteria": ["observable outcome"], "steps": [{"description": "implementation step", "files": ["path"]}], "risks": ["regression or integration risk"], "decisions": ["explicit durable user decision only"], "constraints": ["explicit project constraint only"], "impacted_files": [{"path": "...", "action": "create" or "modify" or "delete", "summary": "what to change"}]}
 task_type is one of build, modify, fix, feature. List ONLY files that must change — if a file works and the request doesn't touch it, do NOT list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 10 files, each under ~500 lines. Prefer fewer, complete files over many partial ones.${botSuffix ? `\n\n${botSuffix}` : ''}`;
 }
 
@@ -83,6 +84,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
   const engineeringKnowledge = getWebKnowledgeContext(instruction, project.framework, 4);
   const architecture = project.architecture?.summary ? `Verified project architecture:\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3000) + "\n" : '';
+  const projectMemory = project.plan?.project_memory ? "Persistent project memory (durable user decisions and verified project facts; preserve these unless explicitly changed):\n" + JSON.stringify(project.plan.project_memory).slice(0, 7000) + "\n" : '';
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ''}`).join('\n');
   let budget = 24000;
   const ctx = written
@@ -95,7 +97,7 @@ export function implementFilePrompt({ project, target, targets, allPaths, curren
     .join('\n\n');
 
   return `Write the file ${target.path} for the project "${project.title}".
-${connectorContext ? `${connectorContext}\n` : ''}${architecture}${designDirection}${designContext}\n${engineeringKnowledge}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
+${connectorContext ? `${connectorContext}\n` : ''}${architecture}${projectMemory}${designDirection}${designContext}\n${engineeringKnowledge}\nStack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
 This file: ${target.summary || '-'}
 ${others ? `Other files in this change:\n${others}\n` : ''}All project files: ${allPaths.join(', ')}
