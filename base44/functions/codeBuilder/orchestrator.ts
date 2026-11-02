@@ -288,11 +288,14 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const allowedPaths = new Set(contentTargets.map((target: any) => target.path));
   const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
   const generatedByPath = new Map<string, { path: string; content: string }>();
+  const restoredValidationFailures: { path: string; message: string }[] = [];
   for (const file of generatedFiles) {
     // Only restore checkpoints for files in this task's validated plan. Never let stale
     // or malformed checkpoint data introduce extra paths into the eventual Git commit.
     if (file?.path && allowedPaths.has(file.path) && typeof file.content === 'string' && file.content.trim()) {
-      generatedByPath.set(file.path, { path: file.path, content: file.content });
+      const validation = validateGeneratedFile(file.path, file.content);
+      if (validation.valid) generatedByPath.set(file.path, { path: file.path, content: file.content });
+      else restoredValidationFailures.push({ path: file.path, message: validation.message });
     }
   }
   const pending = contentTargets.filter((target: any) => !generatedByPath.has(target.path));
@@ -301,6 +304,13 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const allPaths = [...new Set([...(project.files || []).map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
   const generatedNow: string[] = [];
   const taskChecks = Array.isArray(task.checks) ? [...task.checks] : [];
+  for (const failure of restoredValidationFailures) {
+    taskChecks.push({
+      name: 'Restored checkpoint validation: ' + failure.path,
+      status: 'fail',
+      output: 'Old checkpoint rejected and scheduled for regeneration. ' + failure.message,
+    });
+  }
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let designSources = String(task.design_references || '');
   if (!designSources) {
