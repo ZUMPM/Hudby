@@ -311,6 +311,13 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       output: 'Old checkpoint rejected and scheduled for regeneration. ' + failure.message,
     });
   }
+  if (restoredValidationFailures.length) {
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: [...generatedByPath.values()],
+      checks: taskChecks,
+      status: 'implementing',
+    });
+  }
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let designSources = String(task.design_references || '');
   if (!designSources) {
