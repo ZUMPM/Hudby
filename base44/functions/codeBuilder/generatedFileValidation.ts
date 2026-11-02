@@ -1,4 +1,15 @@
 /**
+ * Remove only known model/transport terminators accidentally appended after a complete
+ * generated file. Markers anywhere else are rejected by validateGeneratedFile.
+ */
+export function stripGeneratedTransportArtifacts(content: string): string {
+  let source = String(content || "").replace(/^\uFEFF/, "").trimEnd();
+  const marker = /(?:\r?\n[ \t]*)?(?:<\/content>|<\/parameter>|<\/｜｜DSML｜｜ parameter>)\s*$/u;
+  while (marker.test(source)) source = source.replace(marker, "").trimEnd();
+  return source;
+}
+
+/**
  * Conservative pre-commit structural checks for formats we can validate without
  * executing untrusted generated application code in the Edge Function runtime.
  * Unsupported languages deliberately pass through to the hosting build.
@@ -9,6 +20,12 @@ export function validateGeneratedFile(
 ): { valid: boolean; message: string } {
   const filePath = String(path || "").toLowerCase();
   const source = String(content || "").replace(/^\uFEFF/, "");
+  if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
+    return {
+      valid: false,
+      message: "Generated output contains an unfinished model transport marker.",
+    };
+  }
   if (/\.json$/i.test(filePath)) {
     try {
       JSON.parse(source);
