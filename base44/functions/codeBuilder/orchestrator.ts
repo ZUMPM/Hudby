@@ -179,7 +179,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
   const projectMemory = {
     version: 1,
     project_summary: priorMemory.project_summary || project.plan?.summary || project.description || '',
-    architecture_summary: planningProject?.architecture?.summary || priorMemory.architecture_summary || '',
+    architecture_summary: project.architecture?.summary || priorMemory.architecture_summary || '',
     design_direction: project.plan?.design_direction || priorMemory.design_direction || null,
     decisions: mergeUnique(priorMemory.decisions, plan.decisions, 30),
     constraints: mergeUnique(priorMemory.constraints, plan.constraints, 30),
