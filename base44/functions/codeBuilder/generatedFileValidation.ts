@@ -4,7 +4,8 @@
  */
 export function stripGeneratedTransportArtifacts(content: string): string {
   let source = String(content || "").replace(/^\uFEFF/, "").trimEnd();
-  const marker = /(?:\r?\n[ \t]*)?(?:<\/content>|<\/parameter>|<\/｜｜DSML｜｜ parameter>)\s*$/u;
+  const marker =
+    /(?:\r?\n[ \t]*)?(?:<\/content>|<\/parameter>|<\/｜｜DSML｜｜ parameter>)\s*$/u;
   while (marker.test(source)) source = source.replace(marker, "").trimEnd();
   return source;
 }
@@ -23,7 +24,8 @@ export function validateGeneratedFile(
   if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
     return {
       valid: false,
-      message: "Generated output contains an unfinished model transport marker.",
+      message:
+        "Generated output contains an unfinished model transport marker.",
     };
   }
   if (/\.json$/i.test(filePath)) {

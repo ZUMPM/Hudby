@@ -6862,9 +6862,21 @@ function parseJsonContent(text) {
 }
 
 // base44/functions/codeBuilder/generatedFileValidation.ts
+function stripGeneratedTransportArtifacts(content) {
+  let source = String(content || "").replace(/^\uFEFF/, "").trimEnd();
+  const marker = /(?:\r?\n[ \t]*)?(?:<\/content>|<\/parameter>|<\/｜｜DSML｜｜ parameter>)\s*$/u;
+  while (marker.test(source)) source = source.replace(marker, "").trimEnd();
+  return source;
+}
 function validateGeneratedFile(path, content) {
   const filePath = String(path || "").toLowerCase();
   const source = String(content || "").replace(/^\uFEFF/, "");
+  if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
+    return {
+      valid: false,
+      message: "Generated output contains an unfinished model transport marker."
+    };
+  }
   if (/\.json$/i.test(filePath)) {
     try {
       JSON.parse(source);
@@ -7158,8 +7170,10 @@ async function implementFile(base44, task, project, ghToken, path, model, active
     raw = res.result;
     usage = res.usage;
   }
-  const content = stripFences(String(raw || ""));
-  if (!content.trim()) throw new Error(`The AI returned an empty ${path}.`);
+  const content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
+  if (!content.trim()) throw continuationError(`The AI returned an empty ${path}. Previous completed files are saved; click Continue to retry this file.`);
+  const validation = validateGeneratedFile(path, content);
+  if (!validation.valid) throw continuationError(`Generated ${path} failed structural validation: ${validation.message} Previous completed files are saved; click Continue to retry this file.`);
   const sha = await commitFiles(ghToken, project.repo_full_name, branch, [{ path, content }], `${current === null ? "Add" : "Update"} ${path} [skip netlify]`);
   const changes = (task.changes || []).some((c) => c.path === path) ? task.changes.map((c) => c.path === path ? { ...c, status: "pushed" } : c) : [...task.changes || [], { path, action: target.action, status: "pushed", summary: target.summary || "" }];
   const remaining = targets.filter((t) => !changes.some((c) => c.path === t.path && c.status === "pushed")).length;
@@ -7168,6 +7182,11 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   await base44.entities.CodeProject.update(project.id, { files: [...merged.values()], last_commit_sha: sha, status: "generating" });
   await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: remaining ? "implementing" : "pushing" });
   return { path, remaining, usage };
+}
+function continuationError(message) {
+  const error = new Error(message);
+  error.code = "builder_continue";
+  return error;
 }
 function stripFences(text) {
   const m = text.trim().match(/^```[\w.+-]*\s*\n([\s\S]*?)\n?```$/);
@@ -7296,10 +7315,10 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
         throw finalError;
       }
     }
-    let content = stripFences(String(raw || ""));
-    if (!content.trim()) throw new Error("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
+    let content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
+    if (!content.trim()) throw continuationError("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
     if (content.length < 40 && !/^(<!doctype|<html|\\{)/i.test(content.trim())) {
-      throw new Error("The AI response for " + target.path + " looks incomplete. Previous completed files are saved; click Continue to retry this file.");
+      throw continuationError("The AI response for " + target.path + " looks incomplete. Previous completed files are saved; click Continue to retry this file.");
     }
     let validation = validateGeneratedFile(target.path, content);
     let corrected = false;
@@ -7308,7 +7327,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
         const repairPrompt = prompt + "\\n\\nThe first generated version failed this structural validation for " + target.path + ": " + validation.message + "\\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.";
         const retry = await generateFile(repairPrompt, 5e3);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
-        const retryContent = stripFences(String(retryRaw || ""));
+        const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || "")));
         const retryValidation = validateGeneratedFile(target.path, retryContent);
         if (retryContent.trim() && retryValidation.valid) {
           content = retryContent;
@@ -7334,7 +7353,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     if (taskChecks.length > 50) taskChecks.splice(0, taskChecks.length - 50);
     if (!validation.valid) {
       await base44.asServiceRole.entities.CodeTask.update(task.id, { checks: taskChecks, status: "implementing" });
-      throw new Error("Generated " + target.path + " failed structural validation: " + validation.message + " Earlier files are safely saved. Click Continue to retry this file.");
+      throw continuationError("Generated " + target.path + " failed structural validation: " + validation.message + " Earlier files are safely saved. Click Continue to retry this file.");
     }
     generatedByPath.set(target.path, { path: target.path, content });
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
@@ -7837,12 +7856,20 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         const { token: ghToken } = await githubAuth(base44, user.id);
         if (!ghToken) return fail("Connect GitHub first.", 400, "github_reconnect");
         if (!project.repo_full_name) return fail("The GitHub repository has not been created yet.");
-        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title);
+        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title, project.id);
         const siteUrl = site.ssl_url || site.url || "";
-        await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl });
+        await updateProject(project.id, {
+          site_id: site.id,
+          site_name: site.name,
+          hosting_connection_id: nfAuth.conn.id,
+          deployment_url: siteUrl
+        });
         const isStatic = isStaticProject(project);
         const repo = await getRepo(ghToken, project.repo_full_name);
-        const key = await createDeployKey(nfAuth.token);
+        const key = project.deploy_key_id && project.deploy_key_public ? { id: project.deploy_key_id, public_key: project.deploy_key_public } : await createDeployKey(nfAuth.token);
+        if (!project.deploy_key_id) {
+          await updateProject(project.id, { deploy_key_id: key.id, deploy_key_public: key.public_key });
+        }
         await addDeployKey(ghToken, repo.full_name, key.public_key);
         const linked = await linkRepo(nfAuth.token, site.id, {
           repo,
