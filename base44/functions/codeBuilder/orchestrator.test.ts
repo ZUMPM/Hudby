@@ -1,4 +1,4 @@
-import { validateGeneratedFile } from "./orchestrator.ts";
+import { validateGeneratedFile } from "./generatedFileValidation.ts";
 
 Deno.test("generated CSS accepts balanced rules and ignores delimiters in strings/comments", () => {
   const css = `
