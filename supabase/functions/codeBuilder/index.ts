@@ -4909,9 +4909,10 @@ Known application architecture (verified from repository files):
 ${JSON.stringify(project.architecture).slice(0, 9e3)}
 ` : "";
   const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3e3) + "\n" : "";
+  const projectMemory = project.plan?.project_memory ? "Persistent project memory (durable user decisions and verified project facts; preserve these unless explicitly changed):\n" + JSON.stringify(project.plan.project_memory).slice(0, 7e3) + "\n" : "";
   return `You update the ${project.framework || "static"} project "${project.title}".
 ${connectorContext ? `${connectorContext}
-` : ""}${architecture}${designDirection}${designContext}
+` : ""}${architecture}${projectMemory}${designDirection}${designContext}
 ${engineeringKnowledge}
 ${APP_BUILDER_RULES}
 Files in the repo: ${paths.join(", ") || "none"}
@@ -4922,7 +4923,7 @@ ${history}
 If the user only asks a question or chats (no code change needed), reply with JSON {"task_type": "answer", "reply": "short answer", "impacted_files": []}.
 
 Otherwise reply with JSON:
-{"task_type": "modify", "reply": "1-2 sentences to the user", "summary": "short plan", "impacted_files": [{"path": "...", "action": "create" or "modify" or "delete", "summary": "what to change"}]}
+{"task_type": "modify", "reply": "1-2 sentences to the user", "summary": "short plan", "acceptance_criteria": ["observable outcome"], "steps": [{"description": "implementation step", "files": ["path"]}], "risks": ["regression or integration risk"], "decisions": ["explicit durable user decision only"], "constraints": ["explicit project constraint only"], "impacted_files": [{"path": "...", "action": "create" or "modify" or "delete", "summary": "what to change"}]}
 task_type is one of build, modify, fix, feature. List ONLY files that must change \u2014 if a file works and the request doesn't touch it, do NOT list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 10 files, each under ~500 lines. Prefer fewer, complete files over many partial ones.${botSuffix ? `
 
 ${botSuffix}` : ""}`;
@@ -4934,6 +4935,7 @@ function implementFilePrompt({ project, target, targets, allPaths, current, writ
 ${JSON.stringify(project.architecture).slice(0, 9e3)}
 ` : "";
   const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3e3) + "\n" : "";
+  const projectMemory = project.plan?.project_memory ? "Persistent project memory (durable user decisions and verified project facts; preserve these unless explicitly changed):\n" + JSON.stringify(project.plan.project_memory).slice(0, 7e3) + "\n" : "";
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ""}`).join("\n");
   let budget = 24e3;
   const ctx = written.map((f) => {
@@ -4944,7 +4946,7 @@ ${text}` : "";
   }).filter(Boolean).join("\n\n");
   return `Write the file ${target.path} for the project "${project.title}".
 ${connectorContext ? `${connectorContext}
-` : ""}${architecture}${designDirection}${designContext}
+` : ""}${architecture}${projectMemory}${designDirection}${designContext}
 ${engineeringKnowledge}
 Stack: ${isStaticProject(project) ? STATIC_RULES : appRules(project)}
 Request: "${instruction}"
@@ -6735,7 +6737,13 @@ async function planTask(base44, project, userId, message, opts) {
     request: message,
     request_id: opts.requestId || "",
     type: ["build", "modify", "fix", "feature"].includes(plan.task_type) ? plan.task_type : "modify",
-    plan: { summary: plan.summary || "", impacted_files: plan.impacted_files },
+    plan: {
+      summary: plan.summary || "",
+      acceptance_criteria: Array.isArray(plan.acceptance_criteria) ? plan.acceptance_criteria.slice(0, 12) : [],
+      steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 16) : [],
+      risks: Array.isArray(plan.risks) ? plan.risks.slice(0, 12) : [],
+      impacted_files: plan.impacted_files
+    },
     changes: plan.impacted_files.map((f) => ({ path: f.path, action: f.action, status: "pending", summary: f.summary })),
     active_connectors: opts.activeConnectors || [],
     approved_connectors: opts.approvedConnectors || [],
@@ -6743,7 +6751,26 @@ async function planTask(base44, project, userId, message, opts) {
     repair_attempts: opts.repairAttempts ? 1 : 0,
     status: "planning"
   });
-  await base44.entities.CodeProject.update(project.id, { current_task_id: task.id, connector_documentation: "" });
+  const priorMemory = project.plan?.project_memory && typeof project.plan.project_memory === "object" ? project.plan.project_memory : {};
+  const mergeUnique = (existing, incoming, limit = 30) => [...new Set([...Array.isArray(existing) ? existing : [], ...Array.isArray(incoming) ? incoming : []].filter((value) => typeof value === "string" && value.trim()).map((value) => value.trim()))].slice(-limit);
+  const projectMemory = {
+    version: 1,
+    project_summary: priorMemory.project_summary || project.plan?.summary || project.description || "",
+    architecture_summary: project.architecture?.summary || priorMemory.architecture_summary || "",
+    design_direction: project.plan?.design_direction || priorMemory.design_direction || null,
+    decisions: mergeUnique(priorMemory.decisions, plan.decisions, 30),
+    constraints: mergeUnique(priorMemory.constraints, plan.constraints, 30),
+    recent_tasks: [
+      ...Array.isArray(priorMemory.recent_tasks) ? priorMemory.recent_tasks : [],
+      { summary: String(plan.summary || message).slice(0, 500), request: String(message).slice(0, 800), files: plan.impacted_files.map((file) => file.path).slice(0, 12) }
+    ].slice(-12),
+    last_updated_at: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  await base44.entities.CodeProject.update(project.id, {
+    current_task_id: task.id,
+    connector_documentation: "",
+    plan: { ...project.plan || {}, project_memory: projectMemory }
+  });
   return { task, plan, usage };
 }
 async function implementFile(base44, task, project, ghToken, path, model, activeConnectors, approvedToolCalls) {
