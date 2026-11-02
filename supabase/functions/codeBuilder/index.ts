@@ -5477,7 +5477,7 @@ async function callDeepSeek(prompt, opts = {}) {
     break;
   }
   if (!opts.json) return { result: output, usage: total };
-  const cleaned = output.replace(/^\x60\x60\x60(?:json)?\\s*/i, "").replace(/\\s*\x60\x60\x60$/i, "").trim();
+  const cleaned = output.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/i, "").trim();
   try {
     return { result: JSON.parse(cleaned), usage: total };
   } catch {
