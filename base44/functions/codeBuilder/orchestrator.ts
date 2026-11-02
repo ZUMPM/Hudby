@@ -101,7 +101,7 @@ export function validateGeneratedFile(path: string, content: string): { valid: b
       return { valid: false, message: 'Invalid JSON: ' + String(error?.message || error).slice(0, 300) };
     }
   }
-  if (!/\.(css|scss|less)$/i.test(filePath)) {
+  if (!/\.css$/i.test(filePath)) {
     return { valid: true, message: 'No local structural parser is configured for this file type; deferred to the project build.' };
   }
 
