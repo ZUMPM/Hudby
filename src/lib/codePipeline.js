@@ -65,7 +65,7 @@ function mergeConnectorIds(...values) {
 
 // Transient errors (network blips, slow AI, provider 5xx) shouldn't stop a whole build.
 // Retry up to 3 times with backoff. Auth, rate-limit, and insufficient-credit errors are not retried.
-const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits", "rate_limit", "output_limit"]);
+const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits", "rate_limit", "output_limit", "builder_continue"]);
 async function retryWithBackoff(fn, attempts = 3) {
   let lastErr;
   for (let i = 0; i < attempts; i++) {
@@ -165,9 +165,18 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       let remaining = todo.length;
       while (remaining > 0) {
         if (stopped()) return null;
-        const r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
-          project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 2,
-        }, onPermissionRequest));
+        let r;
+        try {
+          r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
+            project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 2,
+          }, onPermissionRequest));
+        } catch (error) {
+          const canContinue = ["builder_continue", "output_limit"].includes(error?.code) ||
+            /Earlier files are safely saved|Previous completed files are saved|click Continue to retry/i.test(String(error?.message || ""));
+          if (!canContinue) throw error;
+          log("progress", "I've saved the completed work. Next I'll retry the unfinished file, finish the site, and publish it. Click Continue to resume.", "resume");
+          return null;
+        }
         (r.files || []).forEach((path) => log("progress", `✓ ${path}`, "file", path));
         remaining = Number(r.remaining || 0);
         if (remaining > 0) log("progress", `Saved progress. ${remaining} file${remaining === 1 ? "" : "s"} remaining...`, "file");
@@ -211,8 +220,8 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
 
     if (!failureMessage) {
       log("progress", last === "waiting"
-        ? `${providerName} hasn't picked up the GitHub push yet. The preview appears here once it deploys.`
-        : `${providerName} is still building. The preview appears here once it finishes.`, "deploy");
+        ? `Your GitHub repository and ${providerName} connection are ready. ${providerName} hasn't picked up the latest push yet; click Continue and I'll check again.`
+        : `${providerName} is still building your site. Your repository and hosting connection are saved; click Continue and I'll check the deployment again.`, "resume");
       return null;
     }
 
