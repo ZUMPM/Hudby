@@ -6870,11 +6870,15 @@ function validateGeneratedFile(path, content) {
       JSON.parse(source);
       return { valid: true, message: "Valid JSON syntax." };
     } catch (error) {
-      return { valid: false, message: "Invalid JSON: " + String(error?.message || error).slice(0, 300) };
+      const detail = error instanceof Error ? error.message : String(error);
+      return { valid: false, message: "Invalid JSON: " + detail.slice(0, 300) };
     }
   }
   if (!/\.css$/i.test(filePath)) {
-    return { valid: true, message: "No local structural parser is configured for this file type; deferred to the project build." };
+    return {
+      valid: true,
+      message: "No local structural parser is configured for this file type; deferred to the project build."
+    };
   }
   const stack = [];
   let quote = "";
@@ -6923,7 +6927,10 @@ function validateGeneratedFile(path, content) {
       const expected = ch === "}" ? "{" : ch === ")" ? "(" : "[";
       const open = stack.pop();
       if (!open || open.token !== expected) {
-        return { valid: false, message: 'Unexpected closing delimiter "' + ch + '" at character ' + i + "." };
+        return {
+          valid: false,
+          message: 'Unexpected closing delimiter "' + ch + '" at character ' + i + "."
+        };
       }
     }
   }
@@ -6931,13 +6938,22 @@ function validateGeneratedFile(path, content) {
   if (quote) return { valid: false, message: "Unterminated CSS string." };
   if (stack.length) {
     const open = stack[stack.length - 1];
-    return { valid: false, message: 'Unclosed "' + open.token + '" delimiter at character ' + open.index + "." };
+    return {
+      valid: false,
+      message: 'Unclosed "' + open.token + '" delimiter at character ' + open.index + "."
+    };
   }
   const trimmed = source.trimEnd();
   if (trimmed.endsWith(":") || trimmed.endsWith(",")) {
-    return { valid: false, message: "The stylesheet ends with an incomplete declaration or list." };
+    return {
+      valid: false,
+      message: "The stylesheet ends with an incomplete declaration or list."
+    };
   }
-  return { valid: true, message: "CSS delimiters, comments and strings are structurally complete." };
+  return {
+    valid: true,
+    message: "CSS delimiters, comments and strings are structurally complete."
+  };
 }
 
 // base44/functions/codeBuilder/orchestrator.ts
@@ -7193,9 +7209,12 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
   const allowedPaths = new Set(contentTargets.map((target) => target.path));
   const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
   const generatedByPath = /* @__PURE__ */ new Map();
+  const restoredValidationFailures = [];
   for (const file of generatedFiles) {
     if (file?.path && allowedPaths.has(file.path) && typeof file.content === "string" && file.content.trim()) {
-      generatedByPath.set(file.path, { path: file.path, content: file.content });
+      const validation = validateGeneratedFile(file.path, file.content);
+      if (validation.valid) generatedByPath.set(file.path, { path: file.path, content: file.content });
+      else restoredValidationFailures.push({ path: file.path, message: validation.message });
     }
   }
   const pending = contentTargets.filter((target) => !generatedByPath.has(target.path));
@@ -7204,6 +7223,20 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
   const allPaths = [.../* @__PURE__ */ new Set([...(project.files || []).map((file) => file.path), ...targets.map((target) => target.path)])];
   const generatedNow = [];
   const taskChecks = Array.isArray(task.checks) ? [...task.checks] : [];
+  for (const failure of restoredValidationFailures) {
+    taskChecks.push({
+      name: "Restored checkpoint validation: " + failure.path,
+      status: "fail",
+      output: "Old checkpoint rejected and scheduled for regeneration. " + failure.message
+    });
+  }
+  if (restoredValidationFailures.length) {
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: [...generatedByPath.values()],
+      checks: taskChecks,
+      status: "implementing"
+    });
+  }
   let usage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let designSources = String(task.design_references || "");
   if (!designSources) {
