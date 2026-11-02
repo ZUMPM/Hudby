@@ -155,7 +155,13 @@ export async function planTask(base44: any, project: any, userId: string, messag
     request: message,
     request_id: opts.requestId || '',
     type: ['build', 'modify', 'fix', 'feature'].includes(plan.task_type) ? plan.task_type : 'modify',
-    plan: { summary: plan.summary || '', impacted_files: plan.impacted_files },
+    plan: {
+      summary: plan.summary || '',
+      acceptance_criteria: Array.isArray(plan.acceptance_criteria) ? plan.acceptance_criteria.slice(0, 12) : [],
+      steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 16) : [],
+      risks: Array.isArray(plan.risks) ? plan.risks.slice(0, 12) : [],
+      impacted_files: plan.impacted_files,
+    },
     changes: plan.impacted_files.map((f: any) => ({ path: f.path, action: f.action, status: 'pending', summary: f.summary })),
     active_connectors: opts.activeConnectors || [],
     approved_connectors: opts.approvedConnectors || [],
@@ -163,7 +169,31 @@ export async function planTask(base44: any, project: any, userId: string, messag
     repair_attempts: opts.repairAttempts ? 1 : 0,
     status: 'planning',
   });
-  await base44.entities.CodeProject.update(project.id, { current_task_id: task.id, connector_documentation: '' });
+  const priorMemory = project.plan?.project_memory && typeof project.plan.project_memory === 'object'
+    ? project.plan.project_memory
+    : {};
+  const mergeUnique = (existing: any[], incoming: any[], limit = 30) =>
+    [...new Set([...(Array.isArray(existing) ? existing : []), ...(Array.isArray(incoming) ? incoming : [])]
+      .filter((value) => typeof value === 'string' && value.trim())
+      .map((value) => value.trim()))].slice(-limit);
+  const projectMemory = {
+    version: 1,
+    project_summary: priorMemory.project_summary || project.plan?.summary || project.description || '',
+    architecture_summary: planningProject?.architecture?.summary || priorMemory.architecture_summary || '',
+    design_direction: project.plan?.design_direction || priorMemory.design_direction || null,
+    decisions: mergeUnique(priorMemory.decisions, plan.decisions, 30),
+    constraints: mergeUnique(priorMemory.constraints, plan.constraints, 30),
+    recent_tasks: [
+      ...(Array.isArray(priorMemory.recent_tasks) ? priorMemory.recent_tasks : []),
+      { summary: String(plan.summary || message).slice(0, 500), request: String(message).slice(0, 800), files: plan.impacted_files.map((file: any) => file.path).slice(0, 12) },
+    ].slice(-12),
+    last_updated_at: new Date().toISOString(),
+  };
+  await base44.entities.CodeProject.update(project.id, {
+    current_task_id: task.id,
+    connector_documentation: '',
+    plan: { ...(project.plan || {}), project_memory: projectMemory },
+  });
   return { task, plan, usage };
 }
 
