@@ -92,8 +92,8 @@ function normalizeFiles(list: any[]) {
  */
 export function validateGeneratedFile(path: string, content: string): { valid: boolean; message: string } {
   const filePath = String(path || '').toLowerCase();
-  const source = String(content || '').replace(/^\\uFEFF/, '');
-  if (/\\.json$/i.test(filePath)) {
+  const source = String(content || '').replace(/^\uFEFF/, '');
+  if (/\.json$/i.test(filePath)) {
     try {
       JSON.parse(source);
       return { valid: true, message: 'Valid JSON syntax.' };
@@ -101,7 +101,7 @@ export function validateGeneratedFile(path: string, content: string): { valid: b
       return { valid: false, message: 'Invalid JSON: ' + String(error?.message || error).slice(0, 300) };
     }
   }
-  if (!/\\.(css|scss|less)$/i.test(filePath)) {
+  if (!/\.(css|scss|less)$/i.test(filePath)) {
     return { valid: true, message: 'No local structural parser is configured for this file type; deferred to the project build.' };
   }
 
@@ -118,7 +118,7 @@ export function validateGeneratedFile(path: string, content: string): { valid: b
     }
     if (quote) {
       if (escaped) { escaped = false; continue; }
-      if (ch === '\\\\') { escaped = true; continue; }
+      if (ch === '\\') { escaped = true; continue; }
       if (ch === quote) quote = '';
       continue;
     }
