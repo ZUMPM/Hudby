@@ -81,6 +81,21 @@ Deno.test("knowledge catalog is bounded and links public documentation", () => {
       "Knowledge entries must have public HTTPS documentation sources.",
     );
   }
+  for (const id of ["agent-workflows", "testing-quality", "backend-integrations", "hosting-platforms"]) {
+    const entry = catalog.find((item) => item.id === id);
+    if (!entry || entry.sources.length < 4) {
+      throw new Error("Expected expanded source catalog entry: " + id);
+    }
+  }
+  const agentSources = catalog.find((entry) => entry.id === "agent-workflows")?.sources || [];
+  if (!agentSources.some((source) => source.url.includes("agents.md")) ||
+    !agentSources.some((source) => source.url.includes("modelcontextprotocol.io"))) {
+    throw new Error("Agent workflow knowledge must retain AGENTS.md and MCP specification references.");
+  }
+  const integrationSources = catalog.find((entry) => entry.id === "backend-integrations")?.sources || [];
+  if (!integrationSources.some((source) => source.url.includes("airtable.com/developers/agents/mcp/other"))) {
+    throw new Error("Airtable's official MCP documentation must remain in the knowledge catalog.");
+  }
   const components = catalog.find((entry) => entry.id === "components");
   if (
     !components?.sources.some((source) =>
