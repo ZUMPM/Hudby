@@ -3979,7 +3979,7 @@ function getDesignContext(request, framework = "", limit = 12) {
   return "Design reference shortlist (selected from " + DESIGN_COMPONENTS.length + " catalogued component references):\n" + refs.join("\n") + "\n\nUse only components that genuinely improve this product. Inspect linked documentation/registry before copying implementation details when network/reference tools are available. Velora components are MIT and target React 19 + Tailwind CSS 4 + shadcn; adapt carefully rather than upgrading an existing Tailwind v3 project blindly. React Bits is MIT + Commons Clause: treat it as a design reference unless its commercial redistribution terms are confirmed compatible; do not copy its source into customer projects by default. Prefer lightweight CSS/React implementations, shared design tokens, genuinely distinct page layouts, reduced-motion support, keyboard access, semantic HTML, responsive layouts and bundle performance. Do not stack effects indiscriminately.";
 }
 async function fetchDesignSources(request, framework = "", limit = 1) {
-  if (!/react|vite|next|static|html/i.test(framework)) return "";
+  if (!framework || /static|html|vanilla/i.test(framework) || !/react|vite|next/i.test(framework)) return "";
   const query = String(request || "").toLowerCase();
   const candidates = DESIGN_COMPONENTS.filter((item) => item.source === "velora" && item.license === "MIT").map((item) => {
     const name = item.name.toLowerCase();
