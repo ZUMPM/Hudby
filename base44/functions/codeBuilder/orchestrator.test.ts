@@ -65,12 +65,12 @@ Deno.test("unsupported source types are deferred to the actual project build", (
 });
 
 Deno.test("generated file output strips known trailing transport markers only", () => {
-  const raw = "module.exports = { plugins: {} };\\n</content>\\n</parameter>";
+  const raw = "module.exports = { plugins: {} };\n</content>\n</parameter>";
   const clean = stripGeneratedTransportArtifacts(raw);
   if (clean !== "module.exports = { plugins: {} };") {
     throw new Error("Trailing transport markers should be removed without changing file content.");
   }
-  const embedded = validateGeneratedFile("postcss.config.js", "module.exports = {};\\n</parameter>\\n// more source");
+  const embedded = validateGeneratedFile("postcss.config.js", "module.exports = {};\n</parameter>\n// more source");
   if (embedded.valid || !embedded.message.includes("transport marker")) {
     throw new Error("Embedded transport markers must be rejected before commit.");
   }
