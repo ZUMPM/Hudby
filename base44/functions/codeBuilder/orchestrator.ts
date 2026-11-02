@@ -6,6 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import type { TokenUsage } from '../../shared/billing.ts';
+import { validateGeneratedFile } from './generatedFileValidation.ts';
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -83,71 +84,6 @@ function normalizeFiles(list: any[]) {
       summary: String(f?.summary || f?.purpose || ''),
     };
   }).filter((f: any) => f.path && !f.path.includes('..'));
-}
-
-/**
- * Conservative pre-commit structural checks for formats we can validate without
- * executing untrusted generated application code in the Edge Function runtime.
- * Unsupported languages deliberately pass through to the hosting build.
- */
-export function validateGeneratedFile(path: string, content: string): { valid: boolean; message: string } {
-  const filePath = String(path || '').toLowerCase();
-  const source = String(content || '').replace(/^\uFEFF/, '');
-  if (/\.json$/i.test(filePath)) {
-    try {
-      JSON.parse(source);
-      return { valid: true, message: 'Valid JSON syntax.' };
-    } catch (error: any) {
-      return { valid: false, message: 'Invalid JSON: ' + String(error?.message || error).slice(0, 300) };
-    }
-  }
-  if (!/\.css$/i.test(filePath)) {
-    return { valid: true, message: 'No local structural parser is configured for this file type; deferred to the project build.' };
-  }
-
-  const stack: { token: string; index: number }[] = [];
-  let quote = '';
-  let inComment = false;
-  let escaped = false;
-  for (let i = 0; i < source.length; i++) {
-    const ch = source[i];
-    const next = source[i + 1];
-    if (inComment) {
-      if (ch === '*' && next === '/') { inComment = false; i++; }
-      continue;
-    }
-    if (quote) {
-      if (escaped) { escaped = false; continue; }
-      if (ch === '\\') { escaped = true; continue; }
-      if (ch === quote) quote = '';
-      continue;
-    }
-    if (ch === '/' && next === '*') { inComment = true; i++; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; continue; }
-    if (ch === '\\') { i++; continue; }
-    if (ch === '{' || ch === '(' || ch === '[') {
-      stack.push({ token: ch, index: i });
-      continue;
-    }
-    if (ch === '}' || ch === ')' || ch === ']') {
-      const expected = ch === '}' ? '{' : ch === ')' ? '(' : '[';
-      const open = stack.pop();
-      if (!open || open.token !== expected) {
-        return { valid: false, message: 'Unexpected closing delimiter "' + ch + '" at character ' + i + '.' };
-      }
-    }
-  }
-  if (inComment) return { valid: false, message: 'Unterminated CSS comment.' };
-  if (quote) return { valid: false, message: 'Unterminated CSS string.' };
-  if (stack.length) {
-    const open = stack[stack.length - 1];
-    return { valid: false, message: 'Unclosed "' + open.token + '" delimiter at character ' + open.index + '.' };
-  }
-  const trimmed = source.trimEnd();
-  if (trimmed.endsWith(':') || trimmed.endsWith(',')) {
-    return { valid: false, message: 'The stylesheet ends with an incomplete declaration or list.' };
-  }
-  return { valid: true, message: 'CSS delimiters, comments and strings are structurally complete.' };
 }
 
 // New projects reuse the file list from the first plan (no second AI call).
