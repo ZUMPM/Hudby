@@ -16,17 +16,22 @@ Deno.test("generated CSS rejects missing or mismatched closing delimiters", () =
   if (missing.valid || !missing.message.includes("Unclosed")) {
     throw new Error("Expected missing CSS brace to be rejected.");
   }
-  const mismatch = validateGeneratedFile("styles.css", ".card { color: white; ) }");
+  const mismatch = validateGeneratedFile(
+    "styles.css",
+    ".card { color: white; ) }",
+  );
   if (mismatch.valid || !mismatch.message.includes("Unexpected closing")) {
     throw new Error("Expected mismatched CSS delimiter to be rejected.");
   }
 });
 
 Deno.test("generated CSS rejects unterminated comments and strings", () => {
-  for (const [source, expected] of [
-    [".card { color: red; /* unfinished", "Unterminated CSS comment"],
-    [".card { content: 'unfinished; }", "Unterminated CSS string"],
-  ]) {
+  for (
+    const [source, expected] of [
+      [".card { color: red; /* unfinished", "Unterminated CSS comment"],
+      [".card { content: 'unfinished; }", "Unterminated CSS string"],
+    ]
+  ) {
     const result = validateGeneratedFile("styles.css", source);
     if (result.valid || !result.message.includes(expected)) {
       throw new Error("Expected CSS structural issue: " + expected);
@@ -35,7 +40,10 @@ Deno.test("generated CSS rejects unterminated comments and strings", () => {
 });
 
 Deno.test("generated JSON is parsed before it can be committed", () => {
-  if (!validateGeneratedFile("package.json", '{"scripts":{"build":"vite build"}}').valid) {
+  if (
+    !validateGeneratedFile("package.json", '{"scripts":{"build":"vite build"}}')
+      .valid
+  ) {
     throw new Error("Valid JSON should pass.");
   }
   const invalid = validateGeneratedFile("package.json", '{"scripts":');
@@ -45,8 +53,13 @@ Deno.test("generated JSON is parsed before it can be committed", () => {
 });
 
 Deno.test("unsupported source types are deferred to the actual project build", () => {
-  const result = validateGeneratedFile("src/App.tsx", "export default function App() { return <main />; }");
+  const result = validateGeneratedFile(
+    "src/App.tsx",
+    "export default function App() { return <main />; }",
+  );
   if (!result.valid || !result.message.includes("deferred")) {
-    throw new Error("TSX must not be rejected by the conservative structural validator.");
+    throw new Error(
+      "TSX must not be rejected by the conservative structural validator.",
+    );
   }
 });
