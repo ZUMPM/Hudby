@@ -6935,6 +6935,83 @@ function normalizeFiles(list) {
     };
   }).filter((f) => f.path && !f.path.includes(".."));
 }
+function validateGeneratedFile(path, content) {
+  const filePath = String(path || "").toLowerCase();
+  const source = String(content || "").replace(/^\uFEFF/, "");
+  if (/\.json$/i.test(filePath)) {
+    try {
+      JSON.parse(source);
+      return { valid: true, message: "Valid JSON syntax." };
+    } catch (error) {
+      return { valid: false, message: "Invalid JSON: " + String(error?.message || error).slice(0, 300) };
+    }
+  }
+  if (!/\.(css|scss|less)$/i.test(filePath)) {
+    return { valid: true, message: "No local structural parser is configured for this file type; deferred to the project build." };
+  }
+  const stack = [];
+  let quote = "";
+  let inComment = false;
+  let escaped = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (inComment) {
+      if (ch === "*" && next === "/") {
+        inComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "\\\\") {
+      i++;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") {
+      stack.push({ token: ch, index: i });
+      continue;
+    }
+    if (ch === "}" || ch === ")" || ch === "]") {
+      const expected = ch === "}" ? "{" : ch === ")" ? "(" : "[";
+      const open = stack.pop();
+      if (!open || open.token !== expected) {
+        return { valid: false, message: 'Unexpected closing delimiter "' + ch + '" at character ' + i + "." };
+      }
+    }
+  }
+  if (inComment) return { valid: false, message: "Unterminated CSS comment." };
+  if (quote) return { valid: false, message: "Unterminated CSS string." };
+  if (stack.length) {
+    const open = stack[stack.length - 1];
+    return { valid: false, message: 'Unclosed "' + open.token + '" delimiter at character ' + open.index + "." };
+  }
+  const trimmed = source.trimEnd();
+  if (trimmed.endsWith(":") || trimmed.endsWith(",")) {
+    return { valid: false, message: "The stylesheet ends with an incomplete declaration or list." };
+  }
+  return { valid: true, message: "CSS delimiters, comments and strings are structurally complete." };
+}
 async function planTask(base44, project, userId, message, opts) {
   if (opts.requestId) {
     const prior = await base44.asServiceRole.entities.CodeTask.filter(
@@ -7124,6 +7201,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
   const batch = pending.slice(0, limit);
   const allPaths = [.../* @__PURE__ */ new Set([...(project.files || []).map((file) => file.path), ...targets.map((target) => target.path)])];
   const generatedNow = [];
+  const taskChecks = Array.isArray(task.checks) ? [...task.checks] : [];
   let usage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let designSources = String(task.design_references || "");
   if (!designSources) {
@@ -7183,10 +7261,45 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
         throw finalError;
       }
     }
-    const content = stripFences(String(raw || ""));
+    let content = stripFences(String(raw || ""));
     if (!content.trim()) throw new Error("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
-    if (content.length < 40 && !/^(<!doctype|<html|\{)/i.test(content.trim())) {
+    if (content.length < 40 && !/^(<!doctype|<html|\\{)/i.test(content.trim())) {
       throw new Error("The AI response for " + target.path + " looks incomplete. Previous completed files are saved; click Continue to retry this file.");
+    }
+    let validation = validateGeneratedFile(target.path, content);
+    let corrected = false;
+    if (!validation.valid) {
+      try {
+        const repairPrompt = prompt + "\\n\\nThe first generated version failed this structural validation for " + target.path + ": " + validation.message + "\\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.";
+        const retry = await generateFile(repairPrompt, 5e3);
+        const retryRaw = activeConnectors?.length ? retry.content : retry.result;
+        const retryContent = stripFences(String(retryRaw || ""));
+        const retryValidation = validateGeneratedFile(target.path, retryContent);
+        if (retryContent.trim() && retryValidation.valid) {
+          content = retryContent;
+          validation = retryValidation;
+          corrected = true;
+          fileUsage = {
+            cache_miss_tokens: (fileUsage?.cache_miss_tokens || 0) + (retry.usage?.cache_miss_tokens || 0),
+            cache_hit_tokens: (fileUsage?.cache_hit_tokens || 0) + (retry.usage?.cache_hit_tokens || 0),
+            completion_tokens: (fileUsage?.completion_tokens || 0) + (retry.usage?.completion_tokens || 0)
+          };
+        } else {
+          validation = retryValidation;
+        }
+      } catch (validationError) {
+        validation = { valid: false, message: validation.message + " Correction attempt failed: " + String(validationError?.message || validationError).slice(0, 220) };
+      }
+    }
+    taskChecks.push({
+      name: "Generated file structure: " + target.path,
+      status: validation.valid ? "pass" : "fail",
+      output: (corrected ? "Corrected after first validation. " : "") + validation.message
+    });
+    if (taskChecks.length > 50) taskChecks.splice(0, taskChecks.length - 50);
+    if (!validation.valid) {
+      await base44.asServiceRole.entities.CodeTask.update(task.id, { checks: taskChecks, status: "implementing" });
+      throw new Error("Generated " + target.path + " failed structural validation: " + validation.message + " Earlier files are safely saved. Click Continue to retry this file.");
     }
     generatedByPath.set(target.path, { path: target.path, content });
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
@@ -7201,6 +7314,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     await base44.asServiceRole.entities.CodeTask.update(task.id, {
       generated_files: [...generatedByPath.values()],
       changes: [...changesByPath2.values()],
+      checks: taskChecks,
       status: "implementing"
     });
     await base44.entities.CodeProject.update(project.id, { status: "generating" });
