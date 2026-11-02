@@ -657,7 +657,14 @@ export default async function(req) {
           const logs = await getDeploymentLogs(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name, project.deploy_id);
           // Cloudflare returns { data: [{ line, message, ts }] } or { logs: [...] }
           const lines = logs?.data || logs?.logs || [];
-          const text = Array.isArray(lines) ? lines.map((l: any) => l.message || l.line || String(l)).join('\n') : String(logs || '');
+          const text = Array.isArray(lines)
+            ? lines.map((line: any) => {
+              if (typeof line === 'string') return line;
+              const detail = line?.message ?? line?.line ?? line?.text ?? line?.content ?? line?.log ?? line?.output;
+              if (typeof detail === 'string') return detail;
+              try { return JSON.stringify(line); } catch { return String(line); }
+            }).join('\\n')
+            : typeof logs === 'string' ? logs : JSON.stringify(logs || '');
           return Response.json({ logs: text || 'No logs available.' });
         }
 
