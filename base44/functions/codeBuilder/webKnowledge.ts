@@ -150,10 +150,22 @@ const KNOWLEDGE: KnowledgeEntry[] = [
     sources: [
       { label: "Next.js documentation", url: "https://nextjs.org/docs" },
       { label: "Vite documentation", url: "https://vite.dev/guide/" },
-      { label: "TypeScript handbook", url: "https://www.typescriptlang.org/docs/handbook/intro.html" },
-      { label: "Tailwind CSS documentation", url: "https://tailwindcss.com/docs" },
-      { label: "Aceternity UI component references", url: "https://ui.aceternity.com/" },
-      { label: "Magic UI component references", url: "https://magicui.design/docs" },
+      {
+        label: "TypeScript handbook",
+        url: "https://www.typescriptlang.org/docs/handbook/intro.html",
+      },
+      {
+        label: "Tailwind CSS documentation",
+        url: "https://tailwindcss.com/docs",
+      },
+      {
+        label: "Aceternity UI component references",
+        url: "https://ui.aceternity.com/",
+      },
+      {
+        label: "Magic UI component references",
+        url: "https://magicui.design/docs",
+      },
 
       { label: "shadcn/ui", url: "https://ui.shadcn.com/docs", license: "MIT" },
       {
@@ -724,8 +736,14 @@ const KNOWLEDGE: KnowledgeEntry[] = [
         url: "https://github.com/huggingface/skills",
         license: "Apache-2.0",
       },
-      { label: "Awesome Agent Skills catalog", url: "https://github.com/VoltAgent/awesome-agent-skills" },
-      { label: "Vercel Skills CLI", url: "https://github.com/vercel-labs/skills" },
+      {
+        label: "Awesome Agent Skills catalog",
+        url: "https://github.com/VoltAgent/awesome-agent-skills",
+      },
+      {
+        label: "Vercel Skills CLI",
+        url: "https://github.com/vercel-labs/skills",
+      },
     ],
   },
   {

@@ -4148,6 +4148,24 @@ var KNOWLEDGE = [
       "Treat any design system as a reference, not a mandate. Do not replace an existing project's design system or add an entire UI framework solely to imitate a showcase; adapt the smallest useful pattern to the existing stack."
     ],
     sources: [
+      { label: "Next.js documentation", url: "https://nextjs.org/docs" },
+      { label: "Vite documentation", url: "https://vite.dev/guide/" },
+      {
+        label: "TypeScript handbook",
+        url: "https://www.typescriptlang.org/docs/handbook/intro.html"
+      },
+      {
+        label: "Tailwind CSS documentation",
+        url: "https://tailwindcss.com/docs"
+      },
+      {
+        label: "Aceternity UI component references",
+        url: "https://ui.aceternity.com/"
+      },
+      {
+        label: "Magic UI component references",
+        url: "https://magicui.design/docs"
+      },
       { label: "shadcn/ui", url: "https://ui.shadcn.com/docs", license: "MIT" },
       {
         label: "Radix UI Primitives",
@@ -4709,6 +4727,14 @@ var KNOWLEDGE = [
         label: "Hugging Face Skills",
         url: "https://github.com/huggingface/skills",
         license: "Apache-2.0"
+      },
+      {
+        label: "Awesome Agent Skills catalog",
+        url: "https://github.com/VoltAgent/awesome-agent-skills"
+      },
+      {
+        label: "Vercel Skills CLI",
+        url: "https://github.com/vercel-labs/skills"
       }
     ]
   },
@@ -5170,6 +5196,7 @@ ${JSON.stringify(project.architecture).slice(0, 9e3)}
 ` : "";
   const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3e3) + "\n" : "";
   const projectMemory = project.plan?.project_memory ? "Persistent project memory (durable user decisions and verified project facts; preserve these unless explicitly changed):\n" + JSON.stringify(project.plan.project_memory).slice(0, 7e3) + "\n" : "";
+  const fileSpecificRules = /\.css$/i.test(target.path) ? "CSS output discipline: preserve existing selectors and behavior; use a small set of CSS custom properties; consolidate duplicate declarations and media queries; avoid repeating near-identical component styles; keep selectors purposeful and responsive rules grouped. Do not add decorative CSS that is not required by the brief." : "";
   const others = targets.filter((t) => t.path !== target.path).map((t) => `- ${t.path}: ${t.summary || ""}`).join("\n");
   let budget = 24e3;
   const ctx = written.map((f) => {
@@ -5195,6 +5222,7 @@ ${ctx}
 Current ${target.path}:
 ${current}
 ` : ""}
+${fileSpecificRules}
 ${QUALITY_RULES}
 ${APP_BUILDER_RULES}
 ${designSources ? `
