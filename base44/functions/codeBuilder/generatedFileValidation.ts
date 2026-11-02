@@ -10,8 +10,9 @@ export function validateGeneratedFile(path: string, content: string): { valid: b
     try {
       JSON.parse(source);
       return { valid: true, message: 'Valid JSON syntax.' };
-    } catch (error: any) {
-      return { valid: false, message: 'Invalid JSON: ' + String(error?.message || error).slice(0, 300) };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      return { valid: false, message: 'Invalid JSON: ' + detail.slice(0, 300) };
     }
   }
   if (!/\.css$/i.test(filePath)) {
