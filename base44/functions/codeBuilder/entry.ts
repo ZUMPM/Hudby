@@ -343,13 +343,26 @@ export default async function(req) {
         if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
         if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
 
-        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title);
+        const site = project.site_id
+          ? await getSite(nfAuth.token, project.site_id)
+          : await createSite(nfAuth.token, project.repo_name || project.title, project.id);
         const siteUrl = site.ssl_url || site.url || '';
-        await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl });
+        await updateProject(project.id, {
+          site_id: site.id,
+          site_name: site.name,
+          hosting_connection_id: nfAuth.conn.id,
+          deployment_url: siteUrl,
+        });
 
         const isStatic = isStaticProject(project);
         const repo = await getRepo(ghToken, project.repo_full_name);
-        const key = await createDeployKey(nfAuth.token);
+        const key = project.deploy_key_id && project.deploy_key_public
+          ? { id: project.deploy_key_id, public_key: project.deploy_key_public }
+          : await createDeployKey(nfAuth.token);
+        // Persist the key before linking so retries reuse the same deploy key after a partial setup.
+        if (!project.deploy_key_id) {
+          await updateProject(project.id, { deploy_key_id: key.id, deploy_key_public: key.public_key });
+        }
         await addDeployKey(ghToken, repo.full_name, key.public_key);
         const linked = await linkRepo(nfAuth.token, site.id, {
           repo,
