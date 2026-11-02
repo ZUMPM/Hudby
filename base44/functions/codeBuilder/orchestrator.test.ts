@@ -87,11 +87,21 @@ Deno.test("generated file output strips known trailing transport markers only", 
 });
 
 Deno.test("module-type validation rejects CommonJS exports in ESM .js files", () => {
-  const invalid = validateGeneratedFile("postcss.config.js", "module.exports = {};", "module");
-  if (invalid.valid || !invalid.message.includes('type')) {
-    throw new Error("A CommonJS PostCSS config must not pass under package.json type=module.");
+  const invalid = validateGeneratedFile(
+    "postcss.config.js",
+    "module.exports = {};",
+    "module",
+  );
+  if (invalid.valid || !invalid.message.includes("type")) {
+    throw new Error(
+      "A CommonJS PostCSS config must not pass under package.json type=module.",
+    );
   }
-  const valid = validateGeneratedFile("postcss.config.cjs", "module.exports = {};", "module");
+  const valid = validateGeneratedFile(
+    "postcss.config.cjs",
+    "module.exports = {};",
+    "module",
+  );
   if (!valid.valid) {
     throw new Error("A .cjs config should remain valid in an ESM package.");
   }

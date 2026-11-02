@@ -36,13 +36,18 @@ export function validateGeneratedFile(
   ) {
     return {
       valid: false,
-      message: 'package.json sets "type": "module", but this .js file uses CommonJS exports. Use ESM export default or rename it to .cjs.',
+      message:
+        'package.json sets "type": "module", but this .js file uses CommonJS exports. Use ESM export default or rename it to .cjs.',
     };
   }
-  if (/\.mjs$/i.test(filePath) && /\bmodule\.exports\b|\bexports\s*\./.test(source)) {
+  if (
+    /\.mjs$/i.test(filePath) &&
+    /\bmodule\.exports\b|\bexports\s*\./.test(source)
+  ) {
     return {
       valid: false,
-      message: "An .mjs file must use ESM exports, not CommonJS module.exports.",
+      message:
+        "An .mjs file must use ESM exports, not CommonJS module.exports.",
     };
   }
   if (/\.json$/i.test(filePath)) {

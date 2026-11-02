@@ -6868,13 +6868,25 @@ function stripGeneratedTransportArtifacts(content) {
   while (marker.test(source)) source = source.replace(marker, "").trimEnd();
   return source;
 }
-function validateGeneratedFile(path, content) {
+function validateGeneratedFile(path, content, packageType) {
   const filePath = String(path || "").toLowerCase();
   const source = String(content || "").replace(/^\uFEFF/, "");
   if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
     return {
       valid: false,
       message: "Generated output contains an unfinished model transport marker."
+    };
+  }
+  if (packageType === "module" && /\.js$/i.test(filePath) && /\bmodule\.exports\b|\bexports\s*\./.test(source)) {
+    return {
+      valid: false,
+      message: 'package.json sets "type": "module", but this .js file uses CommonJS exports. Use ESM export default or rename it to .cjs.'
+    };
+  }
+  if (/\.mjs$/i.test(filePath) && /\bmodule\.exports\b|\bexports\s*\./.test(source)) {
+    return {
+      valid: false,
+      message: "An .mjs file must use ESM exports, not CommonJS module.exports."
     };
   }
   if (/\.json$/i.test(filePath)) {
@@ -7172,7 +7184,8 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   }
   const content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
   if (!content.trim()) throw continuationError(`The AI returned an empty ${path}. Previous completed files are saved; click Continue to retry this file.`);
-  const validation = validateGeneratedFile(path, content);
+  const packageType = await getProjectPackageType(ghToken, project, branch, task.generated_files || []);
+  const validation = validateGeneratedFile(path, content, packageType);
   if (!validation.valid) throw continuationError(`Generated ${path} failed structural validation: ${validation.message} Previous completed files are saved; click Continue to retry this file.`);
   const sha = await commitFiles(ghToken, project.repo_full_name, branch, [{ path, content }], `${current === null ? "Add" : "Update"} ${path} [skip netlify]`);
   const changes = (task.changes || []).some((c) => c.path === path) ? task.changes.map((c) => c.path === path ? { ...c, status: "pushed" } : c) : [...task.changes || [], { path, action: target.action, status: "pushed", summary: target.summary || "" }];
@@ -7187,6 +7200,17 @@ function continuationError(message) {
   const error = new Error(message);
   error.code = "builder_continue";
   return error;
+}
+async function getProjectPackageType(ghToken, project, branch, generatedFiles = []) {
+  const generatedPackage = generatedFiles.find((file) => file?.path === "package.json" && typeof file.content === "string");
+  const packageContent = generatedPackage?.content ?? await readFile(ghToken, project.repo_full_name, branch, "package.json");
+  if (!packageContent) return null;
+  try {
+    const parsed = JSON.parse(packageContent);
+    return parsed?.type === "module" ? "module" : "commonjs";
+  } catch {
+    return null;
+  }
 }
 function stripFences(text) {
   const m = text.trim().match(/^```[\w.+-]*\s*\n([\s\S]*?)\n?```$/);
@@ -7227,11 +7251,12 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
   const contentTargets = targets.filter((target) => target.action !== "delete" && !alreadyPushed.has(target.path));
   const allowedPaths = new Set(contentTargets.map((target) => target.path));
   const generatedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
+  const packageType = await getProjectPackageType(ghToken, project, branch, generatedFiles);
   const generatedByPath = /* @__PURE__ */ new Map();
   const restoredValidationFailures = [];
   for (const file of generatedFiles) {
     if (file?.path && allowedPaths.has(file.path) && typeof file.content === "string" && file.content.trim()) {
-      const validation = validateGeneratedFile(file.path, file.content);
+      const validation = validateGeneratedFile(file.path, file.content, packageType);
       if (validation.valid) generatedByPath.set(file.path, { path: file.path, content: file.content });
       else restoredValidationFailures.push({ path: file.path, message: validation.message });
     }
@@ -7320,7 +7345,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     if (content.length < 40 && !/^(<!doctype|<html|\\{)/i.test(content.trim())) {
       throw continuationError("The AI response for " + target.path + " looks incomplete. Previous completed files are saved; click Continue to retry this file.");
     }
-    let validation = validateGeneratedFile(target.path, content);
+    let validation = validateGeneratedFile(target.path, content, packageType);
     let corrected = false;
     if (!validation.valid) {
       try {
@@ -7328,7 +7353,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
         const retry = await generateFile(repairPrompt, 5e3);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || "")));
-        const retryValidation = validateGeneratedFile(target.path, retryContent);
+        const retryValidation = validateGeneratedFile(target.path, retryContent, packageType);
         if (retryContent.trim() && retryValidation.valid) {
           content = retryContent;
           validation = retryValidation;
@@ -8168,7 +8193,16 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
           if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, "cloudflare_reconnect");
           const logs = await getDeploymentLogs(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name, project.deploy_id);
           const lines = logs?.data || logs?.logs || [];
-          const text = Array.isArray(lines) ? lines.map((l) => l.message || l.line || String(l)).join("\n") : String(logs || "");
+          const text = Array.isArray(lines) ? lines.map((line) => {
+            if (typeof line === "string") return line;
+            const detail = line?.message ?? line?.line ?? line?.text ?? line?.content ?? line?.log ?? line?.output;
+            if (typeof detail === "string") return detail;
+            try {
+              return JSON.stringify(line);
+            } catch {
+              return String(line);
+            }
+          }).join("\\n") : typeof logs === "string" ? logs : JSON.stringify(logs || "");
           return Response.json({ logs: text || "No logs available." });
         }
         if (!project.site_id) return fail("Nothing has been published yet.");
