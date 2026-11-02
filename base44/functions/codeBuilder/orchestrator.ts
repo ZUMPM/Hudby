@@ -124,7 +124,7 @@ export function validateGeneratedFile(path: string, content: string): { valid: b
     }
     if (ch === '/' && next === '*') { inComment = true; i++; continue; }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
-    if (ch === '\\\\') { i++; continue; }
+    if (ch === '\\') { i++; continue; }
     if (ch === '{' || ch === '(' || ch === '[') {
       stack.push({ token: ch, index: i });
       continue;
