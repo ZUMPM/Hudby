@@ -6,7 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import type { TokenUsage } from '../../shared/billing.ts';
-import { validateGeneratedFile } from './generatedFileValidation.ts';
+import { stripGeneratedTransportArtifacts, validateGeneratedFile } from './generatedFileValidation.ts';
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -229,8 +229,10 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
     raw = res.result;
     usage = res.usage;
   }
-  const content = stripFences(String(raw || ''));
-  if (!content.trim()) throw new Error(`The AI returned an empty ${path}.`);
+  const content = stripFences(stripGeneratedTransportArtifacts(String(raw || '')));
+  if (!content.trim()) throw continuationError(`The AI returned an empty ${path}. Previous completed files are saved; click Continue to retry this file.`);
+  const validation = validateGeneratedFile(path, content);
+  if (!validation.valid) throw continuationError(`Generated ${path} failed structural validation: ${validation.message} Previous completed files are saved; click Continue to retry this file.`);
 
   const sha = await commitFiles(ghToken, project.repo_full_name, branch, [{ path, content }], `${current === null ? 'Add' : 'Update'} ${path} [skip netlify]`);
 
@@ -245,6 +247,12 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   await base44.asServiceRole.entities.CodeTask.update(task.id, { changes, status: remaining ? 'implementing' : 'pushing' });
 
   return { path, remaining, usage };
+}
+
+function continuationError(message: string) {
+  const error: any = new Error(message);
+  error.code = 'builder_continue';
+  return error;
 }
 
 function stripFences(text: string) {
@@ -373,10 +381,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       }
     }
 
-    let content = stripFences(String(raw || ''));
-    if (!content.trim()) throw new Error('The AI returned an empty ' + target.path + '. Previous completed files are saved; click Continue to retry this file.');
+    let content = stripFences(stripGeneratedTransportArtifacts(String(raw || '')));
+    if (!content.trim()) throw continuationError('The AI returned an empty ' + target.path + '. Previous completed files are saved; click Continue to retry this file.');
     if (content.length < 40 && !/^(<!doctype|<html|\\{)/i.test(content.trim())) {
-      throw new Error('The AI response for ' + target.path + ' looks incomplete. Previous completed files are saved; click Continue to retry this file.');
+      throw continuationError('The AI response for ' + target.path + ' looks incomplete. Previous completed files are saved; click Continue to retry this file.');
     }
 
     let validation = validateGeneratedFile(target.path, content);
@@ -387,7 +395,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
           '\\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.';
         const retry: any = await generateFile(repairPrompt, 5000);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
-        const retryContent = stripFences(String(retryRaw || ''));
+        const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || '')));
         const retryValidation = validateGeneratedFile(target.path, retryContent);
         if (retryContent.trim() && retryValidation.valid) {
           content = retryContent;
@@ -413,7 +421,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     if (taskChecks.length > 50) taskChecks.splice(0, taskChecks.length - 50);
     if (!validation.valid) {
       await base44.asServiceRole.entities.CodeTask.update(task.id, { checks: taskChecks, status: 'implementing' });
-      throw new Error('Generated ' + target.path + ' failed structural validation: ' + validation.message + ' Earlier files are safely saved. Click Continue to retry this file.');
+      throw continuationError('Generated ' + target.path + ' failed structural validation: ' + validation.message + ' Earlier files are safely saved. Click Continue to retry this file.');
     }
 
     generatedByPath.set(target.path, { path: target.path, content });
