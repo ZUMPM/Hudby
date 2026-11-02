@@ -54,3 +54,40 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
   }
 });
+
+
+Deno.test("App Builder planning and implementation preserve durable project memory", async () => {
+  const { taskPlanPrompt, implementFilePrompt } = await import("./prompts.ts");
+  const project = {
+    title: "Existing application",
+    framework: "React + Vite",
+    build_command: "npm run build",
+    output_dir: "dist",
+    plan: {
+      design_direction: { palette: [{ name: "Ink", hex: "#101820" }] },
+      project_memory: {
+        decisions: ["Keep the existing authentication flow"],
+        constraints: ["Do not replace the working dashboard"],
+      },
+    },
+  };
+  const planning = taskPlanPrompt(project, ["src/App.jsx"], "Add a settings page", "", "");
+  const implementation = implementFilePrompt({
+    project,
+    target: { path: "src/App.jsx", summary: "Main application shell" },
+    targets: [{ path: "src/App.jsx", summary: "Main application shell" }],
+    allPaths: ["src/App.jsx"],
+    current: "export default function App() { return <main />; }",
+    written: [],
+    instruction: "Add a settings page",
+  });
+  for (const prompt of [planning, implementation]) {
+    if (!prompt.includes("Keep the existing authentication flow") ||
+      !prompt.includes("Do not replace the working dashboard")) {
+      throw new Error("Durable project decisions and constraints must reach planning and generation.");
+    }
+  }
+  if (!planning.includes('"acceptance_criteria"') || !planning.includes('"decisions"') || !planning.includes('"risks"')) {
+    throw new Error("Existing-project planning must request a complete structured plan.");
+  }
+});
