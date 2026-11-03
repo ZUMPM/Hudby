@@ -19,6 +19,23 @@ Deno.test("explicit project selection permits non-destructive connector actions"
   }
 });
 
+Deno.test("automation activation is gated without blocking database queries or form publishing", () => {
+  if (!isProjectAutoApprovedTool({ name: "create_scenario" })) {
+    throw new Error("Creating a disabled draft automation should be allowed.");
+  }
+  if (!isProjectAutoApprovedTool({ name: "run_sql" })) {
+    throw new Error("Ordinary SQL tool calls should not be blocked by automation activation safeguards.");
+  }
+  if (!isProjectAutoApprovedTool({ name: "publish_form" })) {
+    throw new Error("Publishing a requested public form should remain available.");
+  }
+  for (const name of ["activate_scenario", "enable_workflow", "publish_zap", "run_scenario", "scenario_publish"]) {
+    if (isProjectAutoApprovedTool({ name })) {
+      throw new Error("Automation activation/execution must require explicit approval: " + name);
+    }
+  }
+});
+
 Deno.test("mentioning or discovering a connector does not grant project permission", () => {
   const approved: string[] = [];
   const connectionId = "connection-mentioned-in-chat";
@@ -39,6 +56,10 @@ Deno.test("destructive connector actions remain blocked by project-level selecti
     "refund_payment",
     "revoke_token",
     "disable_integration",
+    "activate_scenario",
+    "enable_workflow",
+    "publish_zap",
+    "run_scenario",
     "cancel_subscription",
     "create_subscription",
     "create_payment_intent",

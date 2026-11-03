@@ -89,7 +89,9 @@ export function buildProjectIntegrationContext(
       }
       if (provider === "make" || provider === "zapier") {
         return "- " + provider +
-          ": use the connected account for app-specific automation. Create/reuse only provider-supported app workflows. Webhook URLs, signing secrets and credentials must remain server-side; never expose them in browser code.";
+          ": use this verified app-specific automation resource " + resourceName +
+          " (id/reference: " + resourceId + ")" + dashboard +
+          ". Create or edit workflows as drafts only. Never activate, publish, or run an automation without explicit approval. Webhook URLs, signing secrets and credentials must remain server-side; never expose them in browser code.";
       }
       return "- " + provider + ": use this verified app-specific resource " +
         resourceName + " (id/reference: " + resourceId + ")" + dashboard +
@@ -97,6 +99,14 @@ export function buildProjectIntegrationContext(
     }
 
     if (status === "unsupported") {
+      if (provider === "stripe" || provider === "paypal") {
+        return "- " + provider +
+          ": the existing merchant account is attached to this app. Do not create another merchant account or perform payment actions during setup; use provider tools only for the feature explicitly requested and require confirmation before live payment execution.";
+      }
+      if (provider === "make" || provider === "zapier") {
+        return "- " + provider +
+          ": the connected automation account is attached to this app, but no separate draft workflow container is supported by its MCP. Use provider tools only for requested features; keep webhook secrets server-side and require approval before activating or running automations.";
+      }
       return "- " + provider +
         ": the connected account is attached for feature-specific actions; it has no separate app container. Use only provider tools needed for the requested feature and do not create a placeholder workspace.";
     }

@@ -411,7 +411,7 @@ export default function CodeSuggestedConnections({
                 <div className="flex items-start gap-2.5">
                   <ShieldCheck size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                   <p className="hudby-muted text-[9.5px] leading-relaxed">
-                    Add creates or reuses one app-specific resource automatically. No workspace picker. Credentials remain server-side. GitHub, Netlify and Cloudflare stay in the builder’s infrastructure controls, not this menu.
+                    Add creates or reuses one app-specific resource automatically. No workspace picker. Credentials remain server-side. Hosting and repository services stay in the builder’s infrastructure controls, not this menu.
                   </p>
                 </div>
               </div>
