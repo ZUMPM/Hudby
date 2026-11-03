@@ -271,7 +271,7 @@ export async function deepSeekWithTools(
   userId: string,
   messages: any[],
   opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[] } = {}
-): Promise<{ content: string; usage: TokenUsage }> {
+): Promise<{ content: string; usage: TokenUsage; tool_results: any[] }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
     ({ dsTools, toolMap } = opts.tools);
@@ -283,6 +283,7 @@ export async function deepSeekWithTools(
   const msgs = [{ role: 'system', content: HUDBY_IDENTITY }, ...messages];
   let toolsOn = dsTools.length > 0;
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  const toolResults: any[] = [];
   let choice: any = null;
   let assembledContent = '';
   let continuations = 0;
@@ -367,6 +368,14 @@ export async function deepSeekWithTools(
         }
       } else if (info) {
         content = await runConnectorTool(base44, info, tc.function.arguments);
+        let args: any = {};
+        try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
+        toolResults.push({
+          connection_id: info.connection_id,
+          tool_name: info.tool_name,
+          arguments: args,
+          result: String(content || "").slice(0, 20000),
+        });
       }
       msgs.push({ role: 'tool', tool_call_id: tc.id, content });
     }
@@ -375,7 +384,7 @@ export async function deepSeekWithTools(
   if (opts.throwOnLength && choice?.finish_reason === 'length') {
     throw new Error('The AI response was too long and got cut off. Try asking for a smaller piece.');
   }
-  return { content: assembledContent || choice?.message?.content || '', usage: total };
+  return { content: assembledContent || choice?.message?.content || '', usage: total, tool_results: toolResults };
 }
 
 export function parseJsonContent(text: string): any {
