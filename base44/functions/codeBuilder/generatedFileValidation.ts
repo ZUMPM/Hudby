@@ -29,9 +29,12 @@ export function validateGeneratedFile(
         "Generated output contains an unfinished model transport marker.",
     };
   }
+  const isNodeConfig = /\.config\.js$/i.test(filePath) ||
+    /\/(?:\.eslintrc|\.babelrc)\.js$/i.test(filePath) ||
+    /^(?:\.eslintrc|\.babelrc)\.js$/i.test(filePath);
   if (
     packageType === "module" &&
-    /\.js$/i.test(filePath) &&
+    isNodeConfig &&
     /\bmodule\.exports\b|\bexports\s*\./.test(source)
   ) {
     return {
