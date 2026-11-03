@@ -248,7 +248,10 @@ Deno.serve(async (req: Request) => {
     if (action === "list_files") {
       const headSha = await branchHead(token, repo, branch);
       if (!headSha) return json({ error: "Could not read the GitHub branch head." }, 502);
-      const tree = await githubRequest(token, "/repos/" + repo + "/git/trees/" + headSha + "?recursive=1");
+      const commitAtHead = await githubRequest(token, "/repos/" + repo + "/git/commits/" + headSha);
+      const treeSha = String(commitAtHead?.tree?.sha || "");
+      if (!treeSha) return json({ error: "Could not read the current GitHub tree." }, 502);
+      const tree = await githubRequest(token, "/repos/" + repo + "/git/trees/" + treeSha + "?recursive=1");
       const files = (tree.tree || [])
         .filter((entry: any) => entry.type === "blob" && safePath(entry.path))
         .slice(0, 1500)

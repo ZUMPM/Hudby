@@ -138,7 +138,9 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
     const currentIdx = steps.findIndex(s => s.key === status);
 
     return (
-      <div className="flex h-full flex-col items-center justify-center px-8">
+      <div className="flex h-full flex-col">
+        {project?.repo_full_name && <div className="hudby-border border-b px-4 py-2"><WorkspaceTabs activeTab="preview" onChange={setWorkspaceTab} project={project} /></div>}
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -216,6 +218,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
             })}
           </div>
         </motion.div>
+        </div>
       </div>
     );
   }
