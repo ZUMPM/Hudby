@@ -5623,7 +5623,8 @@ function backoffDelay(attempt, retryAfterMs) {
   return Math.floor(base * (0.5 + Math.random() * 0.5));
 }
 async function deepseekRequest(payload, opts = {}) {
-  const budgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
+  const requestedBudgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
+  const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44;
   const userId = typeof opts === "number" ? void 0 : opts.userId;
   const run = async () => {
@@ -5726,7 +5727,12 @@ async function callDeepSeek(prompt, opts = {}) {
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
+  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || 1e5));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
+    const remainingBudgetMs = generationDeadline - Date.now();
+    if (remainingBudgetMs < 5e3) {
+      throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished file.");
+    }
     const r = await deepseekRequest({
       model,
       messages,
@@ -5734,7 +5740,7 @@ async function callDeepSeek(prompt, opts = {}) {
       max_tokens: opts.maxTokens || 16384,
       thinking: { type: "disabled" },
       ...opts.json ? { response_format: { type: "json_object" } } : {}
-    }, { budgetMs: 24e4, base44: opts.base44, userId: opts.userId });
+    }, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI service ${r.status || "network"} error)`);
     const data = r.data;
     choice = data.choices?.[0];
@@ -6800,8 +6806,13 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   let assembledContent = "";
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
+  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || 1e5));
   for (let depth = 0; depth < 16; depth++) {
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: 24e4, base44, userId });
+    const remainingBudgetMs = generationDeadline - Date.now();
+    if (remainingBudgetMs < 5e3) {
+      throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.");
+    }
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || "network"} error)`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
@@ -7525,7 +7536,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     }
   }
   const pending = contentTargets.filter((target) => !generatedByPath.has(target.path));
-  const limit = Math.max(1, Math.min(2, Number(fileLimit) || 1));
+  const limit = 1;
   const batch = pending.slice(0, limit);
   const allPaths = [.../* @__PURE__ */ new Set([...(project.files || []).map((file) => file.path), ...targets.map((target) => target.path)])];
   const generatedNow = [];
