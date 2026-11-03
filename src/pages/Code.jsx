@@ -349,8 +349,13 @@ export default function Code() {
       if (result?.message) addMessage("assistant", result.message);
       return result || { status: "failed", message: "The integration setup returned no result." };
     } catch (error) {
-      const message = error?.message || "Hudby couldn't provision this integration. Please retry.";
-      const status = error?.code === "connector_permission_denied" ? "needs_input" : "failed";
+      const rawMessage = error?.message || "Hudby couldn't provision this integration. Please retry.";
+      const canContinue = ["builder_continue", "output_limit", "timeout"].includes(error?.code) ||
+        /timed? out|request timeout|output limit|truncated/i.test(rawMessage);
+      const status = error?.code === "connector_permission_denied" || canContinue ? "needs_input" : "failed";
+      const message = canContinue
+        ? "Integration setup is still being completed. Click Continue setup; I will check for an existing resource before retrying so it won't create a duplicate."
+        : rawMessage;
       const failedConfig = {
         ...pendingConfig,
         [connection.id]: {
