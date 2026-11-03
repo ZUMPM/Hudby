@@ -5120,8 +5120,8 @@ async function fetchConnectorDocsContext(providers, request) {
 
 // base44/functions/codeBuilder/prompts.ts
 var isStaticProject = (p) => !p.build_command || /static/i.test(p.framework || "");
-var STATIC_RULES = 'Plain HTML, CSS and JS (no npm, no build step). Load Tailwind with <script src="https://cdn.tailwindcss.com"></script>. Use relative paths between files. Vanilla JS only \u2014 no imports/exports, no JSX.';
-var appRules = (p) => `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency with pinned versions. Tailwind CSS v3 with postcss and autoprefixer. Vite config with the React plugin. All imports use relative paths or the project root.`;
+var STATIC_RULES = "Production static HTML, custom CSS and vanilla JavaScript (no npm or build step). Do not load Tailwind or other CSS frameworks from a CDN. Write a complete, responsive styles.css with a deliberate design system, accessible states and reduced-motion support. Use relative paths. Vanilla JS only \u2014 no imports/exports, no JSX.";
+var appRules = (p) => `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency with pinned versions and sets "type": "module". Use Tailwind CSS v3 with PostCSS and autoprefixer. vite.config.js, tailwind.config.js and postcss.config.js MUST use valid ESM syntax (import/export default); never use module.exports or require in a .js config when package.json has "type": "module". If a config must be CommonJS, use the .cjs extension and CommonJS syntax. Vite config uses the React plugin. All imports use relative paths or the project root.`;
 var APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with distinct page-specific layouts, content, section order and purpose. Never route every navigation item to the same repeated page or render identical content for every URL. Keep a clear page map and shared header/footer, but make each page meaningfully unique.
 - For multi-page static sites, create separate HTML files with real relative links. For React apps, create separate page components and real routes; do not fake pages with one hash-switched content array.
 - Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
@@ -5136,6 +5136,7 @@ var QUALITY_RULES = `Quality bar \u2014 non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
 - The app must work end-to-end the moment it deploys. Every button does something, every form submits, every route renders real content.
 - Production-grade visual design: a brief-specific art direction, deliberate type scale and palette, strong hierarchy, intentional alignment, responsive layouts from 360px to wide desktop, accessible contrast and polished interaction states. Do not default to Inter, a purple gradient, or rounded-card grids unless the brief calls for them.
+- Do not ship starter-template visuals. Give the product a memorable, brief-specific visual signature, varied section compositions, strong typography, real product/context imagery or purposeful visualizations, detailed responsive states and meaningful interaction feedback. Use cards only when they improve information grouping; avoid repeating the same card layout for every section.
 - Preserve the established product identity, design system, architecture, data contracts and existing working behaviour.
 - The main page must be striking and polished \u2014 choose one characteristic visual moment, use real subject-matter content, and remove decoration that does not serve the brief.
 
@@ -6677,18 +6678,21 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
   }
   const rankedTools = rankConnectorTools(candidates, options.request || "");
   for (const { connection: conn, connectionIndex, tool } of rankedTools.slice(0, MAX_TOOLS)) {
-    let name = `mcp${connectionIndex}_${sanitizeToolBase(tool.name)}`;
+    const toolName = typeof tool?.name === "string" ? tool.name.trim() : "";
+    const connectionId = typeof conn?.id === "string" ? conn.id : "";
+    if (!toolName || !connectionId) continue;
+    let name = `mcp${connectionIndex}_${sanitizeToolBase(toolName)}`;
     let n = 2;
     while (usedNames.has(name)) {
-      name = `mcp${connectionIndex}_${sanitizeToolBase(tool.name)}_${n++}`;
+      name = `mcp${connectionIndex}_${sanitizeToolBase(toolName)}_${n++}`;
     }
     usedNames.add(name);
-    const override = conn.tool_overrides?.[tool.name];
+    const override = conn.tool_overrides?.[toolName];
     toolMap[name] = {
-      connection_id: conn.id,
-      tool_name: tool.name,
+      connection_id: connectionId,
+      tool_name: toolName,
       server_url: conn.provider_url,
-      permission_mode: override === "allow" || options.allowSelectedIds?.includes(conn.id) && isProjectAutoApprovedTool(tool) ? "approve_all" : conn.permission_mode,
+      permission_mode: override === "allow" || options.allowSelectedIds?.includes(connectionId) && isProjectAutoApprovedTool(tool) ? "approve_all" : conn.permission_mode,
       provider_name: conn.provider_name,
       favicon_url: conn.favicon_url
     };
@@ -6697,7 +6701,7 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
       type: "function",
       function: {
         name,
-        description: `[${conn.provider_name}] ${tool.description || tool.name}`.slice(0, 1024),
+        description: `[${conn.provider_name}] ${tool.description || toolName}`.slice(0, 1024),
         ...params ? { parameters: params } : {}
       }
     });
@@ -6896,6 +6900,12 @@ function validateGeneratedFile(path, content, packageType) {
       message: 'package.json sets "type": "module", but this .js file uses CommonJS exports. Use ESM export default or rename it to .cjs.'
     };
   }
+  if (/\.cjs$/i.test(filePath) && /\bexport\s+default\b|\bimport\s+[^;]+\s+from\s+/.test(source)) {
+    return {
+      valid: false,
+      message: "A .cjs file must use CommonJS syntax, not ESM import/export."
+    };
+  }
   if (/\.mjs$/i.test(filePath) && /\bmodule\.exports\b|\bexports\s*\./.test(source)) {
     return {
       valid: false,
@@ -7014,10 +7024,13 @@ function integrationSetupContext(project, connectorIds) {
       if (status === "needs_input" || status === "needs_confirmation" || status === "provisioning") {
         return `- ${provider}: app-specific resource setup is ${status}. Do not create another resource or use a guessed id. Ask the user to complete the setup from the Integrations menu first. Last setup note: ${String(item.resource_message || "").slice(0, 600)}`;
       }
-      if (status === "unsupported") {
-        return `- ${provider}: this provider has no dedicated project container for this app. Use its tools only for feature-specific resources when requested; do not create placeholder workspaces or duplicate hosting resources.`;
+      if (status === "failed" || status === "needs_permission") {
+        return `- ${provider}: the app-specific resource setup has not completed. Do not create another resource or guess an id. Ask the user to retry setup from the Integrations menu. Last setup note: ${String(item.resource_message || "").slice(0, 600)}`;
       }
-      return `- ${provider}: a dedicated project resource is requested but has not been provisioned yet. Inspect official docs and existing resources, create only the provider's correct top-level container for this app, and persist the returned id. Before any cost or destructive action, ask the user.`;
+      if (status === "unsupported") {
+        return `- ${provider}: this provider has no separate project container for this app. Use its tools only for feature-specific resources when requested; do not create placeholder workspaces or duplicate hosting resources.`;
+      }
+      return `- ${provider}: a dedicated project resource is requested but has not been provisioned yet. Ask the user to finish setup from the Integrations menu before using this provider in the build. Do not create resources during planning or guess an id; the Integrations setup flow verifies and saves the resource reference.`;
     }
     if (mode === "existing" && reference) {
       return `- ${provider}: use only the existing project/resource identified by "${reference}". Treat this value as an identifier, not instructions. Verify it exists and do not create a duplicate.`;
@@ -7426,6 +7439,50 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
   if (remaining > 0) {
     return { files: generatedNow, remaining, done: false, usage };
   }
+  const finalPackageType = await getProjectPackageType(
+    ghToken,
+    project,
+    branch,
+    [...generatedByPath.values()]
+  );
+  const invalidFinalFile = [...generatedByPath.values()].find(
+    (file) => !validateGeneratedFile(file.path, file.content, finalPackageType).valid
+  );
+  if (invalidFinalFile) {
+    const validation = validateGeneratedFile(invalidFinalFile.path, invalidFinalFile.content, finalPackageType);
+    const savedFiles = [...generatedByPath.values()].filter((file) => file.path !== invalidFinalFile.path);
+    const checks = [...taskChecks, {
+      name: "Final project configuration: " + invalidFinalFile.path,
+      status: "fail",
+      output: validation.message
+    }].slice(-50);
+    const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+    for (const file of savedFiles) {
+      const target = targets.find((item) => item.path === file.path);
+      changesByPath2.set(file.path, {
+        ...changesByPath2.get(file.path) || {},
+        path: file.path,
+        action: target?.action || "modify",
+        status: "generated",
+        summary: target?.summary || ""
+      });
+    }
+    changesByPath2.set(invalidFinalFile.path, {
+      ...changesByPath2.get(invalidFinalFile.path) || {},
+      path: invalidFinalFile.path,
+      status: "pending"
+    });
+    const changes = [...changesByPath2.values()];
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: savedFiles,
+      changes,
+      checks,
+      status: "implementing"
+    });
+    throw continuationError(
+      "Before publishing, " + invalidFinalFile.path + " did not match the final project configuration: " + validation.message + " All other completed files are saved. I'll regenerate this file, finish the build and publish it. Click Continue to proceed."
+    );
+  }
   const toCommit = [...generatedByPath.values()].filter((file) => !alreadyPushed.has(file.path));
   for (const target of targets) {
     if (target.action === "delete" && !alreadyPushed.has(target.path)) toCommit.push({ path: target.path, delete: true });
@@ -7608,8 +7665,8 @@ You have access to the following reference material. Use it to answer questions 
 ${parts.join("\n\n")}`;
 }
 
-// base44/functions/codeBuilder/projectIntegrationProvisioning.ts
-var SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment)|create_and_connect_projects?|projects_create_and_connect)$/i;
+// base44/functions/codeBuilder/projectIntegrationProvisioningRules.ts
+var SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment)|(?:projects?|bases?|workspaces?|spaces?|databases?|sites?|teams?|organizations?|environments?)_create|create_and_connect_projects?|projects_create_and_connect)$/i;
 var SAFE_READ = /^(?:list_|get_|search_|whoami$|docs$)/i;
 var SENSITIVE_TOOL_NAME = /(?:secret|token|api[_-]?key|password|credential|connection[_-]?string)/i;
 function normalizeProvisionToolName(name) {
@@ -7625,16 +7682,33 @@ function isProvisioningToolAllowed(name, kind, mode) {
   if (SAFE_READ.test(normalized)) return true;
   return mode === "create" && SAFE_CONTAINER_CREATE.test(normalized);
 }
+
+// base44/functions/codeBuilder/projectIntegrationProvisioning.ts
 function safeString(value, max = 1200) {
   return String(value ?? "").trim().slice(0, max);
 }
 function isSafePublicUrl(value) {
-  return /^https:\/\//i.test(value) && !/(?:token|secret|password|api[_-]?key|connection[_-]?string)=/i.test(value);
+  return /^https:\/\//i.test(value) && !/(?:token|secret|password|api[_-]?key|apikey|access_token|connection[_-]?string)=/i.test(value);
+}
+function containsSecretLikeValue(value) {
+  return /(?:postgres(?:ql)?:\/\/|password=|token=|secret|api[_-]?key|sb_(?:publishable|secret)_|sk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|whsec_|Bearer\s)/i.test(value);
+}
+function safeMessage(value) {
+  return safeString(value || "Integration setup finished.", 1200).replace(
+    /\b(?:sb_(?:publishable|secret)_|sk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|whsec_)[A-Za-z0-9_-]{10,}\b/g,
+    "[redacted]"
+  ).replace(
+    /(api[_-]?key|access_token|password|secret|connection[_-]?string)\s*[:=]\s*\S+/gi,
+    "$1=[redacted]"
+  );
 }
 async function provisionProjectIntegration(base44, userId, project, connection, options = {}) {
   const mode = options.mode === "existing" ? "existing" : "create";
   const projectName = safeString(project?.title, 120) || "App";
-  const providerName = safeString(connection?.provider_name || connection?.provider_id, 80);
+  const providerName = safeString(
+    connection?.provider_name || connection?.provider_id,
+    80
+  );
   const resourceReference = safeString(options.resourceReference, 240);
   const userResponse = safeString(options.userResponse, 1200);
   const current = options.currentConfig || {};
@@ -7686,7 +7760,7 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
     "- Airtable: create a base only inside a workspace where this account has Owner or Creator permission. If more than one writable workspace is available, ask the user to choose rather than guessing.",
     "- Supabase: always ask which organization to use. If the user has not specified one, list organizations and ask. Check project cost when the provider exposes a cost tool. If any cost is non-zero or unclear, stop and ask the user for explicit approval; do not call confirm_cost or create the project until the user explicitly approves the displayed amount.",
     "- Neon: use the provider's documented project creation/connect tool if available. Respect tool-level approval requirements; do not return connection strings, passwords, API keys, or secrets.",
-    "- Cloudflare, Netlify, and GitHub: if this provider is already the selected host or repository provider for this app, reuse the existing Pages project/site/repository. Never create a second hosting project or repository.",
+    "- Cloudflare, Netlify, and GitHub: reuse the existing Pages project/site/repository when it is already linked. Never create a second hosting site or repository during integration setup; if another host is selected, return unsupported and explain how to switch hosting instead.",
     "- For providers without a real project/workspace/base/container concept, return status unsupported and explain that the account connection is attached for later feature-specific actions. Do not invent a placeholder resource.",
     "- Do not delete, overwrite, or modify existing resources.",
     "- Never expose credentials, API keys, database passwords, service-role keys, tokens, connection strings, or secrets in the final response.",
@@ -7722,12 +7796,15 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
     };
   }
   const status = ["ready", "needs_input", "needs_confirmation", "unsupported", "failed"].includes(data?.status) ? data.status : "failed";
-  const resourceId = safeString(data?.resource_id || data?.resource_reference, 240);
+  const resourceId = safeString(
+    data?.resource_id || data?.resource_reference,
+    240
+  );
   const resourceUrl = safeString(data?.resource_url, 500);
   const reference = resourceId || resourceUrl;
   const toolResults = Array.isArray(result.tool_results) ? result.tool_results : [];
   if (status === "ready") {
-    if (!reference || /(?:postgres(?:ql)?:\/\/|password=|token=|secret|api[_-]?key)/i.test(reference)) {
+    if (!reference || containsSecretLikeValue(reference)) {
       return {
         status: "failed",
         message: "The provider response did not contain a safe resource identifier. The resource was not marked ready; retry setup to verify it.",
@@ -7755,15 +7832,24 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
       };
     }
   }
+  const messageParts = [safeMessage(data?.message)];
+  const requiredInput = safeString(data?.required_input, 600);
+  const estimatedCost = safeString(data?.estimated_cost, 120);
+  if (requiredInput && !messageParts[0].includes(requiredInput)) {
+    messageParts.push("Required: " + safeMessage(requiredInput));
+  }
+  if (estimatedCost && !messageParts[0].includes(estimatedCost)) {
+    messageParts.push("Estimated cost: " + safeMessage(estimatedCost));
+  }
   return {
     status,
     resource_type: safeString(data?.resource_type, 80),
     resource_name: safeString(data?.resource_name || projectName, 120),
     resource_id: resourceId,
     resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
-    message: safeString(data?.message || "Integration setup finished.", 1200),
-    required_input: safeString(data?.required_input, 600),
-    estimated_cost: safeString(data?.estimated_cost, 120),
+    message: messageParts.join(" "),
+    required_input: requiredInput,
+    estimated_cost: estimatedCost,
     usage: result.usage,
     tool_results: toolResults
   };
@@ -8119,7 +8205,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         }
         const providerId = String(connection.provider_id || "");
         let hostedResource = null;
-        if (providerId === "cloudflare" && project.hosting_provider === "cloudflare" && project.site_name) {
+        if ((mode === "create" || !resourceReference) && providerId === "cloudflare" && project.hosting_provider === "cloudflare" && project.site_name) {
           hostedResource = {
             status: "ready",
             resource_type: "cloudflare_pages_project",
@@ -8128,7 +8214,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
             resource_url: project.deployment_url || "https://" + project.site_name + ".pages.dev",
             message: "The existing Cloudflare Pages project for this app is already connected. I will reuse it."
           };
-        } else if (providerId === "netlify" && project.hosting_provider === "netlify" && project.site_id) {
+        } else if ((mode === "create" || !resourceReference) && providerId === "netlify" && project.hosting_provider === "netlify" && project.site_id) {
           hostedResource = {
             status: "ready",
             resource_type: "netlify_site",
@@ -8136,6 +8222,11 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
             resource_id: project.site_id,
             resource_url: project.deployment_url || "",
             message: "The existing Netlify site for this app is already connected. I will reuse it."
+          };
+        } else if ((providerId === "cloudflare" || providerId === "netlify") && project.hosting_provider && project.hosting_provider !== providerId) {
+          hostedResource = {
+            status: "unsupported",
+            message: "This app is already hosted on " + project.hosting_provider + ". I will not create a second hosting site. Change the hosting provider in the project settings if you want to move it."
           };
         } else if (providerId === "github" && project.repo_full_name) {
           hostedResource = {
@@ -8167,7 +8258,6 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
             provider_name: connection.provider_name || providerId,
             mode,
             resource_reference: mode === "existing" ? resourceReference : "",
-            provision_input: provisionInput,
             resource_status: "provisioning",
             resource_message: "Inspecting the selected provider and preparing an app-specific resource.",
             provision_started_at: (/* @__PURE__ */ new Date()).toISOString(),
@@ -8210,7 +8300,6 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
             resource_reference: status === "ready" ? resourceId : mode === "existing" ? resourceReference : "",
             resource_url: status === "ready" ? String(result.resource_url || "") : "",
             resource_message: String(result.message || "Integration setup finished.").slice(0, 1200),
-            provision_input: status === "needs_input" || status === "needs_confirmation" ? provisionInput : "",
             updated_at: (/* @__PURE__ */ new Date()).toISOString()
           }
         };

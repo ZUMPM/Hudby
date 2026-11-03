@@ -5,23 +5,40 @@ import {
 import { isProjectAutoApprovedTool } from "../../shared/connectorPermissions.ts";
 
 Deno.test("provisioning normalizes camel-case provider tool names", () => {
-  if (normalizeProvisionToolName("projects.createAndConnect") !== "projects_create_and_connect") {
+  if (
+    normalizeProvisionToolName("projects.createAndConnect") !==
+      "projects_create_and_connect"
+  ) {
     throw new Error("Provider tool names should normalize consistently.");
   }
 });
 
 Deno.test("provisioning exposes only safe container creation tools", () => {
   if (!isProvisioningToolAllowed("create_base", undefined, "create")) {
-    throw new Error("Airtable base creation should be available in create mode.");
+    throw new Error(
+      "Airtable base creation should be available in create mode.",
+    );
   }
   if (!isProvisioningToolAllowed("create_project", undefined, "create")) {
-    throw new Error("Database project creation should be available in create mode.");
+    throw new Error(
+      "Database project creation should be available in create mode.",
+    );
   }
-  if (!isProvisioningToolAllowed("create_and_connect_projects", undefined, "create")) {
-    throw new Error("Neon project creation should be available for explicit approval.");
+  if (
+    !isProvisioningToolAllowed(
+      "create_and_connect_projects",
+      undefined,
+      "create",
+    )
+  ) {
+    throw new Error(
+      "Neon project creation should be available for explicit approval.",
+    );
   }
   if (!isProvisioningToolAllowed("projects.create", undefined, "create")) {
-    throw new Error("Provider-style projects.create tools should be available.");
+    throw new Error(
+      "Provider-style projects.create tools should be available.",
+    );
   }
   if (isProvisioningToolAllowed("create_project", undefined, "existing")) {
     throw new Error("Existing mode must never expose create tools.");
@@ -30,7 +47,9 @@ Deno.test("provisioning exposes only safe container creation tools", () => {
     throw new Error("Provisioning must not create unrelated business objects.");
   }
   if (isProvisioningToolAllowed("execute", undefined, "create")) {
-    throw new Error("Generic execution tools must not be exposed to provisioning.");
+    throw new Error(
+      "Generic execution tools must not be exposed to provisioning.",
+    );
   }
 });
 
@@ -41,8 +60,16 @@ Deno.test("provisioning excludes credential tools but allows provider docs", () 
   if (isProvisioningToolAllowed("get_connection_string", undefined, "create")) {
     throw new Error("Connection strings must not be exposed to provisioning.");
   }
-  if (!isProvisioningToolAllowed("hudby_read_connector_docs", "documentation", "existing")) {
-    throw new Error("The selected provider's official docs reader should remain available.");
+  if (
+    !isProvisioningToolAllowed(
+      "hudby_read_connector_docs",
+      "documentation",
+      "existing",
+    )
+  ) {
+    throw new Error(
+      "The selected provider's official docs reader should remain available.",
+    );
   }
 });
 
@@ -50,13 +77,19 @@ Deno.test("financial confirmations and provider-required approvals stay gated", 
   if (isProjectAutoApprovedTool({ name: "confirm_cost" })) {
     throw new Error("Cost confirmation must never be auto-approved.");
   }
-  if (isProjectAutoApprovedTool({
-    name: "create_and_connect_projects",
-    annotations: { "neon/requiresApproval": true },
-  })) {
-    throw new Error("Neon tools marked as requiring approval must trigger the permission flow.");
+  if (
+    isProjectAutoApprovedTool({
+      name: "create_and_connect_projects",
+      annotations: { "neon/requiresApproval": true },
+    })
+  ) {
+    throw new Error(
+      "Neon tools marked as requiring approval must trigger the permission flow.",
+    );
   }
   if (!isProjectAutoApprovedTool({ name: "create_base" })) {
-    throw new Error("A user-selected Airtable base creation action should be project-approved.");
+    throw new Error(
+      "A user-selected Airtable base creation action should be project-approved.",
+    );
   }
 });
