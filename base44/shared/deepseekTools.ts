@@ -164,14 +164,16 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   // useful actions from each selected service survive the limit.
   const rankedTools = rankConnectorTools(candidates, options.request || '');
   for (const { connection: conn, connectionIndex, tool } of rankedTools.slice(0, MAX_TOOLS)) {
-    let name = `mcp${connectionIndex}_${sanitizeToolBase(tool.name)}`;
+    const toolName = typeof tool?.name === 'string' ? tool.name.trim() : '';
+    if (!toolName) continue;
+    let name = `mcp${connectionIndex}_${sanitizeToolBase(toolName)}`;
     let n = 2;
-    while (usedNames.has(name)) { name = `mcp${connectionIndex}_${sanitizeToolBase(tool.name)}_${n++}`; }
+    while (usedNames.has(name)) { name = `mcp${connectionIndex}_${sanitizeToolBase(toolName)}_${n++}`; }
     usedNames.add(name);
-    const override = conn.tool_overrides?.[tool.name];
+    const override = conn.tool_overrides?.[toolName];
     toolMap[name] = {
       connection_id: conn.id,
-      tool_name: tool.name,
+      tool_name: toolName,
       server_url: conn.provider_url,
       permission_mode: override === 'allow' || (options.allowSelectedIds?.includes(conn.id) && isProjectAutoApprovedTool(tool)) ? 'approve_all' : conn.permission_mode,
       provider_name: conn.provider_name,
@@ -182,7 +184,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
       type: 'function',
       function: {
         name,
-        description: `[${conn.provider_name}] ${tool.description || tool.name}`.slice(0, 1024),
+        description: `[${conn.provider_name}] ${tool.description || toolName}`.slice(0, 1024),
         ...(params ? { parameters: params } : {}),
       },
     });
