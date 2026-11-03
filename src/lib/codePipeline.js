@@ -152,7 +152,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
 
   // A failed hosting build gets one bounded, automatic AI repair attempt.
   // Existing repair tasks do not get an unbounded retry loop when resumed.
-  const repairBudget = Number(task.repair_attempts || 0) >= 1 ? 0 : 1;
+  const repairBudget = Number(task.repair_attempts || 0) >= 1 ? 0 : 2;
   const providerName = project.hosting_provider === "cloudflare" ? "Cloudflare" : "Netlify";
 
   for (let attempt = 0; attempt <= repairBudget; attempt++) {
@@ -225,9 +225,26 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       return null;
     }
 
-    if (attempt >= repairBudget) throw new Error(failureMessage);
+    if (attempt >= repairBudget) {
+      let finalLogs = "";
+      try {
+        const result = await codeBuilder("deploy_logs", { project_id: projectId });
+        finalLogs = String(result.logs || "")
+          .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]")
+          .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+          .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .slice(-14)
+          .join("\n")
+          .slice(-1800);
+      } catch {
+        // Keep the provider's status message when its log endpoint is unavailable.
+      }
+      throw new Error(failureMessage + (finalLogs ? "\n\nLatest build output:\n" + finalLogs : ""));
+    }
 
-    log("progress", `${providerName} reported a build error. I'm reading the logs and attempting one automatic repair...`, "repair");
+    log("progress", `${providerName} reported a build error. I'm reading the logs and attempting an automatic repair...`, "repair");
     let rawLogs = "";
     try {
       const result = await codeBuilder("deploy_logs", { project_id: projectId });
