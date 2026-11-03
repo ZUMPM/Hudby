@@ -19,6 +19,8 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 
   const url = previewUrl || project?.deployment_url;
   const status = project?.status || "idle";
+  const showingPreviousDeployment = Boolean(url) && (status === "error" || deployStatus === "failed");
+  const creditBlocked = /need credits|insufficient credits|add credits/i.test(String(project?.error_message || ""));
 
   useEffect(() => {
     if (url) {
@@ -134,7 +136,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
   }
 
   // Error state — shows the failure, lets the user view build logs, and continue with AI fix
-  if (status === "error" || deployStatus === "failed") {
+  if ((status === "error" || deployStatus === "failed") && !url) {
     return <DeployErrorView project={project} onContinueWithLogs={onContinueWithLogs} busy={busy} t={t} />;
   }
 
@@ -148,9 +150,9 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
             animate={{ opacity: [1, 0.5, 1] }}
             transition={{ duration: 2, repeat: Infinity }}
             className="h-2 w-2 rounded-full"
-            style={{ background: "rgb(var(--hudby-success-rgb))" }}
+            style={{ background: showingPreviousDeployment ? "rgb(var(--hudby-warning-rgb))" : "rgb(var(--hudby-success-rgb))" }}
           />
-          <span className="text-[12px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("code.live")}</span>
+          <span className="text-[12px] font-medium" style={{ color: showingPreviousDeployment ? "rgb(var(--hudby-warning-rgb))" : "rgb(var(--hudby-success-rgb))" }}>{showingPreviousDeployment ? (deployStatus === "failed" ? "Previous version live" : "Live · update paused") : t("code.live")}</span>
         </div>
         {url && (
           <a
@@ -185,6 +187,28 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           )}
         </div>
       </div>
+
+      {showingPreviousDeployment && (
+        <div className="hudby-border flex items-center justify-between gap-3 border-b px-4 py-2.5" style={{ background: "rgba(var(--hudby-warning-rgb),0.06)" }}>
+          <div className="min-w-0">
+            <p className="hudby-text text-[12px] font-medium">
+              {deployStatus === "failed" ? "Latest update failed — showing your previous live version." : "Your existing live site is preserved."}
+            </p>
+            <p className="hudby-muted mt-0.5 truncate text-[11px]">
+              {creditBlocked ? "Add Hudby Credits to continue building." : project?.error_message || "The latest update did not complete."}
+            </p>
+          </div>
+          {deployStatus === "failed" && !creditBlocked && onContinueWithLogs && (
+            <button
+              onClick={() => onContinueWithLogs()}
+              disabled={busy}
+              className="hudby-glass-btn inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[12px] disabled:opacity-50"
+            >
+              <Wand2 size={13} /> Continue & Fix
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Preview area */}
       <div className="relative flex-1 overflow-hidden bg-white">

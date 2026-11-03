@@ -8,7 +8,7 @@ import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
 import CodeModeSwitcher from "@/components/code/CodeModeSwitcher";
 import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
-import { codeBuilder, codeBuilderWithPermission, orchestrate } from "@/lib/codePipeline";
+import { codeBuilder, codeBuilderWithPermission, orchestrate, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSuggestedConnections from "@/components/code/CodeSuggestedConnections";
@@ -512,7 +512,7 @@ export default function Code() {
           logText = res.logs || "";
         } catch { logText = ""; }
       }
-      const logSummary = String(logText || "").slice(0, 4000);
+      const logSummary = sanitizeBuildLogs(logText, 9000);
       const message = logSummary
         ? `The deployment failed. Here are the build logs:\n\n${logSummary}\n\nFix the build errors and redeploy.`
         : `The previous build failed${activeProject.error_message ? ` with: ${activeProject.error_message}` : ""}. Inspect the repository, find the bug, fix it, and redeploy.`;
@@ -770,8 +770,9 @@ export default function Code() {
             connections={connections}
             selectedHosting={selectedHosting}
             permissionRequest={permissionRequest}
-            onApprovePermission={() => resolvePermission(true)}
-            onDenyPermission={() => resolvePermission(false)}
+            onApprovePermission={() => resolvePermission("approve")}
+            onDenyPermission={() => resolvePermission("deny")}
+            onAlwaysAllowPermission={() => resolvePermission("always_allow")}
             onContinue={handleContinue}
             onRetry={handleContinueWithLogs}
           />

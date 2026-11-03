@@ -54,6 +54,16 @@ export async function codeBuilderWithPermission(action, payload = {}, onPermissi
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export function sanitizeBuildLogs(value, maxLength = 9000) {
+  const limit = Math.max(1, Math.min(20000, Math.floor(Number(maxLength) || 9000)));
+  return String(value || "")
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi, "[REDACTED_PRIVATE_KEY]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]")
+    .replace(/((?:api[_-]?key|secret|token|password|authorization|client[_-]?secret|access[_-]?key)\s*[:=]\s*)["']?[^\s"',;]+/gi, "$1[REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
+    .slice(-limit);
+}
+
 function mergeConnectorIds(...values) {
   const ids = [];
   for (const value of values) {
@@ -229,10 +239,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       let finalLogs = "";
       try {
         const result = await codeBuilder("deploy_logs", { project_id: projectId });
-        finalLogs = String(result.logs || "")
-          .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]")
-          .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
-          .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
+        finalLogs = sanitizeBuildLogs(result.logs, 9000)
           .split(/\r?\n/)
           .filter(Boolean)
           .slice(-14)
@@ -253,11 +260,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       rawLogs = `Could not retrieve provider logs: ${error?.message || "unknown error"}`;
     }
     // Redact common credential formats before build output is sent to the AI.
-    const safeLogs = rawLogs
-      .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]")
-      .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
-      .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
-      .slice(-9000);
+    const safeLogs = sanitizeBuildLogs(rawLogs, 9000);
     const repairMessage = `The previous deployment failed. Diagnose the real build failure and make the smallest safe fix. Preserve the existing app, database schema, integrations, design system and working behaviour. Do not remove functionality to make the build pass.
 
 Deployment error: ${failureMessage}
