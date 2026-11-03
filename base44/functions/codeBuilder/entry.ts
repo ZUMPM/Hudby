@@ -13,6 +13,7 @@ import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { toInternalModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 import { getProviderById } from '../../shared/connectorCatalog.ts';
+import { provisionProjectIntegration } from './projectIntegrationProvisioning.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
 // Returns '' when no bot is selected, so the flow stays identical when unused.
@@ -374,6 +375,144 @@ export default async function(req) {
         if (linked.deploy_hook) await addWebhook(ghToken, repo.full_name, linked.deploy_hook);
         await updateProject(project.id, { netlify_linked: true });
         return Response.json({ site_name: site.name, site_url: siteUrl });
+      }
+
+      case 'provision_project_integration': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        const connectionId = String(body.connection_id || '');
+        if (!connectionId) return fail('Select an integration first.');
+        const connectionPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
+          { id: connectionId, user_id: user.id, status: 'connected' }, { limit: 1 }
+        );
+        const connection = connectionPage.items?.[0];
+        if (!connection) return fail('That integration is no longer connected. Refresh the Connectors list and try again.', 404);
+
+        const mode = body.mode === 'existing' ? 'existing' : 'create';
+        const config = project.integration_config && typeof project.integration_config === 'object'
+          ? project.integration_config
+          : {};
+        const current = config[connectionId] || {};
+        const resourceReference = String(body.resource_reference || current.resource_reference || '').trim().slice(0, 240);
+        const provisionInput = String(body.provision_input || '').trim().slice(0, 1200);
+        const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), connectionId])];
+
+        if (mode === 'create' && current.resource_status === 'ready' && current.resource_id) {
+          return Response.json({
+            status: 'ready',
+            message: 'This app already has its dedicated ' + String(current.resource_type || 'resource') + '. I will reuse it and will not create another.',
+            integration_config: config,
+            active_connectors: nextIds,
+          });
+        }
+
+        // Hosting resources are created by the repository → host linking phase.
+        // Reuse those exact resources when the user adds the host as an integration.
+        const providerId = String(connection.provider_id || '');
+        let hostedResource: any = null;
+        if (providerId === 'cloudflare' && project.hosting_provider === 'cloudflare' && project.site_name) {
+          hostedResource = {
+            status: 'ready',
+            resource_type: 'cloudflare_pages_project',
+            resource_name: project.site_name,
+            resource_id: project.site_name,
+            resource_url: project.deployment_url || 'https://' + project.site_name + '.pages.dev',
+            message: 'The existing Cloudflare Pages project for this app is already connected. I will reuse it.',
+          };
+        } else if (providerId === 'netlify' && project.hosting_provider === 'netlify' && project.site_id) {
+          hostedResource = {
+            status: 'ready',
+            resource_type: 'netlify_site',
+            resource_name: project.site_name || project.title,
+            resource_id: project.site_id,
+            resource_url: project.deployment_url || '',
+            message: 'The existing Netlify site for this app is already connected. I will reuse it.',
+          };
+        } else if (providerId === 'github' && project.repo_full_name) {
+          hostedResource = {
+            status: 'ready',
+            resource_type: 'github_repository',
+            resource_name: project.repo_name || project.title,
+            resource_id: project.repo_full_name,
+            resource_url: 'https://github.com/' + project.repo_full_name,
+            message: 'The existing GitHub repository for this app is already connected. I will reuse it.',
+          };
+        }
+
+        let result: any;
+        let usage: any = null;
+        if (hostedResource) {
+          result = hostedResource;
+        } else {
+          const wallet = await getWallet(base44, user.id);
+          if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+          try { await checkRpm(base44, user.id); } catch (e: any) {
+            if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+            throw e;
+          }
+          const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+          const pendingConfig = {
+            ...current,
+            provider_id: providerId,
+            provider_name: connection.provider_name || providerId,
+            mode,
+            resource_reference: mode === 'existing' ? resourceReference : '',
+            provision_input: provisionInput,
+            resource_status: 'provisioning',
+            resource_message: 'Inspecting the selected provider and preparing an app-specific resource.',
+            provision_started_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          await updateProject(project.id, {
+            active_connectors: nextIds,
+            integration_config: { ...config, [connectionId]: pendingConfig },
+          });
+          result = await provisionProjectIntegration(base44, user.id, project, connection, {
+            mode,
+            resourceReference,
+            userResponse: provisionInput,
+            approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+            model: modelKey,
+            currentConfig: current,
+          });
+          usage = result.usage;
+          if (usage && hasTokens(usage)) {
+            try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: 'Provision ' + providerId + ' for ' + project.title }); }
+            catch (e: any) { console.warn('[codeBuilder] integration provisioning charge failed:', e?.message || e); }
+          }
+        }
+
+        const status = ['ready', 'needs_input', 'needs_confirmation', 'unsupported', 'failed'].includes(result?.status)
+          ? result.status
+          : 'failed';
+        const resourceId = status === 'ready' ? String(result.resource_id || '') : '';
+        const finalConfig = {
+          ...config,
+          [connectionId]: {
+            ...current,
+            provider_id: providerId,
+            provider_name: connection.provider_name || providerId,
+            mode,
+            resource_status: status,
+            resource_type: status === 'ready' ? String(result.resource_type || '') : '',
+            resource_name: status === 'ready' ? String(result.resource_name || project.title) : '',
+            resource_id: resourceId,
+            resource_reference: status === 'ready' ? resourceId : (mode === 'existing' ? resourceReference : ''),
+            resource_url: status === 'ready' ? String(result.resource_url || '') : '',
+            resource_message: String(result.message || 'Integration setup finished.').slice(0, 1200),
+            provision_input: status === 'needs_input' || status === 'needs_confirmation' ? provisionInput : '',
+            updated_at: new Date().toISOString(),
+          },
+        };
+        await updateProject(project.id, { active_connectors: nextIds, integration_config: finalConfig });
+        return Response.json({
+          status,
+          message: String(result.message || 'Integration setup finished.').slice(0, 1200),
+          resource_type: result.resource_type || '',
+          resource_name: result.resource_name || '',
+          integration_config: finalConfig,
+          active_connectors: nextIds,
+        });
       }
 
       case 'start_task': {
