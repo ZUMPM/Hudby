@@ -663,7 +663,7 @@ export default async function(req) {
               const detail = line?.message ?? line?.line ?? line?.text ?? line?.content ?? line?.log ?? line?.output;
               if (typeof detail === 'string') return detail;
               try { return JSON.stringify(line); } catch { return String(line); }
-            }).join('\n')
+            }).join(String.fromCharCode(10))
             : typeof logs === 'string' ? logs : JSON.stringify(logs || '');
           return Response.json({ logs: text || 'No logs available.' });
         }
