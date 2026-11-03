@@ -2,7 +2,7 @@ import {
   buildConnectorContext,
   deepSeekWithTools,
   parseJsonContent,
-} from "../../shared/deepSeekTools.ts";
+} from "../../shared/deepseekTools.ts";
 
 const SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment)|(?:projects?|bases?|workspaces?|spaces?|databases?|sites?|teams?|organizations?|environments?)_create|create_and_connect_projects?|projects_create_and_connect)$/i;
 const SAFE_READ = /^(?:list_|get_|search_|whoami$|docs$)/i;
