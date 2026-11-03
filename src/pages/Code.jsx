@@ -324,7 +324,6 @@ export default function Code() {
         provider_name: connection.provider_name || connection.name || config.provider_name || providerId,
         mode: config.mode === "existing" ? "existing" : "create",
         resource_reference: config.mode === "existing" ? String(config.resource_reference || "").trim().slice(0, 240) : "",
-        provision_input: config.mode === "create" ? String(config.provision_input || "").trim().slice(0, 1200) : "",
         updated_at: new Date().toISOString(),
       },
     };
