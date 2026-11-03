@@ -277,29 +277,21 @@ export default function Code() {
 
   const toggleBuilderConnector = async (connection) => {
     const projectId = activeProject?.id;
-    if (!connection?.id) return false;
+    if (!connection?.id || !projectId) return false;
+    const wasEnabled = builderConnectors.has(connection.id);
+    if (!wasEnabled) {
+      // Connector-button additions use the same project provisioning path as the top-bar integration menu.
+      return saveBuilderIntegration(connection, { mode: "create", resource_reference: "", provision_input: "" });
+    }
+
     const previousIds = [...builderConnectors];
     const previousConfig = activeProject?.integration_config || {};
     const next = new Set(builderConnectors);
-    const wasEnabled = next.has(connection.id);
-    if (wasEnabled) next.delete(connection.id);
-    else next.add(connection.id);
-
+    next.delete(connection.id);
     const nextConfig = { ...previousConfig };
-    if (wasEnabled) {
-      delete nextConfig[connection.id];
-    } else if (!nextConfig[connection.id]) {
-      nextConfig[connection.id] = {
-        provider_id: connection.provider_id || connection.id,
-        provider_name: connection.provider_name || connection.name || connection.provider_id || connection.id,
-        mode: "unspecified",
-        resource_reference: "",
-      };
-    }
-
+    delete nextConfig[connection.id];
     const ids = [...next];
     setBuilderConnectors(next);
-    if (!projectId) return true;
     setActiveProject((current) => current?.id === projectId
       ? { ...current, active_connectors: ids, integration_config: nextConfig }
       : current);
@@ -311,7 +303,7 @@ export default function Code() {
       setActiveProject((current) => current?.id === projectId
         ? { ...current, active_connectors: previousIds, integration_config: previousConfig }
         : current);
-      console.warn("[codeBuilder] Could not save project integrations:", error?.message || error);
+      console.warn("[codeBuilder] Could not remove project integration:", error?.message || error);
       return false;
     }
   };
