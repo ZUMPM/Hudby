@@ -38,6 +38,24 @@ Deno.test("engineering knowledge retrieval selects secure smart-contract guidanc
   }
 });
 
+Deno.test("visual design knowledge encourages expressive composition and coordinated motion", () => {
+  const context = getWebKnowledgeContext(
+    "Build a premium animated marketing agency website with bold visuals and modern UI/UX",
+    "React + Vite + Tailwind",
+    4,
+  );
+  for (const phrase of [
+    "multiple complementary moments",
+    "signature hero",
+    "staggered section reveals",
+    "navigation and menu transitions",
+  ]) {
+    if (!context.includes(phrase)) {
+      throw new Error("Visual generation guidance is too restrictive or missing: " + phrase);
+    }
+  }
+});
+
 Deno.test("engineering knowledge retrieval includes reduced-motion and responsive guidance", () => {
   const context = getWebKnowledgeContext(
     "Create a highly animated responsive mobile landing page",
