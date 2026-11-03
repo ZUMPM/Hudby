@@ -47,8 +47,9 @@ ${connectorContext ? `${connectorContext}\n` : ''}${designContext}\n${engineerin
 If this is not a build request (greeting, question, or chat), reply with JSON {"is_build_request": false, "reply": "short friendly answer that asks what to build"}.
 
 Otherwise pick the simplest stack that fully satisfies the request — do not over-engineer:
-- Static site (landing page, portfolio, one-pager, marketing page, simple tool): framework "Static HTML/CSS/JS", build_command "", output_dir "".
-- Interactive app (dashboard, multi-page app, tool with state, CRUD interface): framework "React + Vite + Tailwind", build_command "npm run build", output_dir "dist".
+- Static site (simple informational one-page brochure, lightweight portfolio or content page with no complex interactions or motion): framework "Static HTML/CSS/JS", build_command "", output_dir "".
+- React app (multi-page websites; product, SaaS, agency or marketing websites with rich interactions, animation, custom components, forms, menus or responsive experiences; ecommerce; dashboards; tools with state or data): framework "React + Vite + Tailwind", build_command "npm run build", output_dir "dist".
+When visual composition or interaction is an important part of the brief, prefer React so the project can use reusable components and the curated motion/design ecosystem. Choose static HTML only when the requested experience is genuinely simple and content-led.
 
 Reply with JSON:
 {"is_build_request": true, "project_name": "...", "repo_name": "lowercase-hyphens", "framework": "...", "build_command": "...", "output_dir": "...", "design_direction": {"surface_mode": "persuade|operate|read|experience", "mode_rationale": "...", "palette": [{"name": "...", "hex": "#..."}], "typefaces": [{"family": "...", "role": "..."}], "layout_concept": "...", "hero_treatment": "...", "wireframe": "...", "principles": ["..."]}, "design_review": "Briefly name the generic direction rejected and why this design is specific to the brief.", "files": [{"path": "index.html", "purpose": "what this file does"}], "summary": "One sentence to the user: I'll build..."}

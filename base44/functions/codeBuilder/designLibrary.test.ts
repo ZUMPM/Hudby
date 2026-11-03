@@ -50,6 +50,9 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   if (!appBuilderPrompt.includes('"design_direction"') || !appBuilderPrompt.includes('"design_review"') || !appBuilderPrompt.includes('"surface_mode"')) {
     throw new Error("New App Builder plans must include a visitor mode, distinct art direction and a self-critique.");
   }
+  if (!appBuilderPrompt.includes("simple informational one-page brochure") || !appBuilderPrompt.includes("marketing websites with rich interactions, animation")) {
+    throw new Error("Stack selection must reserve static HTML for simple sites and use React for design-rich interactive websites.");
+  }
   if (codeMode.includes("genuinely separate pages")) {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
   }
