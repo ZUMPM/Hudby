@@ -410,7 +410,7 @@ export default async function(req) {
         // Reuse those exact resources when the user adds the host as an integration.
         const providerId = String(connection.provider_id || '');
         let hostedResource: any = null;
-        if (providerId === 'cloudflare' && project.hosting_provider === 'cloudflare' && project.site_name) {
+        if ((mode === 'create' || !resourceReference) && providerId === 'cloudflare' && project.hosting_provider === 'cloudflare' && project.site_name) {
           hostedResource = {
             status: 'ready',
             resource_type: 'cloudflare_pages_project',
@@ -419,7 +419,7 @@ export default async function(req) {
             resource_url: project.deployment_url || 'https://' + project.site_name + '.pages.dev',
             message: 'The existing Cloudflare Pages project for this app is already connected. I will reuse it.',
           };
-        } else if (providerId === 'netlify' && project.hosting_provider === 'netlify' && project.site_id) {
+        } else if ((mode === 'create' || !resourceReference) && providerId === 'netlify' && project.hosting_provider === 'netlify' && project.site_id) {
           hostedResource = {
             status: 'ready',
             resource_type: 'netlify_site',
@@ -427,6 +427,11 @@ export default async function(req) {
             resource_id: project.site_id,
             resource_url: project.deployment_url || '',
             message: 'The existing Netlify site for this app is already connected. I will reuse it.',
+          };
+        } else if ((providerId === 'cloudflare' || providerId === 'netlify') && project.hosting_provider && project.hosting_provider !== providerId) {
+          hostedResource = {
+            status: 'unsupported',
+            message: 'This app is already hosted on ' + project.hosting_provider + '. I will not create a second hosting site. Change the hosting provider in the project settings if you want to move it.',
           };
         } else if (providerId === 'github' && project.repo_full_name) {
           hostedResource = {
