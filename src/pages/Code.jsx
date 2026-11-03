@@ -268,7 +268,7 @@ export default function Code() {
     const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout"].includes(err?.code) ||
       /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated/i.test(message);
     if (resumable) {
-      const detail = /output limit|response was too long|got cut off|timed? out|truncated|execution limit|worker_resource_limit|\\b546\\b/i.test(message)
+      const detail = /output limit|response was too long|got cut off|timed? out|truncated|execution limit|worker_resource_limit|\b546\b/i.test(message)
         ? "The current generation reached a response or time limit."
         : "The current file needs another pass.";
       addMessage("progress", `${detail} Completed files are saved. I'll continue from the next unfinished step, finish the site, and publish it. Click Continue when you're ready.`, "resume");
