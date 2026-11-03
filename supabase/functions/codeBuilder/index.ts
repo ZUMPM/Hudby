@@ -7536,6 +7536,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     }
   }
   const pending = contentTargets.filter((target) => !generatedByPath.has(target.path));
+  void fileLimit;
   const limit = 1;
   const batch = pending.slice(0, limit);
   const allPaths = [.../* @__PURE__ */ new Set([...(project.files || []).map((file) => file.path), ...targets.map((target) => target.path)])];
