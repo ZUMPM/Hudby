@@ -53,6 +53,10 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   if (!appBuilderPrompt.includes("simple informational one-page brochure") || !appBuilderPrompt.includes("marketing websites with rich interactions, animation")) {
     throw new Error("Stack selection must reserve static HTML for simple sites and use React for design-rich interactive websites.");
   }
+  const premiumOnePager = planPrompt("Build a premium one-page marketing agency website with modern UI/UX and a dark theme.");
+  if (!premiumOnePager.includes("even when it is a single page") || !premiumOnePager.includes("A one-page brief does not automatically mean a static site")) {
+    throw new Error("A premium one-page marketing website must default to React rather than static HTML.");
+  }
   if (codeMode.includes("genuinely separate pages")) {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
   }
