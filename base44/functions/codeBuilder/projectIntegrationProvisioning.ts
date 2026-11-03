@@ -60,7 +60,10 @@ export async function provisionProjectIntegration(
   const resourceReference = "";
   const userResponse = "";
   const current = options.currentConfig || {};
-  const previousResourceId = safeString(current.resource_id || current.resource_reference, 240);
+  const previousResourceId = safeString(
+    current.resource_id || current.resource_reference,
+    240,
+  );
   const previousResourceName = safeString(current.resource_name, 120);
   const previousResourceUrl = safeString(current.resource_url, 500);
 
@@ -71,9 +74,15 @@ export async function provisionProjectIntegration(
     ". " +
     "Previous status: " +
     safeString(current.resource_status || "not_started", 80) + ". " +
-    "Previous verified resource id: " + (previousResourceId && !containsSecretLikeValue(previousResourceId) ? previousResourceId : "none") + ". " +
+    "Previous verified resource id: " +
+    (previousResourceId && !containsSecretLikeValue(previousResourceId)
+      ? previousResourceId
+      : "none") +
+    ". " +
     "Previous resource name: " + previousResourceName + ". " +
-    "Previous resource URL: " + (isSafePublicUrl(previousResourceUrl) ? previousResourceUrl : "none") + ". " +
+    "Previous resource URL: " +
+    (isSafePublicUrl(previousResourceUrl) ? previousResourceUrl : "none") +
+    ". " +
     "Previous message: " + safeString(current.resource_message, 600) + ". " +
     "User's additional setup answer: " + (userResponse || "none") + ".";
 
@@ -115,9 +124,13 @@ export async function provisionProjectIntegration(
     "USER'S ANSWER TO A PREVIOUS SETUP QUESTION: " + (userResponse || "none"),
     "PREVIOUS SETUP STATUS: " +
     safeString(current.resource_status || "not_started", 80),
-    "PREVIOUS VERIFIED RESOURCE ID: " + (previousResourceId && !containsSecretLikeValue(previousResourceId) ? previousResourceId : "none"),
+    "PREVIOUS VERIFIED RESOURCE ID: " +
+    (previousResourceId && !containsSecretLikeValue(previousResourceId)
+      ? previousResourceId
+      : "none"),
     "PREVIOUS RESOURCE NAME: " + previousResourceName,
-    "PREVIOUS RESOURCE URL: " + (isSafePublicUrl(previousResourceUrl) ? previousResourceUrl : "none"),
+    "PREVIOUS RESOURCE URL: " +
+    (isSafePublicUrl(previousResourceUrl) ? previousResourceUrl : "none"),
     "PREVIOUS SETUP MESSAGE: " +
     (safeString(current.resource_message, 600) || "none"),
     "",

@@ -4,12 +4,19 @@ Deno.test("generated import validation catches a missing Airtable helper before 
   const result = validateLocalImports(
     [{
       path: "src/config/airtable.js",
-      content: "import { getFormSchema } from './airtableFormSchema.js';\nexport const AIRTABLE = {};",
+      content:
+        "import { getFormSchema } from './airtableFormSchema.js';\nexport const AIRTABLE = {};",
     }],
     ["src/config/airtable.js"],
   );
-  if (result.valid) throw new Error("A missing local Airtable dependency must be caught before the hosting build.");
-  if (!result.message.includes("airtableFormSchema.js")) throw new Error("The missing import should be identified by path.");
+  if (result.valid) {
+    throw new Error(
+      "A missing local Airtable dependency must be caught before the hosting build.",
+    );
+  }
+  if (!result.message.includes("airtableFormSchema.js")) {
+    throw new Error("The missing import should be identified by path.");
+  }
 });
 
 Deno.test("generated import validation accepts a dependency created in the same task", () => {
@@ -17,7 +24,8 @@ Deno.test("generated import validation accepts a dependency created in the same 
     [
       {
         path: "src/config/airtable.js",
-        content: "import { getFormSchema } from './airtableFormSchema.js';\nexport const AIRTABLE = {};",
+        content:
+          "import { getFormSchema } from './airtableFormSchema.js';\nexport const AIRTABLE = {};",
       },
       {
         path: "src/config/airtableFormSchema.js",

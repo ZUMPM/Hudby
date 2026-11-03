@@ -1,5 +1,7 @@
-const SUPABASE_FUNCTIONS_URL = "https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Avqh67VQEoNs73i8Mwct8g_LkhJD5cT";
+const SUPABASE_FUNCTIONS_URL =
+  "https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1";
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_Avqh67VQEoNs73i8Mwct8g_LkhJD5cT";
 
 type ProjectIntegrationProject = {
   id?: unknown;
@@ -24,9 +26,10 @@ export function buildProjectIntegrationContext(
   const savedIds: unknown[] = Array.isArray(project.active_connectors)
     ? project.active_connectors
     : [];
-  const sourceIds: unknown[] = Array.isArray(connectorIds) && connectorIds.length
-    ? connectorIds
-    : savedIds;
+  const sourceIds: unknown[] =
+    Array.isArray(connectorIds) && connectorIds.length
+      ? connectorIds
+      : savedIds;
   const ids: string[] = [
     ...new Set(
       sourceIds.filter((id: unknown): id is string =>
@@ -46,7 +49,10 @@ export function buildProjectIntegrationContext(
     );
 
     if (status === "ready" && resourceId) {
-      const resourceName = safeText(item.resource_name || project.title || "App", 120);
+      const resourceName = safeText(
+        item.resource_name || project.title || "App",
+        120,
+      );
       const dashboard = item.resource_url
         ? ", dashboard: " + safeText(item.resource_url, 500)
         : "";
@@ -54,23 +60,26 @@ export function buildProjectIntegrationContext(
         const endpoint = SUPABASE_FUNCTIONS_URL +
           "/projectIntegrationRuntime?project_id=" +
           encodeURIComponent(projectId);
-        return "- Airtable: use this verified app-specific base " + resourceName +
+        return "- Airtable: use this verified app-specific base " +
+          resourceName +
           " (base id: " + resourceId + ")" + dashboard +
           ". For public signup/contact forms, call only the Hudby server-side runtime at " +
           endpoint +
-          " using POST JSON { project_id: \"" + projectId +
-          "\", action: \"airtable.submit_form\", base_id: \"" + resourceId +
-          "\", form_id: \"shr...\", fields: { \"fld...\": value } }. Send headers Content-Type: application/json and apikey: \"" +
+          ' using POST JSON { project_id: "' + projectId +
+          '", action: "airtable.submit_form", base_id: "' + resourceId +
+          '", form_id: "shr...", fields: { "fld...": value } }. Send headers Content-Type: application/json and apikey: "' +
           SUPABASE_PUBLISHABLE_KEY +
           "\". Use form_id for the published share id (shr...); use page_id only when Airtable has returned the exact page id (pag...). The runtime resolves share ids, fetches the live form schema, validates field IDs/values and submits using the owner’s server-side Airtable OAuth connection. Use actual field IDs returned by Airtable MCP tools. NEVER call api.airtable.com from browser code, never POST directly to airtable.com form URLs, never invent formPageId, and never put Airtable tokens or API keys in generated files. The current runtime action is airtable.submit_form; do not invent other runtime actions. For other Airtable data access, use the MCP tools during build-time to inspect and manage this app's base, but do not expose private records in a public page.";
       }
       if (provider === "supabase") {
-        return "- Supabase: use the verified app-specific project " + resourceName +
+        return "- Supabase: use the verified app-specific project " +
+          resourceName +
           " (project id: " + resourceId + ")" + dashboard +
           ". Use MCP tools during build-time for schema inspection and migrations. In generated browser code, use only the project's publishable/anon key with Row Level Security enabled and policies scoped to the signed-in user; never use a service-role/secret key, database password, or connection string in client code. If a safe public client configuration is not available, do not invent one or call MCP from the browser.";
       }
       if (provider === "neon") {
-        return "- Neon: use the verified app-specific database project " + resourceName +
+        return "- Neon: use the verified app-specific database project " +
+          resourceName +
           " (project id/reference: " + resourceId + ")" + dashboard +
           ". Use MCP tools during build-time for schema and query work. Database credentials and connection strings must remain server-side; never embed them in browser code or generated public files.";
       }
@@ -92,7 +101,13 @@ export function buildProjectIntegrationContext(
         ": the connected account is attached for feature-specific actions; it has no separate app container. Use only provider tools needed for the requested feature and do not create a placeholder workspace.";
     }
     if (
-      ["needs_input", "needs_confirmation", "provisioning", "failed", "needs_permission"].includes(status)
+      [
+        "needs_input",
+        "needs_confirmation",
+        "provisioning",
+        "failed",
+        "needs_permission",
+      ].includes(status)
     ) {
       return "- " + provider + ": app-specific setup is " + status +
         ". Do not guess a resource id or create duplicates. Explain the exact setup issue and ask the user to retry/approve from the Integrations menu. Last setup note: " +
@@ -119,9 +134,10 @@ export function validateProjectIntegrationFiles(
   const savedIds = Array.isArray(project.active_connectors)
     ? project.active_connectors
     : [];
-  const sourceIds: unknown[] = Array.isArray(connectorIds) && connectorIds.length
-    ? connectorIds
-    : savedIds;
+  const sourceIds: unknown[] =
+    Array.isArray(connectorIds) && connectorIds.length
+      ? connectorIds
+      : savedIds;
   const hasReadyAirtable = sourceIds.some((id) => {
     if (typeof id !== "string") return false;
     const item = config[id];
@@ -130,14 +146,21 @@ export function validateProjectIntegrationFiles(
       Boolean(item.resource_id || item.resource_reference);
   });
   if (!hasReadyAirtable) {
-    return { valid: true, message: "No ready Airtable project integration to validate.", invalidPaths: [] };
+    return {
+      valid: true,
+      message: "No ready Airtable project integration to validate.",
+      invalidPaths: [],
+    };
   }
 
   const invalidPaths: string[] = [];
   for (const file of files || []) {
     if (!/[.](?:[cm]?[jt]sx?)$/i.test(file.path)) continue;
     const source = String(file.content || "");
-    const normalized = source.toLowerCase().replaceAll(" ", "").replaceAll("\n", "").replaceAll("\r", "").replaceAll("\t", "");
+    const normalized = source.toLowerCase().replaceAll(" ", "").replaceAll(
+      "\n",
+      "",
+    ).replaceAll("\r", "").replaceAll("\t", "");
     if (
       normalized.includes("api.airtable.com/v0/") ||
       normalized.includes("airtable.formpageid")
@@ -146,11 +169,18 @@ export function validateProjectIntegrationFiles(
     }
   }
   if (!invalidPaths.length) {
-    return { valid: true, message: "Generated Airtable integration code avoids unsupported browser API calls.", invalidPaths: [] };
+    return {
+      valid: true,
+      message:
+        "Generated Airtable integration code avoids unsupported browser API calls.",
+      invalidPaths: [],
+    };
   }
   return {
     valid: false,
-    message: "Airtable-backed browser code must not call api.airtable.com directly or rely on AIRTABLE.formPageId. Route public form submissions through the Hudby projectIntegrationRuntime action airtable.submit_form, pass the published shr... identifier as form_id, and use the real Airtable fld... field ids. Offending files: " + invalidPaths.join(", "),
+    message:
+      "Airtable-backed browser code must not call api.airtable.com directly or rely on AIRTABLE.formPageId. Route public form submissions through the Hudby projectIntegrationRuntime action airtable.submit_form, pass the published shr... identifier as form_id, and use the real Airtable fld... field ids. Offending files: " +
+      invalidPaths.join(", "),
     invalidPaths,
   };
 }
