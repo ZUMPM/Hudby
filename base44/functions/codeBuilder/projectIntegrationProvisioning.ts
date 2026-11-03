@@ -35,7 +35,17 @@ function safeString(value: unknown, max = 1200): string {
 }
 
 function isSafePublicUrl(value: string): boolean {
-  return /^https:\/\//i.test(value) && !/(?:token|secret|password|api[_-]?key|connection[_-]?string)=/i.test(value);
+  return /^https:\/\//i.test(value) && !/(?:token|secret|password|api[_-]?key|apikey|access_token|connection[_-]?string)=/i.test(value);
+}
+
+function containsSecretLikeValue(value: string): boolean {
+  return /(?:postgres(?:ql)?:\/\/|password=|token=|secret|api[_-]?key|sb_(?:publishable|secret)_|sk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|whsec_|Bearer\s)/i.test(value);
+}
+
+function safeMessage(value: unknown): string {
+  return safeString(value || "Integration setup finished.", 1200)
+    .replace(/\b(?:sb_(?:publishable|secret)_|sk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|whsec_)[A-Za-z0-9_-]{10,}\b/g, "[redacted]")
+    .replace(/(api[_-]?key|access_token|password|secret|connection[_-]?string)\s*[:=]\s*\S+/gi, "$1=[redacted]");
 }
 
 export async function provisionProjectIntegration(
@@ -164,7 +174,7 @@ export async function provisionProjectIntegration(
   const toolResults = Array.isArray(result.tool_results) ? result.tool_results : [];
 
   if (status === "ready") {
-    if (!reference || /(?:postgres(?:ql)?:\/\/|password=|token=|secret|api[_-]?key)/i.test(reference)) {
+    if (!reference || containsSecretLikeValue(reference)) {
       return {
         status: "failed",
         message: "The provider response did not contain a safe resource identifier. The resource was not marked ready; retry setup to verify it.",
@@ -201,7 +211,7 @@ export async function provisionProjectIntegration(
     resource_name: safeString(data?.resource_name || projectName, 120),
     resource_id: resourceId,
     resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
-    message: safeString(data?.message || "Integration setup finished.", 1200),
+    message: safeMessage(data?.message),
     required_input: safeString(data?.required_input, 600),
     estimated_cost: safeString(data?.estimated_cost, 120),
     usage: result.usage,
