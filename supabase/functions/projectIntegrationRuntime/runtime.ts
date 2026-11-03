@@ -78,6 +78,43 @@ export function resolveAirtablePageId(pagesResult: unknown, shareId: string): st
   return null;
 }
 
+export function normalizeAirtableFormSchema(value: unknown): Record<string, unknown> {
+  function locate(candidate: any): any {
+    if (!candidate || typeof candidate !== "object") return null;
+    if (Array.isArray(candidate.fields) || Array.isArray(candidate.sections)) return candidate;
+    for (const key of ["schema", "form", "data", "result"]) {
+      const found = locate(candidate[key]);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  const source = locate(value);
+  if (!source) return {};
+  if (Array.isArray(source.fields)) return source;
+
+  const fields: Record<string, unknown>[] = [];
+  for (const section of Array.isArray(source.sections) ? source.sections : []) {
+    for (const row of Array.isArray(section?.rows) ? section.rows : []) {
+      for (const element of Array.isArray(row?.elements) ? row.elements : []) {
+        const fieldId = String(element?.fieldId || element?.field_id || "");
+        if (!fieldId) continue;
+        fields.push({
+          fieldId,
+          name: element.label || element.name || "",
+          type: element.fieldType || element.type || "",
+          required: element.isRequired === true || element.required === true,
+          readOnly: element.isReadOnly === true || element.readOnly === true,
+          hidden: element.isHidden === true || element.hidden === true,
+          choices: element.options?.choices || element.choices || [],
+          visibilityFilters: element.visibilityFilters || element.visibility_filters || null,
+        });
+      }
+    }
+  }
+  return { ...source, fields };
+}
+
 export function validateAirtableFormFields(
   schema: Record<string, unknown>,
   input: unknown,

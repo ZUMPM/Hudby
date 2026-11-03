@@ -1,6 +1,7 @@
 import {
   isAllowedProjectOrigin,
   normalizeAirtableFormReference,
+  normalizeAirtableFormSchema,
   resolveAirtablePageId,
   validateAirtableFormFields,
 } from "./runtime.ts";
@@ -31,4 +32,47 @@ Deno.test("Airtable form field validation rejects unknown fields and accepts sch
   const good = validateAirtableFormFields(schema, { fld12345678901234: "Matt", fld22345678901234: "matt@example.com" });
   const bad = validateAirtableFormFields(schema, { fld99999999999999: "not in schema" });
   if (!good.valid || bad.valid) throw new Error("Airtable form field validation failed.");
+});
+
+Deno.test("Airtable MCP's nested sections/rows/elements schema is normalized before submission", () => {
+  const schema = normalizeAirtableFormSchema({
+    pageId: "pag12345678901234",
+    interfaceId: null,
+    sections: [{
+      rows: [{
+        elements: [
+          { fieldId: "fld12345678901234", fieldType: "singleLineText", isRequired: true, isReadOnly: false },
+          { fieldId: "fld22345678901234", fieldType: "email", isRequired: true, isReadOnly: false },
+          { fieldId: "fld32345678901234", fieldType: "multilineText", isRequired: false, isReadOnly: false },
+        ],
+      }],
+    }],
+  });
+  const validation = validateAirtableFormFields(schema, {
+    fld12345678901234: "Matt",
+    fld22345678901234: "matt@example.com",
+    fld32345678901234: "Hello",
+  });
+  if (!Array.isArray(schema.fields) || schema.fields.length !== 3 || !validation.valid) {
+    throw new Error("The live Airtable form schema should normalize into writable field metadata.");
+  }
+});
+
+Deno.test("Airtable form select choices are carried into validation", () => {
+  const schema = normalizeAirtableFormSchema({
+    sections: [{
+      rows: [{
+        elements: [{
+          fieldId: "fld42345678901234",
+          fieldType: "singleSelect",
+          isRequired: true,
+          isReadOnly: false,
+          options: { choices: [{ id: "sel1", name: "Early access" }, { id: "sel2", name: "Waitlist" }] },
+        }],
+      }],
+    }],
+  });
+  const valid = validateAirtableFormFields(schema, { fld42345678901234: "Early access" });
+  const invalid = validateAirtableFormFields(schema, { fld42345678901234: "VIP" });
+  if (!valid.valid || invalid.valid) throw new Error("Airtable select choices must be validated from the nested form schema.");
 });

@@ -4,6 +4,7 @@ import { isUrlSafe, mcpCallTool, refreshAccessToken } from "./mcpClient.ts";
 import {
   isAllowedProjectOrigin,
   normalizeAirtableFormReference,
+  normalizeAirtableFormSchema,
   parseMcpToolJson,
   resolveAirtablePageId,
   validateAirtableFormFields,
@@ -153,19 +154,6 @@ async function callAirtableTool(providerUrl: string, authHeader: string, toolNam
   return result;
 }
 
-function findSchemaObject(value: any): Record<string, unknown> {
-  if (!value || typeof value !== "object") return {};
-  if (Array.isArray(value.fields)) return value;
-  for (const key of ["schema", "form", "data", "result"]) {
-    const nested = value[key];
-    if (nested && typeof nested === "object") {
-      const found = findSchemaObject(nested);
-      if (Array.isArray(found.fields)) return found;
-    }
-  }
-  return value;
-}
-
 function getRecordId(value: any): string | null {
   if (!value || typeof value !== "object") return null;
   for (const key of ["recordId", "record_id", "id"]) {
@@ -199,7 +187,7 @@ async function submitAirtableForm(project: any, body: any): Promise<Record<strin
   }
 
   const schemaResult = await callAirtableTool(connection.provider_url, authHeader, "get_form_schema", { baseId, pageId });
-  const schema = findSchemaObject(parseMcpToolJson(schemaResult));
+  const schema = normalizeAirtableFormSchema(parseMcpToolJson(schemaResult));
   if (!Array.isArray(schema.fields) || schema.fields.length === 0) {
     throw new RuntimeHttpError("Airtable returned no writable fields for this form.", 502);
   }
