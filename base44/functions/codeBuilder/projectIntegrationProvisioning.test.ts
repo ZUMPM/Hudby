@@ -65,15 +65,19 @@ Deno.test("project-scoped database configuration read tools remain available", (
       "Airtable workspace discovery should be available for automatic provisioning.",
     );
   }
-  for (const name of [
-    "create_scenario",
-    "scenarios_create",
-    "create_zap",
-    "workflows_create",
-    "create_automation",
-  ]) {
+  for (
+    const name of [
+      "create_scenario",
+      "scenarios_create",
+      "create_zap",
+      "workflows_create",
+      "create_automation",
+    ]
+  ) {
     if (!isProvisioningToolAllowed(name, undefined, "create")) {
-      throw new Error("Draft automation resource creation should be available: " + name);
+      throw new Error(
+        "Draft automation resource creation should be available: " + name,
+      );
     }
   }
   if (!isProvisioningToolAllowed("create_workspace", undefined, "create")) {

@@ -24,14 +24,29 @@ Deno.test("automation activation is gated without blocking database queries or f
     throw new Error("Creating a disabled draft automation should be allowed.");
   }
   if (!isProjectAutoApprovedTool({ name: "run_sql" })) {
-    throw new Error("Ordinary SQL tool calls should not be blocked by automation activation safeguards.");
+    throw new Error(
+      "Ordinary SQL tool calls should not be blocked by automation activation safeguards.",
+    );
   }
   if (!isProjectAutoApprovedTool({ name: "publish_form" })) {
-    throw new Error("Publishing a requested public form should remain available.");
+    throw new Error(
+      "Publishing a requested public form should remain available.",
+    );
   }
-  for (const name of ["activate_scenario", "enable_workflow", "publish_zap", "run_scenario", "scenario_publish"]) {
+  for (
+    const name of [
+      "activate_scenario",
+      "enable_workflow",
+      "publish_zap",
+      "run_scenario",
+      "scenario_publish",
+    ]
+  ) {
     if (isProjectAutoApprovedTool({ name })) {
-      throw new Error("Automation activation/execution must require explicit approval: " + name);
+      throw new Error(
+        "Automation activation/execution must require explicit approval: " +
+          name,
+      );
     }
   }
 });

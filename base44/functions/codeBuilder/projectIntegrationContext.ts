@@ -89,7 +89,8 @@ export function buildProjectIntegrationContext(
       }
       if (provider === "make" || provider === "zapier") {
         return "- " + provider +
-          ": use this verified app-specific automation resource " + resourceName +
+          ": use this verified app-specific automation resource " +
+          resourceName +
           " (id/reference: " + resourceId + ")" + dashboard +
           ". Create or edit workflows as drafts only. Never activate, publish, or run an automation without explicit approval. Webhook URLs, signing secrets and credentials must remain server-side; never expose them in browser code.";
       }

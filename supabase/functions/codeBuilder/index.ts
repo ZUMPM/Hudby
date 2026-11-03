@@ -6507,7 +6507,7 @@ function isProjectAutoApprovedTool(tool) {
   if (!tool) return false;
   if (tool.annotations?.destructiveHint === true || tool.annotations?.requiresApproval === true || tool.annotations?.["neon/requiresApproval"] === true || tool.annotations?.["neon/requires_approval"] === true) return false;
   const name = String(tool.name || "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
-  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer|confirm_cost)(?=$|[^a-z])/i.test(name);
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|activate_(?:scenario|workflow|zap|automation|flow)|enable_(?:scenario|workflow|zap|automation|flow)|publish_(?:scenario|workflow|zap|automation|flow)|run_(?:scenario|workflow|zap|automation|flow)|(?:scenario|workflow|zap|automation|flow)_(?:activate|enable|publish|run)|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer|confirm_cost)(?=$|[^a-z])/i.test(name);
 }
 
 // base44/shared/connectorToolRanking.ts
@@ -7197,11 +7197,17 @@ function buildProjectIntegrationContext(project, connectorIds) {
         return "- " + provider + ": use the already-connected merchant account for this app; it is not a separate database or a new merchant account. Use provider tools only for the feature explicitly requested. Never create charges, captures, payouts, subscriptions or live orders during setup. Payment creation must happen server-side and require explicit user/customer confirmation; never expose secret keys.";
       }
       if (provider === "make" || provider === "zapier") {
-        return "- " + provider + ": use the connected account for app-specific automation. Create/reuse only provider-supported app workflows. Webhook URLs, signing secrets and credentials must remain server-side; never expose them in browser code.";
+        return "- " + provider + ": use this verified app-specific automation resource " + resourceName + " (id/reference: " + resourceId + ")" + dashboard + ". Create or edit workflows as drafts only. Never activate, publish, or run an automation without explicit approval. Webhook URLs, signing secrets and credentials must remain server-side; never expose them in browser code.";
       }
       return "- " + provider + ": use this verified app-specific resource " + resourceName + " (id/reference: " + resourceId + ")" + dashboard + ". Reuse it for every task; never create a duplicate.";
     }
     if (status === "unsupported") {
+      if (provider === "stripe" || provider === "paypal") {
+        return "- " + provider + ": the existing merchant account is attached for feature-specific actions in this app. Do not create another merchant account or perform payment actions during setup; use provider tools only for the feature explicitly requested and require confirmation before live payment execution.";
+      }
+      if (provider === "make" || provider === "zapier") {
+        return "- " + provider + ": the connected automation account is attached to this app, but no separate draft workflow container is supported by its MCP. Use provider tools only for requested features; keep webhook secrets server-side and require approval before activating or running automations.";
+      }
       return "- " + provider + ": the connected account is attached for feature-specific actions; it has no separate app container. Use only provider tools needed for the requested feature and do not create a placeholder workspace.";
     }
     if ([
@@ -7979,7 +7985,7 @@ ${parts.join("\n\n")}`;
 }
 
 // base44/functions/codeBuilder/projectIntegrationProvisioningRules.ts
-var SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment)|(?:projects?|bases?|workspaces?|spaces?|databases?|sites?|teams?|organizations?|environments?)_create|create_and_connect_projects?|projects_create_and_connect)$/i;
+var SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment|scenario|workflow|automation|zap|folder|flow)|(?:projects?|bases?|workspaces?|spaces?|databases?|sites?|teams?|organizations?|environments?|scenarios?|workflows?|automations?|zaps?|folders?|flows?)_create|create_and_connect_projects?|projects_create_and_connect)$/i;
 var SAFE_READ = /^(?:list_|get_|search_|whoami$|docs$)/i;
 var SENSITIVE_TOOL_NAME = /(?:secret|token|api[_-]?key|password|credential|connection[_-]?string)/i;
 function normalizeProvisionToolName(name) {
@@ -8084,12 +8090,11 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
     "- Neon: inspect the connected account and projects, then create or reuse one app-named project in the provider default organization/region when supported. Respect tool-level cost/approval requirements; never return connection strings, passwords, API keys, or secrets.",
     "- Netlify, Cloudflare, and GitHub are builder infrastructure, not items in this project Integrations menu. Do not provision them here; reuse the repository and selected hosting connection managed by the builder.",
     "- Stripe and PayPal use the already-connected merchant account; there is no separate merchant account to create. Return status unsupported with a clear attached-account message at setup time, then use their tools only for feature-specific resources when requested. Do not create products, payment links, orders, charges, captures, subscriptions, or payouts during initial setup.",
-    "- Make and Zapier: create an app-specific workspace, project, or folder only if the provider exposes a real supported container-creation tool. Otherwise attach the connected account for later app-specific scenario/workflow creation; do not invent a placeholder container.",
+    "- Make and Zapier: if the provider exposes a supported create_scenario, create_zap, create_workflow, create_automation, or equivalent tool, create one app-specific DRAFT workflow named for this app and leave it disabled/unpublished. Never activate, publish, or run it during setup. If the provider cannot create a disabled draft, return unsupported and attach the account for later feature-specific use; do not invent a placeholder container.",
     "- Never ask for a create-vs-existing choice or ask the user to select a default workspace or organization. Only pause for an actual provider cost approval or sensitive action.",
     "- Do not delete, overwrite, or modify existing resources.",
     "- Never expose credentials, API keys, database passwords, service-role keys, tokens, connection strings, or secrets in the final response.",
     "- A resource is ready only after a provider tool returned its real resource id or public dashboard URL. Never invent an id or claim success based on your own reasoning.",
-    "- Make and Zapier: create an app-specific workspace/project/folder only if the provider exposes a real supported container-creation tool. Otherwise attach the connected account for later app-specific scenario/workflow creation; do not invent a placeholder container.",
     "- Return one JSON object only, with this shape:",
     '{"status":"ready|needs_input|needs_confirmation|unsupported|failed","resource_type":"short provider resource type","resource_name":"actual resource name","resource_id":"actual non-secret provider id, or empty","resource_url":"public HTTPS dashboard/app URL, or empty","message":"short user-facing explanation and next step","required_input":"specific missing choice or approval, or empty","estimated_cost":"exact known amount/cadence, or empty"}',
     "- In ready status, resource_id must come directly from a successful tool result. Do not return secret values as resource_id or resource_url."
