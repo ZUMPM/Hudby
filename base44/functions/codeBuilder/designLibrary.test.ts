@@ -1,5 +1,5 @@
 import { fetchDesignSources } from "./designLibrary.ts";
-import { codeModePrompt, planPrompt } from "./prompts.ts";
+import { codeModePrompt, implementFilePrompt, planPrompt } from "./prompts.ts";
 
 Deno.test("App Builder design references are stack-aware and license-safe", async () => {
   const originalFetch = globalThis.fetch;
@@ -53,7 +53,7 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   if (codeMode.includes("genuinely separate pages")) {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
   }
-  const implementation = (await import("./prompts.ts")).implementFilePrompt({
+  const implementation = implementFilePrompt({
     project: { title: "Visual test", framework: "React + Vite", build_command: "npm run build", output_dir: "dist" },
     target: { path: "src/styles.css", summary: "Visual system" }, targets: [{ path: "src/styles.css" }],
     allPaths: ["src/styles.css"], current: null, written: [], instruction: "Build a premium animated landing page",
