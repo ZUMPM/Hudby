@@ -20,6 +20,9 @@ Deno.test("provisioning exposes only safe container creation tools", () => {
   if (!isProvisioningToolAllowed("create_and_connect_projects", undefined, "create")) {
     throw new Error("Neon project creation should be available for explicit approval.");
   }
+  if (!isProvisioningToolAllowed("projects.create", undefined, "create")) {
+    throw new Error("Provider-style projects.create tools should be available.");
+  }
   if (isProvisioningToolAllowed("create_project", undefined, "existing")) {
     throw new Error("Existing mode must never expose create tools.");
   }
