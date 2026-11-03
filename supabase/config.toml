@@ -24,6 +24,9 @@ verify_jwt = false
 [functions.codeBuilder]
 verify_jwt = false
 
+[functions.projectIntegrationRuntime]
+verify_jwt = false
+
 [functions.deepseekChat]
 verify_jwt = false
 

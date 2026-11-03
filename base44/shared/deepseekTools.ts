@@ -65,12 +65,14 @@ export async function refreshTokenIfNeeded(base44: any, cred: any): Promise<any>
   try {
     const refreshed = await refreshAccessToken(cred.auth_metadata, cred.refresh_token, cred.client_id, cred.client_secret);
     const newExpires = refreshed.expires_in ? new Date(Date.now() + refreshed.expires_in * 1000).toISOString() : null;
+    const authHeader = `Bearer ${refreshed.access_token}`;
     await base44.asServiceRole.entities.ConnectorCredentials.update(cred.id, {
       access_token: refreshed.access_token,
       refresh_token: refreshed.refresh_token || cred.refresh_token,
       token_expires_at: newExpires,
+      auth_header: authHeader,
     });
-    return { ...cred, access_token: refreshed.access_token };
+    return { ...cred, access_token: refreshed.access_token, auth_header: authHeader };
   } catch { return cred; }
 }
 
@@ -79,7 +81,9 @@ export async function connectionAuthHeader(base44: any, connectionId: string): P
   let cred = await getCredentials(base44, connectionId);
   if (!cred) return '';
   cred = await refreshTokenIfNeeded(base44, cred);
-  return cred.auth_header || (cred.access_token ? `Bearer ${cred.access_token}` : '');
+  const expiresAt = cred.token_expires_at ? new Date(cred.token_expires_at).getTime() : null;
+  if (expiresAt !== null && Number.isFinite(expiresAt) && expiresAt <= Date.now()) return '';
+  return cred.access_token ? `Bearer ${cred.access_token}` : (cred.auth_header || '');
 }
 
 // Plain-language next steps the AI passes on to the user when a connector action fails.
