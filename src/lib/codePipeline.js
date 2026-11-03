@@ -6,12 +6,16 @@ export async function codeBuilder(action, payload = {}) {
     const res = await base44.functions.invoke("codeBuilder", { action, ...payload });
     return res.data;
   } catch (e) {
+    const status = Number(e?.response?.status || e?.status || 0);
+    const workerResourceLimit = status === 546 || e?.response?.data?.code === "WORKER_RESOURCE_LIMIT";
     const err = Object.assign(
-      new Error(e?.response?.data?.error || e?.message || "Something went wrong"),
+      new Error(workerResourceLimit
+        ? "The builder worker reached its execution limit. Your saved progress is safe; click Continue to resume from the next unfinished file."
+        : (e?.response?.data?.error || e?.message || "Something went wrong")),
       {
-        code: e?.response?.data?.code,
+        code: workerResourceLimit ? "builder_continue" : e?.response?.data?.code,
         permission_request: e?.response?.data?.permission_request,
-        status: e?.response?.status || e?.status || 0,
+        status,
       },
     );
     throw err;
@@ -93,7 +97,7 @@ async function retryWithBackoff(fn, attempts = 3) {
   throw lastErr;
 }
 
-// Build flow: GitHub repo → hosting linked to the repo → plan → write ALL files in one AI call → one commit.
+// Build flow: GitHub repo → hosting linked to the repo → plan → checkpoint files individually → one final commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
 export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
@@ -178,7 +182,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
         let r;
         try {
           r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
-            project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 2,
+            project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
           }, onPermissionRequest));
         } catch (error) {
           const canContinue = ["builder_continue", "output_limit"].includes(error?.code) ||
