@@ -56,6 +56,14 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   if (codeMode.includes("genuinely separate pages")) {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
   }
+  for (const phrase of ["do not interpret quality as minimalism", "several complementary visual moments", "recognisable motion system", "Do not rely on build success as proof"]) {
+    if (!appBuilderPrompt.includes(phrase)) {
+      throw new Error("Premium visual generation guidance is missing: " + phrase);
+    }
+  }
+  if (!appBuilderPrompt.includes('"motion_system"') || !appBuilderPrompt.includes('"visual_assets"') || !appBuilderPrompt.includes('"interaction_design"')) {
+    throw new Error("New project design direction must plan motion, visual assets and interaction design explicitly.");
+  }
   const implementation = implementFilePrompt({
     project: { title: "Visual test", framework: "React + Vite", build_command: "npm run build", output_dir: "dist" },
     target: { path: "src/styles.css", summary: "Visual system" }, targets: [{ path: "src/styles.css" }],
