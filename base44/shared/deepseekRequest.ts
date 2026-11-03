@@ -77,7 +77,10 @@ function backoffDelay(attempt: number, retryAfterMs?: number): number {
 // opts.base44 + opts.userId enable shared concurrency/queue limiting; without them
 // the call still works but is not rate-limited (kept for any legacy caller).
 export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSResult> {
-  const budgetMs = typeof opts === 'number' ? opts : (opts.budgetMs ?? 170000);
+  // Supabase Edge Functions have a hard wall-clock ceiling. Never let an upstream AI
+  // request consume the entire function lifetime; reserve time for checkpoints and cleanup.
+  const requestedBudgetMs = typeof opts === 'number' ? opts : (opts.budgetMs ?? 170000);
+  const budgetMs = Math.max(0, Math.min(95000, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95000));
   const base44 = typeof opts === 'number' ? undefined : opts.base44;
   const userId = typeof opts === 'number' ? undefined : opts.userId;
 
