@@ -285,6 +285,7 @@ export default function CodeSuggestedConnections({
                                           disabled={disabled || savingId === connection.id}
                                           className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-2.5 py-2 text-[11px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
                                         />
+                                        <p className="hudby-muted mt-1 text-[9.5px]">Only enter workspace / organization IDs, regions or cost approval. Never paste passwords or API keys.</p>
                                       </div>
                                     )}
                                     <div className="mt-2 flex items-center justify-end gap-2">
