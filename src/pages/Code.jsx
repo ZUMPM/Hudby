@@ -98,6 +98,12 @@ export default function Code() {
       const res = await base44.functions.invoke("codeBuilder", { action: "get_state" });
       const next = { ...(res.data?.connections || {}), connected_connectors: res.data?.connected_connectors || [] };
       setConnections(next);
+      setSelectedHosting((current) => {
+        if (next[current]) return current;
+        if (next.cloudflare) return "cloudflare";
+        if (next.netlify) return "netlify";
+        return current;
+      });
       return next;
     } catch { setConnections({ connected_connectors: [] }); return { connected_connectors: [] }; }
   };
