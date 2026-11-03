@@ -133,7 +133,45 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
   }
 
   if (task) {
-    log("progress", "Picking up where the build stopped...", "plan");
+    // A failed repair task must not simply republish the same broken commit when the
+    // user clicks Continue. Fetch the latest provider logs and create a new, bounded
+    // repair task with a stable idempotency key instead.
+    if (resume && task.status === "error" && project.deploy_status === "failed") {
+      const repairAttempt = Number(task.repair_attempts || 0) + 1;
+      if (repairAttempt > 3) {
+        throw new Error("This project has reached the safe repair-attempt limit. The existing repository and completed files are preserved; review the latest hosting build logs before making another change.");
+      }
+      let latestLogs = "";
+      try {
+        const result = await codeBuilder("deploy_logs", { project_id: projectId });
+        latestLogs = sanitizeBuildLogs(result.logs, 9000);
+      } catch (error) {
+        latestLogs = "The latest provider logs could not be retrieved: " + String(error?.message || error);
+      }
+      const repairMessage = `The previous deployment failed, including after an earlier repair. Diagnose the CURRENT deployment failure using these latest provider logs. Make the smallest safe correction, preserve all existing pages, routes, design and functionality, and do not republish unchanged code.
+
+Previous task: ${task.id}
+Previous error: ${project.error_message || task.error || "Hosting build failed."}
+
+Latest provider build logs (secrets redacted):
+${latestLogs || "No provider logs were available."}`;
+      log("progress", "The previous repair did not pass. I'm retrieving the latest build logs and preparing a fresh, targeted repair...", "repair");
+      const repair = await retryWithBackoff(() => codeBuilderWithPermission("start_task", {
+        project_id: projectId,
+        request_id: `${task.id}-manual-repair-${repairAttempt}`,
+        message: repairMessage,
+        active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors),
+        bot_id: botId,
+        repair_attempts: repairAttempt,
+      }, onPermissionRequest));
+      if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not create a safe follow-up repair.");
+      task = (await codeBuilder("get_task", { task_id: repair.task_id })).task;
+      if (!task?.plan?.impacted_files?.length) throw new Error("Hudby could not identify files for the follow-up repair. Review the latest provider logs.");
+      project = await refresh();
+      log("progress", repair.plan?.summary || "Applying a new targeted deployment repair...", "repair");
+    } else {
+      log("progress", "Picking up where the build stopped...", "plan");
+    }
   } else {
     if (!isNew) log("progress", "Planning the changes...", "plan");
     // If hosting setup failed before the first CodeTask was created, reuse the
