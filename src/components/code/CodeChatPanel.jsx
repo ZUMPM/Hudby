@@ -22,7 +22,7 @@ import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
-  connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue,
+  connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange,
 }) {
   const scrollRef = useRef(null);
@@ -163,7 +163,7 @@ export default function CodeChatPanel({
           <div className="space-y-3">
             <AnimatePresence>
               {messages.map((m, i) => (
-                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? onContinue : undefined} />
+                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" ? onRetry : onContinue) : undefined} />
               ))}
             </AnimatePresence>
             {!busy && activeProject && onContinue && messages[messages.length - 1]?.role === "progress" && messages[messages.length - 1]?.type === "resume" && (
