@@ -319,35 +319,61 @@ export default function Code() {
   const saveBuilderIntegration = async (connection, config) => {
     const projectId = activeProject?.id;
     if (!connection?.id || !projectId || !config) return false;
-    const previousIds = [...builderConnectors];
     const previousConfig = activeProject?.integration_config || {};
     const next = new Set(builderConnectors);
     next.add(connection.id);
-    const nextConfig = {
+    const ids = [...next];
+    const providerId = connection.provider_id || config.provider_id || connection.id;
+    const pendingConfig = {
       ...previousConfig,
       [connection.id]: {
-        provider_id: connection.provider_id || config.provider_id || connection.id,
-        provider_name: connection.provider_name || connection.name || config.provider_name || connection.provider_id || connection.id,
+        ...(previousConfig[connection.id] || {}),
+        provider_id: providerId,
+        provider_name: connection.provider_name || connection.name || config.provider_name || providerId,
         mode: config.mode === "existing" ? "existing" : "create",
         resource_reference: config.mode === "existing" ? String(config.resource_reference || "").trim().slice(0, 240) : "",
+        provision_input: config.mode === "create" ? String(config.provision_input || "").trim().slice(0, 1200) : "",
         updated_at: new Date().toISOString(),
       },
     };
-    const ids = [...next];
     setBuilderConnectors(next);
     setActiveProject((current) => current?.id === projectId
-      ? { ...current, active_connectors: ids, integration_config: nextConfig }
+      ? { ...current, active_connectors: ids, integration_config: pendingConfig }
       : current);
     try {
-      await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: nextConfig });
-      return true;
-    } catch (error) {
-      setBuilderConnectors(new Set(previousIds));
+      const result = await codeBuilderWithPermission("provision_project_integration", {
+        project_id: projectId,
+        connection_id: connection.id,
+        mode: config.mode === "existing" ? "existing" : "create",
+        resource_reference: config.resource_reference || "",
+        provision_input: config.provision_input || "",
+        model,
+      }, requestPermission);
+      const savedIds = Array.isArray(result?.active_connectors) ? result.active_connectors : ids;
+      const savedConfig = result?.integration_config || pendingConfig;
+      setBuilderConnectors(new Set(savedIds));
       setActiveProject((current) => current?.id === projectId
-        ? { ...current, active_connectors: previousIds, integration_config: previousConfig }
+        ? { ...current, active_connectors: savedIds, integration_config: savedConfig }
         : current);
-      console.warn("[codeBuilder] Could not save project integration setup:", error?.message || error);
-      return false;
+      if (result?.message) addMessage("assistant", result.message);
+      return result || { status: "failed", message: "The integration setup returned no result." };
+    } catch (error) {
+      const message = error?.message || "Hudby couldn't provision this integration. Please retry.";
+      const status = error?.code === "connector_permission_denied" ? "needs_input" : "failed";
+      const failedConfig = {
+        ...pendingConfig,
+        [connection.id]: {
+          ...pendingConfig[connection.id],
+          resource_status: status,
+          resource_message: message,
+          updated_at: new Date().toISOString(),
+        },
+      };
+      await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: failedConfig }).catch(() => null);
+      setActiveProject((current) => current?.id === projectId
+        ? { ...current, active_connectors: ids, integration_config: failedConfig }
+        : current);
+      return { status, message };
     }
   };
 
