@@ -301,7 +301,9 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     }
   }
   const pending = contentTargets.filter((target: any) => !generatedByPath.has(target.path));
-  const limit = Math.max(1, Math.min(2, Number(fileLimit) || 1));
+  // One generated file per Edge Function request. Two sequential model calls can
+  // exceed Supabase's wall-clock limit and terminate the worker with HTTP 546.
+  const limit = 1;
   const batch = pending.slice(0, limit);
   const allPaths = [...new Set([...(project.files || []).map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
   const generatedNow: string[] = [];
