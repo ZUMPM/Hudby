@@ -6611,12 +6611,14 @@ async function refreshTokenIfNeeded(base44, cred) {
   try {
     const refreshed = await refreshAccessToken(cred.auth_metadata, cred.refresh_token, cred.client_id, cred.client_secret);
     const newExpires = refreshed.expires_in ? new Date(Date.now() + refreshed.expires_in * 1e3).toISOString() : null;
+    const authHeader = `Bearer ${refreshed.access_token}`;
     await base44.asServiceRole.entities.ConnectorCredentials.update(cred.id, {
       access_token: refreshed.access_token,
       refresh_token: refreshed.refresh_token || cred.refresh_token,
-      token_expires_at: newExpires
+      token_expires_at: newExpires,
+      auth_header: authHeader
     });
-    return { ...cred, access_token: refreshed.access_token };
+    return { ...cred, access_token: refreshed.access_token, auth_header: authHeader };
   } catch {
     return cred;
   }
@@ -6625,7 +6627,9 @@ async function connectionAuthHeader(base44, connectionId) {
   let cred = await getCredentials(base44, connectionId);
   if (!cred) return "";
   cred = await refreshTokenIfNeeded(base44, cred);
-  return cred.auth_header || (cred.access_token ? `Bearer ${cred.access_token}` : "");
+  const expiresAt = cred.token_expires_at ? new Date(cred.token_expires_at).getTime() : null;
+  if (expiresAt !== null && Number.isFinite(expiresAt) && expiresAt <= Date.now()) return "";
+  return cred.access_token ? `Bearer ${cred.access_token}` : cred.auth_header || "";
 }
 function connectorErrorHint(provider, message) {
   if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[_ ]token|authenticat|sign[- ]?in|credential|access denied|api key/i.test(message)) {
@@ -7157,7 +7161,10 @@ function integrationSetupContext(project, connectorIds) {
     const provider = String(item.provider_id || id).slice(0, 80);
     const status = String(item.resource_status || "");
     const resourceId = String(item.resource_id || item.resource_reference || item.resource_url || "").trim().slice(0, 240);
-    if (status === "ready" && resourceId) return "- " + provider + ": use this verified app-specific resource: " + String(item.resource_type || "resource") + ' "' + String(item.resource_name || project.title || "App") + '" (id/reference: "' + resourceId + '")' + (item.resource_url ? ", dashboard: " + String(item.resource_url).slice(0, 500) : "") + ". Reuse it for every task; never create a duplicate.";
+    if (status === "ready" && resourceId) {
+      const airtableRuntime = provider.toLowerCase() === "airtable" ? " For custom in-app form submissions, use the Hudby server-side runtime endpoint https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1/projectIntegrationRuntime?project_id=" + encodeURIComponent(String(project.id)) + '. POST JSON { project_id: "' + String(project.id) + '", action: "airtable.submit_form", base_id: "' + resourceId + '", page_id: "pag..." or form_id: "shr...", fields: { fieldId: value } }. The runtime resolves share IDs to page IDs, checks the form schema, validates fields and submits through the connected Airtable MCP server. Never POST to an Airtable share URL; it is a hosted form page, not an API. Never put Airtable OAuth credentials in browser code.' : "";
+      return "- " + provider + ": use this verified app-specific resource: " + String(item.resource_type || "resource") + ' "' + String(item.resource_name || project.title || "App") + '" (id/reference: "' + resourceId + '")' + (item.resource_url ? ", dashboard: " + String(item.resource_url).slice(0, 500) : "") + ". Reuse it for every task; never create a duplicate." + airtableRuntime;
+    }
     if (status === "unsupported") return "- " + provider + ": the connected account is attached for feature-specific actions; it has no separate app container. Use only provider tools needed for the requested feature and do not create a placeholder workspace.";
     if (["needs_input", "needs_confirmation", "provisioning", "failed", "needs_permission"].includes(status)) return "- " + provider + ": app-specific setup is " + status + ". Do not guess a resource id or create duplicates. Explain the exact setup issue and ask the user to retry/approve from the Integrations menu. Last setup note: " + String(item.resource_message || "").slice(0, 600);
     return "- " + provider + ": the project integration is selected but no verified app resource is saved yet. Use its tools to inspect the connected account and automatically create or reuse the correct app-specific resource where supported. Do not ask the user to choose an existing/new mode or select a default workspace/organization. Stop only for an actual provider cost approval or sensitive action.";
@@ -7931,7 +7938,7 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
     '- Name the resource exactly "' + projectName + '" where the provider permits it. If uniqueness requires a suffix, use a short suffix derived from the app project id.',
     "- Create only the provider-specific app container during initial setup. Do not create customer records, payment intents, transactions, messages, or other live business data. Create tables, fields, workflows, products, and app data later only when a requested feature requires them.",
     "- This project integration bar always uses automatic create-or-reuse. Never ask the user to choose between a new and existing resource. Never ask for a workspace or organization when the connected account exposes an accessible default; select it deterministically and report the choice.",
-    "- Airtable: list workspaces and select the first workspace with Owner or Creator permission (prefer Owner, then Creator, then alphabetical name). Reuse an exact app-name base if it is already present and editable; otherwise create the app base in that selected workspace. Never ask the user to pick a workspace. The base id must be returned by Airtable.",
+    "- Airtable: list workspaces and select the first workspace with Owner or create permission (prefer owner, then create, then alphabetical name). Reuse an exact app-name base if it is already present and editable; otherwise create the app base in that selected workspace. Never ask the user to pick a workspace. The base id must be returned by Airtable.",
     "- Supabase: list organizations and choose the first organization where the connected user can create projects (prefer owner/admin, then alphabetical name). Do not ask the user to choose an organization. Check the exact project cost before creation; if the quoted cost is zero, proceed. If it is non-zero or unclear, stop and request explicit approval for the displayed amount before calling confirm_cost or creating the project. Never bypass provider cost confirmation.",
     "- Neon: inspect the connected account and projects, then create or reuse one app-named project in the provider default organization/region when supported. Respect tool-level cost/approval requirements; never return connection strings, passwords, API keys, or secrets.",
     "- Netlify, Cloudflare, and GitHub are builder infrastructure, not items in this project Integrations menu. Do not provision them here; reuse the repository and selected hosting connection managed by the builder.",
