@@ -6,8 +6,9 @@ function safeText(value: unknown, max = 240): string {
 }
 
 export function buildProjectIntegrationContext(project: any, connectorIds?: string[] | null): string {
-  const config = project?.integration_config && typeof project.integration_config === "object" ? project.integration_config : {};
-  const ids = [...new Set((connectorIds || project?.active_connectors || []).filter((id: any) => typeof id === "string" && id))];
+  const config: Record<string, any> = project?.integration_config && typeof project.integration_config === "object" ? project.integration_config : {};
+  const sourceIds: unknown[] = connectorIds || project?.active_connectors || [];
+  const ids: string[] = [...new Set(sourceIds.filter((id: unknown): id is string => typeof id === "string" && Boolean(id)))];
   if (!ids.length) return "";
   const projectId = safeText(project?.id, 100);
   const choices = ids.map((id) => {

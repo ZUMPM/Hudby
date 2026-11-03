@@ -76,3 +76,19 @@ Deno.test("Airtable form select choices are carried into validation", () => {
   const invalid = validateAirtableFormFields(schema, { fld42345678901234: "VIP" });
   if (!valid.valid || invalid.valid) throw new Error("Airtable select choices must be validated from the nested form schema.");
 });
+
+Deno.test("Airtable share IDs resolve the unique form page even when the base has other pages", () => {
+  const pages = {
+    standaloneForms: [
+      { id: "pag12345678901234", name: "Signups", pageType: "form" },
+    ],
+    interfaces: [
+      { id: "pbd12345678901234", name: "Admin", pages: [
+        { id: "pag22345678901234", name: "Dashboard", pageType: "dashboard" },
+        { id: "pag32345678901234", name: "Records", pageType: "list" },
+      ] },
+    ],
+  };
+  const resolved = resolveAirtablePageId(pages, "shr12345678901234");
+  if (resolved !== "pag12345678901234") throw new Error("The unique published form page should resolve even when other page types exist.");
+});

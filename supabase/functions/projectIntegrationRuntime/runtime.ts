@@ -49,9 +49,15 @@ export function normalizeAirtableFormReference(value: unknown): { pageId: string
   return { pageId: null, shareId: null };
 }
 
-function collectPageIds(value: unknown, shareId: string, matched: Set<string>, all: Set<string>): void {
+function collectPageIds(
+  value: unknown,
+  shareId: string,
+  matched: Set<string>,
+  all: Set<string>,
+  forms: Set<string>,
+): void {
   if (Array.isArray(value)) {
-    for (const item of value) collectPageIds(item, shareId, matched, all);
+    for (const item of value) collectPageIds(item, shareId, matched, all, forms);
     return;
   }
   if (!value || typeof value !== "object") return;
@@ -61,22 +67,27 @@ function collectPageIds(value: unknown, shareId: string, matched: Set<string>, a
     const candidate = object[key];
     if (typeof candidate === "string" && /^pag[A-Za-z0-9]{14}$/.test(candidate)) {
       all.add(candidate);
+      if (String(object.pageType || object.page_type || "").toLowerCase() === "form") forms.add(candidate);
       if (serialized.includes(shareId)) matched.add(candidate);
     }
   }
   for (const child of Object.values(object)) {
-    if (child && typeof child === "object") collectPageIds(child, shareId, matched, all);
+    if (child && typeof child === "object") collectPageIds(child, shareId, matched, all, forms);
   }
 }
 
 export function resolveAirtablePageId(pagesResult: unknown, shareId: string): string | null {
   const matches = new Set<string>();
   const all = new Set<string>();
-  collectPageIds(pagesResult, shareId, matches, all);
+  const forms = new Set<string>();
+  collectPageIds(pagesResult, shareId, matches, all, forms);
   if (matches.size === 1) return [...matches][0];
-  if (matches.size === 0 && all.size === 1) return [...all][0];
+  if (matches.size > 1) return null;
+  if (forms.size === 1) return [...forms][0];
+  if (forms.size === 0 && all.size === 1) return [...all][0];
   return null;
 }
+
 
 export function normalizeAirtableFormSchema(value: unknown): Record<string, unknown> {
   function locate(candidate: any): any {
