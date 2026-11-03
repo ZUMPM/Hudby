@@ -195,13 +195,51 @@ export function validateLocalImports(
   const available = new Set([...availablePaths].map((path) => normalizeLocalPath(String(path))));
   const missing: LocalImportIssue[] = [];
   const seen = new Set<string>();
-  const pattern = /(?:from\\s*|import\\s*\\()\\s*["']([^"']+)["']|^\\s*import\\s*["']([^"']+)["']/gm;
+  function isWhitespace(value: string): boolean {
+    return value === " " || value === "\n" || value === "\r" || value === "\t";
+  }
+  function isWordCharacter(value: string): boolean {
+    if (!value) return false;
+    const code = value.charCodeAt(0);
+    return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || value === "_" || value === "$";
+  }
+  function readSpecifier(source: string, startAt: number): { value: string; end: number } | null {
+    let index = startAt;
+    while (index < source.length && isWhitespace(source[index])) index++;
+    if (source[index] === "(") {
+      index++;
+      while (index < source.length && isWhitespace(source[index])) index++;
+    }
+    const quote = source[index];
+    if (quote !== '"' && quote !== "'") return null;
+    const valueStart = index + 1;
+    const valueEnd = source.indexOf(quote, valueStart);
+    if (valueEnd < 0) return null;
+    return { value: source.slice(valueStart, valueEnd), end: valueEnd + 1 };
+  }
+  function extractSpecifiers(source: string): string[] {
+    const found: string[] = [];
+    for (const keyword of ["from", "import", "require"]) {
+      let cursor = 0;
+      while (cursor < source.length) {
+        const index = source.indexOf(keyword, cursor);
+        if (index < 0) break;
+        const before = index > 0 ? source[index - 1] : " ";
+        const after = source[index + keyword.length] || " ";
+        if (isWordCharacter(before) || (keyword === "from" && isWordCharacter(after))) {
+          cursor = index + keyword.length;
+          continue;
+        }
+        const parsed = readSpecifier(source, index + keyword.length);
+        if (parsed) found.push(parsed.value);
+        cursor = index + keyword.length;
+      }
+    }
+    return found;
+  }
   for (const file of files || []) {
     if (!/[.](?:[cm]?[jt]sx?|css)$/i.test(file.path)) continue;
-    pattern.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(String(file.content || ""))) !== null) {
-      const specifier = match[1] || match[2] || "";
+    for (const specifier of extractSpecifiers(String(file.content || ""))) {
       const candidates = localImportCandidates(file.path, specifier);
       if (!candidates.length || candidates.some((candidate) => available.has(candidate))) continue;
       const issue = { importer: file.path, specifier, resolvedPath: candidates[0] };

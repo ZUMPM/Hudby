@@ -394,7 +394,6 @@ export default async function(req) {
           : {};
         const current = config[connectionId] || {};
         const resourceReference = ''; // Always auto-create or reuse the saved app resource.
-        const provisionInput = ''; // Workspace and organization selection is automatic.
         const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), connectionId])];
 
         if (mode === 'create' && current.resource_status === 'ready' && (current.resource_id || current.resource_url)) {
