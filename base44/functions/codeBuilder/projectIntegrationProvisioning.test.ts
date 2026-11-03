@@ -61,10 +61,14 @@ Deno.test("project-scoped database configuration read tools remain available", (
     throw new Error("Supabase publishable key lookup should be available.");
   }
   if (!isProvisioningToolAllowed("list_workspaces", undefined, "create")) {
-    throw new Error("Airtable workspace discovery should be available for automatic provisioning.");
+    throw new Error(
+      "Airtable workspace discovery should be available for automatic provisioning.",
+    );
   }
   if (!isProvisioningToolAllowed("create_workspace", undefined, "create")) {
-    throw new Error("Provider-supported app workspace creation should be available.");
+    throw new Error(
+      "Provider-supported app workspace creation should be available.",
+    );
   }
 });
 

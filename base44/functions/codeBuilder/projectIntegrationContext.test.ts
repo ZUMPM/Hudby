@@ -171,10 +171,19 @@ Deno.test("Supabase app projects retrieve only their publishable client configur
     },
   };
   const context = buildProjectIntegrationContext(project);
-  if (!context.includes("get_project_url") || !context.includes("get_publishable_keys")) {
-    throw new Error("The builder should retrieve the project URL and publishable key from Supabase MCP.");
+  if (
+    !context.includes("get_project_url") ||
+    !context.includes("get_publishable_keys")
+  ) {
+    throw new Error(
+      "The builder should retrieve the project URL and publishable key from Supabase MCP.",
+    );
   }
-  if (!context.includes("Row Level Security") || !context.includes("service-role")) {
-    throw new Error("Supabase client setup must require RLS and forbid service-role keys in browser code.");
+  if (
+    !context.includes("Row Level Security") || !context.includes("service-role")
+  ) {
+    throw new Error(
+      "Supabase client setup must require RLS and forbid service-role keys in browser code.",
+    );
   }
 });
