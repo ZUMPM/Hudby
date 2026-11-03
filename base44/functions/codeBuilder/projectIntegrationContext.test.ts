@@ -54,3 +54,15 @@ Deno.test("Only selected project connectors are included in integration context"
   if (context.includes("Airtable")) throw new Error("An unselected integration must not enter the project context.");
   if (!context.includes("Neon")) throw new Error("The selected Neon integration should be included.");
 });
+
+Deno.test("An empty explicit connector list falls back to saved project integrations", () => {
+  const project = {
+    id: "project-1",
+    active_connectors: ["airtable-connection"],
+    integration_config: {
+      "airtable-connection": { provider_id: "airtable", resource_status: "ready", resource_id: "appzEoCRevPQrlGBO" },
+    },
+  };
+  const context = buildProjectIntegrationContext(project, []);
+  if (!context.includes("Airtable")) throw new Error("Saved project integrations should remain available when the caller passes an empty list.");
+});
