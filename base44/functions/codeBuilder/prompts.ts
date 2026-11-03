@@ -7,8 +7,8 @@ import { getWebKnowledgeContext } from './webKnowledge.ts';
 
 export const isStaticProject = (p: any) => !p.build_command || /static/i.test(p.framework || '');
 
-const STATIC_RULES = 'Plain HTML, CSS and JS (no npm, no build step). Load Tailwind with <script src="https://cdn.tailwindcss.com"></script>. Use relative paths between files. Vanilla JS only — no imports/exports, no JSX.';
-const appRules = (p: any) => `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency with pinned versions. Tailwind CSS v3 with postcss and autoprefixer. Vite config with the React plugin. All imports use relative paths or the project root.`;
+const STATIC_RULES = 'Production static HTML, custom CSS and vanilla JavaScript (no npm or build step). Do not load Tailwind or other CSS frameworks from a CDN. Write a complete, responsive styles.css with a deliberate design system, accessible states and reduced-motion support. Use relative paths. Vanilla JS only — no imports/exports, no JSX.';
+const appRules = (p: any) => `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency with pinned versions and sets "type": "module". Use Tailwind CSS v3 with PostCSS and autoprefixer. vite.config.js, tailwind.config.js and postcss.config.js MUST use valid ESM syntax (import/export default); never use module.exports or require in a .js config when package.json has "type": "module". If a config must be CommonJS, use the .cjs extension and CommonJS syntax. Vite config uses the React plugin. All imports use relative paths or the project root.`;
 
 const APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with distinct page-specific layouts, content, section order and purpose. Never route every navigation item to the same repeated page or render identical content for every URL. Keep a clear page map and shared header/footer, but make each page meaningfully unique.
 - For multi-page static sites, create separate HTML files with real relative links. For React apps, create separate page components and real routes; do not fake pages with one hash-switched content array.
@@ -25,6 +25,7 @@ const QUALITY_RULES = `Quality bar — non-negotiable:
 - Complete, fully functional files. Real event handlers, real state, real data flow. No placeholders, no TODOs, no "// implement later", no stubbed functions, no commented-out code.
 - The app must work end-to-end the moment it deploys. Every button does something, every form submits, every route renders real content.
 - Production-grade visual design: a brief-specific art direction, deliberate type scale and palette, strong hierarchy, intentional alignment, responsive layouts from 360px to wide desktop, accessible contrast and polished interaction states. Do not default to Inter, a purple gradient, or rounded-card grids unless the brief calls for them.
+- Do not ship starter-template visuals. Give the product a memorable, brief-specific visual signature, varied section compositions, strong typography, real product/context imagery or purposeful visualizations, detailed responsive states and meaningful interaction feedback. Use cards only when they improve information grouping; avoid repeating the same card layout for every section.
 - Preserve the established product identity, design system, architecture, data contracts and existing working behaviour.
 - The main page must be striking and polished — choose one characteristic visual moment, use real subject-matter content, and remove decoration that does not serve the brief.
 
