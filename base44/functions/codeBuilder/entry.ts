@@ -462,7 +462,6 @@ export default async function(req) {
             provider_name: connection.provider_name || providerId,
             mode,
             resource_reference: mode === 'existing' ? resourceReference : '',
-            provision_input: provisionInput,
             resource_status: 'provisioning',
             resource_message: 'Inspecting the selected provider and preparing an app-specific resource.',
             provision_started_at: new Date().toISOString(),
@@ -505,7 +504,6 @@ export default async function(req) {
             resource_reference: status === 'ready' ? resourceId : (mode === 'existing' ? resourceReference : ''),
             resource_url: status === 'ready' ? String(result.resource_url || '') : '',
             resource_message: String(result.message || 'Integration setup finished.').slice(0, 1200),
-            provision_input: status === 'needs_input' || status === 'needs_confirmation' ? provisionInput : '',
             updated_at: new Date().toISOString(),
           },
         };
