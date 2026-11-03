@@ -157,3 +157,24 @@ Deno.test("Airtable integration validation accepts the Hudby runtime route", () 
   ], project);
   if (!result.valid) throw new Error(result.message);
 });
+
+Deno.test("Supabase app projects retrieve only their publishable client configuration", () => {
+  const project = {
+    id: "project-1",
+    active_connectors: ["supabase-connection"],
+    integration_config: {
+      "supabase-connection": {
+        provider_id: "supabase",
+        resource_status: "ready",
+        resource_id: "project-ref",
+      },
+    },
+  };
+  const context = buildProjectIntegrationContext(project);
+  if (!context.includes("get_project_url") || !context.includes("get_publishable_keys")) {
+    throw new Error("The builder should retrieve the project URL and publishable key from Supabase MCP.");
+  }
+  if (!context.includes("Row Level Security") || !context.includes("service-role")) {
+    throw new Error("Supabase client setup must require RLS and forbid service-role keys in browser code.");
+  }
+});

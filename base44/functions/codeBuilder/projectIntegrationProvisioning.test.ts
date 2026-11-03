@@ -53,6 +53,21 @@ Deno.test("provisioning exposes only safe container creation tools", () => {
   }
 });
 
+Deno.test("project-scoped database configuration read tools remain available", () => {
+  if (!isProvisioningToolAllowed("get_project_url", undefined, "create")) {
+    throw new Error("Supabase project URL lookup should be available.");
+  }
+  if (!isProvisioningToolAllowed("get_publishable_keys", undefined, "create")) {
+    throw new Error("Supabase publishable key lookup should be available.");
+  }
+  if (!isProvisioningToolAllowed("list_workspaces", undefined, "create")) {
+    throw new Error("Airtable workspace discovery should be available for automatic provisioning.");
+  }
+  if (!isProvisioningToolAllowed("create_workspace", undefined, "create")) {
+    throw new Error("Provider-supported app workspace creation should be available.");
+  }
+});
+
 Deno.test("provisioning excludes credential tools but allows provider docs", () => {
   if (isProvisioningToolAllowed("list_api_keys", undefined, "create")) {
     throw new Error("API key listing must be excluded from provisioning.");

@@ -75,7 +75,7 @@ export function buildProjectIntegrationContext(
         return "- Supabase: use the verified app-specific project " +
           resourceName +
           " (project id: " + resourceId + ")" + dashboard +
-          ". Use MCP tools during build-time for schema inspection and migrations. In generated browser code, use only the project's publishable/anon key with Row Level Security enabled and policies scoped to the signed-in user; never use a service-role/secret key, database password, or connection string in client code. If a safe public client configuration is not available, do not invent one or call MCP from the browser.";
+          ". Use MCP tools during build-time for schema inspection and migrations. During implementation, call get_project_url and get_publishable_keys for this exact project and use the returned project URL plus only its sb_publishable_ key (or legacy anon key) in browser code. Enable Row Level Security and create the minimum policies needed before exposing any table; public signup forms may insert only into their own table, and private records must not be publicly readable. Never use a service-role/secret key, database password, or connection string in client code. If the safe public configuration is not returned, do not invent one or call MCP from the browser.";
       }
       if (provider === "neon") {
         return "- Neon: use the verified app-specific database project " +
