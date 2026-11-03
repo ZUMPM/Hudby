@@ -31,8 +31,11 @@ function integrationSetupContext(project: any, connectorIds?: string[] | null): 
       if (status === 'needs_input' || status === 'needs_confirmation' || status === 'provisioning') {
         return `- ${provider}: app-specific resource setup is ${status}. Do not create another resource or use a guessed id. Ask the user to complete the setup from the Integrations menu first. Last setup note: ${String(item.resource_message || '').slice(0, 600)}`;
       }
+      if (status === 'failed' || status === 'needs_permission') {
+        return `- ${provider}: the app-specific resource setup has not completed. Do not create another resource or guess an id. Ask the user to retry setup from the Integrations menu. Last setup note: ${String(item.resource_message || '').slice(0, 600)}`;
+      }
       if (status === 'unsupported') {
-        return `- ${provider}: this provider has no dedicated project container for this app. Use its tools only for feature-specific resources when requested; do not create placeholder workspaces or duplicate hosting resources.`;
+        return `- ${provider}: this provider has no separate project container for this app. Use its tools only for feature-specific resources when requested; do not create placeholder workspaces or duplicate hosting resources.`;
       }
       return `- ${provider}: a dedicated project resource is requested but has not been provisioned yet. Inspect official docs and existing resources, create only the provider's correct top-level container for this app, and persist the returned id. Before any cost or destructive action, ask the user.`;
     }
