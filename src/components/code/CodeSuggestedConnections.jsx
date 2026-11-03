@@ -17,13 +17,16 @@ function resourcePlaceholder(providerId, name) {
   if (providerId === "neon") return "Neon project ID or name";
   if (providerId === "netlify") return "Netlify site name or ID";
   if (providerId === "cloudflare") return "Pages project name or ID";
+  if (providerId === "airtable") return "Airtable base ID (app...)";
   return `${name} workspace, project or resource ID`;
 }
 
 function resourceLabel(providerId) {
-  return ["supabase", "neon", "netlify", "cloudflare", "airtable"].includes(providerId)
-    ? "project"
-    : "workspace or resource";
+  if (providerId === "airtable") return "base";
+  if (providerId === "netlify") return "site";
+  if (providerId === "cloudflare") return "Pages project";
+  if (["supabase", "neon"].includes(providerId)) return "project";
+  return "workspace or resource";
 }
 
 export default function CodeSuggestedConnections({
