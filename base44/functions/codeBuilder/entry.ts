@@ -397,7 +397,7 @@ export default async function(req) {
         const provisionInput = String(body.provision_input || '').trim().slice(0, 1200);
         const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), connectionId])];
 
-        if (mode === 'create' && current.resource_status === 'ready' && current.resource_id) {
+        if (mode === 'create' && current.resource_status === 'ready' && (current.resource_id || current.resource_url)) {
           return Response.json({
             status: 'ready',
             message: 'This app already has its dedicated ' + String(current.resource_type || 'resource') + '. I will reuse it and will not create another.',
@@ -485,7 +485,7 @@ export default async function(req) {
         const status = ['ready', 'needs_input', 'needs_confirmation', 'unsupported', 'failed'].includes(result?.status)
           ? result.status
           : 'failed';
-        const resourceId = status === 'ready' ? String(result.resource_id || '') : '';
+        const resourceId = status === 'ready' ? String(result.resource_id || result.resource_url || '') : '';
         const finalConfig = {
           ...config,
           [connectionId]: {
