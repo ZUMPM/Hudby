@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ExternalLink, RefreshCw, AlertCircle, Globe, Rocket, Code2,
@@ -9,6 +9,8 @@ import CodeOnboarding from "./CodeOnboarding";
 import DomainButton from "./CodeIntegrationsBar";
 import { codeBuilder } from "@/lib/codePipeline";
 import { useT } from "@/lib/i18n";
+
+const CodeWorkspacePanel = lazy(() => import("./CodeWorkspacePanel"));
 
 export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs }) {
   const [iframeKey, setIframeKey] = useState(0);
@@ -21,6 +23,63 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
   const status = project?.status || "idle";
   const showingPreviousDeployment = Boolean(url) && (status === "error" || deployStatus === "failed");
   const creditBlocked = /need credits|insufficient credits|add credits/i.test(String(project?.error_message || ""));
+  const [workspaceTab, setWorkspaceTab] = useState("preview");
+  const [pendingCommit, setPendingCommit] = useState("");
+  const [editorDeployState, setEditorDeployState] = useState(null);
+  const onRefreshRef = useRef(onRefresh);
+
+  useEffect(() => { onRefreshRef.current = onRefresh; }, [onRefresh]);
+
+  useEffect(() => {
+    setWorkspaceTab("preview");
+    setPendingCommit("");
+    setEditorDeployState(null);
+  }, [project?.id]);
+
+  useEffect(() => {
+    if (!pendingCommit || !project?.id) return undefined;
+    let cancelled = false;
+    const watchDeployment = async () => {
+      for (let attempt = 0; attempt < 75; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        if (cancelled) return;
+        try {
+          const result = await codeBuilder("deploy_status", { project_id: project.id, commit_sha: pendingCommit });
+          if (result?.status === "published") {
+            setEditorDeployState({ status: "published" });
+            setPendingCommit("");
+            await onRefreshRef.current?.();
+            return;
+          }
+          if (result?.status === "failed") {
+            setEditorDeployState({ status: "failed", error: result.error || "The hosting build failed." });
+            setPendingCommit("");
+            await onRefreshRef.current?.();
+            return;
+          }
+        } catch (error) {
+          if (attempt === 74) setEditorDeployState({ status: "waiting", error: error.message });
+        }
+      }
+      if (!cancelled) {
+        setEditorDeployState({ status: "waiting" });
+        setPendingCommit("");
+        await onRefreshRef.current?.();
+      }
+    };
+    watchDeployment();
+    return () => { cancelled = true; };
+  }, [pendingCommit, project?.id]);
+
+  const handleSaveCommitted = (result) => {
+    if (result?.deploy_started && result?.commit_sha) {
+      setEditorDeployState({ status: "building" });
+      setPendingCommit(result.commit_sha);
+    } else {
+      setEditorDeployState({ status: "published" });
+    }
+    onRefreshRef.current?.();
+  };
 
   useEffect(() => {
     if (url) {
@@ -40,6 +99,32 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
   // No project — show onboarding or ready state
   if (!project || status === "idle") {
     return <CodeOnboarding connections={connections} onConnected={onConnected || onRefresh} selectedHosting={selectedHosting} onSelectHosting={onSelectHosting} />;
+  }
+
+  // Repository workspace — available after the GitHub repository exists, including during recovery.
+  if (workspaceTab === "files" && project?.repo_full_name) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="hudby-border flex items-center justify-between gap-3 border-b px-4 py-2">
+          <WorkspaceTabs activeTab="files" onChange={setWorkspaceTab} project={project} />
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="hudby-muted truncate text-[11px]">{project.repo_full_name} · {project.branch || "main"}</span>
+            {project.repo_url && <a href={project.repo_url} target="_blank" rel="noopener noreferrer" title="Open GitHub repository" className="hudby-muted hover:hudby-text"><Github size={14} /></a>}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<div className="hudby-muted flex h-full items-center justify-center gap-2 text-[12px]"><Loader2 size={15} className="animate-spin" /> Loading code workspace...</div>}>
+            <CodeWorkspacePanel
+              project={project}
+              busy={busy}
+              deployState={editorDeployState}
+              onSaveCommitted={handleSaveCommitted}
+              onContinueWithLogs={onContinueWithLogs}
+            />
+          </Suspense>
+        </div>
+      </div>
+    );
   }
 
   // Progress states
@@ -137,7 +222,20 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 
   // Error state — shows the failure, lets the user view build logs, and continue with AI fix
   if ((status === "error" || deployStatus === "failed") && !url) {
-    return <DeployErrorView project={project} onContinueWithLogs={onContinueWithLogs} busy={busy} t={t} />;
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {project?.repo_full_name && <div className="hudby-border border-b px-4 py-2"><WorkspaceTabs activeTab="preview" onChange={setWorkspaceTab} project={project} /></div>}
+        <div className="min-h-0 flex-1">
+          <DeployErrorView
+            project={project}
+            onContinueWithLogs={onContinueWithLogs}
+            onOpenFiles={() => setWorkspaceTab("files")}
+            busy={busy}
+            t={t}
+          />
+        </div>
+      </div>
+    );
   }
 
   // Deployed — show live preview
@@ -145,6 +243,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
     <div className="flex h-full flex-col">
       {/* Top bar */}
       <div className="hudby-border flex items-center gap-3 border-b px-4 py-2.5">
+        <WorkspaceTabs activeTab="preview" onChange={setWorkspaceTab} project={project} />
         <div className="flex items-center gap-2">
           <motion.span
             animate={{ opacity: [1, 0.5, 1] }}
@@ -254,7 +353,24 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 }
 
 // Error state with deploy logs viewer and AI-assisted continue.
-function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
+function WorkspaceTabs({ activeTab, onChange, project }) {
+  if (!project?.repo_full_name) return null;
+  const base = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium transition-colors";
+  const active = "bg-[rgba(var(--hudby-accent-rgb),0.14)] text-[rgb(var(--hudby-accent-rgb))]";
+  const inactive = "hudby-muted hover:hudby-text hover:bg-white/[0.05]";
+  return (
+    <div className="flex shrink-0 items-center gap-1 rounded-xl p-0.5" style={{ background: "rgba(var(--hudby-border-rgb),0.18)" }}>
+      <button type="button" onClick={() => onChange("preview")} className={base + " " + (activeTab === "preview" ? active : inactive)}>
+        <Globe size={12} /> Preview
+      </button>
+      <button type="button" onClick={() => onChange("files")} className={base + " " + (activeTab === "files" ? active : inactive)}>
+        <Code2 size={12} /> Files
+      </button>
+    </div>
+  );
+}
+
+function DeployErrorView({ project, onContinueWithLogs, onOpenFiles, busy, t }) {
   const [showLogs, setShowLogs] = useState(false);
   const [logs, setLogs] = useState(null);
   const [loadingLogs, setLoadingLogs] = useState(false);
@@ -304,6 +420,11 @@ function DeployErrorView({ project, onContinueWithLogs, busy, t }) {
               className="hudby-surface-2 hudby-border inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-[13px] font-medium hudby-text transition-colors hover:opacity-80">
               <Github size={14} /> {t("code.viewRepo")}
             </a>
+          )}
+          {onOpenFiles && (
+            <button type="button" onClick={onOpenFiles} className="hudby-glass-btn inline-flex items-center gap-2 px-4 py-2 text-[13px]">
+              <Code2 size={14} /> Open files
+            </button>
           )}
           <button
             onClick={toggleLogs}
