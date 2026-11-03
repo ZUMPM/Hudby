@@ -11,7 +11,7 @@ export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 // Returns parsed JSON when `json` is set, otherwise the raw text.
 export async function callDeepSeek(
   prompt: string,
-  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number } = {},
+  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
   const model = CODE_MODELS.includes(internalModel) ? internalModel : 'deepseek-flash';
@@ -20,8 +20,13 @@ export async function callDeepSeek(
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = '';
   let choice: any = null;
+  const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || 100000));
 
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
+    const remainingBudgetMs = generationDeadline - Date.now();
+    if (remainingBudgetMs < 5000) {
+      throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished file.');
+    }
     const r = await deepseekRequest({
       model,
       messages,
@@ -29,7 +34,7 @@ export async function callDeepSeek(
       max_tokens: opts.maxTokens || 16384,
       thinking: { type: 'disabled' },
       ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
-    }, { budgetMs: 240000, base44: opts.base44, userId: opts.userId });
+    }, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI service ${r.status || 'network'} error)`);
 
     const data = r.data;
