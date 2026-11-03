@@ -8203,7 +8203,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
             } catch {
               return String(line);
             }
-          }).join("\n") : typeof logs === "string" ? logs : JSON.stringify(logs || "");
+          }).join(String.fromCharCode(10)) : typeof logs === "string" ? logs : JSON.stringify(logs || "");
           return Response.json({ logs: text || "No logs available." });
         }
         if (!project.site_id) return fail("Nothing has been published yet.");
