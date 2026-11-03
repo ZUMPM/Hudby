@@ -282,6 +282,9 @@ export default function Code() {
       return;
     }
     addMessage("error", message, err.code);
+    // Credit and rate-limit failures stop this request, not the already-created website.
+    // Preserve the live project's deployed state so a billing pause cannot masquerade as a build failure.
+    if (["insufficient_credits", "rate_limit", "github_rate_limit"].includes(err?.code) || Number(err?.status) === 402) return;
     if (projectId) {
       const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: message }).catch(() => null);
       if (updated) setActiveProject(updated);
