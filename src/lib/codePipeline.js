@@ -281,12 +281,12 @@ ${latestLogs || "No provider logs were available."}`;
       let finalLogs = "";
       try {
         const result = await codeBuilder("deploy_logs", { project_id: projectId });
-        finalLogs = sanitizeBuildLogs(result.logs, 9000)
-          .split(/\r?\n/)
-          .filter(Boolean)
-          .slice(-14)
-          .join("\n")
-          .slice(-1800);
+        const lines = sanitizeBuildLogs(result.logs, 9000).split(/\r?\n/).filter(Boolean);
+        const diagnosticLines = lines.filter((line) =>
+          /error|failed|cannot find|could not resolve|expected|syntax|missing|unresolved/i.test(line)
+        ).slice(0, 8);
+        const tailLines = lines.slice(-8);
+        finalLogs = [...new Set([...diagnosticLines, ...tailLines])].join("\n").slice(-2400);
       } catch {
         // Keep the provider's status message when its log endpoint is unavailable.
       }
