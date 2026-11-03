@@ -157,7 +157,6 @@ export function validateGeneratedFile(
   };
 }
 
-
 export type LocalImportIssue = {
   importer: string;
   specifier: string;
@@ -175,16 +174,40 @@ function normalizeLocalPath(path: string): string {
 }
 
 function localImportCandidates(importer: string, specifier: string): string[] {
-  if (!specifier || specifier.startsWith("http:") || specifier.startsWith("https:") || specifier.startsWith("data:") || specifier.startsWith("node:")) return [];
+  if (
+    !specifier || specifier.startsWith("http:") ||
+    specifier.startsWith("https:") || specifier.startsWith("data:") ||
+    specifier.startsWith("node:")
+  ) return [];
   let base = "";
   if (specifier.startsWith("@/")) base = "src/" + specifier.slice(2);
   else if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    base = normalizeLocalPath(importer.slice(0, importer.lastIndexOf("/") + 1) + specifier);
-  } else if (specifier.startsWith("/")) base = normalizeLocalPath(specifier.slice(1));
-  else return [];
+    base = normalizeLocalPath(
+      importer.slice(0, importer.lastIndexOf("/") + 1) + specifier,
+    );
+  } else if (specifier.startsWith("/")) {
+    base = normalizeLocalPath(specifier.slice(1));
+  } else return [];
   if (/[.]([a-z0-9]{1,8})$/i.test(base)) return [base];
-  const extensions = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".json", ".css", ".svg", ".png", ".webp", ".jpg", ".jpeg"];
-  return extensions.map((extension) => base + extension).concat(extensions.map((extension) => base + "/index" + extension), [base]);
+  const extensions = [
+    ".js",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".mjs",
+    ".cjs",
+    ".json",
+    ".css",
+    ".svg",
+    ".png",
+    ".webp",
+    ".jpg",
+    ".jpeg",
+  ];
+  return extensions.map((extension) => base + extension).concat(
+    extensions.map((extension) => base + "/index" + extension),
+    [base],
+  );
 }
 
 /** Check generated source imports against existing and newly generated project files. */
@@ -192,7 +215,9 @@ export function validateLocalImports(
   files: { path: string; content: string }[],
   availablePaths: Iterable<string>,
 ): { valid: boolean; message: string; missing: LocalImportIssue[] } {
-  const available = new Set([...availablePaths].map((path) => normalizeLocalPath(String(path))));
+  const available = new Set(
+    [...availablePaths].map((path) => normalizeLocalPath(String(path))),
+  );
   const missing: LocalImportIssue[] = [];
   const seen = new Set<string>();
   function isWhitespace(value: string): boolean {
@@ -201,9 +226,13 @@ export function validateLocalImports(
   function isWordCharacter(value: string): boolean {
     if (!value) return false;
     const code = value.charCodeAt(0);
-    return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || value === "_" || value === "$";
+    return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) || value === "_" || value === "$";
   }
-  function readSpecifier(source: string, startAt: number): { value: string; end: number } | null {
+  function readSpecifier(
+    source: string,
+    startAt: number,
+  ): { value: string; end: number } | null {
     let index = startAt;
     while (index < source.length && isWhitespace(source[index])) index++;
     if (source[index] === "(") {
@@ -226,7 +255,10 @@ export function validateLocalImports(
         if (index < 0) break;
         const before = index > 0 ? source[index - 1] : " ";
         const after = source[index + keyword.length] || " ";
-        if (isWordCharacter(before) || (keyword === "from" && isWordCharacter(after))) {
+        if (
+          isWordCharacter(before) ||
+          (keyword === "from" && isWordCharacter(after))
+        ) {
           cursor = index + keyword.length;
           continue;
         }
@@ -241,8 +273,15 @@ export function validateLocalImports(
     if (!/[.](?:[cm]?[jt]sx?|css)$/i.test(file.path)) continue;
     for (const specifier of extractSpecifiers(String(file.content || ""))) {
       const candidates = localImportCandidates(file.path, specifier);
-      if (!candidates.length || candidates.some((candidate) => available.has(candidate))) continue;
-      const issue = { importer: file.path, specifier, resolvedPath: candidates[0] };
+      if (
+        !candidates.length ||
+        candidates.some((candidate) => available.has(candidate))
+      ) continue;
+      const issue = {
+        importer: file.path,
+        specifier,
+        resolvedPath: candidates[0],
+      };
       const key = issue.importer + "::" + issue.specifier;
       if (!seen.has(key)) {
         seen.add(key);
@@ -250,7 +289,20 @@ export function validateLocalImports(
       }
     }
   }
-  if (!missing.length) return { valid: true, message: "All generated local imports resolve.", missing: [] };
-  const summary = missing.slice(0, 8).map((item) => item.importer + " imports missing " + item.specifier + " (expected " + item.resolvedPath + ")").join("; ");
-  return { valid: false, message: "Missing local project imports: " + summary, missing };
+  if (!missing.length) {
+    return {
+      valid: true,
+      message: "All generated local imports resolve.",
+      missing: [],
+    };
+  }
+  const summary = missing.slice(0, 8).map((item) =>
+    item.importer + " imports missing " + item.specifier + " (expected " +
+    item.resolvedPath + ")"
+  ).join("; ");
+  return {
+    valid: false,
+    message: "Missing local project imports: " + summary,
+    missing,
+  };
 }
