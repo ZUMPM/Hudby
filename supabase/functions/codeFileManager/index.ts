@@ -264,7 +264,7 @@ Deno.serve(async (req: Request) => {
         files,
         branch,
         branch_head_sha: headSha,
-        truncated: Boolean(tree.truncated),
+        truncated: Boolean(tree.truncated || (tree.tree || []).length > 1500),
       });
     }
 

@@ -143,7 +143,7 @@ export default function CodeWorkspacePanel({
     if (!query) return [];
     return files.filter((file) => file.path.toLowerCase().includes(query)).slice(0, 250);
   }, [files, search]);
-  const saveBlocked = Boolean(busy || saving || deployState?.status === "building");
+  const saveBlocked = Boolean(busy || saving || project?.status === "deploying" || project?.deploy_status === "building" || deployState?.status === "building");
 
   const refreshFiles = useCallback(async () => {
     setLoadingFiles(true);

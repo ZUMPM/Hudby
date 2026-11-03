@@ -40,7 +40,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
     if (!pendingCommit || !project?.id) return undefined;
     let cancelled = false;
     const watchDeployment = async () => {
-      for (let attempt = 0; attempt < 75; attempt += 1) {
+      for (let attempt = 0; attempt < 45; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 4000));
         if (cancelled) return;
         try {
@@ -48,6 +48,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           if (result?.status === "published") {
             setEditorDeployState({ status: "published" });
             setPendingCommit("");
+            setIframeKey((current) => current + 1);
             await onRefreshRef.current?.();
             return;
           }
@@ -58,7 +59,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
             return;
           }
         } catch (error) {
-          if (attempt === 74) setEditorDeployState({ status: "waiting", error: error.message });
+          if (attempt === 44) setEditorDeployState({ status: "waiting", error: error.message });
         }
       }
       if (!cancelled) {
