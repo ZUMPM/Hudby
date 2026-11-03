@@ -6,7 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import type { TokenUsage } from '../../shared/billing.ts';
-import { stripGeneratedTransportArtifacts, validateGeneratedFile } from './generatedFileValidation.ts';
+import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports } from './generatedFileValidation.ts';
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -474,6 +474,64 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const remaining = contentTargets.filter((target: any) => !generatedByPath.has(target.path)).length;
   if (remaining > 0) {
     return { files: generatedNow, remaining, done: false, usage };
+  }
+
+  // Check the generated import graph before publishing. A syntactically valid file can
+  // still break the hosting build when a companion module was omitted from the plan.
+  const repositoryTree = await getFileTree(ghToken, project.repo_full_name, branch);
+  const deletedPaths = new Set(targets.filter((target: any) => target.action === 'delete').map((target: any) => target.path));
+  const availablePaths = new Set([
+    ...repositoryTree.map((file: any) => file.path),
+    ...[...generatedByPath.keys()],
+  ].filter((path: string) => !deletedPaths.has(path)));
+  const importCheck = validateLocalImports([...generatedByPath.values()], availablePaths);
+  if (!importCheck.valid) {
+    const nextTargets = [...targets];
+    const importersToRegenerate = new Set<string>();
+    for (const issue of importCheck.missing) {
+      if (deletedPaths.has(issue.resolvedPath)) {
+        importersToRegenerate.add(issue.importer);
+      } else if (!nextTargets.some((target: any) => target.path === issue.resolvedPath)) {
+        nextTargets.push({
+          path: issue.resolvedPath,
+          action: 'create',
+          summary: 'Missing local dependency required by ' + issue.importer + ' (' + issue.specifier + '). Create the complete module or correct the importing file.',
+        });
+      }
+    }
+    for (const path of importersToRegenerate) {
+      const existing = nextTargets.find((target: any) => target.path === path);
+      if (existing) existing.action = 'modify';
+      else nextTargets.push({ path, action: 'modify', summary: 'Remove or correct a local import that conflicts with an explicitly deleted file.' });
+    }
+    const resetPaths = new Set(importersToRegenerate);
+    const savedFiles = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
+    const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+    for (const target of nextTargets) {
+      if (target.action === 'create' && importCheck.missing.some((issue) => issue.resolvedPath === target.path)) {
+        changesByPath.set(target.path, { path: target.path, action: 'create', status: 'pending', summary: target.summary || '' });
+      }
+    }
+    for (const path of resetPaths) {
+      const target = nextTargets.find((item: any) => item.path === path);
+      changesByPath.set(path, { ...(changesByPath.get(path) || {}), path, action: 'modify', status: 'pending', summary: target?.summary || 'Correct a missing local import.' });
+    }
+    const checks = [...taskChecks, {
+      name: 'Generated local import graph',
+      status: 'fail',
+      output: importCheck.message,
+    }].slice(-50);
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      plan: { ...(task.plan || {}), impacted_files: nextTargets.slice(0, 24) },
+      generated_files: savedFiles,
+      changes: [...changesByPath.values()],
+      checks,
+      status: 'implementing',
+    });
+    throw continuationError(
+      'Before publishing, the project contains unresolved local imports. I added missing dependency files or queued the importing file for correction. ' +
+      importCheck.message + ' Earlier completed files are saved; click Continue to finish the missing dependencies and then publish.'
+    );
   }
 
   // Re-check every completed file against the final package.json. This catches cross-file

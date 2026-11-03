@@ -221,7 +221,7 @@
     },
     "integration_config": {
       "type": "object",
-      "description": "Per-project integration resource choices: create a new project/resource or connect to a named existing one",
+      "description": "Per-project integration resource metadata: provider connection, automatically created or reused app-specific resource identifiers, status, and non-secret runtime configuration",
       "default": {}
     },
     "architecture": {

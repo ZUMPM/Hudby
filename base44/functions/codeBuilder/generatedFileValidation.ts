@@ -156,3 +156,63 @@ export function validateGeneratedFile(
     message: "CSS delimiters, comments and strings are structurally complete.",
   };
 }
+
+
+export type LocalImportIssue = {
+  importer: string;
+  specifier: string;
+  resolvedPath: string;
+};
+
+function normalizeLocalPath(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+
+function localImportCandidates(importer: string, specifier: string): string[] {
+  if (!specifier || specifier.startsWith("http:") || specifier.startsWith("https:") || specifier.startsWith("data:") || specifier.startsWith("node:")) return [];
+  let base = "";
+  if (specifier.startsWith("@/")) base = "src/" + specifier.slice(2);
+  else if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    base = normalizeLocalPath(importer.slice(0, importer.lastIndexOf("/") + 1) + specifier);
+  } else if (specifier.startsWith("/")) base = normalizeLocalPath(specifier.slice(1));
+  else return [];
+  if (/[.]([a-z0-9]{1,8})$/i.test(base)) return [base];
+  const extensions = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".json", ".css", ".svg", ".png", ".webp", ".jpg", ".jpeg"];
+  return extensions.map((extension) => base + extension).concat(extensions.map((extension) => base + "/index" + extension), [base]);
+}
+
+/** Check generated source imports against existing and newly generated project files. */
+export function validateLocalImports(
+  files: { path: string; content: string }[],
+  availablePaths: Iterable<string>,
+): { valid: boolean; message: string; missing: LocalImportIssue[] } {
+  const available = new Set([...availablePaths].map((path) => normalizeLocalPath(String(path))));
+  const missing: LocalImportIssue[] = [];
+  const seen = new Set<string>();
+  const pattern = /(?:from\\s*|import\\s*\\()\\s*["']([^"']+)["']|^\\s*import\\s*["']([^"']+)["']/gm;
+  for (const file of files || []) {
+    if (!/[.](?:[cm]?[jt]sx?|css)$/i.test(file.path)) continue;
+    pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(String(file.content || ""))) !== null) {
+      const specifier = match[1] || match[2] || "";
+      const candidates = localImportCandidates(file.path, specifier);
+      if (!candidates.length || candidates.some((candidate) => available.has(candidate))) continue;
+      const issue = { importer: file.path, specifier, resolvedPath: candidates[0] };
+      const key = issue.importer + "::" + issue.specifier;
+      if (!seen.has(key)) {
+        seen.add(key);
+        missing.push(issue);
+      }
+    }
+  }
+  if (!missing.length) return { valid: true, message: "All generated local imports resolve.", missing: [] };
+  const summary = missing.slice(0, 8).map((item) => item.importer + " imports missing " + item.specifier + " (expected " + item.resolvedPath + ")").join("; ");
+  return { valid: false, message: "Missing local project imports: " + summary, missing };
+}

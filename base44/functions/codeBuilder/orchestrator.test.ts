@@ -1,6 +1,7 @@
 import {
   stripGeneratedTransportArtifacts,
   validateGeneratedFile,
+  validateLocalImports,
 } from "./generatedFileValidation.ts";
 
 Deno.test("generated CSS accepts balanced rules and ignores delimiters in strings/comments", () => {
@@ -125,5 +126,22 @@ Deno.test("module-type validation is scoped to Node config files", () => {
     throw new Error(
       "A general source file must not be rejected by the config-only module guard.",
     );
+  }
+});
+
+
+Deno.test("generated local import validation accepts existing relative and src alias modules", () => {
+  const result = validateLocalImports([
+    { path: "src/config/airtable.js", content: 'import schema from "./airtableFormSchema.js";\nimport { api } from "@/lib/api";' },
+  ], ["src/config/airtable.js", "src/config/airtableFormSchema.js", "src/lib/api.ts"]);
+  if (!result.valid) throw new Error(result.message);
+});
+
+Deno.test("generated local import validation rejects missing modules before deploy", () => {
+  const result = validateLocalImports([
+    { path: "src/config/airtable.js", content: 'import schema from "./airtableFormSchema.js";' },
+  ], ["src/config/airtable.js"]);
+  if (result.valid || result.missing[0]?.resolvedPath !== "src/config/airtableFormSchema.js") {
+    throw new Error("A missing generated module must be reported before publishing.");
   }
 });

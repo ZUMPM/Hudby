@@ -388,13 +388,13 @@ export default async function(req) {
         const connection = connectionPage.items?.[0];
         if (!connection) return fail('That integration is no longer connected. Refresh the Connectors list and try again.', 404);
 
-        const mode = body.mode === 'existing' ? 'existing' : 'create';
+        const mode = 'create';
         const config = project.integration_config && typeof project.integration_config === 'object'
           ? project.integration_config
           : {};
         const current = config[connectionId] || {};
-        const resourceReference = String(body.resource_reference || current.resource_reference || '').trim().slice(0, 240);
-        const provisionInput = String(body.provision_input || '').trim().slice(0, 1200);
+        const resourceReference = ''; // Always auto-create or reuse the saved app resource.
+        const provisionInput = ''; // Workspace and organization selection is automatic.
         const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), connectionId])];
 
         if (mode === 'create' && current.resource_status === 'ready' && (current.resource_id || current.resource_url)) {
@@ -461,7 +461,7 @@ export default async function(req) {
             provider_id: providerId,
             provider_name: connection.provider_name || providerId,
             mode,
-            resource_reference: mode === 'existing' ? resourceReference : '',
+            resource_reference: '',
             resource_status: 'provisioning',
             resource_message: 'Inspecting the selected provider and preparing an app-specific resource.',
             provision_started_at: new Date().toISOString(),
@@ -473,8 +473,8 @@ export default async function(req) {
           });
           result = await provisionProjectIntegration(base44, user.id, project, connection, {
             mode,
-            resourceReference,
-            userResponse: provisionInput,
+            resourceReference: '',
+            userResponse: '',
             approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
             model: modelKey,
             currentConfig: current,
@@ -501,7 +501,7 @@ export default async function(req) {
             resource_type: status === 'ready' ? String(result.resource_type || '') : '',
             resource_name: status === 'ready' ? String(result.resource_name || project.title) : '',
             resource_id: resourceId,
-            resource_reference: status === 'ready' ? resourceId : (mode === 'existing' ? resourceReference : ''),
+            resource_reference: status === 'ready' ? resourceId : '',
             resource_url: status === 'ready' ? String(result.resource_url || '') : '',
             resource_message: String(result.message || 'Integration setup finished.').slice(0, 1200),
             updated_at: new Date().toISOString(),

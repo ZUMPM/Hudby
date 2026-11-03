@@ -1,32 +1,28 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Plug, Check, Plus, ShieldCheck, Database, Server, CreditCard, Workflow, Pencil, Trash2, Loader2 } from "lucide-react";
+import {
+  ChevronDown, Plug, Check, Plus, ShieldCheck, Database, CreditCard,
+  Workflow, RotateCw, Loader2, AlertCircle, Trash2, ExternalLink,
+} from "lucide-react";
 import { CATALOG } from "@/lib/connectorCatalog";
 import CodeConnectButton from "./CodeConnectButton";
 import Favicon from "@/components/connectors/Favicon";
 
+// Only integrations that are provisioned and scoped to an individual generated app.
+// GitHub and hosting providers remain in the builder's infrastructure controls.
 const GROUPS = [
-  { title: "Database & authentication", icon: Database, ids: ["supabase", "neon", "airtable"], note: "Store app data, users, records and schemas." },
-  { title: "Backend & storage", icon: Server, ids: ["cloudflare", "netlify"], note: "Functions, APIs, files, environment secrets and server-side logic." },
-  { title: "Payments", icon: CreditCard, ids: ["stripe", "paypal"], note: "Checkout, orders, subscriptions and webhooks." },
-  { title: "Automation", icon: Workflow, ids: ["make", "zapier"], note: "Connect external apps and trigger workflows." },
+  { title: "Databases & data", icon: Database, ids: ["supabase", "neon", "airtable"], note: "A dedicated data resource for this app." },
+  { title: "Payments", icon: CreditCard, ids: ["stripe", "paypal"], note: "Use the connected merchant account for app-specific payment flows." },
+  { title: "Automation", icon: Workflow, ids: ["make", "zapier"], note: "Connect app events to app-specific workflows." },
 ];
 
-function resourcePlaceholder(providerId, name) {
-  if (providerId === "supabase") return "Supabase project reference or URL";
-  if (providerId === "neon") return "Neon project ID or name";
-  if (providerId === "netlify") return "Netlify site name or ID";
-  if (providerId === "cloudflare") return "Pages project name or ID";
-  if (providerId === "airtable") return "Airtable base ID (app...)";
-  return `${name} workspace, project or resource ID`;
-}
-
-function resourceLabel(providerId) {
-  if (providerId === "airtable") return "base";
-  if (providerId === "netlify") return "site";
-  if (providerId === "cloudflare") return "Pages project";
-  if (["supabase", "neon"].includes(providerId)) return "project";
-  return "workspace or resource";
+function statusLabel(config) {
+  if (!config) return "Not added";
+  if (config.resource_status === "ready") return "Ready";
+  if (config.resource_status === "unsupported") return "Connected";
+  if (config.resource_status === "provisioning") return "Setting up";
+  if (["needs_input", "needs_confirmation", "needs_permission", "failed"].includes(config.resource_status)) return "Needs attention";
+  return "Added";
 }
 
 export default function CodeSuggestedConnections({
@@ -40,10 +36,7 @@ export default function CodeSuggestedConnections({
   disabled = false,
 }) {
   const [open, setOpen] = useState(false);
-  const [configuringId, setConfiguringId] = useState(null);
-  const [resourceMode, setResourceMode] = useState("create");
-  const [resourceReference, setResourceReference] = useState("");
-  const [provisionInput, setProvisionInput] = useState("");
+  const [detailsId, setDetailsId] = useState(null);
   const [savingId, setSavingId] = useState(null);
   const [saveError, setSaveError] = useState("");
   const panelId = useId();
@@ -66,35 +59,34 @@ export default function CodeSuggestedConnections({
     return () => triggerRef.current?.focus();
   }, [open]);
 
-  const openConfiguration = (connection) => {
-    const saved = integrationConfig?.[connection.id] || {};
-    setConfiguringId(connection.id);
-    setResourceMode(saved.mode === "existing" ? "existing" : "create");
-    setResourceReference(saved.resource_reference || "");
-    setProvisionInput(saved.provision_input || "");
-    setSaveError("");
-  };
-
-  const saveConfiguration = async (connection, provider) => {
+  const addToProject = async (connection, provider) => {
+    if (!connection?.id || savingId) return;
     setSavingId(connection.id);
     setSaveError("");
     try {
-      const saved = await onAdd?.(connection, {
+      // Project integrations always provision/reuse the app's own resource.
+      // There is deliberately no create-vs-existing selector in this flow.
+      const result = await onAdd?.(connection, {
         provider_id: provider.id,
         provider_name: provider.name,
-        mode: resourceMode,
-        resource_reference: resourceMode === "existing" ? resourceReference.trim().slice(0, 240) : "",
-        provision_input: resourceMode === "create" ? provisionInput.trim().slice(0, 1200) : "",
+        mode: "create",
+        resource_reference: "",
+        provision_input: "",
       });
-      if (saved === false) {
-        setSaveError("Hudby couldn't save this integration. Please try again.");
-      } else if (["needs_input", "needs_confirmation", "failed"].includes(saved?.status)) {
-        setSaveError(saved.message || "More information is needed to finish setting up this integration.");
+      if (result === false) {
+        setDetailsId(connection.id);
+        setSaveError("Hudby couldn't save this integration. Please retry setup.");
+      } else if (["needs_input", "needs_confirmation", "failed", "needs_permission"].includes(result?.status)) {
+        setDetailsId(connection.id);
+        setSaveError(result.message || "The provider needs attention before this app can use it.");
       } else {
-        setConfiguringId(null);
+        setDetailsId(null);
       }
+      return result;
     } catch (error) {
-      setSaveError(error?.message || "Hudby couldn't save this integration. Please try again.");
+      setDetailsId(connection.id);
+      setSaveError(error?.message || "Hudby couldn't set up this integration. Please retry.");
+      return { status: "failed", message: error?.message || "Setup failed." };
     } finally {
       setSavingId(null);
     }
@@ -111,7 +103,7 @@ export default function CodeSuggestedConnections({
         aria-controls={panelId}
         disabled={disabled}
         className="hudby-surface-2 hudby-border hudby-text flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.4)] disabled:opacity-50"
-        title="Connect databases, backend services, payments and automations to this project"
+        title="Connect databases, payments and automation to this project"
       >
         <Plug size={13} />
         <span>Integrations</span>
@@ -135,7 +127,7 @@ export default function CodeSuggestedConnections({
               ref={panelRef}
               id={panelId}
               role="dialog"
-              aria-label="Suggested project integrations"
+              aria-label="Project integrations"
               onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
               className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-[min(92vw,410px)] overflow-hidden rounded-xl border shadow-2xl"
             >
@@ -145,9 +137,8 @@ export default function CodeSuggestedConnections({
                     <Plug size={14} />
                   </div>
                   <div className="min-w-0">
-                    <p className="hudby-text-bright text-[12.5px] font-semibold">Connect your app's services</p>
-                    <p className="hudby-muted text-[10.5px]">For {project?.title || "this project"} · add more at any time.</p>
-                    <p className="hudby-muted mt-1 text-[10px] leading-relaxed">Choose whether Hudby should create a separate resource or connect to one you already own. Your choice is saved with this app.</p>
+                    <p className="hudby-text-bright text-[12.5px] font-semibold">Project integrations</p>
+                    <p className="hudby-muted text-[10.5px]">Resources are created and saved for {project?.title || "this app"} automatically.</p>
                   </div>
                 </div>
               </div>
@@ -169,7 +160,8 @@ export default function CodeSuggestedConnections({
                           const connection = connectedByProvider.get(providerId);
                           const isSelected = !!connection && selected.has(connection.id);
                           const savedConfig = connection ? integrationConfig?.[connection.id] : null;
-                          const isConfiguring = !!connection && configuringId === connection.id;
+                          const isDetailsOpen = !!connection && detailsId === connection.id;
+                          const isSaving = !!connection && savingId === connection.id;
                           return (
                             <div key={providerId}>
                               <div className="hudby-surface-2 hudby-border flex items-center gap-2.5 rounded-lg border px-2.5 py-2">
@@ -177,40 +169,42 @@ export default function CodeSuggestedConnections({
                                 <div className="min-w-0 flex-1">
                                   <div className="hudby-text-bright text-[11.5px] font-semibold">{provider.name}</div>
                                   <div className="hudby-muted truncate text-[10px]">
-                                    {providerId === "supabase" ? "Auth · Postgres · Functions" :
+                                    {providerId === "supabase" ? "Postgres · Auth · Edge Functions" :
                                       providerId === "neon" ? "Serverless Postgres database" :
-                                      providerId === "airtable" ? "No-code database and workspace" :
-                                      providerId === "cloudflare" ? "Workers · APIs · R2 storage" :
-                                      providerId === "netlify" ? "Functions · environment secrets · deploys" :
-                                      providerId === "stripe" ? "Payments · Checkout · Subscriptions" :
-                                      providerId === "paypal" ? "Orders · Payments · Invoicing" :
-                                      providerId === "make" ? "Visual workflow automation" :
-                                      "Connect 9,000+ app actions"}
+                                      providerId === "airtable" ? "App-specific base, tables and records" :
+                                      providerId === "stripe" ? "Checkout · subscriptions · webhooks" :
+                                      providerId === "paypal" ? "Orders · checkout · payments" :
+                                      providerId === "make" ? "App-specific workflow automation" :
+                                      "App-specific Zapier workflows"}
                                   </div>
                                 </div>
                                 {connection ? (
                                   isSelected ? (
                                     <div className="flex shrink-0 items-center gap-1">
-                                      <span className="rounded-md px-1.5 py-1 text-[9.5px] font-semibold" style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
-                                        <Check size={10} className="mr-0.5 inline" />
-                                        {savedConfig?.resource_status === "ready" ? "Ready" : savedConfig?.resource_status === "needs_input" || savedConfig?.resource_status === "needs_confirmation" ? "Needs info" : savedConfig?.resource_status === "unsupported" ? "Attached" : savedConfig?.mode === "existing" ? "Existing" : savedConfig?.mode === "create" ? "New" : "Set up"}
+                                      <span className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[9.5px] font-semibold" style={{
+                                        background: savedConfig?.resource_status === "ready" || savedConfig?.resource_status === "unsupported" ? "rgba(var(--hudby-success-rgb),0.1)" : "rgba(var(--hudby-warning-rgb),0.1)",
+                                        color: savedConfig?.resource_status === "ready" || savedConfig?.resource_status === "unsupported" ? "rgb(var(--hudby-success-rgb))" : "rgb(var(--hudby-warning-rgb))",
+                                      }}>
+                                        {isSaving ? <Loader2 size={10} className="animate-spin" /> : savedConfig?.resource_status === "ready" ? <Check size={10} /> : savedConfig?.resource_status === "failed" ? <AlertCircle size={10} /> : null}
+                                        {isSaving ? "Setting up" : statusLabel(savedConfig)}
                                       </span>
-                                      <button type="button" onClick={() => openConfiguration(connection)} disabled={disabled} className="rounded-md p-1.5 hudby-muted transition-colors hover:hudby-text" title="Edit resource setup">
-                                        <Pencil size={12} />
+                                      <button type="button" onClick={() => { setDetailsId(isDetailsOpen ? null : connection.id); setSaveError(""); }} disabled={disabled || isSaving} className="rounded-md p-1.5 hudby-muted transition-colors hover:hudby-text" title="View integration status">
+                                        <ExternalLink size={12} />
                                       </button>
-                                      <button type="button" onClick={() => onRemove?.(connection)} disabled={disabled} className="rounded-md p-1.5 hudby-muted transition-colors hover:text-red-400" title="Remove integration">
+                                      <button type="button" onClick={() => onRemove?.(connection)} disabled={disabled || isSaving} className="rounded-md p-1.5 hudby-muted transition-colors hover:text-red-400" title="Remove from this project">
                                         <Trash2 size={12} />
                                       </button>
                                     </div>
                                   ) : (
                                     <button
                                       type="button"
-                                      onClick={() => openConfiguration(connection)}
-                                      disabled={disabled}
-                                      className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-[10.5px] font-semibold transition-colors"
+                                      onClick={() => addToProject(connection, provider)}
+                                      disabled={disabled || isSaving || !!savingId}
+                                      className="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors disabled:opacity-50"
                                       style={{ background: "rgba(var(--hudby-accent-rgb),0.1)", color: "rgb(var(--hudby-accent-rgb))" }}
                                     >
-                                      <Plus size={11} /> Add
+                                      {isSaving ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />}
+                                      Add to app
                                     </button>
                                   )
                                 ) : (
@@ -225,85 +219,38 @@ export default function CodeSuggestedConnections({
                               </div>
 
                               <AnimatePresence>
-                                {isConfiguring && (
+                                {isDetailsOpen && isSelected && (
                                   <motion.div
                                     initial={{ opacity: 0, height: 0 }}
                                     animate={{ opacity: 1, height: "auto" }}
                                     exit={{ opacity: 0, height: 0 }}
                                     className="hudby-surface hudby-border mt-1.5 overflow-hidden rounded-lg border p-3"
                                   >
-                                    <p className="hudby-text text-[11px] font-semibold">How should Hudby use {provider.name}?</p>
-                                    <div className="mt-2 grid grid-cols-2 gap-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => setResourceMode("create")}
-                                        disabled={disabled || savingId === connection.id}
-                                        className="rounded-lg border px-2 py-2 text-left text-[10.5px] transition-colors"
-                                        style={resourceMode === "create"
-                                          ? { borderColor: "rgb(var(--hudby-accent-rgb))", background: "rgba(var(--hudby-accent-rgb),0.08)", color: "rgb(var(--hudby-text-bright-rgb))" }
-                                          : { borderColor: "rgb(var(--hudby-border-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
-                                      >
-                                        <span className="block font-semibold">Create new</span>
-                                        <span className="mt-0.5 block opacity-75">A separate {resourceLabel(provider.id)} for this app</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setResourceMode("existing")}
-                                        disabled={disabled || savingId === connection.id}
-                                        className="rounded-lg border px-2 py-2 text-left text-[10.5px] transition-colors"
-                                        style={resourceMode === "existing"
-                                          ? { borderColor: "rgb(var(--hudby-accent-rgb))", background: "rgba(var(--hudby-accent-rgb),0.08)", color: "rgb(var(--hudby-text-bright-rgb))" }
-                                          : { borderColor: "rgb(var(--hudby-border-rgb))", color: "rgb(var(--hudby-muted-rgb))" }}
-                                      >
-                                        <span className="block font-semibold">Use existing</span>
-                                        <span className="mt-0.5 block opacity-75">Connect to a resource you already own</span>
-                                      </button>
-                                    </div>
-                                    {resourceMode === "existing" && (
-                                      <div className="mt-2">
-                                        <label className="hudby-muted mb-1 block text-[10px] font-medium">Existing {resourceLabel(provider.id)} reference (optional)</label>
-                                        <input
-                                          value={resourceReference}
-                                          onChange={(event) => setResourceReference(event.target.value)}
-                                          maxLength={240}
-                                          placeholder={resourcePlaceholder(provider.id, provider.name)}
-                                          disabled={disabled || savingId === connection.id}
-                                          className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-2.5 py-2 text-[11px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
-                                        />
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className="hudby-text text-[11px] font-semibold">{savedConfig?.resource_name || provider.name + " connection"}</p>
+                                        <p className="hudby-muted mt-1 text-[10px] leading-relaxed">{savedConfig?.resource_message || "This connection is attached to the current app. Hudby will reuse its saved project resource."}</p>
+                                        {savedConfig?.resource_url && (
+                                          <a href={savedConfig.resource_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px]" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>
+                                            Open resource <ExternalLink size={10} />
+                                          </a>
+                                        )}
                                       </div>
-                                    )}
-                                    {resourceMode === "create" && (
-                                      <div className="mt-2">
-                                        <label className="hudby-muted mb-1 block text-[10px] font-medium">
-                                          {savedConfig?.resource_status === "needs_confirmation" ? "Cost approval / setup answer" : savedConfig?.resource_status === "needs_input" ? "Required workspace or organization details" : "Workspace / organization details (optional)"}
-                                        </label>
-                                        <input
-                                          value={provisionInput}
-                                          onChange={(event) => setProvisionInput(event.target.value)}
-                                          maxLength={1200}
-                                          placeholder={provider.id === "supabase" ? "Organization ID and preferred region, if known" : provider.id === "airtable" ? "Workspace name or ID, if you have more than one" : "Answer any setup question or provide a preferred workspace / region"}
-                                          disabled={disabled || savingId === connection.id}
-                                          className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-2.5 py-2 text-[11px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
-                                        />
-                                        <p className="hudby-muted mt-1 text-[9.5px]">Only enter workspace / organization IDs, regions or cost approval. Never paste passwords or API keys.</p>
-                                      </div>
-                                    )}
-                                    <div className="mt-2 flex items-center justify-end gap-2">
-                                      <button type="button" onClick={() => { setConfiguringId(null); setSaveError(""); }} disabled={savingId === connection.id} className="hudby-muted rounded-md px-2 py-1.5 text-[10.5px] hover:hudby-text">
-                                        Cancel
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => saveConfiguration(connection, provider)}
-                                        disabled={disabled || savingId === connection.id}
-                                        className="hudby-glass-btn flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] disabled:opacity-50"
-                                      >
-                                        {savingId === connection.id ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
-                                        {["needs_input", "needs_confirmation", "failed"].includes(savedConfig?.resource_status) ? "Continue setup" : resourceMode === "create" ? "Create & add" : "Verify & add"}
-                                      </button>
+                                      <button type="button" onClick={() => setDetailsId(null)} className="hudby-muted rounded-md px-1.5 py-1 text-[10px] hover:hudby-text">Close</button>
                                     </div>
                                     {saveError && (
-                                      <p className="mt-2 text-[10.5px]" style={{ color: ["needs_input", "needs_confirmation"].includes(savedConfig?.resource_status) ? "rgb(var(--hudby-muted-rgb))" : "rgb(var(--hudby-danger-rgb))" }}>{saveError}</p>
+                                      <p className="mt-2 text-[10.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{saveError}</p>
+                                    )}
+                                    {savedConfig?.resource_status !== "ready" && savedConfig?.resource_status !== "unsupported" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => addToProject(connection, provider)}
+                                        disabled={disabled || isSaving || !!savingId}
+                                        className="hudby-glass-btn mt-2 flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] disabled:opacity-50"
+                                      >
+                                        {isSaving ? <Loader2 size={11} className="animate-spin" /> : <RotateCw size={11} />}
+                                        Retry automatic setup
+                                      </button>
                                     )}
                                   </motion.div>
                                 )}
@@ -321,7 +268,7 @@ export default function CodeSuggestedConnections({
                 <div className="flex items-start gap-2">
                   <ShieldCheck size={13} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                   <p className="hudby-muted text-[10px] leading-relaxed">
-                    Adding an integration starts setup for this app now. Where supported, Hudby creates or verifies a dedicated project, base or workspace named after this app and saves its reference here. Providers without a separate container are attached for feature-specific use. Any required organization/workspace choice, cost approval or sensitive action is confirmed first.
+                    Each app gets its own resource where the provider supports it. Existing resources are reused on retries, credentials stay server-side, and payment or destructive actions still require explicit approval. Hosting and deployment are managed separately above the preview.
                   </p>
                 </div>
               </div>
