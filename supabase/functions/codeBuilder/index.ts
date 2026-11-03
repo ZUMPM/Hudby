@@ -6877,7 +6877,8 @@ function validateGeneratedFile(path, content, packageType) {
       message: "Generated output contains an unfinished model transport marker."
     };
   }
-  if (packageType === "module" && /\.js$/i.test(filePath) && /\bmodule\.exports\b|\bexports\s*\./.test(source)) {
+  const isNodeConfig = /\.config\.js$/i.test(filePath) || /\/(?:\.eslintrc|\.babelrc)\.js$/i.test(filePath) || /^(?:\.eslintrc|\.babelrc)\.js$/i.test(filePath);
+  if (packageType === "module" && isNodeConfig && /\bmodule\.exports\b|\bexports\s*\./.test(source)) {
     return {
       valid: false,
       message: 'package.json sets "type": "module", but this .js file uses CommonJS exports. Use ESM export default or rename it to .cjs.'
@@ -8202,7 +8203,7 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
             } catch {
               return String(line);
             }
-          }).join("\\n") : typeof logs === "string" ? logs : JSON.stringify(logs || "");
+          }).join("\n") : typeof logs === "string" ? logs : JSON.stringify(logs || "");
           return Response.json({ logs: text || "No logs available." });
         }
         if (!project.site_id) return fail("Nothing has been published yet.");

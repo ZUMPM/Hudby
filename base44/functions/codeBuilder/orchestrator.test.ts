@@ -108,8 +108,14 @@ Deno.test("module-type validation rejects CommonJS exports in ESM .js files", ()
 });
 
 Deno.test("module-type validation is scoped to Node config files", () => {
-  const sourceFile = validateGeneratedFile("src/lib/example.js", "module.exports = {};", "module");
+  const sourceFile = validateGeneratedFile(
+    "src/lib/example.js",
+    "module.exports = {};",
+    "module",
+  );
   if (!sourceFile.valid) {
-    throw new Error("A general source file must not be rejected by the config-only module guard.");
+    throw new Error(
+      "A general source file must not be rejected by the config-only module guard.",
+    );
   }
 });
