@@ -258,9 +258,26 @@ export default function Code() {
   // Everything already committed is kept — the Continue button resumes from the next unfinished step.
   const handleFailure = async (err, projectId, isCurrent) => {
     if (!isCurrent()) return;
-    addMessage("error", err.message, err.code);
+    const message = String(err?.message || "Something went wrong.");
+    const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout"].includes(err?.code) ||
+      /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated/i.test(message);
+    if (resumable) {
+      const detail = /output limit|response was too long|got cut off|timed? out|truncated/i.test(message)
+        ? "The current generation reached a response or time limit."
+        : "The current file needs another pass.";
+      addMessage("progress", `${detail} Completed files are saved. I'll continue from the next unfinished step, finish the site, and publish it. Click Continue when you're ready.`, "resume");
+      if (projectId) {
+        const updated = await base44.entities.CodeProject.update(projectId, {
+          status: "generating",
+          error_message: "",
+        }).catch(() => null);
+        if (updated) setActiveProject(updated);
+      }
+      return;
+    }
+    addMessage("error", message, err.code);
     if (projectId) {
-      const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: err.message }).catch(() => null);
+      const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: message }).catch(() => null);
       if (updated) setActiveProject(updated);
     }
     if (["netlify_reconnect", "github_reconnect", "cloudflare_reconnect"].includes(err.code)) loadConnections();
@@ -715,6 +732,7 @@ export default function Code() {
             onDenyPermission={() => resolvePermission('deny')}
             onAlwaysAllowPermission={() => resolvePermission('always_allow')}
             onContinue={handleContinue}
+            onRetry={handleContinueWithLogs}
           />
         </div>
 
@@ -746,6 +764,7 @@ export default function Code() {
             onApprovePermission={() => resolvePermission(true)}
             onDenyPermission={() => resolvePermission(false)}
             onContinue={handleContinue}
+            onRetry={handleContinueWithLogs}
           />
         </div>
 
