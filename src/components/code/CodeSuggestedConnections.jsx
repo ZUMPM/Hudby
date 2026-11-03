@@ -321,7 +321,7 @@ export default function CodeSuggestedConnections({
                 <div className="flex items-start gap-2">
                   <ShieldCheck size={13} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                   <p className="hudby-muted text-[10px] leading-relaxed">
-                    Your choice is saved per app. Hudby will create a new resource or reuse the exact existing one you specify. Billable provisioning and destructive changes still require confirmation.
+                    Adding an integration starts setup for this app now. Where supported, Hudby creates or verifies a dedicated project, base or workspace named after this app and saves its reference here. Providers without a separate container are attached for feature-specific use. Any required organization/workspace choice, cost approval or sensitive action is confirmed first.
                   </p>
                 </div>
               </div>
