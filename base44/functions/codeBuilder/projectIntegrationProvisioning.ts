@@ -4,7 +4,7 @@ import {
   parseJsonContent,
 } from "../../shared/deepSeekTools.ts";
 
-const SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment)|create_and_connect_projects?|projects_create_and_connect)$/i;
+const SAFE_CONTAINER_CREATE = /^(?:create_(?:project|base|workspace|space|database|site|team|organization|environment)|(?:projects?|bases?|workspaces?|spaces?|databases?|sites?|teams?|organizations?|environments?)_create|create_and_connect_projects?|projects_create_and_connect)$/i;
 const SAFE_READ = /^(?:list_|get_|search_|whoami$|docs$)/i;
 const SENSITIVE_TOOL_NAME = /(?:secret|token|api[_-]?key|password|credential|connection[_-]?string)/i;
 
@@ -117,7 +117,7 @@ export async function provisionProjectIntegration(
     "- Airtable: create a base only inside a workspace where this account has Owner or Creator permission. If more than one writable workspace is available, ask the user to choose rather than guessing.",
     "- Supabase: always ask which organization to use. If the user has not specified one, list organizations and ask. Check project cost when the provider exposes a cost tool. If any cost is non-zero or unclear, stop and ask the user for explicit approval; do not call confirm_cost or create the project until the user explicitly approves the displayed amount.",
     "- Neon: use the provider's documented project creation/connect tool if available. Respect tool-level approval requirements; do not return connection strings, passwords, API keys, or secrets.",
-    "- Cloudflare, Netlify, and GitHub: if this provider is already the selected host or repository provider for this app, reuse the existing Pages project/site/repository. Never create a second hosting project or repository.",
+    "- Cloudflare, Netlify, and GitHub: reuse the existing Pages project/site/repository when it is already linked. Never create a second hosting site or repository during integration setup; if another host is selected, return unsupported and explain how to switch hosting instead.",
     "- For providers without a real project/workspace/base/container concept, return status unsupported and explain that the account connection is attached for later feature-specific actions. Do not invent a placeholder resource.",
     "- Do not delete, overwrite, or modify existing resources.",
     "- Never expose credentials, API keys, database passwords, service-role keys, tokens, connection strings, or secrets in the final response.",
