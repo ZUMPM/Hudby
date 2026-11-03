@@ -165,17 +165,18 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   const rankedTools = rankConnectorTools(candidates, options.request || '');
   for (const { connection: conn, connectionIndex, tool } of rankedTools.slice(0, MAX_TOOLS)) {
     const toolName = typeof tool?.name === 'string' ? tool.name.trim() : '';
-    if (!toolName) continue;
+    const connectionId = typeof conn?.id === 'string' ? conn.id : '';
+    if (!toolName || !connectionId) continue;
     let name = `mcp${connectionIndex}_${sanitizeToolBase(toolName)}`;
     let n = 2;
     while (usedNames.has(name)) { name = `mcp${connectionIndex}_${sanitizeToolBase(toolName)}_${n++}`; }
     usedNames.add(name);
     const override = conn.tool_overrides?.[toolName];
     toolMap[name] = {
-      connection_id: conn.id,
+      connection_id: connectionId,
       tool_name: toolName,
       server_url: conn.provider_url,
-      permission_mode: override === 'allow' || (options.allowSelectedIds?.includes(conn.id) && isProjectAutoApprovedTool(tool)) ? 'approve_all' : conn.permission_mode,
+      permission_mode: override === 'allow' || (options.allowSelectedIds?.includes(connectionId) && isProjectAutoApprovedTool(tool)) ? 'approve_all' : conn.permission_mode,
       provider_name: conn.provider_name,
       favicon_url: conn.favicon_url,
     };
