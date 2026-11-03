@@ -38,8 +38,9 @@ export default function CodeSuggestedConnections({
 }) {
   const [open, setOpen] = useState(false);
   const [configuringId, setConfiguringId] = useState(null);
-  const [resourceMode, setResourceMode] = useState("existing");
+  const [resourceMode, setResourceMode] = useState("create");
   const [resourceReference, setResourceReference] = useState("");
+  const [provisionInput, setProvisionInput] = useState("");
   const [savingId, setSavingId] = useState(null);
   const [saveError, setSaveError] = useState("");
   const panelId = useId();
@@ -65,8 +66,9 @@ export default function CodeSuggestedConnections({
   const openConfiguration = (connection) => {
     const saved = integrationConfig?.[connection.id] || {};
     setConfiguringId(connection.id);
-    setResourceMode(saved.mode === "create" ? "create" : "existing");
+    setResourceMode(saved.mode === "existing" ? "existing" : "create");
     setResourceReference(saved.resource_reference || "");
+    setProvisionInput(saved.provision_input || "");
     setSaveError("");
   };
 
@@ -79,9 +81,12 @@ export default function CodeSuggestedConnections({
         provider_name: provider.name,
         mode: resourceMode,
         resource_reference: resourceMode === "existing" ? resourceReference.trim().slice(0, 240) : "",
+        provision_input: resourceMode === "create" ? provisionInput.trim().slice(0, 1200) : "",
       });
       if (saved === false) {
         setSaveError("Hudby couldn't save this integration. Please try again.");
+      } else if (["needs_input", "needs_confirmation", "failed"].includes(saved?.status)) {
+        setSaveError(saved.message || "More information is needed to finish setting up this integration.");
       } else {
         setConfiguringId(null);
       }
@@ -185,7 +190,7 @@ export default function CodeSuggestedConnections({
                                     <div className="flex shrink-0 items-center gap-1">
                                       <span className="rounded-md px-1.5 py-1 text-[9.5px] font-semibold" style={{ background: "rgba(var(--hudby-success-rgb),0.1)", color: "rgb(var(--hudby-success-rgb))" }}>
                                         <Check size={10} className="mr-0.5 inline" />
-                                        {savedConfig?.mode === "existing" ? "Existing" : savedConfig?.mode === "create" ? "New" : "Set up"}
+                                        {savedConfig?.resource_status === "ready" ? "Ready" : savedConfig?.resource_status === "needs_input" || savedConfig?.resource_status === "needs_confirmation" ? "Needs info" : savedConfig?.resource_status === "unsupported" ? "Attached" : savedConfig?.mode === "existing" ? "Existing" : savedConfig?.mode === "create" ? "New" : "Set up"}
                                       </span>
                                       <button type="button" onClick={() => openConfiguration(connection)} disabled={disabled} className="rounded-md p-1.5 hudby-muted transition-colors hover:hudby-text" title="Edit resource setup">
                                         <Pencil size={12} />
@@ -264,6 +269,21 @@ export default function CodeSuggestedConnections({
                                         />
                                       </div>
                                     )}
+                                    {resourceMode === "create" && (
+                                      <div className="mt-2">
+                                        <label className="hudby-muted mb-1 block text-[10px] font-medium">
+                                          {savedConfig?.resource_status === "needs_confirmation" ? "Cost approval / setup answer" : savedConfig?.resource_status === "needs_input" ? "Required workspace or organization details" : "Workspace / organization details (optional)"}
+                                        </label>
+                                        <input
+                                          value={provisionInput}
+                                          onChange={(event) => setProvisionInput(event.target.value)}
+                                          maxLength={1200}
+                                          placeholder={provider.id === "supabase" ? "Organization ID and preferred region, if known" : provider.id === "airtable" ? "Workspace name or ID, if you have more than one" : "Answer any setup question or provide a preferred workspace / region"}
+                                          disabled={disabled || savingId === connection.id}
+                                          className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-2.5 py-2 text-[11px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]"
+                                        />
+                                      </div>
+                                    )}
                                     <div className="mt-2 flex items-center justify-end gap-2">
                                       <button type="button" onClick={() => { setConfiguringId(null); setSaveError(""); }} disabled={savingId === connection.id} className="hudby-muted rounded-md px-2 py-1.5 text-[10.5px] hover:hudby-text">
                                         Cancel
@@ -275,11 +295,11 @@ export default function CodeSuggestedConnections({
                                         className="hudby-glass-btn flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] disabled:opacity-50"
                                       >
                                         {savingId === connection.id ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
-                                        Save & add
+                                        {["needs_input", "needs_confirmation", "failed"].includes(savedConfig?.resource_status) ? "Continue setup" : resourceMode === "create" ? "Create & add" : "Verify & add"}
                                       </button>
                                     </div>
                                     {saveError && (
-                                      <p className="mt-2 text-[10.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{saveError}</p>
+                                      <p className="mt-2 text-[10.5px]" style={{ color: ["needs_input", "needs_confirmation"].includes(savedConfig?.resource_status) ? "rgb(var(--hudby-muted-rgb))" : "rgb(var(--hudby-danger-rgb))" }}>{saveError}</p>
                                     )}
                                   </motion.div>
                                 )}
