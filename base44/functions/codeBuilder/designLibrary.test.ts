@@ -50,8 +50,8 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   if (!appBuilderPrompt.includes('"design_direction"') || !appBuilderPrompt.includes('"design_review"') || !appBuilderPrompt.includes('"surface_mode"')) {
     throw new Error("New App Builder plans must include a visitor mode, distinct art direction and a self-critique.");
   }
-  if (!appBuilderPrompt.includes("simple informational one-page brochure") || !appBuilderPrompt.includes("marketing websites with rich interactions, animation")) {
-    throw new Error("Stack selection must reserve static HTML for simple sites and use React for design-rich interactive websites.");
+  if (!appBuilderPrompt.includes("only when the user explicitly wants a simple informational brochure") || !appBuilderPrompt.includes("any agency, marketing, brand, portfolio or product website requesting premium") || !appBuilderPrompt.includes("even when it is a single page")) {
+    throw new Error("Stack selection must reserve static HTML for explicitly simple sites and use React for premium one-page marketing websites.");
   }
   const premiumOnePager = planPrompt("Build a premium one-page marketing agency website with modern UI/UX and a dark theme.");
   if (!premiumOnePager.includes("even when it is a single page") || !premiumOnePager.includes("A one-page brief does not automatically mean a static site")) {
