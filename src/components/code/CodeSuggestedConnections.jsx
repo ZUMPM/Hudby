@@ -251,7 +251,7 @@ export default function CodeSuggestedConnections({
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
                     placeholder="Search project integrations"
-                    className="hudby-text-bright min-w-0 flex-1 bg-transparent py-2.5 text-[11px] outline-none placeholder:hudby-muted"
+                    className="hudby-text-bright min-w-0 flex-1 bg-transparent py-2.5 text-[11px] outline-none placeholder:opacity-50"
                     aria-label="Search project integrations"
                   />
                   {searchQuery && (
