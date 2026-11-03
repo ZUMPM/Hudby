@@ -1,4 +1,7 @@
-import { buildProjectIntegrationContext } from "./projectIntegrationContext.ts";
+import {
+  buildProjectIntegrationContext,
+  validateProjectIntegrationFiles,
+} from "./projectIntegrationContext.ts";
 
 Deno.test("Airtable projects use the Hudby server runtime and the published share ID", () => {
   const project = {
@@ -65,4 +68,52 @@ Deno.test("An empty explicit connector list falls back to saved project integrat
   };
   const context = buildProjectIntegrationContext(project, []);
   if (!context.includes("Airtable")) throw new Error("Saved project integrations should remain available when the caller passes an empty list.");
+});
+
+Deno.test("Airtable integration validation rejects browser API endpoints and stale formPageId usage", () => {
+  const project = {
+    id: "project-1",
+    active_connectors: ["airtable-connection"],
+    integration_config: {
+      "airtable-connection": {
+        provider_id: "airtable",
+        resource_status: "ready",
+        resource_id: "appzEoCRevPQrlGBO",
+      },
+    },
+  };
+  const result = validateProjectIntegrationFiles([
+    {
+      path: "src/lib/registerSubmission.js",
+      content: "const endpoint = 'https://api.airtable.com/v0/forms/submit';",
+    },
+    {
+      path: "src/config/airtable.js",
+      content: "export const pageId = AIRTABLE.formPageId;",
+    },
+  ], project);
+  if (result.valid || result.invalidPaths.length !== 2) {
+    throw new Error("Unsupported browser-side Airtable integrations must be rejected before deploy.");
+  }
+});
+
+Deno.test("Airtable integration validation accepts the Hudby runtime route", () => {
+  const project = {
+    id: "project-1",
+    active_connectors: ["airtable-connection"],
+    integration_config: {
+      "airtable-connection": {
+        provider_id: "airtable",
+        resource_status: "ready",
+        resource_id: "appzEoCRevPQrlGBO",
+      },
+    },
+  };
+  const result = validateProjectIntegrationFiles([
+    {
+      path: "src/lib/registerSubmission.js",
+      content: "fetch('https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1/projectIntegrationRuntime?project_id=project-1', { body: JSON.stringify({ action: 'airtable.submit_form', form_id: 'shr12345678901234' }) });",
+    },
+  ], project);
+  if (!result.valid) throw new Error(result.message);
 });

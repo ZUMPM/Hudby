@@ -7,7 +7,10 @@ import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import type { TokenUsage } from '../../shared/billing.ts';
 import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports } from './generatedFileValidation.ts';
-import { buildProjectIntegrationContext } from "./projectIntegrationContext.ts";
+import {
+  buildProjectIntegrationContext,
+  validateProjectIntegrationFiles,
+} from "./projectIntegrationContext.ts";
 
 const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
@@ -494,6 +497,50 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     throw continuationError(
       'Before publishing, the project contains unresolved local imports. I added missing dependency files or queued the importing file for correction. ' +
       importCheck.message + ' Earlier completed files are saved; click Continue to finish the missing dependencies and then publish.'
+    );
+  }
+
+  // Reject unsupported client-side Airtable API usage before it reaches Cloudflare/Netlify.
+  // The generated app must submit public forms through the Hudby server-side runtime.
+  const integrationCheck = validateProjectIntegrationFiles(
+    [...generatedByPath.values()],
+    project,
+    activeConnectors,
+  );
+  if (!integrationCheck.valid) {
+    const resetPaths = new Set(integrationCheck.invalidPaths);
+    const savedFiles = [...generatedByPath.values()].filter((file) =>
+      !resetPaths.has(file.path)
+    );
+    const changesByPath = new Map((task.changes || []).map((change: any) => [
+      change.path,
+      change,
+    ]));
+    for (const path of resetPaths) {
+      const target = targets.find((item: any) => item.path === path);
+      changesByPath.set(path, {
+        ...(changesByPath.get(path) || {}),
+        path,
+        action: target?.action || "modify",
+        status: "pending",
+        summary: "Replace direct Airtable browser API calls with the Hudby project runtime.",
+      });
+    }
+    const checks = [...taskChecks, {
+      name: "Project integration runtime validation",
+      status: "fail",
+      output: integrationCheck.message,
+    }].slice(-50);
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: savedFiles,
+      changes: [...changesByPath.values()],
+      checks,
+      status: "implementing",
+    });
+    throw continuationError(
+      "Before publishing, generated Airtable integration code used an unsupported browser-side API. I queued the affected files to be regenerated using the server-side Hudby runtime. " +
+        integrationCheck.message +
+        " All other completed files are saved; click Continue to finish the integration repair and then publish.",
     );
   }
 
