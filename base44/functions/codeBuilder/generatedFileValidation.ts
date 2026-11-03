@@ -44,6 +44,15 @@ export function validateGeneratedFile(
     };
   }
   if (
+    /\.cjs$/i.test(filePath) &&
+    /\bexport\s+default\b|\bimport\s+[^;]+\s+from\s+/.test(source)
+  ) {
+    return {
+      valid: false,
+      message: "A .cjs file must use CommonJS syntax, not ESM import/export.",
+    };
+  }
+  if (
     /\.mjs$/i.test(filePath) &&
     /\bmodule\.exports\b|\bexports\s*\./.test(source)
   ) {
