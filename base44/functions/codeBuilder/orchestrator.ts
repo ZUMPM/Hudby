@@ -476,6 +476,40 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     return { files: generatedNow, remaining, done: false, usage };
   }
 
+  // Re-check every completed file against the final package.json. This catches cross-file
+  // configuration mismatches when package.json and a tool config were generated in the same batch.
+  const finalPackageType = await getProjectPackageType(
+    ghToken,
+    project,
+    branch,
+    [...generatedByPath.values()],
+  );
+  const invalidFinalFile = [...generatedByPath.values()].find((file) =>
+    !validateGeneratedFile(file.path, file.content, finalPackageType).valid
+  );
+  if (invalidFinalFile) {
+    const validation = validateGeneratedFile(invalidFinalFile.path, invalidFinalFile.content, finalPackageType);
+    const savedFiles = [...generatedByPath.values()].filter((file) => file.path !== invalidFinalFile.path);
+    const checks = [...taskChecks, {
+      name: "Final project configuration: " + invalidFinalFile.path,
+      status: "fail",
+      output: validation.message,
+    }].slice(-50);
+    const changes = (task.changes || []).map((change: any) =>
+      change.path === invalidFinalFile.path ? { ...change, status: "pending" } : change
+    );
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: savedFiles,
+      changes,
+      checks,
+      status: "implementing",
+    });
+    throw continuationError(
+      "Before publishing, " + invalidFinalFile.path + " did not match the final project configuration: " +
+      validation.message + " All other completed files are saved. I'll regenerate this file, finish the build and publish it. Click Continue to proceed."
+    );
+  }
+
   // Only publish once every planned file has complete content. A single atomic Git tree
   // commit prevents a half-generated multi-page site from replacing the live version.
   const toCommit: any[] = [...generatedByPath.values()].filter((file) => !alreadyPushed.has(file.path));
