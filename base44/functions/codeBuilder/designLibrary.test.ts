@@ -19,9 +19,9 @@ Deno.test("App Builder design references are stack-aware and license-safe", asyn
       throw new Error("Static HTML projects must not receive React registry source.");
     }
 
-    const reactResult = await fetchDesignSources("aurora background", "React + Vite", 1);
-    if (!reactResult.includes("Velora, MIT") || !reactResult.includes("AuroraBackground.tsx") || !reactResult.includes("Registry dependencies: framer-motion")) {
-      throw new Error("Expected the selected MIT component source and dependency metadata.");
+    const reactResult = await fetchDesignSources("aurora background", "React + Vite", 3);
+    if (!reactResult.includes("Velora, MIT") || !reactResult.includes("AuroraBackground.tsx") || !reactResult.includes("Registry dependencies: framer-motion") || (reactResult.match(/Velora, MIT/g) || []).length < 2) {
+      throw new Error("Expected multiple selected MIT component references and dependency metadata.");
     }
 
     globalThis.fetch = async () => {
@@ -52,6 +52,14 @@ Deno.test("multi-page quality rules are isolated to App Builder", () => {
   }
   if (codeMode.includes("genuinely separate pages")) {
     throw new Error("App Builder-specific rules leaked into the separate Code mode.");
+  }
+  const implementation = (await import("./prompts.ts")).implementFilePrompt({
+    project: { title: "Visual test", framework: "React + Vite", build_command: "npm run build", output_dir: "dist" },
+    target: { path: "src/styles.css", summary: "Visual system" }, targets: [{ path: "src/styles.css" }],
+    allPaths: ["src/styles.css"], current: null, written: [], instruction: "Build a premium animated landing page",
+  });
+  if (implementation.includes("Do not add decorative CSS that is not required") || !implementation.includes("signature interaction") || !implementation.includes("layered backgrounds")) {
+    throw new Error("Implementation prompt must encourage deliberate visual craft and motion without suppressing purposeful CSS.");
   }
 });
 

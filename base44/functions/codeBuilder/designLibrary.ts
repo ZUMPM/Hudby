@@ -3189,26 +3189,32 @@ export function getDesignContext(request:string, framework="", limit=12) {
 
 // Fetch one small, license-safe source sample for React-based App Builder projects.
 // Static HTML projects still receive the curated design shortlist, but should not be fed React source.
-export async function fetchDesignSources(request: string, framework = "", limit = 1): Promise<string> {
-  // Never inject React registry source into plain HTML/CSS/JS projects; the catalog remains available as design guidance.
+export async function fetchDesignSources(request: string, framework = "", limit = 3): Promise<string> {
+  // Keep source reuse license-safe and stack-aware. Static projects receive design guidance,
+  // never React source that they cannot execute.
   if (!framework || /static|html|vanilla/i.test(framework) || !/react|vite|next/i.test(framework)) return "";
+
   const query = String(request || "").toLowerCase();
+  const maxReferences = Math.max(1, Math.min(3, Math.floor(Number(limit) || 3)));
   const candidates = DESIGN_COMPONENTS
     .filter((item) => item.source === "velora" && item.license === "MIT")
     .map((item) => {
       const name = item.name.toLowerCase();
       const description = item.description.toLowerCase();
+      const category = item.category.toLowerCase();
       let score = PRIORITY.includes(name) ? 2 : 0;
       for (const word of query.split(/[^a-z0-9]+/).filter((value) => value.length > 3)) {
         if (name.includes(word)) score += 5;
-        else if (description.includes(word)) score += 1;
+        else if (description.includes(word) || category.includes(word)) score += 1;
       }
       return { item, score };
     })
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score || a.item.number - b.item.number)
-    .slice(0, Math.max(1, Math.min(1, limit)));
+    .slice(0, maxReferences);
 
+  const references: string[] = [];
+  let remainingCharacters = 7200;
   for (const { item } of candidates) {
     try {
       const url = "https://velora.colorlib.com/r/" + item.slug + ".json";
@@ -3220,18 +3226,20 @@ export async function fetchDesignSources(request: string, framework = "", limit 
       const registryLicense = String(registry.license || item.license || "").toLowerCase();
       if (registryLicense !== "mit" && registryLicense !== "mit license") continue;
       const files = Array.isArray(registry.files) ? registry.files : [];
-      const source = files
-        .filter((file: any) => typeof file.content === "string" && file.content.trim())
-        .slice(0, 1)
-        .map((file: any) => "--- " + String(file.path || item.slug) + " ---\n" + file.content.slice(0, 3200))
-        .join("\n\n")
-        .slice(0, 3600);
-      if (!source) continue;
+      const file = files.find((candidate: any) =>
+        typeof candidate.content === "string" &&
+        candidate.content.trim() &&
+        /[.](tsx|jsx|ts|css)$/i.test(String(candidate.path || ""))
+      );
+      if (!file || remainingCharacters <= 0) continue;
+      const source = String(file.content).slice(0, Math.min(2400, remainingCharacters));
+      if (!source.trim()) continue;
       const dependencies = Array.isArray(registry.dependencies) ? registry.dependencies.join(", ") : "none listed";
-      return "### " + item.name + " (Velora, MIT)\nDocs: " + item.url + "\nRegistry dependencies: " + dependencies + "\n" + source;
+      references.push("### " + item.name + " (Velora, MIT)\nDocs: " + item.url + "\nRegistry dependencies: " + dependencies + "\n--- " + String(file.path || item.slug) + " ---\n" + source);
+      remainingCharacters -= source.length;
     } catch {
       // Optional reference fetches must never block a build.
     }
   }
-  return "";
+  return references.join("\n\n").slice(0, 7200);
 }
