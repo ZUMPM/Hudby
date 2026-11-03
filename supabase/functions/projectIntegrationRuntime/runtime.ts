@@ -105,22 +105,26 @@ export function normalizeAirtableFormSchema(value: unknown): Record<string, unkn
   if (Array.isArray(source.fields)) return source;
 
   const fields: Record<string, unknown>[] = [];
+  const appendElements = (elements: unknown) => {
+    for (const element of Array.isArray(elements) ? elements : []) {
+      const fieldId = String(element?.fieldId || element?.field_id || "");
+      if (!fieldId) continue;
+      fields.push({
+        fieldId,
+        name: element.label || element.name || "",
+        type: element.fieldType || element.type || "",
+        required: element.isRequired === true || element.required === true,
+        readOnly: element.isReadOnly === true || element.readOnly === true,
+        hidden: element.isHidden === true || element.hidden === true,
+        choices: element.options?.choices || element.choices || [],
+        visibilityFilters: element.visibilityFilters || element.visibility_filters || null,
+      });
+    }
+  };
   for (const section of Array.isArray(source.sections) ? source.sections : []) {
+    appendElements(section?.elements);
     for (const row of Array.isArray(section?.rows) ? section.rows : []) {
-      for (const element of Array.isArray(row?.elements) ? row.elements : []) {
-        const fieldId = String(element?.fieldId || element?.field_id || "");
-        if (!fieldId) continue;
-        fields.push({
-          fieldId,
-          name: element.label || element.name || "",
-          type: element.fieldType || element.type || "",
-          required: element.isRequired === true || element.required === true,
-          readOnly: element.isReadOnly === true || element.readOnly === true,
-          hidden: element.isHidden === true || element.hidden === true,
-          choices: element.options?.choices || element.choices || [],
-          visibilityFilters: element.visibilityFilters || element.visibility_filters || null,
-        });
-      }
+      appendElements(row?.elements);
     }
   }
   return { ...source, fields };

@@ -92,3 +92,20 @@ Deno.test("Airtable share IDs resolve the unique form page even when the base ha
   const resolved = resolveAirtablePageId(pages, "shr12345678901234");
   if (resolved !== "pag12345678901234") throw new Error("The unique published form page should resolve even when other page types exist.");
 });
+
+Deno.test("Airtable form schema fields stored directly on sections are normalized", () => {
+  const schema = normalizeAirtableFormSchema({
+    sections: [{
+      elements: [{
+        fieldId: "fld52345678901234",
+        fieldType: "singleLineText",
+        isRequired: true,
+        isReadOnly: false,
+      }],
+    }],
+  });
+  const validation = validateAirtableFormFields(schema, { fld52345678901234: "Taylor" });
+  if (!validation.valid || !Array.isArray(schema.fields) || schema.fields.length !== 1) {
+    throw new Error("Direct section elements must be normalized into Airtable form fields.");
+  }
+});
