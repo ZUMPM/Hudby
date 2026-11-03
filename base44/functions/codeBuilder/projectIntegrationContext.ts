@@ -101,7 +101,7 @@ export function buildProjectIntegrationContext(
     if (status === "unsupported") {
       if (provider === "stripe" || provider === "paypal") {
         return "- " + provider +
-          ": the existing merchant account is attached to this app. Do not create another merchant account or perform payment actions during setup; use provider tools only for the feature explicitly requested and require confirmation before live payment execution.";
+          ": the existing merchant account is attached for feature-specific actions in this app. Do not create another merchant account or perform payment actions during setup; use provider tools only for the feature explicitly requested and require confirmation before live payment execution.";
       }
       if (provider === "make" || provider === "zapier") {
         return "- " + provider +
