@@ -205,15 +205,21 @@ export async function provisionProjectIntegration(
     }
   }
 
+  const messageParts = [safeMessage(data?.message)];
+  const requiredInput = safeString(data?.required_input, 600);
+  const estimatedCost = safeString(data?.estimated_cost, 120);
+  if (requiredInput && !messageParts[0].includes(requiredInput)) messageParts.push("Required: " + safeMessage(requiredInput));
+  if (estimatedCost && !messageParts[0].includes(estimatedCost)) messageParts.push("Estimated cost: " + safeMessage(estimatedCost));
+
   return {
     status,
     resource_type: safeString(data?.resource_type, 80),
     resource_name: safeString(data?.resource_name || projectName, 120),
     resource_id: resourceId,
     resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
-    message: safeMessage(data?.message),
-    required_input: safeString(data?.required_input, 600),
-    estimated_cost: safeString(data?.estimated_cost, 120),
+    message: messageParts.join(" "),
+    required_input: requiredInput,
+    estimated_cost: estimatedCost,
     usage: result.usage,
     tool_results: toolResults,
   };
