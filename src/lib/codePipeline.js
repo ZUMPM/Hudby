@@ -96,7 +96,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
 
   if (!project.repo_full_name) {
     log("progress", "Creating a private GitHub repository...", "repo");
-    const r = await codeBuilder("create_repo", { project_id: projectId });
+    const r = await retryWithBackoff(() => codeBuilder("create_repo", { project_id: projectId }));
     log("progress", `✓ Repository ready: ${r.repo_full_name}`, "repo");
     project = await refresh();
   }
@@ -105,7 +105,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
   if (!project.netlify_linked || !project.site_id) {
     const provider = project.hosting_provider === 'cloudflare' ? 'Cloudflare Pages' : 'Netlify';
     log("progress", `Connecting a ${provider} project to the repository...`, "deploy");
-    const l = await codeBuilder("link_hosting", { project_id: projectId });
+    const l = await retryWithBackoff(() => codeBuilder("link_hosting", { project_id: projectId }));
     log("progress", `✓ ${provider} project "${l.site_name}" deploys automatically from GitHub`, "deploy");
     project = await refresh();
   }

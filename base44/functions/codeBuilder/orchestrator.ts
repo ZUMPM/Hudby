@@ -495,9 +495,23 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       status: "fail",
       output: validation.message,
     }].slice(-50);
-    const changes = (task.changes || []).map((change: any) =>
-      change.path === invalidFinalFile.path ? { ...change, status: "pending" } : change
-    );
+    const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+    for (const file of savedFiles) {
+      const target = targets.find((item: any) => item.path === file.path);
+      changesByPath.set(file.path, {
+        ...(changesByPath.get(file.path) || {}),
+        path: file.path,
+        action: target?.action || "modify",
+        status: "generated",
+        summary: target?.summary || "",
+      });
+    }
+    changesByPath.set(invalidFinalFile.path, {
+      ...(changesByPath.get(invalidFinalFile.path) || {}),
+      path: invalidFinalFile.path,
+      status: "pending",
+    });
+    const changes = [...changesByPath.values()];
     await base44.asServiceRole.entities.CodeTask.update(task.id, {
       generated_files: savedFiles,
       changes,
