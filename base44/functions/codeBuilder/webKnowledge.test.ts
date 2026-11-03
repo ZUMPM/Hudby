@@ -44,14 +44,18 @@ Deno.test("visual design knowledge encourages expressive composition and coordin
     "React + Vite + Tailwind",
     4,
   );
-  for (const phrase of [
-    "multiple complementary moments",
-    "signature hero",
-    "staggered section reveals",
-    "navigation and menu transitions",
-  ]) {
+  for (
+    const phrase of [
+      "multiple complementary moments",
+      "signature hero",
+      "staggered section reveals",
+      "navigation and menu transitions",
+    ]
+  ) {
     if (!context.includes(phrase)) {
-      throw new Error("Visual generation guidance is too restrictive or missing: " + phrase);
+      throw new Error(
+        "Visual generation guidance is too restrictive or missing: " + phrase,
+      );
     }
   }
 });
