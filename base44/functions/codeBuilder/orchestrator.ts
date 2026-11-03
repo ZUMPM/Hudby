@@ -24,7 +24,7 @@ function integrationSetupContext(project: any, connectorIds?: string[] | null): 
     const reference = String(item.resource_reference || '').trim().slice(0, 240);
     if (mode === 'create') {
       const status = String(item.resource_status || '');
-      const resourceId = String(item.resource_id || item.resource_reference || '').trim().slice(0, 240);
+      const resourceId = String(item.resource_id || item.resource_reference || item.resource_url || '').trim().slice(0, 240);
       if (status === 'ready' && resourceId) {
         return `- ${provider}: use this already-provisioned, app-specific resource: ${String(item.resource_type || 'resource')} "${String(item.resource_name || project.title || 'App')}" (id/reference: "${resourceId}")${item.resource_url ? `, dashboard: ${String(item.resource_url).slice(0, 500)}` : ''}. Reuse it for every task. Never create a duplicate.`;
       }
