@@ -21,10 +21,10 @@ function sourceDetail(source) {
   return source.detail || (source.content ? source.content.length.toLocaleString() + " characters" : "Saved text");
 }
 
-function Switch({ checked, onChange, label }) {
+function Switch({ checked, onChange, label, disabled = false }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className="relative h-[18px] w-[31px] shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/60"
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
+      className="relative h-[18px] w-[31px] shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/60 disabled:cursor-not-allowed disabled:opacity-40"
       style={{ background: checked ? "rgb(var(--hudby-accent-rgb))" : "rgb(var(--hudby-surface-3-rgb))" }}>
       <span className="absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-all" style={{ left: checked ? "15px" : "2px" }} />
     </button>
@@ -116,6 +116,7 @@ export default function SourceLibrary({
 
   const isEnabled = useCallback((source) => {
     if (standalone) return source.isSaved ? source.enabled !== false : source.enabled === true;
+    if ((source.isSaved || source.legacy_project_id) && source.enabled === false) return false;
     if (Object.prototype.hasOwnProperty.call(selection.sources || {}, source.id)) return !!selection.sources[source.id];
     if (source.virtualCode) return !!selection.code?.[source.project_id];
     if (source.legacy_project_id) {
@@ -375,7 +376,7 @@ export default function SourceLibrary({
           <a href={source.source_url} target="_blank" rel="noreferrer" aria-label={"Open " + source.title} className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:hudby-text"><ExternalLink size={13} /></a>
         )}
         {!source.virtualCode && (
-          <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} label={(checked ? "Disable " : "Enable ") + source.title} />
+          <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} disabled={!standalone && (source.enabled === false)} label={(checked ? "Disable " : "Enable ") + source.title} />
         )}
         {source.virtualCode && !standalone && (
           <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} label={"Use " + source.title} />
