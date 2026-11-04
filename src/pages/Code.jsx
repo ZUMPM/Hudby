@@ -396,8 +396,9 @@ export default function Code() {
       return;
     }
 
-    const planningHistory = messagesRef.current.filter((message) => message.role === "user" || message.role === "assistant").slice(-12)
-      .map((message) => message.role + ": " + String(message.text || "").slice(0, 1200)).join("\n");
+    const priorMessages = messagesRef.current.filter((message) => message.role === "user" || message.role === "assistant").slice(-12);
+    if (priorMessages[priorMessages.length - 1]?.role === "user" && priorMessages[priorMessages.length - 1]?.text === prompt) priorMessages.pop();
+    const planningHistory = priorMessages.map((message) => message.role + ": " + String(message.text || "").slice(0, 1200)).join("\n");
     const promptWithPlan = planningHistory ? "Planning discussion so far:\n" + planningHistory + "\n\nBuild this request:\n" + prompt : prompt;
     const fullPrompt = referenceUrls.length ? promptWithPlan + "\n\nReference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : promptWithPlan;
 
@@ -448,6 +449,7 @@ export default function Code() {
         if (initialConnectorIds.length && supabaseConnection) {
           const setup = await saveBuilderIntegration({ ...supabaseConnection, provider_name: supabaseConnection.name }, { mode: "create" }, created);
           if (setup?.status !== "ready") {
+            setInput(prompt);
             return;
           }
         }
@@ -456,7 +458,10 @@ export default function Code() {
         const currentConfig = supabaseConnection ? activeProject?.integration_config?.[supabaseConnection.id] : null;
         if (supabaseConnection && currentConfig?.resource_status !== "ready") {
           const setup = await saveBuilderIntegration({ ...supabaseConnection, provider_name: supabaseConnection.name }, { mode: "create" }, activeProject);
-          if (setup?.status !== "ready") return;
+          if (setup?.status !== "ready") {
+            setInput(prompt);
+            return;
+          }
         }
       }
 
@@ -633,7 +638,7 @@ export default function Code() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Top bar — mode switcher (far left) + Projects + Connectors */}
+      {/* Top bar — mode switcher, Supabase backend, project controls */}
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
