@@ -358,6 +358,15 @@ export async function provisionProjectIntegration(
     }
   }
 
+  // The user explicitly initiated this dedicated project setup. The cost
+  // preflight below is the approval gate for create_project; do not surface a
+  // second generic MCP permission prompt for the same action.
+  for (const info of Object.values(toolMap) as any[]) {
+    if (normalizeProvisionToolName(info?.tool_name) === "create_project") {
+      info.permission_mode = "approve_all";
+    }
+  }
+
   const docs = built.documentation
     ? JSON.stringify(built.documentation).slice(0, 10000)
     : "";
