@@ -1,6 +1,9 @@
 import {
   isProvisioningToolAllowed,
   normalizeProvisionToolName,
+  parseOrganizations,
+  parseCost,
+  parseConfirmationId,
 } from "./projectIntegrationProvisioning.ts";
 
 Deno.test("Supabase provisioning normalizes provider tool names without changing letters", () => {
@@ -99,4 +102,31 @@ Deno.test("Cost confirmation is exposed only in create mode and is never auto-ap
   if (isProvisioningToolAllowed("confirm_cost", undefined, "existing")) {
     throw new Error("Existing mode must not expose cost confirmation.");
   }
+});
+
+
+Deno.test("Supabase provisioning parses organization, cost and confirmation MCP payloads", () => {
+  const organizations = parseOrganizations({
+    content: [{ type: "text", text: JSON.stringify([{ id: "org_1234567890", name: "Example Org" }]) }],
+  });
+  if (organizations.length !== 1 || organizations[0].id !== "org_1234567890") {
+    throw new Error("Supabase organization list was not parsed.");
+  }
+  const cost = parseCost({
+    content: [{ type: "text", text: JSON.stringify({ amount: 0, recurrence: "monthly" }) }],
+  });
+  if (!cost || cost.amount !== 0 || cost.recurrence !== "monthly") {
+    throw new Error("Zero-cost Supabase quote was not parsed.");
+  }
+  const confirmationId = parseConfirmationId({
+    content: [{ type: "text", text: JSON.stringify({ confirmation_id: "cost-confirmation-123" }) }],
+  });
+  if (confirmationId !== "cost-confirmation-123") {
+    throw new Error("Supabase cost confirmation ID was not parsed.");
+  }
+});
+
+Deno.test("Supabase cost parsing accepts a zero-valued cost field", () => {
+  const cost = parseCost({ cost: 0, recurrence: "monthly" });
+  if (!cost || cost.amount !== 0) throw new Error("Zero cost must remain a valid numeric quote.");
 });
