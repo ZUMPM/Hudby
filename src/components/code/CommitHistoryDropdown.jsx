@@ -63,9 +63,10 @@ export default function CommitHistoryDropdown({ project, onRevert, busy }) {
     setReverting(commit.sha);
     setError(null);
     try {
-      await codeBuilder("revert_commit", { project_id: project.id, commit_sha: commit.sha });
+      const restored = await codeBuilder("revert_commit", { project_id: project.id, commit_sha: commit.sha });
       setOpen(false);
-      onRevert?.(commit.sha, commit.message);
+      // Poll the new revert commit, not the historical commit selected by the user.
+      onRevert?.(restored.commit_sha || commit.sha, commit.message);
     } catch (e) {
       setError(e.message || "Failed to restore");
     } finally {
