@@ -109,3 +109,43 @@ Deno.test("Browser validation rejects a service-role JWT payload", () => {
   ], project);
   if (result.valid) throw new Error("A service-role JWT must never ship in browser code.");
 });
+
+Deno.test("Separate production project settings are passed to runtime without widening MCP scope", () => {
+  const productionProject = {
+    ...project,
+    integration_config: {
+      "supabase-connection": {
+        ...project.integration_config["supabase-connection"],
+        production_project_url: "https://production-ref.supabase.co",
+        production_publishable_key: "sb_publishable_12345678901234567890",
+      },
+    },
+  };
+  const context = buildProjectIntegrationContext(productionProject);
+  if (!context.includes("https://production-ref.supabase.co") || !context.includes("sb_publishable_12345678901234567890")) {
+    throw new Error("Valid public production configuration should reach app generation.");
+  }
+  if (!context.includes("project_ref: abcdefghijklmnopqrst") || context.includes("project_ref=production-ref")) {
+    throw new Error("MCP must remain scoped to the development project.");
+  }
+});
+
+Deno.test("Secret keys are never treated as production publishable configuration", () => {
+  const unsafeProject = {
+    ...project,
+    integration_config: {
+      "supabase-connection": {
+        ...project.integration_config["supabase-connection"],
+        production_project_url: "https://production-ref.supabase.co",
+        production_publishable_key: "sb_secret_12345678901234567890",
+      },
+    },
+  };
+  const context = buildProjectIntegrationContext(unsafeProject);
+  if (context.includes("sb_secret_")) {
+    throw new Error("A Supabase secret key must never enter the generated app context.");
+  }
+  if (!context.includes("No production project is configured yet")) {
+    throw new Error("Unsafe production key should be rejected as incomplete configuration.");
+  }
+});
