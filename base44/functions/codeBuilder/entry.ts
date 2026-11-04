@@ -689,7 +689,9 @@ export default async function(req) {
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
         const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
-        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const approvedIds = activeIds.slice();
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ''), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
@@ -745,7 +747,9 @@ export default async function(req) {
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
         const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
-        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
@@ -772,7 +776,9 @@ export default async function(req) {
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
         const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
-        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
