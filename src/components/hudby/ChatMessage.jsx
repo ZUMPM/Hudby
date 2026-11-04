@@ -69,8 +69,8 @@ export default function ChatMessage({ role, text, attachments = [], botImage, bo
         )}
       </div>
       <div
-        className={`min-w-0 max-w-[86%] overflow-hidden rounded-2xl text-[14px] leading-[1.75] hudby-text ${isUser ? "px-4 py-3" : "min-w-0 flex-1 py-1"}`}
-        style={isUser ? { background: "linear-gradient(135deg, rgba(139,92,246,0.14), rgba(109,40,217,0.06))", boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.18)" } : undefined}
+        className={`min-w-0 max-w-[86%] overflow-hidden rounded-2xl text-[14px] leading-[1.75] hudby-text ${isUser ? "px-4 py-3" : "assistant-message-bubble min-w-0 flex-1 border px-4 py-3"}`}
+        style={isUser ? { background: "linear-gradient(135deg, rgba(139,92,246,0.14), rgba(109,40,217,0.06))", boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.18)" } : { background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgb(var(--hudby-border-rgb))", boxShadow: "inset 0 1px 0 rgb(255 255 255 / .025), 0 8px 24px -22px rgba(0,0,0,.65)" }}
       >
         {isUser ? (
           <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
