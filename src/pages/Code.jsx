@@ -392,7 +392,7 @@ export default function Code() {
     try {
       await base44.entities.CodeProject.update(project.id, { integration_config: nextConfig });
       setActiveProject((current) => current?.id === project.id ? { ...current, integration_config: nextConfig } : current);
-      addMessage("assistant", "Production Supabase settings saved. The next build can use this separate project for visitor-facing app traffic. Apply the migration files under supabase/migrations to the production project before sending live traffic; MCP remains connected only to the development project.");
+      addMessage("assistant", "Production Supabase settings saved. The next build can use this separate project for visitor-facing app traffic. Apply the migration files under supabase/migrations and deploy the Supabase Edge Functions to the production project before sending live traffic; MCP remains connected only to the development project.");
       return true;
     } catch (error) {
       addMessage("error", error?.message || "Could not save production Supabase settings. No project files were changed.");
