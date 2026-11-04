@@ -9418,11 +9418,14 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
       }
       case "list_projects": {
         const query = body.mode === "code" ? { mode: "code" } : { mode: { $ne: "code" } };
+        const requestedLimit = Number(body.limit);
+        const limit = Number.isFinite(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 200;
         const page = await base44.entities.CodeProject.filter(
           query,
-          { sort: "-updated_date", limit: 50, fields: ["title", "status", "repo_name", "deployment_url", "framework", "hosting_provider", "mode", "updated_date"] }
+          { sort: "-updated_date", limit, fields: ["id", "title", "description", "status", "repo_name", "deployment_url", "framework", "hosting_provider", "mode", "updated_date"] }
         );
-        return Response.json({ projects: page.items || [] });
+        const projects = (page.items || []).filter((project) => project.mode === (body.mode === "code" ? "code" : project.mode) && project.id);
+        return Response.json({ projects });
       }
       default:
         return fail(`Unknown action: ${action}`);
