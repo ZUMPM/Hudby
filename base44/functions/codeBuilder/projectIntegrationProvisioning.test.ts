@@ -18,6 +18,10 @@ Deno.test("Supabase provisioning exposes only project creation and safe account 
     "get_project_url",
     "get_publishable_keys",
     "get_cost",
+    "get_project_cost",
+    "get_project_cost_estimate",
+    "get_organization",
+    "get_region",
   ]) {
     if (!isProvisioningToolAllowed(name, undefined, "create")) {
       throw new Error("Required Supabase provisioning tool was blocked: " + name);
