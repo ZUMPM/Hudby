@@ -52,7 +52,7 @@ const C_LIGHT = {
 
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
-  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment,
 }) {
   const ref = useRef(null);
@@ -143,7 +143,7 @@ export default function ChatComposer({
     if (!config?.enabled) return total;
     return total + Object.values(config.items || {}).filter(Boolean).length;
   }, 0);
-  const selectedSourceCount = countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length;
+  const selectedSourceCount = Object.values(sourceSelection?.sources || {}).filter(Boolean).length || (countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length);
   const canSend = value.trim().length > 0 || attachments.length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon;
@@ -222,7 +222,7 @@ export default function ChatComposer({
           <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach files" aria-label="Attach files" className="hudby-composer-tool"><Paperclip size={15} /></button>
           <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
           <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-          <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
+          <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} onSelectedSourcesChange={onSelectedSourcesChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
 
           {/* Model selector */}
           <div className="relative ml-1">
