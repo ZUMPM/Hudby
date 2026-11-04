@@ -68,7 +68,7 @@ export default function Settings() {
               <p className="hudby-muted mt-1 text-[13px]">{t("settings.subtitle")}</p>
             </div>
             <div className="flex items-center gap-2">
-            <div className="settings-search hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2" role="search"> <Search size={13} className="hudby-muted shrink-0" /><input ref={sectionSearchRef} value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setSectionSearch(""); }} aria-label="Search settings sections" placeholder="Search settings…" className="hudby-search-input w-36 bg-transparent text-[11px] outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)]" /> {sectionSearch ? <button type="button" onClick={() => { setSectionSearch(""); sectionSearchRef.current?.focus(); }} aria-label="Clear settings search" className="hudby-muted hover:hudby-text flex h-4 w-4 items-center justify-center rounded"><X size={11} /></button> : <kbd className="hudby-search-shortcut">⌘ K</kbd>} </div>
+            <div className="settings-search hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2" role="search"> <Search size={13} className="hudby-muted shrink-0" /><input ref={sectionSearchRef} value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setSectionSearch(""); }} aria-label="Search settings sections" placeholder="Search settings…" className="hudby-search-input w-36 bg-transparent text-[11px] outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)]" /> {sectionSearch ? <button type="button" onClick={() => { setSectionSearch(""); sectionSearchRef.current?.focus(); }} aria-label="Clear settings search" className="hudby-muted hover:hudby-text flex h-4 w-4 items-center justify-center rounded"><X size={11} /></button> : <span className="hudby-muted text-[9px]">Filter sections</span>} </div>
             <div className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px]">
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))", boxShadow: "0 0 9px rgb(var(--hudby-success-rgb) / .45)" }} />
               <span className="hudby-muted hidden sm:inline">Settings synced to your account</span>
@@ -186,7 +186,7 @@ export default function Settings() {
                   </div>
                 )}
                 {activeSection === "sources" && (
-                  <Panel title="Documentation & sources" description="Organize the links and reference material available to your chats." icon={LinkIcon}>
+                  <Panel title="Sources" description="Keep links, files, text and Code references together in one reusable library." icon={LinkIcon}>
                     <SourceLibrary standalone />
                   </Panel>
                 )}
