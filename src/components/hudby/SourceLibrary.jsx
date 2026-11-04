@@ -47,7 +47,7 @@ export default function SourceLibrary({
   const [sources, setSources] = useState([]);
   const [legacyLinks, setLegacyLinks] = useState([]);
   const [codeProjects, setCodeProjects] = useState([]);
-  const [codeContent, setCodeContent] = useState({});
+  const [codeContent, setCodeContent] = useState({});\n  const [codeErrors, setCodeErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadingCode, setLoadingCode] = useState("");
@@ -173,7 +173,7 @@ export default function SourceLibrary({
   };
 
   const loadCode = async (source) => {
-    if (codeContent[source.project_id]?.content || loadingCode) return codeContent[source.project_id]?.content || "";
+    if (codeContent[source.project_id]?.content) return codeContent[source.project_id].content;
     setLoadingCode(source.project_id);
     try {
       const full = await base44.entities.CodeProject.get(source.project_id);
@@ -185,24 +185,24 @@ export default function SourceLibrary({
       setCodeContent((current) => ({ ...current, [source.project_id]: { title: full.title || source.title, content } }));
       return content;
     } finally {
-      setLoadingCode("");
+      setLoadingCode((current) => current === source.project_id ? "" : current);
     }
   };
 
   useEffect(() => {
     if (standalone) return;
-    const pending = items.filter((source) => source.virtualCode && isEnabled(source) && !codeContent[source.project_id]?.content);
+    const pending = items.filter((source) => source.virtualCode && isEnabled(source) && !codeContent[source.project_id]?.content && !codeErrors[source.project_id]);
     if (!pending.length) return;
     let cancelled = false;
     (async () => {
       for (const source of pending) {
         if (cancelled) break;
         try { await loadCode(source); }
-        catch (loadError) { if (!cancelled) setError(loadError?.message || "Could not read this Code source."); }
+        catch (loadError) { if (!cancelled) { const message = loadError?.message || "Could not read this Code source."; setCodeErrors((current) => ({ ...current, [source.project_id]: message })); setError(message); } }
       }
     })();
     return () => { cancelled = true; };
-  }, [standalone, items, isEnabled, codeContent, loadCode]);
+  }, [standalone, items, isEnabled, codeContent, codeErrors, loadCode]);
 
   const toggle = async (source, enabled) => {
     setError("");
