@@ -233,7 +233,7 @@ export default function CodeSupabaseButton({
               <div className="hudby-surface-2 hudby-border mt-3 rounded-lg border p-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="hudby-muted text-[10.5px]">Estimated cost</span>
-                  <span className="hudby-text text-[15px] font-semibold tabular-nums">${Number.isFinite(costAmount) ? costAmount.toFixed(2) : "—"} / {costRecurrence.replace("ly", "")}</span>
+                  <span className="hudby-text text-[15px] font-semibold tabular-nums">${Number.isFinite(costAmount) ? costAmount.toFixed(2) : "—"} / {costRecurrence === "monthly" ? "month" : "hour"}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-3 text-[10.5px]">
                   <span className="hudby-muted">Organization</span><span className="hudby-text text-right">{costOrganization || "Your Supabase organization"}</span>
