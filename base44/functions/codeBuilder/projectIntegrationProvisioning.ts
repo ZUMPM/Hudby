@@ -1,21 +1,28 @@
 import {
   buildConnectorContext,
+  callConnectorToolRaw,
   deepSeekWithTools,
   parseJsonContent,
-  callConnectorToolRaw,
 } from "../../shared/deepseekTools.ts";
 
-import { isProvisioningToolAllowed, normalizeProvisionToolName } from "./projectIntegrationProvisioningRules.ts";
+import {
+  isProvisioningToolAllowed,
+  normalizeProvisionToolName,
+} from "./projectIntegrationProvisioningRules.ts";
 export {
   isProvisioningToolAllowed,
   normalizeProvisionToolName,
 } from "./projectIntegrationProvisioningRules.ts";
 
 function unwrapMcpPayload(raw: any): any {
-  if (raw?.isError) throw new Error(
-    (Array.isArray(raw.content) ? raw.content.map((item: any) => item?.text || "").join("\\n") : "") ||
-      "Supabase returned an MCP tool error.",
-  );
+  if (raw?.isError) {
+    throw new Error(
+      (Array.isArray(raw.content)
+        ? raw.content.map((item: any) => item?.text || "").join("\\n")
+        : "") ||
+        "Supabase returned an MCP tool error.",
+    );
+  }
   if (raw?.structuredContent && typeof raw.structuredContent === "object") {
     return raw.structuredContent;
   }
@@ -24,17 +31,25 @@ function unwrapMcpPayload(raw: any): any {
     : [typeof raw === "string" ? raw : ""];
   for (const text of texts) {
     const cleaned = text.trim().replace(/^\\uFEFF/, "");
-    try { return JSON.parse(cleaned); } catch {}
+    try {
+      return JSON.parse(cleaned);
+    } catch {}
     const first = cleaned.indexOf("{");
     const last = cleaned.lastIndexOf("}");
     if (first >= 0 && last > first) {
-      try { return JSON.parse(cleaned.slice(first, last + 1)); } catch {}
+      try {
+        return JSON.parse(cleaned.slice(first, last + 1));
+      } catch {}
     }
   }
   return raw;
 }
 
-function findNestedValue(value: any, predicate: (item: any) => boolean, depth = 0): any {
+function findNestedValue(
+  value: any,
+  predicate: (item: any) => boolean,
+  depth = 0,
+): any {
   if (depth > 6 || value == null) return null;
   if (predicate(value)) return value;
   if (Array.isArray(value)) {
@@ -52,25 +67,38 @@ function findNestedValue(value: any, predicate: (item: any) => boolean, depth = 
 }
 
 function parseOrganizations(payload: any): any[] {
-  const found = findNestedValue(payload, (value) =>
-    Array.isArray(value) && value.some((item) =>
-      item && typeof item === "object" &&
-      (typeof item.organization_id === "string" || typeof item.id === "string") &&
-      (typeof item.name === "string" || typeof item.organization_name === "string")
-    )
+  const found = findNestedValue(
+    payload,
+    (value) =>
+      Array.isArray(value) &&
+      value.some((item) =>
+        item && typeof item === "object" &&
+        (typeof item.organization_id === "string" ||
+          typeof item.id === "string") &&
+        (typeof item.name === "string" ||
+          typeof item.organization_name === "string")
+      ),
   );
   return (Array.isArray(found) ? found : [])
     .map((item: any) => ({
       id: safeString(item.organization_id || item.id, 120),
-      name: safeString(item.name || item.organization_name || "Supabase organization", 120),
+      name: safeString(
+        item.name || item.organization_name || "Supabase organization",
+        120,
+      ),
     }))
     .filter((item: any) => item.id);
 }
 
-function parseCost(payload: any): { amount: number; recurrence: "monthly" | "hourly" } | null {
-  const found = findNestedValue(payload, (value) =>
-    value && typeof value === "object" && Number.isFinite(Number(value.amount)) &&
-    (value.recurrence === "monthly" || value.recurrence === "hourly")
+function parseCost(
+  payload: any,
+): { amount: number; recurrence: "monthly" | "hourly" } | null {
+  const found = findNestedValue(
+    payload,
+    (value) =>
+      value && typeof value === "object" &&
+      Number.isFinite(Number(value.amount)) &&
+      (value.recurrence === "monthly" || value.recurrence === "hourly"),
   );
   if (!found) return null;
   const amount = Number(found.amount);
@@ -79,9 +107,12 @@ function parseCost(payload: any): { amount: number; recurrence: "monthly" | "hou
 }
 
 function parseConfirmationId(payload: any): string {
-  const found = findNestedValue(payload, (value) =>
-    value && typeof value === "object" &&
-    (typeof value.confirm_cost_id === "string" || typeof value.confirmation_id === "string")
+  const found = findNestedValue(
+    payload,
+    (value) =>
+      value && typeof value === "object" &&
+      (typeof value.confirm_cost_id === "string" ||
+        typeof value.confirmation_id === "string"),
   );
   return safeString(found?.confirm_cost_id || found?.confirmation_id, 500);
 }
@@ -199,9 +230,17 @@ export async function provisionProjectIntegration(
     Object.entries(toolMap).find(([, info]: [string, any]) =>
       normalizeProvisionToolName(info?.tool_name) === toolName
     );
-  const runProvisionTool = async (toolName: string, args: Record<string, any>) => {
+  const runProvisionTool = async (
+    toolName: string,
+    args: Record<string, any>,
+  ) => {
     const entry = findProvisionTool(toolName);
-    if (!entry) throw new Error("The connected Supabase account does not expose the required " + toolName + " tool. Reconnect Supabase and retry.");
+    if (!entry) {
+      throw new Error(
+        "The connected Supabase account does not expose the required " +
+          toolName + " tool. Reconnect Supabase and retry.",
+      );
+    }
     const raw = await callConnectorToolRaw(base44, entry[1], args);
     return unwrapMcpPayload(raw);
   };
@@ -210,26 +249,44 @@ export async function provisionProjectIntegration(
   // projects continue automatically; paid projects pause for an in-app approval.
   let provisioningMeta: any = null;
   if (mode === "create") {
-    const organizationsPayload = await runProvisionTool("list_organizations", {});
+    const organizationsPayload = await runProvisionTool(
+      "list_organizations",
+      {},
+    );
     const organizations = parseOrganizations(organizationsPayload);
     if (!organizations.length) {
-      return { status: "failed", message: "Hudby could not identify a Supabase organization. Reconnect Supabase and retry." };
+      return {
+        status: "failed",
+        message:
+          "Hudby could not identify a Supabase organization. Reconnect Supabase and retry.",
+      };
     }
-    const requestedOrg = userResponse.startsWith("ORG:") ? userResponse.slice(4).trim() : "";
+    const requestedOrg = userResponse.startsWith("ORG:")
+      ? userResponse.slice(4).trim()
+      : "";
     const savedOrg = safeString(current.pending_cost_org_id, 120);
-    let organization = organizations.find((item: any) => item.id === requestedOrg) ||
+    let organization = organizations.find((item: any) =>
+      item.id === requestedOrg
+    ) ||
       organizations.find((item: any) => item.id === savedOrg);
-    if (!organization && organizations.length === 1) organization = organizations[0];
+    if (!organization && organizations.length === 1) {
+      organization = organizations[0];
+    }
     if (!organization && organizations.length > 1) {
       return {
         status: "needs_input",
-        message: "Choose which Supabase organization should own this app's new development project.",
+        message:
+          "Choose which Supabase organization should own this app's new development project.",
         required_input: "organization",
         available_organizations: organizations,
       };
     }
     if (!organization) {
-      return { status: "failed", message: "The selected Supabase organization is no longer available. Reconnect Supabase and retry." };
+      return {
+        status: "failed",
+        message:
+          "The selected Supabase organization is no longer available. Reconnect Supabase and retry.",
+      };
     }
 
     const costPayload = await runProvisionTool("get_cost", {
@@ -240,7 +297,8 @@ export async function provisionProjectIntegration(
     if (!cost) {
       return {
         status: "failed",
-        message: "Supabase did not return a verifiable project cost. Hudby stopped before creating anything.",
+        message:
+          "Supabase did not return a verifiable project cost. Hudby stopped before creating anything.",
       };
     }
 
@@ -251,9 +309,11 @@ export async function provisionProjectIntegration(
     if (cost.amount > 0 && !approved) {
       return {
         status: "needs_confirmation",
-        message: "Supabase quoted a charge for creating this app's development project. Review and approve the amount to continue.",
+        message:
+          "Supabase quoted a charge for creating this app's development project. Review and approve the amount to continue.",
         required_input: "cost_approval",
-        estimated_cost: "$" + cost.amount.toFixed(2) + " per " + cost.recurrence.replace("ly", ""),
+        estimated_cost: "$" + cost.amount.toFixed(2) + " per " +
+          cost.recurrence.replace("ly", ""),
         cost_amount: cost.amount,
         cost_recurrence: cost.recurrence,
         organization_id: organization.id,
@@ -269,7 +329,9 @@ export async function provisionProjectIntegration(
     });
     const confirmationId = parseConfirmationId(confirmationPayload);
     if (!confirmationId) {
-      throw new Error("Supabase did not return the cost confirmation ID. No project was created; retry setup.");
+      throw new Error(
+        "Supabase did not return the cost confirmation ID. No project was created; retry setup.",
+      );
     }
     provisioningMeta = {
       organization_id: organization.id,
@@ -282,7 +344,11 @@ export async function provisionProjectIntegration(
 
     // Do not let the model repeat or improvise the account-level cost handshake.
     for (const [name, info] of Object.entries(toolMap)) {
-      if (["list_organizations", "get_cost", "confirm_cost"].includes(normalizeProvisionToolName((info as any)?.tool_name))) {
+      if (
+        ["list_organizations", "get_cost", "confirm_cost"].includes(
+          normalizeProvisionToolName((info as any)?.tool_name),
+        )
+      ) {
         delete toolMap[name];
       }
     }
@@ -315,13 +381,13 @@ export async function provisionProjectIntegration(
     (isSafePublicUrl(previousResourceUrl) ? previousResourceUrl : "none"),
     "AUTOMATIC SUPABASE PREFLIGHT: " + (provisioningMeta
       ? JSON.stringify({
-          organization_id: provisioningMeta.organization_id,
-          organization_name: provisioningMeta.organization_name,
-          cost_amount: provisioningMeta.cost_amount,
-          cost_recurrence: provisioningMeta.cost_recurrence,
-          region: provisioningMeta.region,
-          confirmation_id: provisioningMeta.confirmation_id,
-        })
+        organization_id: provisioningMeta.organization_id,
+        organization_name: provisioningMeta.organization_name,
+        cost_amount: provisioningMeta.cost_amount,
+        cost_recurrence: provisioningMeta.cost_recurrence,
+        region: provisioningMeta.region,
+        confirmation_id: provisioningMeta.confirmation_id,
+      })
       : "not applicable"),
     "PREVIOUS SETUP MESSAGE: " +
     (safeString(current.resource_message, 600) || "none"),
@@ -450,13 +516,15 @@ export async function provisionProjectIntegration(
     message: messageParts.join(" "),
     required_input: requiredInput,
     estimated_cost: estimatedCost,
-    ...(provisioningMeta ? {
-      organization_id: provisioningMeta.organization_id,
-      organization_name: provisioningMeta.organization_name,
-      cost_amount: provisioningMeta.cost_amount,
-      cost_recurrence: provisioningMeta.cost_recurrence,
-      region: provisioningMeta.region,
-    } : {}),
+    ...(provisioningMeta
+      ? {
+        organization_id: provisioningMeta.organization_id,
+        organization_name: provisioningMeta.organization_name,
+        cost_amount: provisioningMeta.cost_amount,
+        cost_recurrence: provisioningMeta.cost_recurrence,
+        region: provisioningMeta.region,
+      }
+      : {}),
     usage: result.usage,
     tool_results: toolResults,
   };
