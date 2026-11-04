@@ -9286,17 +9286,19 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         if (mentionedChatIds.length) {
           activeIds = activeIds ? [.../* @__PURE__ */ new Set([...activeIds, ...mentionedChatIds])] : mentionedChatIds;
         }
+        const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 6e4) : "";
+        const promptWithSources = sourceContext.trim() ? body.prompt + "\n\nSelected source material (use as primary context when relevant):\n\n" + sourceContext : body.prompt;
         let res;
         let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(body.prompt, files, context) + (botSuffix ? `
+          const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context) + (botSuffix ? `
 
 ${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(body.prompt, files) + (botSuffix ? `
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files) + (botSuffix ? `
 
 ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id });
           res = r.result;
