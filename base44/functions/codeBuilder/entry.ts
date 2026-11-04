@@ -601,10 +601,13 @@ export default async function(req) {
           }
         }
 
-        const status = ['ready', 'needs_input', 'needs_confirmation', 'unsupported', 'failed'].includes(result?.status)
+        let status = ['ready', 'needs_input', 'needs_confirmation', 'unsupported', 'failed'].includes(result?.status)
           ? result.status
           : 'failed';
-        const resourceId = status === 'ready' ? String(result.resource_id || result.resource_url || '') : '';
+        const resourceId = status === 'ready' ? String(result.resource_id || '').trim() : '';
+        if (status === 'ready' && !/^[a-z0-9]{10,40}$/i.test(resourceId)) {
+          status = 'failed';
+        }
         const finalConfig = {
           ...config,
           [connectionId]: {
@@ -618,14 +621,20 @@ export default async function(req) {
             resource_id: resourceId,
             resource_reference: status === 'ready' ? resourceId : '',
             resource_url: status === 'ready' ? String(result.resource_url || '') : '',
-            resource_message: String(result.message || 'Integration setup finished.').slice(0, 1200),
+            resource_message: (status === 'failed' && result.status === 'ready'
+              ? 'Supabase did not return a valid project reference. No project has been marked ready; retry setup or check the Supabase dashboard.'
+              : String(result.message || 'Supabase setup finished.')).slice(0, 1200),
+            resource_required_input: String(result.required_input || '').slice(0, 1200),
+            resource_estimated_cost: String(result.estimated_cost || '').slice(0, 120),
             updated_at: new Date().toISOString(),
           },
         };
         await updateProject(project.id, { active_connectors: nextIds, integration_config: finalConfig });
         return Response.json({
           status,
-          message: String(result.message || 'Integration setup finished.').slice(0, 1200),
+          message: (status === 'failed' && result.status === 'ready'
+            ? 'Supabase did not return a valid project reference. No project has been marked ready; retry setup or check the Supabase dashboard.'
+            : String(result.message || 'Supabase setup finished.')).slice(0, 1200),
           resource_type: result.resource_type || '',
           resource_name: result.resource_name || '',
           integration_config: finalConfig,
