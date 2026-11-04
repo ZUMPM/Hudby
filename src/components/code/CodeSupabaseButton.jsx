@@ -273,7 +273,7 @@ export default function CodeSupabaseButton({
             <>
               <p className="hudby-text text-[11.5px] leading-relaxed">{message}</p>
               {(result?.estimated_cost || config?.resource_estimated_cost) && <p className="hudby-muted mt-1 text-[10.5px]">Estimated cost: {result?.estimated_cost || config?.resource_estimated_cost}</p>}
-              {result?.status === "failed" && (
+              {(result?.status === "failed" || config?.resource_status === "failed") && (
                 <button type="button" onClick={() => setup("")} disabled={working} className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold hudby-text">
                   <RotateCw size={11} /> Retry setup
                 </button>
