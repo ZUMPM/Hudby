@@ -95,7 +95,7 @@ Deno.test("Browser validation rejects secret credentials and database connection
     { path: "src/config/database.ts", content: 'const url = "postgresql://admin:password@db.example.com/postgres";' },
     { path: "src/lib/auth.ts", content: 'const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;' },
   ], project);
-  if (!result.valid || result.invalidPaths.length !== 2) {
+  if (result.valid || result.invalidPaths.length !== 2) {
     throw new Error("Expected exactly the secret-key and database-URL files to be rejected; got " + JSON.stringify(result));
   }
 });
