@@ -77,7 +77,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-[min(360px,calc(100vw-28px))] overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-[min(360px,calc(100vw-28px))] max-h-[min(82vh,680px)] overflow-hidden rounded-xl border shadow-2xl"
             style={{ background: C.bg, borderColor: C.border }}
           >
             {/* Active bot banner */}
