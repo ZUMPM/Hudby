@@ -51,6 +51,9 @@ export async function provisionProjectIntegration(
     currentConfig?: any;
   } = {},
 ): Promise<any> {
+  if (connection?.provider_id !== "supabase") {
+    throw new Error("App Builder supports Supabase as its only backend integration.");
+  }
   const mode = options.mode === "existing" ? "existing" : "create";
   const projectName = safeString(project?.title, 120) || "App";
   const providerName = safeString(
@@ -148,12 +151,8 @@ export async function provisionProjectIntegration(
     '" where the provider permits it. If uniqueness requires a suffix, use a short suffix derived from the app project id.',
     "- Create only the provider-specific app container during initial setup. Do not create customer records, payment intents, transactions, messages, or other live business data. Create tables, fields, workflows, products, and app data later only when a requested feature requires them.",
     "- This project integration bar uses automatic create-or-reuse. Never ask the user to choose between a new and existing resource. For Supabase only, if multiple organizations are available, ask which organization to use; never guess.",
-    "- Airtable: list workspaces and select the first workspace with Owner or create permission (prefer owner, then create, then alphabetical name). Reuse an exact app-name base if it is already present and editable; otherwise create the app base in that selected workspace. Never ask the user to pick a workspace. The base id must be returned by Airtable.",
     "- Supabase: list organizations. If exactly one organization is available, use it. If multiple organizations are available, ask the user which organization should own this app's Supabase project and return needs_input with the organization names and IDs; never guess. This MCP-created project is for development/testing only, not production customer data. Check the exact project cost before creation. If it is non-zero or unclear, stop and request explicit approval for the displayed amount before calling confirm_cost or creating the project. Never bypass provider cost confirmation.",
-    "- Neon: inspect the connected account and projects, then create or reuse one app-named project in the provider default organization/region when supported. Respect tool-level cost/approval requirements; never return connection strings, passwords, API keys, or secrets.",
-    "- Netlify, Cloudflare, and GitHub are builder infrastructure, not items in this project Integrations menu. Do not provision them here; reuse the repository and selected hosting connection managed by the builder.",
-    "- Stripe and PayPal use the already-connected merchant account; there is no separate merchant account to create. Return status unsupported with a clear attached-account message at setup time, then use their tools only for feature-specific resources when requested. Do not create products, payment links, orders, charges, captures, subscriptions, or payouts during initial setup.",
-    "- Make and Zapier: if the provider exposes a supported create_scenario, create_zap, create_workflow, create_automation, or equivalent tool, create one app-specific DRAFT workflow named for this app and leave it disabled/unpublished. Never activate, publish, or run it during setup. If the provider cannot create a disabled draft, return unsupported and attach the account for later feature-specific use; do not invent a placeholder container.",
+    "- Do not provision GitHub, Netlify or Cloudflare here; the builder manages those separately.",
     "- Never ask for a create-vs-existing choice or a default workspace when the provider has an unambiguous default. Supabase organization selection is an explicit user choice when multiple organizations are available. Pause for provider cost approval or any other sensitive action.",
     "- Do not delete, overwrite, or modify existing resources.",
     "- Never expose credentials, API keys, database passwords, service-role keys, tokens, connection strings, or secrets in the final response.",
