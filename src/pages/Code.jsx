@@ -365,7 +365,7 @@ export default function Code() {
   };
   const saveSupabaseProductionConfig = async (connection, values, project = activeProject) => {
     if (!connection?.id || connection.provider_id !== "supabase" || !project?.id) return false;
-    const url = String(values?.production_project_url || "").trim().replace(/\\/$/, "");
+    const url = String(values?.production_project_url || "").trim().replace(/\/$/, "");
     const key = String(values?.production_publishable_key || "").trim();
     const validUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url);
     let validKey = /^sb_publishable_[a-z0-9_-]{12,}$/i.test(key);
