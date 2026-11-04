@@ -37,6 +37,8 @@ export default function Chat() {
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [sourceContext, setSourceContext] = useState("");
+  const [sourceSelection, setSourceSelection] = useState({});
+  const [sourceSettingsReady, setSourceSettingsReady] = useState(false);
   const [language, setLanguage] = useState(getLanguage());
   const t = useT();
   const location = useLocation();
@@ -61,6 +63,15 @@ export default function Chat() {
   }, [search]);
 
   useEffect(() => { loadConversations(); }, [loadConversations]);
+  useEffect(() => {
+    if (!activeId || !sourceSettingsReady) return;
+    const timer = setTimeout(() => {
+      base44.entities.Conversation.update(activeId, { source_settings: sourceSelection }).catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [activeId, sourceSettingsReady, sourceSelection]);
+
+
 
   useEffect(() => {
     base44.entities.Wallet.filter({}, { limit: 1 })
@@ -87,21 +98,25 @@ export default function Chat() {
   const selectConversation = async (conv) => {
     if (activeId === conv.id) return;
     setActiveId(conv.id);
+    setSourceSettingsReady(false);
+    setSourceContext(""); setReferenceUrls([]);
     setBusy(false); setStreaming("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
       setActiveMessages(full.messages || []);
+      setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
+      setSourceSettingsReady(true);
       if (full.bot_id) {
         setBotContext({ id: full.bot_id, name: full.bot_name, image: full.bot_image, description: "" });
       } else {
         setBotContext(null);
       }
-    } catch { setActiveMessages([]); }
+    } catch { setActiveMessages([]); setSourceSelection({}); setSourceSettingsReady(true); }
   };
 
   const deleteConversation = async (conv) => {
     try { await base44.entities.Conversation.delete(conv.id); } catch {}
-    if (activeId === conv.id) { setActiveId(null); setActiveMessages([]); }
+    if (activeId === conv.id) { setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false); }
     loadConversations();
   };
 
@@ -125,6 +140,7 @@ export default function Chat() {
 
   const newChat = () => {
     setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput("");
+    setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
     setBotContext(null);
     if (botParam) window.history.replaceState({}, "", "/chat");
   };
@@ -160,9 +176,11 @@ export default function Chat() {
           title, messages: newMessages, preview: content.slice(0, 80),
           message_count: newMessages.length, model: modelId,
           bot_id: botContext.id, bot_name: botContext.name, bot_image: botContext.image,
+          source_settings: sourceSelection,
         });
         convId = created.id;
         setActiveId(convId);
+        setSourceSettingsReady(true);
       }
 
       const apiMessages = [
@@ -220,10 +238,11 @@ export default function Chat() {
 
       try {
         if (convId) {
-          await base44.entities.Conversation.update(convId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length });
+          await base44.entities.Conversation.update(convId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
         } else {
-          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId });
+          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
           setActiveId(created.id);
+          setSourceSettingsReady(true);
         }
         loadConversations();
       } catch { /* persistence failed — chat visible in session */ }
@@ -279,11 +298,12 @@ export default function Chat() {
       setStreaming("");
       try {
         if (activeId) {
-          await base44.entities.Conversation.update(activeId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length });
+          await base44.entities.Conversation.update(activeId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
         } else {
           const title = (currentMessages[0]?.text || "Conversation").slice(0, 40);
-          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId });
+          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
           setActiveId(created.id);
+          setSourceSettingsReady(true);
         }
         loadConversations();
       } catch {}
@@ -527,6 +547,8 @@ export default function Chat() {
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
             onSourceContextChange={setSourceContext}
+            sourceSelection={sourceSelection}
+            onSourceSelectionChange={setSourceSelection}
           />
         </div>
       </div>

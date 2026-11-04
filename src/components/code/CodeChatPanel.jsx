@@ -19,7 +19,7 @@ export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, model, setModel,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
-  botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange,
+  botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
   builderMode = "build", onBuilderModeChange,
 }) {
   const scrollRef = useRef(null);
@@ -154,7 +154,7 @@ export default function CodeChatPanel({
           <div className="relative z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <div className="flex items-center gap-1">
               <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} />
+              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />

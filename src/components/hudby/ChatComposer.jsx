@@ -52,7 +52,7 @@ const C_LIGHT = {
 
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
-  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -184,7 +184,7 @@ export default function ChatComposer({
         <div className="relative z-10 flex items-center gap-1 px-3 pb-3 pt-1.5">
           <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
           <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-          <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} />
+          <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
 
           {/* Model selector */}
           <div className="relative ml-1">

@@ -45,6 +45,7 @@ export default function Code() {
   const [builderMode, setBuilderMode] = useState("build");
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [sourceContext, setSourceContext] = useState("");
+  const [sourceSelection, setSourceSelection] = useState({});
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
   const clearBot = () => setBotContext(null);
@@ -74,6 +75,16 @@ export default function Code() {
       permissionResolver.current = null;
     }
   };
+
+  useEffect(() => {
+    const current = mode === "code" ? activeCodeProject : activeProject;
+    if (!current?.id) return;
+    const timer = setTimeout(() => {
+      base44.entities.CodeProject.update(current.id, { source_settings: sourceSelection })
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [sourceSelection, mode, activeCodeProject?.id, activeProject?.id]);
 
   // Load connections and projects on mount
   useEffect(() => {
@@ -118,6 +129,7 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(projectId);
       setActiveProject(full);
+      setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
       setBuilderConnectors(new Set((Array.isArray(full.active_connectors) ? full.active_connectors : []).filter((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
       setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
       setPreviewUrl(full.deployment_url || null);
@@ -149,6 +161,7 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveCodeProject(full);
+      setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
       const files = Array.isArray(full.code_files) ? full.code_files : [];
       setCodeFiles(files);
       setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
@@ -164,6 +177,7 @@ export default function Code() {
 
   const newCodeProject = () => {
     setActiveCodeProject(null);
+    setSourceSelection({});
     setCodeFiles([]);
     setCodeMessages([]);
     setActiveFile(null);
@@ -204,6 +218,9 @@ export default function Code() {
     runRef.current++;
     setBusy(false);
     setActiveProject(null);
+    setSourceSelection({});
+    setSourceContext("");
+    setReferenceUrls([]);
     setBuilderConnectors(new Set());
     syncMessages([]);
     setPreviewUrl(null);
@@ -649,7 +666,7 @@ export default function Code() {
       // Persist to the user's account (separate from builder projects)
       try {
         if (activeCodeProject) {
-          await base44.entities.CodeProject.update(activeCodeProject.id, { code_files: merged, messages: updatedMessages.slice(-80) });
+          await base44.entities.CodeProject.update(activeCodeProject.id, { code_files: merged, messages: updatedMessages.slice(-80), source_settings: sourceSelection });
         } else {
           const title = (prompt || baseMessages.find((m) => m.role === "user")?.text || "Code project").slice(0, 40);
           const created = await base44.entities.CodeProject.create({
@@ -658,6 +675,7 @@ export default function Code() {
             status: "idle",
             code_files: merged,
             messages: updatedMessages.slice(-80),
+            source_settings: sourceSelection,
           });
           setActiveCodeProject(created);
         }
@@ -684,7 +702,7 @@ export default function Code() {
     <div className="flex h-full flex-col">
       {/* Top bar — mode switcher, Supabase backend, project controls */}
       <div className="hudby-border flex items-center border-b px-4 py-2">
-        <CodeModeSwitcher mode={mode} onChange={setMode} />
+        <CodeModeSwitcher mode={mode} onChange={(nextMode) => { setMode(nextMode); setSourceSelection(nextMode === "code" ? (activeCodeProject?.source_settings || {}) : (activeProject?.source_settings || {})); setSourceContext(""); setReferenceUrls([]); }} />
         <div className="flex-1" />
         {mode === "builder" && (
           <CodeSupabaseButton
@@ -770,6 +788,8 @@ export default function Code() {
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
             onSourceContextChange={setSourceContext}
+                sourceSelection={sourceSelection}
+                onSourceSelectionChange={setSourceSelection}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -804,6 +824,8 @@ export default function Code() {
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
             onSourceContextChange={setSourceContext}
+            sourceSelection={sourceSelection}
+            onSourceSelectionChange={setSourceSelection}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -878,6 +900,8 @@ export default function Code() {
                 onClearBot={clearBot}
                 onEnabledUrlsChange={setReferenceUrls}
             onSourceContextChange={setSourceContext}
+            sourceSelection={sourceSelection}
+            onSourceSelectionChange={setSourceSelection}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

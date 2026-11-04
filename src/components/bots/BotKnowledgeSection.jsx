@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotLinkPicker from "./BotLinkPicker";
@@ -16,6 +16,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   const [addingCode, setAddingCode] = useState(null);
   const [savedSources, setSavedSources] = useState([]);
   const [loadingSavedSources, setLoadingSavedSources] = useState(false);
+  const savedProjectIdRef = useRef(null);
 
   useEffect(() => {
     if (tab !== "code" || codeProjects.length) return;
@@ -61,21 +62,37 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
     try {
       const { data: authData } = await supabase.auth.getUser();
       if (!authData?.user?.id) return;
+      let projectId = savedProjectIdRef.current;
+      if (!projectId) {
+        const existing = await supabase.from("source_projects").select("id")
+          .eq("user_id", authData.user.id).eq("title", "Bot Builder Sources").limit(1).maybeSingle();
+        if (existing.error) throw existing.error;
+        projectId = existing.data?.id;
+        if (!projectId) {
+          const created = await supabase.from("source_projects").insert({
+            user_id: authData.user.id, title: "Bot Builder Sources",
+          }).select("id").single();
+          if (created.error) throw created.error;
+          projectId = created.data.id;
+        }
+        savedProjectIdRef.current = projectId;
+      }
       const { data, error } = await supabase.from("user_sources").insert({
         user_id: authData.user.id,
+        project_id: projectId,
         title: source.title,
         content: source.content,
         source_type: source.source_type || "text",
         mime_type: source.mime_type || null,
         enabled: true,
-      }).select("id,title,content,source_type,mime_type,enabled").single();
+      }).select("id,title,content,source_type,mime_type,enabled,project_id").single();
       if (!error && data) setSavedSources((current) => [data, ...current]);
     } catch { /* the bot's own saved knowledge remains available */ }
   };
 
   const removeDoc = (idx) => onUpdate?.(docs.filter((_, i) => i !== idx));
 
-  const addTextSource = () => {
+  const addTextSource = async () => {
     const content = textContent.trim();
     if (!content) return;
     const sourceTitle = textTitle.trim() || "Pasted text";
@@ -87,7 +104,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
       status: "ready",
       source_type: "text",
     }]);
-    saveToLibrary({ title: sourceTitle, content, source_type: "text" });
+    await saveToLibrary({ title: sourceTitle, content, source_type: "text" });
     setTextTitle("");
     setTextContent("");
   };
@@ -107,7 +124,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
           source_type: "file",
           mime_type: file.type || "text/plain",
         });
-        saveToLibrary({ title: file.name, content, source_type: "file", mime_type: file.type || "text/plain" });
+        await saveToLibrary({ title: file.name, content, source_type: "file", mime_type: file.type || "text/plain" });
       } catch (error) {
         additions.push({
           id: makeId(),
