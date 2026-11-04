@@ -14,7 +14,7 @@ export {
   normalizeProvisionToolName,
 } from "./projectIntegrationProvisioningRules.ts";
 
-function unwrapMcpPayload(raw: any): any {
+export function unwrapMcpPayload(raw: any): any {
   if (raw?.isError) {
     throw new Error(
       (Array.isArray(raw.content)
