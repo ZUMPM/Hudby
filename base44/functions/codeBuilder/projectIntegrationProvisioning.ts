@@ -63,10 +63,8 @@ export async function provisionProjectIntegration(
   const resourceReference = safeString(options.resourceReference, 240);
   const userResponse = safeString(options.userResponse, 1200);
   const current = options.currentConfig || {};
-  const previousResourceId = safeString(
-    current.resource_id || current.resource_reference,
-    240,
-  );
+  const previousResourceCandidate = safeString(current.resource_id || current.resource_reference, 240);
+  const previousResourceId = /^[a-z0-9]{10,40}$/i.test(previousResourceCandidate) ? previousResourceCandidate : "";
   const previousResourceName = safeString(current.resource_name, 120);
   const previousResourceUrl = safeString(current.resource_url, 500);
 
