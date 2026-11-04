@@ -118,7 +118,7 @@ export default function Code() {
       const full = await base44.entities.CodeProject.get(projectId);
       setActiveProject(full);
       setBuilderConnectors(new Set((Array.isArray(full.active_connectors) ? full.active_connectors : []).filter((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
-      setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
+      setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
       setSelectedHosting(String(full.hosting_provider || "netlify"));
