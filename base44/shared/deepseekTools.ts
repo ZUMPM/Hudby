@@ -136,6 +136,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   const MAX_TOOLS = MAX_DEEPSEEK_CONNECTOR_TOOLS; // Reserve one of DeepSeek's 128 slots for the docs reader.
   const contextLines: string[] = [];
   const candidates: { connection: any; connectionIndex: number; tool: any }[] = [];
+  const serverUrls: Record<string, string> = {};
 
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
@@ -190,6 +191,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
         console.warn(`[deepseekTools] Tool refresh failed for ${conn.provider_name}; using ${connTools.length} cached tools:`, e?.message || e);
       }
     }
+    serverUrls[conn.id] = effectiveServerUrl;
     const usable = connTools.filter((t: any) => conn.permission_mode !== 'deny_all' && conn.tool_overrides?.[t.name] !== 'deny');
     if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t: any) => t.name).join(', ')}`);
     else if (conn.permission_mode !== 'deny_all') contextLines.push(`- ${conn.provider_name} (connected but no tools discovered — tell the user to reconnect this service on the Connectors page)`);
@@ -216,7 +218,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     toolMap[name] = {
       connection_id: connectionId,
       tool_name: toolName,
-      server_url: effectiveServerUrl,
+      server_url: serverUrls[connectionId] || conn.provider_url,
       permission_mode: override === 'allow' || (options.allowSelectedIds?.includes(connectionId) && isProjectAutoApprovedTool(tool)) ? 'approve_all' : conn.permission_mode,
       provider_name: conn.provider_name,
       favicon_url: conn.favicon_url,
