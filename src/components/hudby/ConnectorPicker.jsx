@@ -61,7 +61,7 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-[min(360px,calc(100vw-28px))] overflow-hidden rounded-xl border shadow-2xl"
             style={{ background: C.bg, borderColor: C.border }}
           >
             <div className="hudby-popup-header px-3 py-2.5">
@@ -72,7 +72,7 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
             </div>
             <div className="hudby-popup-search"><Search size={13} /><input className="hudby-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search connectors…" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={12} /></button>}</div>
 
-            <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5 [scrollbar-width:thin]">
+            <div className="hudby-scroll max-h-[min(58vh,520px)] overflow-y-auto px-1.5 pb-1.5">
               {loading ? (
                 <div className="flex items-center justify-center py-5">
                   <Loader2 size={16} className="animate-spin" style={{ color: C.muted }} />
