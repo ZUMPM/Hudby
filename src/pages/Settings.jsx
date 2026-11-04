@@ -38,18 +38,6 @@ export default function Settings() {
   const sectionSearchRef = useRef(null);
 
   useEffect(() => {
-    const handleShortcut = (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        sectionSearchRef.current?.focus();
-        sectionSearchRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
-
-  useEffect(() => {
     (async () => {
       try {
         const page = await base44.entities.Wallet.filter({}, { limit: 1 }).catch(() => ({ items: [] }));
