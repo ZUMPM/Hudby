@@ -142,7 +142,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     const conn = connections[i];
     let connTools = Array.isArray(conn.tools) ? conn.tools : [];
     const isSupabase = conn.provider_id === 'supabase';
-    const accountServerUrl = 'https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cstorage';
+    const accountServerUrl = 'https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback';
     const defaultServerUrl = isSupabase ? accountServerUrl : conn.provider_url;
     const projectRef = isSupabase ? String(options.projectRefs?.[conn.id] || '').trim() : '';
     if (isSupabase && options.requireProjectScope && !/^[a-z0-9]{10,40}$/i.test(projectRef)) {
