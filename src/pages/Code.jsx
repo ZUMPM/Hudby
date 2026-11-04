@@ -363,6 +363,42 @@ export default function Code() {
     const connection = (next.connected_connectors || []).find((item) => item.provider_id === "supabase");
     if (activeProject && connection) await saveBuilderIntegration({ ...connection, provider_name: connection.name }, { mode: "create" }, activeProject);
   };
+  const saveSupabaseProductionConfig = async (connection, values, project = activeProject) => {
+    if (!connection?.id || connection.provider_id !== "supabase" || !project?.id) return false;
+    const url = String(values?.production_project_url || "").trim().replace(/\\/$/, "");
+    const key = String(values?.production_publishable_key || "").trim();
+    const validUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url);
+    let validKey = /^sb_publishable_[a-z0-9_-]{12,}$/i.test(key);
+    if (!validKey && key.split(".").length === 3 && key.startsWith("eyJ")) {
+      try {
+        const encoded = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+        validKey = payload?.role === "anon";
+      } catch { validKey = false; }
+    }
+    if (!validUrl || !validKey) return false;
+    const existing = project.integration_config || {};
+    const nextConfig = {
+      ...existing,
+      [connection.id]: {
+        ...(existing[connection.id] || {}),
+        provider_id: "supabase",
+        production_project_url: url,
+        production_publishable_key: key,
+        production_project_ref: url.replace(/^https:\/\//i, "").split(".")[0],
+        production_configured_at: new Date().toISOString(),
+      },
+    };
+    try {
+      await base44.entities.CodeProject.update(project.id, { integration_config: nextConfig });
+      setActiveProject((current) => current?.id === project.id ? { ...current, integration_config: nextConfig } : current);
+      addMessage("assistant", "Production Supabase settings saved. The next build can use this separate project for visitor-facing app traffic. Apply the migration files under supabase/migrations to the production project before sending live traffic; MCP remains connected only to the development project.");
+      return true;
+    } catch (error) {
+      addMessage("error", error?.message || "Could not save production Supabase settings. No project files were changed.");
+      return false;
+    }
+  };
   // ─── Main build flow ───
   // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
   // plans the task, writes the files one by one, reviews, and deploys.
@@ -650,6 +686,7 @@ export default function Code() {
             enabled={supabaseRequested}
             onEnable={() => setSupabaseRequested(true)}
             onSetup={saveBuilderIntegration}
+            onSaveProduction={saveSupabaseProductionConfig}
             onConnected={handleSupabaseConnected}
             disabled={busy}
           />
