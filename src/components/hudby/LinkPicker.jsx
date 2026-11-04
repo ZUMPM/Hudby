@@ -468,7 +468,7 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
                     </div>;
                   })}
                 </div>
-              )}
+              ))}
             </div>
           </motion.div>
         )}
