@@ -2172,7 +2172,7 @@ ${docs[i]}` : null).filter(Boolean);
 ${valid.join("\n\n")}`);
       }
     }
-    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 5) : [];
+    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 10) : [];
     if (refUrls.length) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
       const valid = refUrls.map((u, i) => docs[i] ? `## ${u}
