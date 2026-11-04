@@ -81,7 +81,7 @@ export default function ChatComposer({
   }, []);
 
   const mentionItems = mention
-    ? connectors.filter((c) => c.provider_name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 8)
+    ? connectors.filter((c) => c.provider_name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 50)
     : [];
 
   const selectMention = (idx) => {
