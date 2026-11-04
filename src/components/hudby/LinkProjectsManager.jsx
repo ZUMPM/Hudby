@@ -166,14 +166,8 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                       {enabledCount}/{(p.links || []).length}
                     </span>
                   </button>
-                  <button
-                    <button onClick={() => toggleProject(p.id)} className="relative h-4 w-7 shrink-0 rounded-full transition-colors" style={{ background: p.enabled === false ? "rgba(var(--hudby-surface-3-rgb), 0.8)" : "rgb(var(--hudby-accent-rgb))" }} title={p.enabled === false ? "Enable collection" : "Disable collection"} aria-label={p.enabled === false ? "Enable collection" : "Disable collection"}><span className="absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all" style={{ left: p.enabled === false ? "2px" : "14px" }} /></button>
-                  onClick={() => deleteProject(p.id)}
-                    className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)] hover:text-[rgb(var(--hudby-danger-rgb))]"
-                    title="Delete project"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  <button onClick={() => toggleProject(p.id)} className="relative h-4 w-7 shrink-0 rounded-full transition-colors" style={{ background: p.enabled === false ? "rgba(var(--hudby-surface-3-rgb), 0.8)" : "rgb(var(--hudby-accent-rgb))" }} title={p.enabled === false ? "Enable collection" : "Disable collection"} aria-label={p.enabled === false ? "Enable collection" : "Disable collection"}><span className="absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all" style={{ left: p.enabled === false ? "2px" : "14px" }} /></button>
+                  <button onClick={() => deleteProject(p.id)} className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)] hover:text-[rgb(var(--hudby-danger-rgb))]" title="Delete project"><Trash2 size={13} /></button>
                 </div>
 
                 <AnimatePresence>
