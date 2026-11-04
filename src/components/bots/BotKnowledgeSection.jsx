@@ -1,9 +1,110 @@
-import { FileText, Trash2, Loader2, Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon } from "lucide-react";
+import { base44 } from "@/api/base44Client";
 import BotLinkPicker from "./BotLinkPicker";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
 
+const makeId = () => (globalThis.crypto?.randomUUID?.() || `source-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLinks, onLinksChange, language, onLanguageChange }) {
+  const [tab, setTab] = useState("links");
+  const [textTitle, setTextTitle] = useState("");
+  const [textContent, setTextContent] = useState("");
+  const [codeProjects, setCodeProjects] = useState([]);
+  const [loadingCode, setLoadingCode] = useState(false);
+  const [addingCode, setAddingCode] = useState(null);
+
+  useEffect(() => {
+    if (tab !== "code" || codeProjects.length) return;
+    let cancelled = false;
+    setLoadingCode(true);
+    base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "code" })
+      .then((res) => {
+        if (!cancelled) setCodeProjects((res.data?.projects || []).filter((project) => project.mode === "code"));
+      })
+      .catch(() => { if (!cancelled) setCodeProjects([]); })
+      .finally(() => { if (!cancelled) setLoadingCode(false); });
+    return () => { cancelled = true; };
+  }, [tab, codeProjects.length]);
+
   const removeDoc = (idx) => onUpdate?.(docs.filter((_, i) => i !== idx));
+
+  const addTextSource = () => {
+    const content = textContent.trim();
+    if (!content) return;
+    onUpdate?.([...docs, {
+      id: makeId(),
+      title: textTitle.trim() || "Pasted text",
+      name: textTitle.trim() || "Pasted text",
+      content,
+      status: "ready",
+      source_type: "text",
+    }]);
+    setTextTitle("");
+    setTextContent("");
+  };
+
+  const addFiles = async (event) => {
+    const files = Array.from(event.target.files || []);
+    const additions = [];
+    for (const file of files) {
+      try {
+        const content = await file.text();
+        additions.push({
+          id: makeId(),
+          title: file.name,
+          name: file.name,
+          content,
+          status: "ready",
+          source_type: "file",
+          mime_type: file.type || "text/plain",
+        });
+      } catch (error) {
+        additions.push({
+          id: makeId(),
+          title: file.name,
+          name: file.name,
+          content: "",
+          status: "error",
+          error: error?.message || "Could not read this file",
+          source_type: "file",
+        });
+      }
+    }
+    if (additions.length) onUpdate?.([...docs, ...additions]);
+    event.target.value = "";
+  };
+
+  const addCodeProject = async (project) => {
+    if (addingCode) return;
+    setAddingCode(project.id);
+    try {
+      const full = await base44.entities.CodeProject.get(project.id);
+      if (full.mode !== "code") return;
+      const files = Array.isArray(full.code_files) ? full.code_files : [];
+      const content = files.map((file) => `--- ${file.path} ---\n${file.content || ""}`).join("\n\n");
+      if (!content.trim()) return;
+      onUpdate?.([...docs, {
+        id: makeId(),
+        title: full.title || project.title || "Code project",
+        name: full.title || project.title || "Code project",
+        content,
+        status: "ready",
+        source_type: "code",
+        project_id: full.id,
+      }]);
+    } catch {
+      // Keep the picker usable if a project cannot be read.
+    } finally {
+      setAddingCode(null);
+    }
+  };
+
+  const tabs = [
+    { id: "links", label: "Links", icon: LinkIcon },
+    { id: "files", label: "Files & Text", icon: FileText },
+    { id: "code", label: "Code", icon: Code2 },
+  ];
 
   return (
     <div className="space-y-3">
@@ -38,9 +139,67 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         </div>
       )}
 
+      <div className="grid grid-cols-3 gap-1 rounded-lg border p-1 hudby-border hudby-surface-2">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" onClick={() => setTab(id)}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11.5px] font-medium transition-colors ${tab === id ? "hudby-text-bright" : "hudby-muted"}`}
+            style={tab === id ? { background: "rgba(var(--hudby-accent-rgb),0.12)" } : {}}>
+            <Icon size={13} />{label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "links" && <BotLinkPicker value={knowledgeLinks || []} onChange={onLinksChange} />}
+
+      {tab === "files" && (
+        <div className="space-y-2.5">
+          <div className="flex gap-2">
+            <input value={textTitle} onChange={(e) => setTextTitle(e.target.value)} placeholder="Source title (optional)"
+              className="hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border px-3 py-2 text-[12px] outline-none" />
+            <label className="hudby-glass-btn flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[12px]">
+              <Upload size={13} /> Upload
+              <input type="file" multiple accept=".txt,.md,.markdown,.csv,.json,.yaml,.yml,.xml,.html,.log,.toml,text/*,application/json" onChange={addFiles} className="hidden" />
+            </label>
+          </div>
+          <textarea value={textContent} onChange={(e) => setTextContent(e.target.value)}
+            placeholder="Paste documentation, notes, instructions, or other reference text…"
+            rows={5} className="hudby-border hudby-surface-2 hudby-text w-full resize-y rounded-lg border px-3 py-2.5 text-[12px] leading-relaxed outline-none" />
+          <button type="button" onClick={addTextSource} disabled={!textContent.trim()}
+            className="hudby-glass-btn flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] disabled:opacity-40">
+            <Plus size={13} /> Add text source
+          </button>
+          <p className="hudby-muted text-[10.5px]">Text-based files are read into the bot's knowledge. Images and scanned PDFs are not extracted yet.</p>
+        </div>
+      )}
+
+      {tab === "code" && (
+        <div className="space-y-2">
+          <p className="hudby-muted text-[10.5px]">Add the actual source files from one of your Code projects to this bot's knowledge.</p>
+          {loadingCode ? (
+            <div className="flex justify-center py-5"><Loader2 size={15} className="animate-spin hudby-muted" /></div>
+          ) : codeProjects.length === 0 ? (
+            <p className="hudby-muted rounded-lg border hudby-border px-3 py-4 text-center text-[11.5px]">No Code projects found.</p>
+          ) : (
+            <div className="hudby-scroll max-h-48 space-y-1 overflow-y-auto">
+              {codeProjects.map((project) => (
+                <div key={project.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-3 py-2">
+                  <Code2 size={13} className="hudby-muted shrink-0" />
+                  <span className="hudby-text min-w-0 flex-1 truncate text-[12px]">{project.title || "Untitled code project"}</span>
+                  <button type="button" onClick={() => addCodeProject(project)} disabled={!!addingCode}
+                    className="hudby-glass-btn flex items-center gap-1 rounded-md px-2 py-1 text-[11px] disabled:opacity-40">
+                    {addingCode === project.id ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />} Add
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-2">
-        <BotLinkPicker value={knowledgeLinks || []} onChange={onLinksChange} />
-        <LanguagePicker value={language || ""} onChange={onLanguageChange} compact />
+        <div className="col-span-2">
+          <LanguagePicker value={language || ""} onChange={onLanguageChange} compact />
+        </div>
       </div>
     </div>
   );
