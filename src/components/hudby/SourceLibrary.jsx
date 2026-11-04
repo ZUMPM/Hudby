@@ -169,7 +169,7 @@ export default function SourceLibrary({
     }
   };
 
-  const loadCode = async (source) => {
+  const loadCode = useCallback(async (source) => {
     if (codeContent[source.project_id]?.content) return codeContent[source.project_id].content;
     setLoadingCode(source.project_id);
     try {
@@ -184,7 +184,7 @@ export default function SourceLibrary({
     } finally {
       setLoadingCode((current) => current === source.project_id ? "" : current);
     }
-  };
+  }, [codeContent]);
 
   useEffect(() => {
     if (standalone) return;
