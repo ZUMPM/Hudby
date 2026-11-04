@@ -187,7 +187,7 @@ export async function provisionProjectIntegration(
     ' resource for the Hudby app "' + projectName + '". ' +
     "Project id: " + safeString(project?.id, 100) + ". " +
     "Mode: " + mode + ". Existing reference: " + (resourceReference || "none") +
-    ". " +
+    ". Required account provisioning tools: list_organizations, get_cost, confirm_cost, create_project, get_project. " +
     "Previous status: " +
     safeString(current.resource_status || "not_started", 80) + ". " +
     "Previous verified resource id: " +
