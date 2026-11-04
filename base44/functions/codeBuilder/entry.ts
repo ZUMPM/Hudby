@@ -534,7 +534,8 @@ export default async function(req) {
           : {};
         const current = config[connectionId] || {};
         const resourceReference = ''; // Always auto-create or reuse the saved app resource.
-        const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), connectionId])];
+        const currentResourceReady = current.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(current.resource_id || ''));
+        const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []).filter((id: string) => id !== connectionId), ...(currentResourceReady ? [connectionId] : [])])];
 
         if (mode === 'create' && current.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(current.resource_id || ''))) {
           return Response.json({
@@ -632,6 +633,9 @@ export default async function(req) {
         if (status === 'ready' && !/^[a-z0-9]{10,40}$/i.test(resourceId)) {
           status = 'failed';
         }
+        const finalActiveIds = status === 'ready'
+          ? [...new Set([...nextIds, connectionId])]
+          : nextIds;
         const finalConfig = {
           ...config,
           [connectionId]: {
@@ -653,7 +657,7 @@ export default async function(req) {
             updated_at: new Date().toISOString(),
           },
         };
-        await updateProject(project.id, { active_connectors: nextIds, integration_config: finalConfig });
+        await updateProject(project.id, { active_connectors: finalActiveIds, integration_config: finalConfig });
         return Response.json({
           status,
           message: (status === 'failed' && result.status === 'ready'
@@ -662,7 +666,7 @@ export default async function(req) {
           resource_type: result.resource_type || '',
           resource_name: result.resource_name || '',
           integration_config: finalConfig,
-          active_connectors: nextIds,
+          active_connectors: finalActiveIds,
           required_input: String(result.required_input || ''),
           estimated_cost: String(result.estimated_cost || ''),
         });
