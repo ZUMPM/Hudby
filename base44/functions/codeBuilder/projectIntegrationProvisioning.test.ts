@@ -3,9 +3,15 @@ import {
   normalizeProvisionToolName,
 } from "./projectIntegrationProvisioning.ts";
 
-Deno.test("Supabase provisioning normalizes provider tool names", () => {
-  if (normalizeProvisionToolName("getProjectURL") !== "get_project_url") {
-    throw new Error("Supabase tool names should normalize consistently.");
+Deno.test("Supabase provisioning normalizes provider tool names without changing letters", () => {
+  for (const [input, expected] of [
+    ["getProjectURL", "get_project_url"],
+    ["list_organizations", "list_organizations"],
+    ["confirm_cost", "confirm_cost"],
+  ]) {
+    if (normalizeProvisionToolName(input) !== expected) {
+      throw new Error("Supabase tool name normalized incorrectly: " + input);
+    }
   }
 });
 
