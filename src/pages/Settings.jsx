@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
   Plug, Folder, KeyRound, LogOut, LayoutDashboard, CreditCard, UserRound,
@@ -31,11 +31,17 @@ const SECTIONS = [
 export default function Settings() {
   const t = useT();
   const { logout } = useAuth();
+  const location = useLocation();
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
   const [activeSection, setActiveSection] = useState("overview");
   const [sectionSearch, setSectionSearch] = useState("");
   const sectionSearchRef = useRef(null);
+
+  useEffect(() => {
+    const requestedSection = new URLSearchParams(location.search).get("section");
+    if (requestedSection && SECTIONS.some((section) => section.id === requestedSection)) setActiveSection(requestedSection);
+  }, [location.search]);
 
   useEffect(() => {
     (async () => {
