@@ -183,7 +183,17 @@ export default function CodeSupabaseButton({
                 {productionSaved ? "Saved" : "Save production"}
               </button>
             </div>
-            <p className="hudby-muted mt-2 text-[10px] leading-relaxed">Before sending live traffic, apply the repository's <code>supabase/migrations</code> to this production project in the Supabase dashboard. Rebuild the app after saving so it uses these production credentials.</p>
+            {productionConfigured && (
+              <a
+                href={`https://supabase.com/dashboard/project/${encodeURIComponent(String(config.production_project_url).replace(/^https:\/\//i, "").split(".")[0])}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-medium text-emerald-400 hover:underline"
+              >
+                Open production dashboard <ExternalLink size={10} />
+              </a>
+            )}
+            <p className="hudby-muted mt-2 text-[10px] leading-relaxed">Before sending live traffic, apply the repository's <code>supabase/migrations</code> and deploy <code>supabase/functions</code> to this production project through the dashboard or CLI. Rebuild the app after saving so it uses these production credentials.</p>
           </div>
         )}
       </div>
