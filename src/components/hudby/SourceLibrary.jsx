@@ -14,10 +14,6 @@ const TYPE_META = {
   text: { label: "Text", icon: FileText },
 };
 
-function sourceId(source) {
-  return source.id;
-}
-
 function sourceDetail(source) {
   if (source.source_type === "link") return source.source_url || source.detail || "";
   if (source.source_type === "file") return source.mime_type || source.detail || "Uploaded file";
@@ -208,7 +204,13 @@ export default function SourceLibrary({
     setError("");
     if (!standalone) {
       if (source.virtualCode && enabled) {
-        try { await loadCode(source); } catch (loadError) { setError(loadError?.message || "Could not read this Code project."); return; }
+        setCodeErrors((current) => { const next = { ...current }; delete next[source.project_id]; return next; });
+        try { await loadCode(source); } catch (loadError) {
+          const message = loadError?.message || "Could not read this Code project.";
+          setCodeErrors((current) => ({ ...current, [source.project_id]: message }));
+          setError(message);
+          return;
+        }
       }
       updateChatSelection(source, enabled);
       return;
