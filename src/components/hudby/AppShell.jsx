@@ -138,7 +138,7 @@ export default function AppShell({ children }) {
               transition={{ duration: 0.16 }} className="hudby-border hudby-surface w-full max-w-[560px] overflow-hidden rounded-2xl border shadow-2xl">
               <div className="flex items-center gap-3 border-b px-4 py-3.5 hudby-border">
                 <Search size={17} className="hudby-muted shrink-0" />
-                <input autoFocus value={commandQuery} onChange={(event) => setCommandQuery(event.target.value)}
+                <input autoFocus value={commandQuery}
                   placeholder="Search pages and settings…" aria-label="Search pages"
                   onChange={(event) => { setCommandQuery(event.target.value); setCommandActiveIndex(0); }}
                   onKeyDown={(event) => {
