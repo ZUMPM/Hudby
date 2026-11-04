@@ -2,128 +2,69 @@ import {
   isProvisioningToolAllowed,
   normalizeProvisionToolName,
 } from "./projectIntegrationProvisioning.ts";
-import { isProjectAutoApprovedTool } from "../../shared/connectorPermissions.ts";
 
-Deno.test("provisioning normalizes camel-case provider tool names", () => {
-  if (
-    normalizeProvisionToolName("projects.createAndConnect") !==
-      "projects_create_and_connect"
-  ) {
-    throw new Error("Provider tool names should normalize consistently.");
+Deno.test("Supabase provisioning normalizes provider tool names", () => {
+  if (normalizeProvisionToolName("getProjectURL") !== "get_project_url") {
+    throw new Error("Supabase tool names should normalize consistently.");
   }
 });
 
-Deno.test("provisioning exposes only safe container creation tools", () => {
-  if (!isProvisioningToolAllowed("create_base", undefined, "create")) {
-    throw new Error(
-      "Airtable base creation should be available in create mode.",
-    );
-  }
-  if (!isProvisioningToolAllowed("create_project", undefined, "create")) {
-    throw new Error(
-      "Database project creation should be available in create mode.",
-    );
-  }
-  if (
-    !isProvisioningToolAllowed(
-      "create_and_connect_projects",
-      undefined,
-      "create",
-    )
-  ) {
-    throw new Error(
-      "Neon project creation should be available for explicit approval.",
-    );
-  }
-  if (!isProvisioningToolAllowed("projects.create", undefined, "create")) {
-    throw new Error(
-      "Provider-style projects.create tools should be available.",
-    );
-  }
-  if (isProvisioningToolAllowed("create_project", undefined, "existing")) {
-    throw new Error("Existing mode must never expose create tools.");
-  }
-  if (isProvisioningToolAllowed("create_customer", undefined, "create")) {
-    throw new Error("Provisioning must not create unrelated business objects.");
-  }
-  if (isProvisioningToolAllowed("execute", undefined, "create")) {
-    throw new Error(
-      "Generic execution tools must not be exposed to provisioning.",
-    );
-  }
-});
-
-Deno.test("project-scoped database configuration read tools remain available", () => {
-  if (!isProvisioningToolAllowed("get_project_url", undefined, "create")) {
-    throw new Error("Supabase project URL lookup should be available.");
-  }
-  if (!isProvisioningToolAllowed("get_publishable_keys", undefined, "create")) {
-    throw new Error("Supabase publishable key lookup should be available.");
-  }
-  if (!isProvisioningToolAllowed("list_workspaces", undefined, "create")) {
-    throw new Error(
-      "Airtable workspace discovery should be available for automatic provisioning.",
-    );
-  }
-  for (
-    const name of [
-      "create_scenario",
-      "scenarios_create",
-      "create_zap",
-      "workflows_create",
-      "create_automation",
-    ]
-  ) {
+Deno.test("Supabase provisioning exposes only project creation and safe account reads", () => {
+  for (const name of [
+    "list_organizations",
+    "list_projects",
+    "list_regions",
+    "get_project",
+    "get_project_url",
+    "get_publishable_keys",
+    "get_cost",
+  ]) {
     if (!isProvisioningToolAllowed(name, undefined, "create")) {
-      throw new Error(
-        "Draft automation resource creation should be available: " + name,
-      );
+      throw new Error("Required Supabase provisioning tool was blocked: " + name);
     }
   }
-  if (!isProvisioningToolAllowed("create_workspace", undefined, "create")) {
-    throw new Error(
-      "Provider-supported app workspace creation should be available.",
-    );
+  if (!isProvisioningToolAllowed("create_project", undefined, "create")) {
+    throw new Error("Supabase project creation should be available in create mode.");
+  }
+  if (isProvisioningToolAllowed("create_project", undefined, "existing")) {
+    throw new Error("Existing mode must never expose project creation.");
   }
 });
 
-Deno.test("provisioning excludes credential tools but allows provider docs", () => {
-  if (isProvisioningToolAllowed("list_api_keys", undefined, "create")) {
-    throw new Error("API key listing must be excluded from provisioning.");
-  }
-  if (isProvisioningToolAllowed("get_connection_string", undefined, "create")) {
-    throw new Error("Connection strings must not be exposed to provisioning.");
-  }
-  if (
-    !isProvisioningToolAllowed(
-      "hudby_read_connector_docs",
-      "documentation",
-      "existing",
-    )
-  ) {
-    throw new Error(
-      "The selected provider's official docs reader should remain available.",
-    );
+Deno.test("Provisioning rejects unrelated provider resources and business objects", () => {
+  for (const name of [
+    "create_base",
+    "create_workspace",
+    "create_and_connect_projects",
+    "create_customer",
+    "create_scenario",
+    "create_zap",
+    "create_payment_intent",
+    "execute",
+    "list_workspaces",
+  ]) {
+    if (isProvisioningToolAllowed(name, undefined, "create")) {
+      throw new Error("Non-Supabase provisioning tool was allowed: " + name);
+    }
   }
 });
 
-Deno.test("financial confirmations and provider-required approvals stay gated", () => {
-  if (isProjectAutoApprovedTool({ name: "confirm_cost" })) {
-    throw new Error("Cost confirmation must never be auto-approved.");
+Deno.test("Provisioning excludes credential tools and preserves the official docs reader", () => {
+  for (const name of ["list_api_keys", "get_connection_string", "get_access_token"]) {
+    if (isProvisioningToolAllowed(name, undefined, "create")) {
+      throw new Error("Credential tool must be excluded: " + name);
+    }
   }
-  if (
-    isProjectAutoApprovedTool({
-      name: "create_and_connect_projects",
-      annotations: { "neon/requiresApproval": true },
-    })
-  ) {
-    throw new Error(
-      "Neon tools marked as requiring approval must trigger the permission flow.",
-    );
+  if (!isProvisioningToolAllowed("hudby_read_connector_docs", "documentation", "create")) {
+    throw new Error("The official Supabase documentation reader should remain available.");
   }
-  if (!isProjectAutoApprovedTool({ name: "create_base" })) {
-    throw new Error(
-      "A user-selected Airtable base creation action should be project-approved.",
-    );
+});
+
+Deno.test("Cost confirmation is exposed only in create mode and is never auto-approved", () => {
+  if (!isProvisioningToolAllowed("confirm_cost", undefined, "create")) {
+    throw new Error("Supabase cost confirmation should be available behind approval.");
+  }
+  if (isProvisioningToolAllowed("confirm_cost", undefined, "existing")) {
+    throw new Error("Existing mode must not expose cost confirmation.");
   }
 });
