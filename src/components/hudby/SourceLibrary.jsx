@@ -43,7 +43,8 @@ export default function SourceLibrary({
   const [sources, setSources] = useState([]);
   const [legacyLinks, setLegacyLinks] = useState([]);
   const [codeProjects, setCodeProjects] = useState([]);
-  const [codeContent, setCodeContent] = useState({});\n  const [codeErrors, setCodeErrors] = useState({});
+  const [codeContent, setCodeContent] = useState({});
+  const [codeErrors, setCodeErrors] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadingCode, setLoadingCode] = useState("");
