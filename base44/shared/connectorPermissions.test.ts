@@ -51,6 +51,14 @@ Deno.test("automation activation is gated without blocking database queries or f
   }
 });
 
+Deno.test("Supabase schema, function deployment and secret changes require explicit approval", () => {
+  for (const name of ["apply_migration", "deploy_edge_function", "set_secret", "set_secrets", "update_auth_config"]) {
+    if (isProjectAutoApprovedTool({ name })) {
+      throw new Error("Sensitive Supabase action was incorrectly auto-approved: " + name);
+    }
+  }
+});
+
 Deno.test("mentioning or discovering a connector does not grant project permission", () => {
   const approved: string[] = [];
   const connectionId = "connection-mentioned-in-chat";
