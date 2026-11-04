@@ -62,6 +62,7 @@ export default function Chat() {
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [sourceContext, setSourceContext] = useState("");
   const [sourceSelection, setSourceSelection] = useState({});
+  const [selectedSources, setSelectedSources] = useState([]);
   const [sourceSettingsReady, setSourceSettingsReady] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState([]);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
@@ -151,7 +152,20 @@ export default function Chat() {
         if (file.type.startsWith("text/") || /\.(txt|md|markdown|csv|json|ya?ml|xml|html|log|toml)$/i.test(file.name)) {
           try { textContent = (await file.text()).slice(0, 60000); } catch {}
         }
-        uploaded.push({ id: path, name: file.name, type: file.type || "application/octet-stream", size: file.size, path, preview_url: signed?.signedUrl || "", text_content: textContent });
+        const { data: savedSource, error: sourceError } = await supabase.from("user_sources").insert({
+          user_id: authData.user.id,
+          title: file.name,
+          content: textContent,
+          source_type: "file",
+          mime_type: file.type || "application/octet-stream",
+          storage_path: path,
+          enabled: true,
+        }).select("id").single();
+        if (sourceError) {
+          await supabase.storage.from("chat-attachments").remove([path]);
+          throw sourceError;
+        }
+        uploaded.push({ id: path, source_id: savedSource.id, name: file.name, type: file.type || "application/octet-stream", size: file.size, path, preview_url: signed?.signedUrl || "", text_content: textContent });
       }
       setPendingAttachments((current) => [...current, ...uploaded]);
     } catch (error) {
@@ -161,12 +175,12 @@ export default function Chat() {
 
   const removePendingAttachment = async (attachment) => {
     setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id));
-    if (attachment.path) await supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {});
+    if (attachment.path && !attachment.source_id) await supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {});
   };
 
   const selectConversation = async (conv) => {
     if (activeId === conv.id) return;
-    pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
+    pendingAttachments.forEach((attachment) => { if (attachment.path && !attachment.source_id) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
     setActiveId(conv.id);
     setSourceSettingsReady(false);
@@ -176,6 +190,7 @@ export default function Chat() {
       const full = await base44.entities.Conversation.get(conv.id);
       setActiveMessages(await hydrateAttachments(full.messages || []));
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
+      setSelectedSources([]);
       setSourceSettingsReady(true);
       if (full.bot_id) {
         setBotContext({ id: full.bot_id, name: full.bot_name, image: full.bot_image, description: "" });
@@ -188,11 +203,11 @@ export default function Chat() {
   const deleteConversation = async (conv) => {
     try {
       const full = await base44.entities.Conversation.get(conv.id);
-      const paths = (full.messages || []).flatMap((message) => message.attachments || []).map((attachment) => attachment.path).filter(Boolean);
+      const paths = (full.messages || []).flatMap((message) => message.attachments || []).filter((attachment) => !attachment.source_id).map((attachment) => attachment.path).filter(Boolean);
       if (paths.length) await supabase.storage.from("chat-attachments").remove(paths);
     } catch {}
     try { await base44.entities.Conversation.delete(conv.id); } catch {}
-    if (activeId === conv.id) { setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false); }
+    if (activeId === conv.id) { setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSelectedSources([]); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false); }
     loadConversations();
   };
 
@@ -243,7 +258,8 @@ export default function Chat() {
     if (!wallet || (wallet.balance || 0) <= 0) { setShowCreditsWarning(true); return; }
     setInput(""); setBusy(true); stopRef.current = false;
 
-    const userMsg = { role: "user", text: content, attachments: attachmentsToSend, created_at: new Date().toISOString() };
+    const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
+    const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
     const attachmentContext = buildAttachmentContext([{ attachments: attachmentsToSend }]);
     setPendingAttachments([]);
     const newMessages = [...base.filter((m) => m.role !== "error"), userMsg];
@@ -603,7 +619,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} botImage={botContext?.image} botName={botContext?.name} onQuote={(quote) => setInput((current) => `${current}${current ? "\n\n" : ""}> ${quote.replace(/\n/g, "\n> ")}\n\n`)} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} onQuote={(quote) => setInput((current) => `${current}${current ? "\n\n" : ""}> ${quote.replace(/\n/g, "\n> ")}\n\n`)} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -663,6 +679,7 @@ export default function Chat() {
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
             onSourceContextChange={setSourceContext}
+            onSelectedSourcesChange={setSelectedSources}
             sourceSelection={sourceSelection}
             onSourceSelectionChange={setSourceSelection}
           />
