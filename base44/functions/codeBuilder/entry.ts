@@ -910,24 +910,29 @@ export default async function(req) {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!['netlify', 'cloudflare'].includes(body.provider)) return fail('Invalid hosting provider');
-        if (project.hosting_provider === body.provider && isHostingTargetLinked(project, body.provider)) {
+        const targets = { ...hostingTargetMap(project) };
+        const currentProvider = project.hosting_provider || 'netlify';
+        const savedCurrent = targets[currentProvider] || {};
+        const activeMatchesSaved = !savedCurrent.site_id ||
+          (savedCurrent.site_id === project.site_id && savedCurrent.site_name === project.site_name);
+        if (project.hosting_provider === body.provider &&
+            isHostingTargetLinked(project, body.provider) &&
+            activeMatchesSaved) {
           return Response.json({ ok: true, unchanged: true });
         }
 
-        // Keep each provider's independent project identity. Switching providers must
-        // never overwrite the other host's site/account IDs or Netlify deploy key.
-        const targets = { ...hostingTargetMap(project) };
-        const currentProvider = project.hosting_provider || 'netlify';
-        if (project.site_id && project.site_name) {
+        // Keep each provider's independent project identity. If legacy active fields
+        // disagree with a saved provider target, trust the provider-specific target.
+        if (project.site_id && project.site_name && activeMatchesSaved) {
           targets[currentProvider] = {
-            ...(targets[currentProvider] || {}),
+            ...savedCurrent,
             site_id: project.site_id,
             site_name: project.site_name,
-            deployment_url: project.deployment_url || '',
-            hosting_connection_id: project.hosting_connection_id || '',
+            deployment_url: project.deployment_url || savedCurrent.deployment_url || '',
+            hosting_connection_id: project.hosting_connection_id || savedCurrent.hosting_connection_id || '',
             linked: !!project.netlify_linked,
-            deploy_key_id: currentProvider === 'netlify' ? (project.deploy_key_id || targets[currentProvider]?.deploy_key_id || '') : '',
-            deploy_key_public: currentProvider === 'netlify' ? (project.deploy_key_public || targets[currentProvider]?.deploy_key_public || '') : '',
+            deploy_key_id: currentProvider === 'netlify' ? (project.deploy_key_id || savedCurrent.deploy_key_id || '') : '',
+            deploy_key_public: currentProvider === 'netlify' ? (project.deploy_key_public || savedCurrent.deploy_key_public || '') : '',
           };
         }
         const next = targets[body.provider] || {};
