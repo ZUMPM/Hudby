@@ -428,83 +428,55 @@ export default function SourceLibrary({
   };
 
   return (
-    <div className={standalone ? "w-full" : "w-full"}>
-      {standalone && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="hudby-text-bright text-[15px] font-semibold tracking-tight">All sources</h3>
-            <p className="hudby-muted mt-1 text-[11px]">Save links, files, text and Code projects in one searchable library.</p>
-          </div>
-          <button type="button" onClick={() => setShowAdd((value) => !value)} className="hudby-glass-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px]"><Plus size={13} /> Add source</button>
-        </div>
-      )}
-      {!standalone && (
+    <div className="w-full">
+      {!standalone ? (
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5 hudby-border">
-          <div className="min-w-0">
-            <div className="hudby-text-bright text-[12px] font-semibold">Sources</div>
-            <div className="hudby-muted text-[10px]">{selectedItems.length} selected for this chat</div>
-          </div>
-          <button type="button" onClick={() => setShowAdd((value) => !value)} className="hudby-muted flex h-7 items-center gap-1 rounded-md px-2 text-[10px] hover:hudby-text"><Plus size={12} /> Add source</button>
-        </div>
-      )}
-      <div className={"flex items-center gap-2 border-b px-3 py-2 hudby-border " + (standalone ? "mb-3 rounded-lg border hudby-surface-2" : "")}>
-        <Search size={13} className="hudby-muted shrink-0" />
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search sources…" aria-label="Search sources" className="hudby-search-input hudby-text min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:text-[rgb(var(--hudby-muted-rgb)/.7)]" />
-        {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="hudby-muted"><X size={12} /></button>}
-        {!standalone && <kbd className="hudby-search-shortcut">⌘ K</kbd>}
-      </div>
-      {showAdd && (
-        <div className="border-b p-3 hudby-border hudby-surface-2">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="hudby-text-bright text-[11px] font-medium">Add a source</span>
-            <button type="button" onClick={() => setShowAdd(false)} aria-label="Close add source" className="hudby-muted"><X size={13} /></button>
-          </div>
-          <div className="mb-2 flex flex-wrap gap-1 rounded-lg border p-1 hudby-border">
-            {["link", "text", "file"].map((type) => (
-              <button key={type} type="button" onClick={() => setAddType(type)} className={"flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[10.5px] transition-colors " + (addType === type ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted")}>
-                {type === "link" ? <LinkIcon size={12} /> : <FileText size={12} />}{TYPE_META[type].label}
-              </button>
-            ))}
-          </div>
-          {addType === "link" && (
-            <div className="space-y-2">
-              <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Name (optional)" className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[11px] outline-none" />
-              <input value={url} onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => event.key === "Enter" && saveSource()} placeholder="https://example.com/docs" className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[11px] outline-none" />
-              <button type="button" onClick={saveSource} disabled={busy || !url.trim()} className="hudby-glass-btn rounded-lg px-3 py-1.5 text-[10.5px] disabled:opacity-40">{busy ? "Saving…" : "Save link"}</button>
-            </div>
-          )}
-          {addType === "text" && (
-            <div className="space-y-2">
-              <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Name (optional)" className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[11px] outline-none" />
-              <textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} placeholder="Paste text, notes or documentation…" className="hudby-border hudby-surface hudby-text w-full resize-y rounded-lg border px-3 py-2 text-[11px] outline-none" />
-              <button type="button" onClick={saveSource} disabled={busy || !text.trim()} className="hudby-glass-btn rounded-lg px-3 py-1.5 text-[10.5px] disabled:opacity-40">{busy ? "Saving…" : "Save text"}</button>
-            </div>
-          )}
-          {addType === "file" && (
-            <label className="hudby-border hudby-surface flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-4 text-[11px] hudby-muted hover:hudby-text">
-              <Upload size={14} /> Choose files or drop them here
-              <input type="file" multiple accept={ACCEPT} disabled={busy} className="hidden" onChange={(event) => { uploadFiles(event.target.files); event.target.value = ""; }} />
-            </label>
-          )}
-        </div>
-      )}
-      {error && <div className="border-b px-3 py-2 text-[10.5px] hudby-border" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</div>}
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-8 hudby-muted"><Loader2 size={14} className="animate-spin" /><span className="text-[11px]">Loading sources…</span></div>
-      ) : filteredItems.length ? (
-        <div className={"hudby-scroll overflow-y-auto " + (compact ? "max-h-[430px]" : standalone ? "max-h-[min(62vh,720px)] rounded-lg border hudby-border" : "max-h-[430px]")}>
-          {filteredItems.map(renderSource)}
+          <div className="min-w-0"><div className="hudby-text-bright text-[12px] font-semibold">Sources</div><div className="hudby-muted text-[10px]">{selectedItems.length} selected for this chat</div></div>
+          {!showAdd && <button type="button" onClick={() => setShowAdd(true)} className="hudby-muted flex h-7 items-center gap-1 rounded-md px-2 text-[10px] hover:hudby-text"><Plus size={12} /> Add source</button>}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center px-4 py-9 text-center">
-          <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl hudby-surface-2 hudby-muted"><FileText size={16} /></span>
-          <p className="hudby-text text-[12px] font-medium">{search ? "No matching sources" : "No sources yet"}</p>
-          <p className="hudby-muted mt-1 max-w-[240px] text-[10.5px]">{search ? "Try another name or file type." : "Add a link, upload a file or paste text. Code projects can be saved from here too."}</p>
-          {!showAdd && <button type="button" onClick={() => setShowAdd(true)} className="hudby-muted mt-2 inline-flex items-center gap-1 text-[10.5px] hover:hudby-text"><Plus size={12} /> Add source</button>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h3 className="hudby-text-bright text-[15px] font-semibold tracking-tight">All sources</h3><p className="hudby-muted mt-1 text-[11px]">Save links, files, text and Code projects in one searchable library.</p></div>
+          {!showAdd && <button type="button" onClick={() => setShowAdd(true)} className="hudby-glass-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px]"><Plus size={13} /> Add source</button>}
         </div>
       )}
-      {!loading && !filteredItems.length && !showAdd && <div />}
-      {standalone && codeProjects.length > 0 && !search && <p className="hudby-muted mt-3 text-[10px]">Unsaved Code projects appear as Code items with a Save action. Saving creates a reusable snapshot; it does not change the original project.</p>}
+      <AnimatePresence mode="wait" initial={false}>
+        {showAdd ? (
+          <motion.div key="add-source" initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.16 }} className="p-3">
+            <div className="mb-3 flex items-center justify-between">
+              <button type="button" onClick={() => setShowAdd(false)} className="hudby-muted inline-flex items-center gap-1.5 text-[11px] hover:hudby-text"><ArrowLeft size={13} /> Back to sources</button>
+              <span className="hudby-text-bright text-[12px] font-semibold">Add source</span>
+              <button type="button" onClick={() => setShowAdd(false)} aria-label="Close add source" className="hudby-muted"><X size={13} /></button>
+            </div>
+            <div className="mb-3 flex gap-1 rounded-lg border p-1 hudby-border hudby-surface-2">
+              {["link", "file", "text"].map((type) => <button key={type} type="button" onClick={() => setAddType(type)} className={"flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[10.5px] transition-colors " + (addType === type ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted")}>{type === "link" ? <LinkIcon size={12} /> : type === "file" ? <Upload size={12} /> : <FileText size={12} />}{TYPE_META[type].label}</button>)}
+            </div>
+            {addType === "link" && <div className="space-y-2"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Name (optional)" className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[11px] outline-none" /><input value={url} onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => event.key === "Enter" && saveSource()} placeholder="https://example.com/docs" className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[11px] outline-none" /><button type="button" onClick={saveSource} disabled={busy || !url.trim()} className="hudby-glass-btn rounded-lg px-3 py-1.5 text-[10.5px] disabled:opacity-40">{busy ? "Saving…" : "Save link"}</button></div>}
+            {addType === "text" && <div className="space-y-2"><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Name (optional)" className="hudby-border hudby-surface hudby-text w-full rounded-lg border px-3 py-2 text-[11px] outline-none" /><textarea value={text} onChange={(event) => setText(event.target.value)} rows={6} placeholder="Paste text, notes or documentation…" className="hudby-border hudby-surface hudby-text w-full resize-y rounded-lg border px-3 py-2 text-[11px] outline-none" /><button type="button" onClick={saveSource} disabled={busy || !text.trim()} className="hudby-glass-btn rounded-lg px-3 py-1.5 text-[10.5px] disabled:opacity-40">{busy ? "Saving…" : "Save text"}</button></div>}
+            {addType === "file" && <label className="hudby-border hudby-surface flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-8 text-[11px] hudby-muted hover:hudby-text"><Upload size={18} /> Choose files or drop them here<input type="file" multiple accept={ACCEPT} disabled={busy} className="hidden" onChange={(event) => { uploadFiles(event.target.files); event.target.value = ""; }} /></label>}
+            {error && <p className="mt-3 text-[10.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</p>}
+          </motion.div>
+        ) : (
+          <motion.div key="source-list" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.16 }}>
+            <div className={"flex items-center gap-2 border-b px-3 py-2 hudby-border " + (standalone ? "mb-3 rounded-lg border hudby-surface-2" : "")}>
+              <Search size={13} className="hudby-muted shrink-0" />
+              <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search sources…" aria-label="Search sources" className="hudby-search-input hudby-text min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:text-[rgb(var(--hudby-muted-rgb)/.7)]" />
+              {search && <button type="button" onClick={() => { setSearch(""); setPage(0); }} aria-label="Clear search" className="hudby-muted"><X size={12} /></button>}
+              {!standalone && <kbd className="hudby-search-shortcut">⌘ K</kbd>}
+            </div>
+            <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-2 hudby-border [scrollbar-width:none]">
+              {["all", "link", "file", "text", "code"].map((type) => <button key={type} type="button" onClick={() => { setTypeFilter(type); setPage(0); }} className={"shrink-0 rounded-md px-2.5 py-1.5 text-[10px] font-medium transition-colors " + (typeFilter === type ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted hover:hudby-text")}>{type === "all" ? "All" : type === "file" ? "Uploads" : TYPE_META[type].label + "s"}</button>)}
+            </div>
+            {availableTags.length > 0 && <div className="flex items-center gap-1.5 overflow-x-auto border-b px-2 py-2 hudby-border [scrollbar-width:none]"><span className="hudby-muted shrink-0 text-[9px]">Tags</span><button type="button" onClick={() => { setTagFilter("all"); setPage(0); }} className={"rounded-md px-2 py-1 text-[9px] " + (tagFilter === "all" ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted")}>All</button>{availableTags.map((tag) => <button key={tag.id || tag.name} type="button" onClick={() => { setTagFilter(tag.name); setPage(0); }} className="shrink-0 rounded-md px-2 py-1 text-[9px]" style={{ color: tag.color, background: tag.color + "18", border: "1px solid " + tag.color + "35" }}>{tag.name}</button>)}</div>}
+            {error && <div className="border-b px-3 py-2 text-[10.5px] hudby-border" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</div>}
+            {loading ? <div className="flex items-center justify-center gap-2 py-8 hudby-muted"><Loader2 size={14} className="animate-spin" /><span className="text-[11px]">Loading sources…</span></div> : filteredItems.length ? (
+              <div className={"hudby-scroll overflow-y-auto " + (compact ? "max-h-[430px]" : standalone ? "max-h-[min(62vh,720px)] rounded-lg border hudby-border" : "max-h-[430px]")}>{visibleItems.map(renderSource)}</div>
+            ) : <div className="flex flex-col items-center justify-center px-4 py-9 text-center"><span className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl hudby-surface-2 hudby-muted"><FileText size={16} /></span><p className="hudby-text text-[12px] font-medium">{search || typeFilter !== "all" || tagFilter !== "all" ? "No matching sources" : "No sources yet"}</p><p className="hudby-muted mt-1 max-w-[240px] text-[10.5px]">{search || typeFilter !== "all" || tagFilter !== "all" ? "Try another filter." : "Add a link, upload a file or paste text."}</p><button type="button" onClick={() => setShowAdd(true)} className="hudby-muted mt-2 inline-flex items-center gap-1 text-[10.5px] hover:hudby-text"><Plus size={12} /> Add source</button></div>}
+            {!loading && filteredItems.length > PAGE_SIZE && <div className="flex items-center justify-between border-t px-3 py-2 hudby-border"><span className="hudby-muted text-[9.5px]">{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filteredItems.length)} of {filteredItems.length}</span><div className="flex items-center gap-1"><button type="button" onClick={() => setPage((value) => Math.max(0, value - 1))} disabled={page === 0} className="hudby-muted flex h-7 items-center gap-1 rounded-md px-2 text-[10px] disabled:opacity-30"><ChevronLeft size={12} /> Previous</button><span className="hudby-muted px-1 text-[9px]">{page + 1}/{pageCount}</span><button type="button" onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))} disabled={page >= pageCount - 1} className="hudby-muted flex h-7 items-center gap-1 rounded-md px-2 text-[10px] disabled:opacity-30">Next <ChevronRight size={12} /></button></div></div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {standalone && codeProjects.length > 0 && !search && !showAdd && <p className="hudby-muted mt-3 text-[10px]">Unsaved Code projects appear as Code items with a Save action. Saving creates a reusable snapshot; it does not change the original project.</p>}
     </div>
   );
 }
