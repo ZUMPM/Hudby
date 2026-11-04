@@ -111,13 +111,13 @@ export default function Code() {
   };
 
   const refreshBuilderProject = async () => {
-    await loadConnections();
+    const refreshedConnections = await loadConnections();
     const projectId = activeProject?.id;
     if (!projectId) return;
     try {
       const full = await base44.entities.CodeProject.get(projectId);
       setActiveProject(full);
-      setBuilderConnectors(new Set((Array.isArray(full.active_connectors) ? full.active_connectors : []).filter((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
+      setBuilderConnectors(new Set((Array.isArray(full.active_connectors) ? full.active_connectors : []).filter((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
       setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
@@ -178,14 +178,20 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveProject(full);
-      setBuilderConnectors(new Set(Array.isArray(full.active_connectors) ? full.active_connectors : []));
+      const supabaseId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
+      const selectedSupabase = !!(supabaseId && (full.active_connectors || []).includes(supabaseId));
+      setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
+      setSupabaseRequested(selectedSupabase);
       syncMessages(full.messages || []);
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
       setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
-      setBuilderConnectors(new Set((Array.isArray(proj.active_connectors) ? proj.active_connectors : []).filter((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
+      const supabaseId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
+      const selectedSupabase = !!(supabaseId && (proj.active_connectors || []).includes(supabaseId));
+      setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
+      setSupabaseRequested(selectedSupabase);
       syncMessages([]);
       setPreviewUrl(proj.deployment_url || null);
     }
@@ -302,39 +308,6 @@ export default function Code() {
       stopRef.current = false;
     }
     loadProjects();
-  };
-
-  const toggleBuilderConnector = async (connection) => {
-    const projectId = activeProject?.id;
-    if (!connection?.id || !projectId) return false;
-    const wasEnabled = builderConnectors.has(connection.id);
-    if (!wasEnabled) {
-      // Connector-button additions use the same project provisioning path as the top-bar integration menu.
-      return saveBuilderIntegration(connection, { mode: "create", resource_reference: "", provision_input: "" });
-    }
-
-    const previousIds = [...builderConnectors];
-    const previousConfig = activeProject?.integration_config || {};
-    const next = new Set(builderConnectors);
-    next.delete(connection.id);
-    const nextConfig = { ...previousConfig };
-    delete nextConfig[connection.id];
-    const ids = [...next];
-    setBuilderConnectors(next);
-    setActiveProject((current) => current?.id === projectId
-      ? { ...current, active_connectors: ids, integration_config: nextConfig }
-      : current);
-    try {
-      await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: nextConfig });
-      return true;
-    } catch (error) {
-      setBuilderConnectors(new Set(previousIds));
-      setActiveProject((current) => current?.id === projectId
-        ? { ...current, active_connectors: previousIds, integration_config: previousConfig }
-        : current);
-      console.warn("[codeBuilder] Could not remove project integration:", error?.message || error);
-      return false;
-    }
   };
 
   const saveBuilderIntegration = async (connection, config, projectOverride = activeProject) => {
@@ -474,7 +447,6 @@ export default function Code() {
         if (initialConnectorIds.length && supabaseConnection) {
           const setup = await saveBuilderIntegration({ ...supabaseConnection, provider_name: supabaseConnection.name }, { mode: "create" }, created);
           if (setup?.status !== "ready") {
-            if (setup?.message) addMessage("assistant", setup.message);
             return;
           }
         }
@@ -771,13 +743,13 @@ export default function Code() {
             messages={messages}
             input={input}
             setInput={setInput}
-            onSubmit={handleSend}
+            onSubmit={builderMode === "plan" ? handlePlanSend : handleSend}
+            builderMode={builderMode}
+            onBuilderModeChange={setBuilderMode}
             onStop={stop}
             busy={busy}
             model={model}
             setModel={setModel}
-            activeConnectors={builderConnectors}
-            onToggleConnector={toggleBuilderConnectorById}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
