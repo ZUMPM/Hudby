@@ -94,7 +94,7 @@ export default function ApiKeys() {
   const copy = (text) => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); };
 
   return (
-    <div className="hudby-scroll h-full overflow-y-auto">
+    <div className="api-keys-page hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
         <ApiKeysToolbar requestCount={apiRequestCount} keyCount={totalKeys} onCreate={() => setShowCreate(true)} />
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5 lg:items-stretch">
