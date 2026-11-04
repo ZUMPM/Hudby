@@ -5,7 +5,7 @@ import {
   callConnectorToolRaw,
 } from "../../shared/deepseekTools.ts";
 
-import { isProvisioningToolAllowed } from "./projectIntegrationProvisioningRules.ts";
+import { isProvisioningToolAllowed, normalizeProvisionToolName } from "./projectIntegrationProvisioningRules.ts";
 export {
   isProvisioningToolAllowed,
   normalizeProvisionToolName,
@@ -195,6 +195,103 @@ export async function provisionProjectIntegration(
     toolMap[name] = info;
   }
 
+  const findProvisionTool = (toolName: string) =>
+    Object.entries(toolMap).find(([, info]: [string, any]) =>
+      normalizeProvisionToolName(info?.tool_name) === toolName
+    );
+  const runProvisionTool = async (toolName: string, args: Record<string, any>) => {
+    const entry = findProvisionTool(toolName);
+    if (!entry) throw new Error("The connected Supabase account does not expose the required " + toolName + " tool. Reconnect Supabase and retry.");
+    const raw = await callConnectorToolRaw(base44, entry[1], args);
+    return unwrapMcpPayload(raw);
+  };
+
+  // Complete Supabase's legacy cost-ID handshake deterministically. Zero-cost
+  // projects continue automatically; paid projects pause for an in-app approval.
+  let provisioningMeta: any = null;
+  if (mode === "create") {
+    const organizationsPayload = await runProvisionTool("list_organizations", {});
+    const organizations = parseOrganizations(organizationsPayload);
+    if (!organizations.length) {
+      return { status: "failed", message: "Hudby could not identify a Supabase organization. Reconnect Supabase and retry." };
+    }
+    const requestedOrg = userResponse.startsWith("ORG:") ? userResponse.slice(4).trim() : "";
+    const savedOrg = safeString(current.pending_cost_org_id, 120);
+    let organization = organizations.find((item: any) => item.id === requestedOrg) ||
+      organizations.find((item: any) => item.id === savedOrg);
+    if (!organization && organizations.length === 1) organization = organizations[0];
+    if (!organization && organizations.length > 1) {
+      return {
+        status: "needs_input",
+        message: "Choose which Supabase organization should own this app's new development project.",
+        required_input: "organization",
+        available_organizations: organizations,
+      };
+    }
+    if (!organization) {
+      return { status: "failed", message: "The selected Supabase organization is no longer available. Reconnect Supabase and retry." };
+    }
+
+    const costPayload = await runProvisionTool("get_cost", {
+      type: "project",
+      organization_id: organization.id,
+    });
+    const cost = parseCost(costPayload);
+    if (!cost) {
+      return {
+        status: "failed",
+        message: "Supabase did not return a verifiable project cost. Hudby stopped before creating anything.",
+      };
+    }
+
+    const approved = userResponse === "APPROVE_COST" &&
+      Number(current.pending_cost_amount) === cost.amount &&
+      String(current.pending_cost_recurrence || "") === cost.recurrence &&
+      String(current.pending_cost_org_id || "") === organization.id;
+    if (cost.amount > 0 && !approved) {
+      return {
+        status: "needs_confirmation",
+        message: "Supabase quoted a charge for creating this app's development project. Review and approve the amount to continue.",
+        required_input: "cost_approval",
+        estimated_cost: "$" + cost.amount.toFixed(2) + " per " + cost.recurrence.replace("ly", ""),
+        cost_amount: cost.amount,
+        cost_recurrence: cost.recurrence,
+        organization_id: organization.id,
+        organization_name: organization.name,
+        region: "us-east-1",
+      };
+    }
+
+    const confirmationPayload = await runProvisionTool("confirm_cost", {
+      type: "project",
+      amount: cost.amount,
+      recurrence: cost.recurrence,
+    });
+    const confirmationId = parseConfirmationId(confirmationPayload);
+    if (!confirmationId) {
+      throw new Error("Supabase did not return the cost confirmation ID. No project was created; retry setup.");
+    }
+    provisioningMeta = {
+      organization_id: organization.id,
+      organization_name: organization.name,
+      cost_amount: cost.amount,
+      cost_recurrence: cost.recurrence,
+      region: "us-east-1",
+      confirmation_id: confirmationId,
+    };
+
+    // Do not let the model repeat or improvise the account-level cost handshake.
+    for (const [name, info] of Object.entries(toolMap)) {
+      if (["list_organizations", "get_cost", "confirm_cost"].includes(normalizeProvisionToolName((info as any)?.tool_name))) {
+        delete toolMap[name];
+      }
+    }
+    for (let i = dsTools.length - 1; i >= 0; i--) {
+      const name = dsTools[i]?.function?.name;
+      if (!toolMap[name]) dsTools.splice(i, 1);
+    }
+  }
+
   const docs = built.documentation
     ? JSON.stringify(built.documentation).slice(0, 10000)
     : "";
@@ -216,6 +313,16 @@ export async function provisionProjectIntegration(
     "PREVIOUS RESOURCE NAME: " + previousResourceName,
     "PREVIOUS RESOURCE URL: " +
     (isSafePublicUrl(previousResourceUrl) ? previousResourceUrl : "none"),
+    "AUTOMATIC SUPABASE PREFLIGHT: " + (provisioningMeta
+      ? JSON.stringify({
+          organization_id: provisioningMeta.organization_id,
+          organization_name: provisioningMeta.organization_name,
+          cost_amount: provisioningMeta.cost_amount,
+          cost_recurrence: provisioningMeta.cost_recurrence,
+          region: provisioningMeta.region,
+          confirmation_id: provisioningMeta.confirmation_id,
+        })
+      : "not applicable"),
     "PREVIOUS SETUP MESSAGE: " +
     (safeString(current.resource_message, 600) || "none"),
     "",
@@ -233,9 +340,9 @@ export async function provisionProjectIntegration(
     '" where the provider permits it. If uniqueness requires a suffix, use a short suffix derived from the app project id.',
     "- Create only the provider-specific app container during initial setup. Do not create customer records, payment intents, transactions, messages, or other live business data. Create tables, fields, workflows, products, and app data later only when a requested feature requires them.",
     "- This project integration bar always creates a new dedicated resource on first setup and automatically resumes/reuses only that same resource on retries. Never ask the user for a project name: use APP NAME exactly (add a short Hudby project-id suffix only if Supabase requires uniqueness). Never ask whether to create or connect an existing project.",
-    "- Supabase: list organizations. If exactly one organization is available, automatically use its organization_id without asking the user. If more than one organization is available, ask the user to choose only the owning organization and return needs_input with the organization names and IDs. Never ask for the project name; use APP NAME. This MCP-created project is for development/testing only, not production customer data. Check the exact project cost before creation. If the cost is non-zero or unclear, stop and request explicit approval for the displayed amount before calling confirm_cost or creating the project; a generic Continue or organization selection is not cost approval. Never bypass provider cost confirmation. After create_project succeeds, resource_id must be the exact project_ref returned by Supabase (not the API URL, dashboard URL, or database id).",
+    "- Supabase cost and organization preflight has already been completed by Hudby. Use the supplied organization_id and confirmation_id exactly in create_project; do not ask the user to type anything, do not call get_cost/confirm_cost again, and do not invent a confirmation ID. A $0.00 quote is automatically confirmed and proceeds. A non-zero quote reaches this stage only after the user explicitly clicked the in-app approval button. Never create a project without the supplied confirmation ID. Never ask for the project name; use APP NAME. This project is for development/testing only, not production customer data. After create_project succeeds, resource_id must be the exact project_ref returned by Supabase (not the API URL, dashboard URL, or database id).",
     "- Do not provision GitHub, Netlify or Cloudflare here; the builder manages those separately.",
-    "- Never ask for a create-vs-existing choice or a default workspace for any other provider. Ask for organization confirmation only when more than one organization is available. Pause for provider cost approval or any other sensitive action.",
+    "- Never ask for a create-vs-existing choice, project name, or cost confirmation in chat. Hudby handles the account and cost preflight; pause only if multiple organizations require a choice or a non-zero cost requires the in-app approval.",
     "- Do not delete, overwrite, or modify existing resources.",
     "- Never expose credentials, API keys, database passwords, service-role keys, tokens, connection strings, or secrets in the final response.",
     "- A resource is ready only after a provider tool returned its real resource id or public dashboard URL. Never invent an id or claim success based on your own reasoning.",
@@ -343,6 +450,13 @@ export async function provisionProjectIntegration(
     message: messageParts.join(" "),
     required_input: requiredInput,
     estimated_cost: estimatedCost,
+    ...(provisioningMeta ? {
+      organization_id: provisioningMeta.organization_id,
+      organization_name: provisioningMeta.organization_name,
+      cost_amount: provisioningMeta.cost_amount,
+      cost_recurrence: provisioningMeta.cost_recurrence,
+      region: provisioningMeta.region,
+    } : {}),
     usage: result.usage,
     tool_results: toolResults,
   };
