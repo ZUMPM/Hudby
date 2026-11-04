@@ -36,6 +36,7 @@ export default function Chat() {
   const [botContext, setBotContext] = useState(null);
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [referenceUrls, setReferenceUrls] = useState([]);
+  const [sourceContext, setSourceContext] = useState("");
   const [language, setLanguage] = useState(getLanguage());
   const t = useT();
   const location = useLocation();
@@ -175,7 +176,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, language };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: sourceContext, language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -237,7 +238,7 @@ export default function Chat() {
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, language };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: sourceContext, language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
@@ -525,6 +526,7 @@ export default function Chat() {
             onSelectBot={selectBot}
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
+            onSourceContextChange={setSourceContext}
           />
         </div>
       </div>

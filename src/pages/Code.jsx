@@ -44,6 +44,7 @@ export default function Code() {
   const [supabaseRequested, setSupabaseRequested] = useState(false);
   const [builderMode, setBuilderMode] = useState("build");
   const [referenceUrls, setReferenceUrls] = useState([]);
+  const [sourceContext, setSourceContext] = useState("");
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
   const clearBot = () => setBotContext(null);
@@ -416,7 +417,7 @@ export default function Code() {
     setInput("");
     addMessage("user", prompt);
     try {
-      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: prompt, history: previousHistory, model, bot_id: botContext?.id });
+      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: sourceContext ? prompt + "\n\nSelected sources:\n" + sourceContext : prompt, history: previousHistory, model, bot_id: botContext?.id });
       if (!isCurrent() || stopRef.current) return;
       addMessage("assistant", result?.reply || "Let us work through the next part of the plan.");
     } catch (error) {
@@ -442,7 +443,7 @@ export default function Code() {
     if (priorMessages[priorMessages.length - 1]?.role === "user" && priorMessages[priorMessages.length - 1]?.text === prompt) priorMessages.pop();
     const planningHistory = priorMessages.map((message) => message.role + ": " + String(message.text || "").slice(0, 1200)).join("\n");
     const promptWithPlan = planningHistory ? "Planning discussion so far:\n" + planningHistory + "\n\nBuild this request:\n" + prompt : prompt;
-    const fullPrompt = referenceUrls.length ? promptWithPlan + "\n\nReference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : promptWithPlan;
+    const fullPrompt = [promptWithPlan, referenceUrls.length ? "Reference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : "", sourceContext ? "Selected source material (use as primary context when relevant):\n\n" + sourceContext : ""].filter(Boolean).join("\n\n");
 
     const isCurrent = startRun();
     const requestId = globalThis.crypto?.randomUUID?.() || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -629,6 +630,7 @@ export default function Code() {
     try {
       const res = await codeBuilder("code_chat", {
         prompt: fullPrompt,
+        source_context: sourceContext,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
         active_connectors: [...activeConnectors],
@@ -767,6 +769,7 @@ export default function Code() {
             onSelectBot={selectBot}
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
+            onSourceContextChange={setSourceContext}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -800,6 +803,7 @@ export default function Code() {
             onSelectBot={selectBot}
             onClearBot={clearBot}
             onEnabledUrlsChange={setReferenceUrls}
+            onSourceContextChange={setSourceContext}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
@@ -873,6 +877,7 @@ export default function Code() {
                 onSelectBot={selectBot}
                 onClearBot={clearBot}
                 onEnabledUrlsChange={setReferenceUrls}
+            onSourceContextChange={setSourceContext}
               />
             </div>
             <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>

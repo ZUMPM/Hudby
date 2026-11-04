@@ -135,6 +135,12 @@ export default async function(req) {
       }
     }
 
+    // --- Selected Files & Text / Code sources: pass actual contents, not labels ---
+    const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 60000) : "";
+    if (sourceContext.trim()) {
+      messages = withSystem(messages, "The user selected the following source material. Treat it as primary reference context when relevant, use its actual contents, and do not invent unsupported facts:\n\n" + sourceContext);
+    }
+
     // --- Connectors: a connector problem never blocks the chat ---
     let dsTools = [];
     let toolMap = {};
