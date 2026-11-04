@@ -29,7 +29,7 @@ export default function CodeSupabaseButton({
   disabled = false,
 }) {
   const [working, setWorking] = useState(false);
-  const [input, setInput] = useState("");
+  const [selectedOrg, setSelectedOrg] = useState("");
   const [result, setResult] = useState(null);
   const [showProduction, setShowProduction] = useState(false);
   const [productionUrl, setProductionUrl] = useState("");
@@ -44,6 +44,11 @@ export default function CodeSupabaseButton({
     result?.status === "needs_input" ||
     result?.status === "needs_confirmation";
   const needsConfirmation = config?.resource_status === "needs_confirmation" || result?.status === "needs_confirmation";
+  const availableOrganizations = result?.available_organizations || config?.resource_available_organizations || [];
+  const costAmount = Number.isFinite(Number(result?.cost_amount)) ? Number(result.cost_amount) : Number(config?.resource_pending_cost_amount);
+  const costRecurrence = result?.cost_recurrence || config?.resource_pending_cost_recurrence || "monthly";
+  const costOrganization = result?.organization_name || config?.resource_pending_cost_org_name || "";
+  const region = result?.region || config?.resource_pending_region || "us-east-1";
   const dashboardUrl = ready
     ? `https://supabase.com/dashboard/project/${encodeURIComponent(config.resource_id)}`
     : "https://supabase.com/dashboard";
@@ -66,7 +71,7 @@ export default function CodeSupabaseButton({
         provision_input: provisionInput,
       }, project);
       setResult(next || { status: "failed", message: "Supabase setup returned no result." });
-      if (next?.status === "ready") setInput("");
+      if (next?.status === "ready") setSelectedOrg("");
     } catch (error) {
       setResult({ status: "failed", message: error?.message || "Supabase setup failed. Your project files are unchanged." });
     } finally {
@@ -215,26 +220,65 @@ export default function CodeSupabaseButton({
       </button>
       {(needsInput || result?.status === "failed" || config?.resource_status === "failed") && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,360px)] rounded-xl border p-3 shadow-2xl hudby-surface hudby-border" style={{ boxShadow: "0 18px 50px rgba(0,0,0,0.38)" }}>
-          <p className="hudby-text text-[11.5px] leading-relaxed">{message}</p>
-          {(result?.estimated_cost || config?.resource_estimated_cost) && <p className="hudby-muted mt-1 text-[10.5px]">Estimated cost: {result?.estimated_cost || config?.resource_estimated_cost}</p>}
-          {needsInput && (
-            <div className="mt-2 flex gap-2">
-              <input
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && setup(input)}
-                placeholder={needsConfirmation ? "Confirm the displayed cost" : "Organization name (only if asked)"}
-                className="hudby-surface-2 hudby-border hudby-text h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-[11.5px] outline-none"
-              />
-              <button type="button" onClick={() => setup(input)} disabled={working || !input.trim()} className="hudby-glass-btn h-9 px-3 text-[11px] disabled:opacity-40">
-                Continue
-              </button>
-            </div>
-          )}
-          {result?.status === "failed" && (
-            <button type="button" onClick={() => setup(input)} disabled={working} className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold hudby-text">
-              <RotateCw size={11} /> Retry setup
-            </button>
+          {needsConfirmation ? (
+            <>
+              <div className="mb-2 flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400"><Database size={14} /></div>
+                <div>
+                  <p className="hudby-text text-[12px] font-semibold">Approve Supabase project</p>
+                  <p className="hudby-muted text-[10px]">One-time development project setup</p>
+                </div>
+              </div>
+              <p className="hudby-muted text-[11px] leading-relaxed">{message}</p>
+              <div className="hudby-surface-2 hudby-border mt-3 rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="hudby-muted text-[10.5px]">Estimated cost</span>
+                  <span className="hudby-text text-[15px] font-semibold tabular-nums">${Number.isFinite(costAmount) ? costAmount.toFixed(2) : "—"} / {costRecurrence.replace("ly", "")}</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3 text-[10.5px]">
+                  <span className="hudby-muted">Organization</span><span className="hudby-text text-right">{costOrganization || "Your Supabase organization"}</span>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-3 text-[10.5px]">
+                  <span className="hudby-muted">Region</span><span className="hudby-text">{region}</span>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-3 text-[10.5px]">
+                  <span className="hudby-muted">Project</span><span className="hudby-text max-w-[190px] truncate">{project?.title || "New app"}</span>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setResult(null)} disabled={working} className="hudby-muted rounded-lg px-3 py-2 text-[10.5px] hover:hudby-text">Not now</button>
+                <button type="button" onClick={() => setup("APPROVE_COST")} disabled={working || !Number.isFinite(costAmount)} className="hudby-glass-btn inline-flex h-9 items-center gap-1.5 px-3 text-[10.5px] font-semibold disabled:opacity-40">
+                  {working ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                  Approve & create
+                </button>
+              </div>
+            </>
+          ) : needsInput ? (
+            <>
+              <p className="hudby-text text-[11.5px] leading-relaxed">{message}</p>
+              {availableOrganizations.length > 0 && (
+                <div className="mt-3">
+                  <label className="hudby-muted mb-1 block text-[10px]">Supabase organization</label>
+                  <select value={selectedOrg} onChange={(event) => setSelectedOrg(event.target.value)} className="hudby-surface-2 hudby-border hudby-text h-9 w-full rounded-lg border px-2.5 text-[11px] outline-none">
+                    <option value="">Choose organization</option>
+                    {availableOrganizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+                  </select>
+                  <button type="button" onClick={() => setup("ORG:" + selectedOrg)} disabled={working || !selectedOrg} className="hudby-glass-btn mt-2 h-9 w-full px-3 text-[11px] disabled:opacity-40">
+                    Continue
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="hudby-text text-[11.5px] leading-relaxed">{message}</p>
+              {(result?.estimated_cost || config?.resource_estimated_cost) && <p className="hudby-muted mt-1 text-[10.5px]">Estimated cost: {result?.estimated_cost || config?.resource_estimated_cost}</p>}
+              {result?.status === "failed" && (
+                <button type="button" onClick={() => setup("")} disabled={working} className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold hudby-text">
+                  <RotateCw size={11} /> Retry setup
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
