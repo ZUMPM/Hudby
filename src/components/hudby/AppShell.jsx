@@ -55,6 +55,24 @@ export default function AppShell({ children }) {
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
+  // One consistent shortcut across pages and open popovers/dialogs.
+  useEffect(() => {
+    const handleGlobalSearch = (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      const candidates = Array.from(document.querySelectorAll(
+        'input[type="search"], input[placeholder*="search" i], input[aria-label*="search" i], textarea[placeholder*="search" i]'
+      )).filter((element) => !element.disabled && element.getClientRects().length > 0);
+      if (!candidates.length) return;
+      const score = (element) => element.closest('[role="dialog"], .hudby-popover-panel, [data-state="open"]') ? 2 : 1;
+      candidates.sort((a, b) => score(b) - score(a));
+      event.preventDefault();
+      candidates[0].focus();
+      candidates[0].select?.();
+    };
+    window.addEventListener("keydown", handleGlobalSearch);
+    return () => window.removeEventListener("keydown", handleGlobalSearch);
+  }, []);
+
   return (
     <div className="hudby-bg flex h-screen w-screen overflow-hidden">
       <LanguageInitializer />
