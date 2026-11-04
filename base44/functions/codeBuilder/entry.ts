@@ -270,7 +270,7 @@ export default async function(req) {
         let plan; let usage;
         let connectorDocumentation = '';
         if (activeIds?.length) {
-          const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
+          const { context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
           connectorDocumentation = documentation || '';
           const r = await callDeepSeek(planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\\n\\n')) + (botSuffix ? `\\n\\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
           plan = r.result;
@@ -729,7 +729,9 @@ export default async function(req) {
           throw e;
         }
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
-        const activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const supabaseConnections = await userConnections(base44, user.id, 'supabase');
+        const supabaseId = supabaseConnections[0]?.id;
+        const activeIds = supabaseId && Array.isArray(body.active_connectors) && body.active_connectors.includes(supabaseId) ? [supabaseId] : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
