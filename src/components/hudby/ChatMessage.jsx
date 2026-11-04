@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import { useState } from "react";
-import { Check, Copy, ChevronDown, Code2 } from "lucide-react";
+import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
@@ -49,7 +49,7 @@ function CodePanel({ children }) {
   );
 }
 
-export default function ChatMessage({ role, text, attachments = [], botImage, botName, onQuote }) {
+export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, onQuote }) {
   const [selectedQuote, setSelectedQuote] = useState("");
   const isUser = role === "user";
   return (
@@ -73,7 +73,25 @@ export default function ChatMessage({ role, text, attachments = [], botImage, bo
         style={isUser ? { background: "linear-gradient(135deg, rgba(139,92,246,0.14), rgba(109,40,217,0.06))", boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.18)" } : { background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgb(var(--hudby-border-rgb))", boxShadow: "inset 0 1px 0 rgb(255 255 255 / .025), 0 8px 24px -22px rgba(0,0,0,.65)" }}
       >
         {isUser ? (
-          <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
+          <>
+            {sources.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5" aria-label="Sources attached to this message">
+                {sources.map((source) => {
+                  const SourceIcon = source.source_type === "link" ? LinkIcon : source.source_type === "code" ? Code2 : FileText;
+                  const chip = (
+                    <span className="inline-flex max-w-[220px] items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] hudby-border hudby-surface-2">
+                      <SourceIcon size={11} className="shrink-0 hudby-muted" />
+                      <span className="truncate">{source.title || "Source"}</span>
+                    </span>
+                  );
+                  return source.source_url && source.source_type === "link"
+                    ? <a key={source.id || source.title} href={source.source_url} target="_blank" rel="noreferrer" title={source.detail || source.source_url}>{chip}</a>
+                    : <span key={source.id || source.title} title={source.detail || source.title}>{chip}</span>;
+                })}
+              </div>
+            )}
+            <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
+          </>
         ) : (
           <>
           <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
