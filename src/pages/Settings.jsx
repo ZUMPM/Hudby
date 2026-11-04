@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import LinkProjectsManager from "@/components/hudby/LinkProjectsManager";
+import SourceLibrary from "@/components/hudby/SourceLibrary";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 import ConnectedConnectors from "@/components/settings/ConnectedConnectors";
 import ProjectsPanel from "@/components/settings/ProjectsPanel";
@@ -199,7 +199,7 @@ export default function Settings() {
                 )}
                 {activeSection === "sources" && (
                   <Panel title="Documentation & sources" description="Organize the links and reference material available to your chats." icon={LinkIcon}>
-                    <LinkProjectsManager />
+                    <SourceLibrary standalone />
                   </Panel>
                 )}
                 {activeSection === "connectors" && (
