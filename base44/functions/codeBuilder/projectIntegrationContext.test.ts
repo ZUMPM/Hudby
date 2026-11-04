@@ -96,7 +96,7 @@ Deno.test("Browser validation rejects secret credentials and database connection
     { path: "src/lib/auth.ts", content: 'const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;' },
   ], project);
   if (!result.valid || result.invalidPaths.length !== 2) {
-    throw new Error("Only the two files containing secret credentials should be rejected.");
+    throw new Error("Expected exactly the secret-key and database-URL files to be rejected; got " + JSON.stringify(result));
   }
 });
 
