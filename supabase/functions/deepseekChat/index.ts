@@ -903,7 +903,7 @@ var BASE_CATALOG = [
   { id: "sentry", name: "Sentry", description: "Search issues, traces, and releases. Debug errors directly from chat.", category: "Monitoring", domain: "sentry.dev", mcp_url: "https://mcp.sentry.dev/mcp", auth_type: "oauth", docs_url: "https://mcp.sentry.dev/" },
   { id: "linear", name: "Linear", description: "Create, search, and update issues. Manage projects and cycles.", category: "Project Management", domain: "linear.app", mcp_url: "https://mcp.linear.app/mcp", auth_type: "oauth", docs_url: "https://linear.app/docs/mcp" },
   { id: "notion", name: "Notion", description: "Search, read, and create pages in your Notion workspace.", category: "Productivity", domain: "notion.com", mcp_url: "https://mcp.notion.com/mcp", auth_type: "oauth", docs_url: "https://developers.notion.com/guides/mcp/get-started-with-mcp" },
-  { id: "supabase", name: "Supabase", description: "Manage projects, databases, branches, and run SQL queries.", category: "Databases", domain: "supabase.com", mcp_url: "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cstorage", auth_type: "oauth", docs_url: "https://supabase.com/docs/guides/ai-tools/mcp" },
+  { id: "supabase", name: "Supabase", description: "Manage projects, databases, branches, and run SQL queries.", category: "Databases", domain: "supabase.com", mcp_url: "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback", auth_type: "oauth", docs_url: "https://supabase.com/docs/guides/ai-tools/mcp" },
   { id: "neon", name: "Neon", description: "Manage Neon Postgres projects, branches, and run SQL queries.", category: "Databases", domain: "neon.tech", mcp_url: "https://mcp.neon.tech/mcp", auth_type: "oauth", docs_url: "https://neon.com/docs/ai/neon-mcp-server" },
   { id: "cloudflare", name: "Cloudflare", description: "Manage DNS, workers, zones, and Cloudflare account resources.", category: "Cloud Infrastructure", domain: "cloudflare.com", mcp_url: "https://mcp.cloudflare.com/mcp", auth_type: "oauth", docs_url: "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/" },
   { id: "vercel", name: "Vercel", description: "Manage deployments, projects, and environments on Vercel.", category: "Developer Tools", domain: "vercel.com", mcp_url: "https://mcp.vercel.com", auth_type: "oauth", docs_url: "https://vercel.com/docs/agent-resources/vercel-mcp" },
@@ -1682,7 +1682,7 @@ function isProjectAutoApprovedTool(tool) {
   if (!tool) return false;
   if (tool.annotations?.destructiveHint === true || tool.annotations?.requiresApproval === true || tool.annotations?.["neon/requiresApproval"] === true || tool.annotations?.["neon/requires_approval"] === true) return false;
   const name = String(tool.name || "").replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
-  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|activate_(?:scenario|workflow|zap|automation|flow)|enable_(?:scenario|workflow|zap|automation|flow)|publish_(?:scenario|workflow|zap|automation|flow)|run_(?:scenario|workflow|zap|automation|flow)|(?:scenario|workflow|zap|automation|flow)_(?:activate|enable|publish|run)|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer|confirm_cost|create_project|apply_migration|deploy_edge_function|set_secret|set_secrets|update_auth_config|update_auth_settings)(?=$|[^a-z])/i.test(name);
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|activate_(?:scenario|workflow|zap|automation|flow)|enable_(?:scenario|workflow|zap|automation|flow)|publish_(?:scenario|workflow|zap|automation|flow)|run_(?:scenario|workflow|zap|automation|flow)|(?:scenario|workflow|zap|automation|flow)_(?:activate|enable|publish|run)|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer|confirm_cost|create_project|apply_migration|deploy_edge_function|create_edge_function_secret|set_secret|set_secrets|update_auth_config|update_auth_settings)(?=$|[^a-z])/i.test(name);
 }
 
 // shared/connectorToolRanking.ts
@@ -1852,18 +1852,19 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
   const MAX_TOOLS = MAX_DEEPSEEK_CONNECTOR_TOOLS;
   const contextLines = [];
   const candidates = [];
+  const serverUrls = {};
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
     let connTools = Array.isArray(conn.tools) ? conn.tools : [];
     const isSupabase = conn.provider_id === "supabase";
-    const accountServerUrl = "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cstorage";
+    const accountServerUrl = "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback";
     const defaultServerUrl = isSupabase ? accountServerUrl : conn.provider_url;
     const projectRef = isSupabase ? String(options.projectRefs?.[conn.id] || "").trim() : "";
     if (isSupabase && options.requireProjectScope && !/^[a-z0-9]{10,40}$/i.test(projectRef)) {
       throw new Error("This app's Supabase development project is not ready or its project reference is invalid. Finish Supabase setup before using database, storage, or function tools.");
     }
     const scopedServerUrl = projectRef ? `https://mcp.supabase.com/mcp?project_ref=${encodeURIComponent(projectRef)}&features=docs%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cstorage` : defaultServerUrl;
-    let effectiveServerUrl2 = scopedServerUrl;
+    let effectiveServerUrl = scopedServerUrl;
     if (projectRef) {
       const authHeader = await connectionAuthHeader(base44, conn.id);
       if (!authHeader) throw new Error("Supabase needs to be reconnected before this app can access its project-scoped tools.");
@@ -1884,7 +1885,7 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
           error_message: ""
         });
       } catch (e) {
-        effectiveServerUrl2 = conn.provider_url;
+        effectiveServerUrl = conn.provider_url;
         console.warn(`[deepseekTools] Supabase feature refresh failed for ${conn.provider_name}; using the previous connection URL and ${connTools.length} cached tools:`, e?.message || e);
       }
     } else if (shouldRefreshConnectorTools(connTools, conn.last_tested_at)) {
@@ -1898,6 +1899,7 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
         console.warn(`[deepseekTools] Tool refresh failed for ${conn.provider_name}; using ${connTools.length} cached tools:`, e?.message || e);
       }
     }
+    serverUrls[conn.id] = effectiveServerUrl;
     const usable = connTools.filter((t) => conn.permission_mode !== "deny_all" && conn.tool_overrides?.[t.name] !== "deny");
     if (usable.length) contextLines.push(`- ${conn.provider_name}: ${usable.map((t) => t.name).join(", ")}`);
     else if (conn.permission_mode !== "deny_all") contextLines.push(`- ${conn.provider_name} (connected but no tools discovered — tell the user to reconnect this service on the Connectors page)`);
@@ -1922,7 +1924,7 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
     toolMap[name] = {
       connection_id: connectionId,
       tool_name: toolName,
-      server_url: effectiveServerUrl,
+      server_url: serverUrls[connectionId] || conn.provider_url,
       permission_mode: override === "allow" || options.allowSelectedIds?.includes(connectionId) && isProjectAutoApprovedTool(tool) ? "approve_all" : conn.permission_mode,
       provider_name: conn.provider_name,
       favicon_url: conn.favicon_url
