@@ -654,6 +654,12 @@ export default async function(req) {
               : String(result.message || 'Supabase setup finished.')).slice(0, 1200),
             resource_required_input: String(result.required_input || '').slice(0, 1200),
             resource_estimated_cost: String(result.estimated_cost || '').slice(0, 120),
+            resource_pending_cost_amount: status === 'needs_confirmation' ? Number(result.cost_amount) : null,
+            resource_pending_cost_recurrence: status === 'needs_confirmation' ? String(result.cost_recurrence || '') : '',
+            resource_pending_cost_org_id: status === 'needs_confirmation' ? String(result.organization_id || '') : '',
+            resource_pending_cost_org_name: status === 'needs_confirmation' ? String(result.organization_name || '') : '',
+            resource_pending_region: status === 'needs_confirmation' ? String(result.region || 'us-east-1') : '',
+            resource_available_organizations: status === 'needs_input' && Array.isArray(result.available_organizations) ? result.available_organizations : [],
             updated_at: new Date().toISOString(),
           },
         };
@@ -669,6 +675,12 @@ export default async function(req) {
           active_connectors: finalActiveIds,
           required_input: String(result.required_input || ''),
           estimated_cost: String(result.estimated_cost || ''),
+          cost_amount: Number.isFinite(Number(result.cost_amount)) ? Number(result.cost_amount) : null,
+          cost_recurrence: String(result.cost_recurrence || ''),
+          organization_id: String(result.organization_id || ''),
+          organization_name: String(result.organization_name || ''),
+          region: String(result.region || ''),
+          available_organizations: Array.isArray(result.available_organizations) ? result.available_organizations : [],
         });
       }
 
