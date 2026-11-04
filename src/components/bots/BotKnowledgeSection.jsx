@@ -3,6 +3,7 @@ import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon
 import { base44 } from "@/api/base44Client";
 import BotLinkPicker from "./BotLinkPicker";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
+import { supabase } from "@/lib/supabaseClient";
 
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `source-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
@@ -13,6 +14,8 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   const [codeProjects, setCodeProjects] = useState([]);
   const [loadingCode, setLoadingCode] = useState(false);
   const [addingCode, setAddingCode] = useState(null);
+  const [savedSources, setSavedSources] = useState([]);
+  const [loadingSavedSources, setLoadingSavedSources] = useState(false);
 
   useEffect(() => {
     if (tab !== "code" || codeProjects.length) return;
@@ -27,19 +30,64 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
     return () => { cancelled = true; };
   }, [tab, codeProjects.length]);
 
+  useEffect(() => {
+    if (tab !== "files" || savedSources.length) return;
+    let cancelled = false;
+    setLoadingSavedSources(true);
+    supabase.from("user_sources").select("id,title,content,source_type,mime_type,enabled").order("created_at", { ascending: false }).limit(100)
+      .then(({ data, error }) => {
+        if (!cancelled) setSavedSources(error ? [] : (data || []));
+      })
+      .catch(() => { if (!cancelled) setSavedSources([]); })
+      .finally(() => { if (!cancelled) setLoadingSavedSources(false); });
+    return () => { cancelled = true; };
+  }, [tab, savedSources.length]);
+
+  const addSavedSource = (source) => {
+    if (!source?.content?.trim() || docs.some((doc) => doc.source_id === source.id)) return;
+    onUpdate?.([...docs, {
+      id: makeId(),
+      source_id: source.id,
+      title: source.title || "Saved source",
+      name: source.title || "Saved source",
+      content: source.content,
+      status: "ready",
+      source_type: source.source_type || "text",
+      mime_type: source.mime_type || "",
+    }]);
+  };
+
+  const saveToLibrary = async (source) => {
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData?.user?.id) return;
+      const { data, error } = await supabase.from("user_sources").insert({
+        user_id: authData.user.id,
+        title: source.title,
+        content: source.content,
+        source_type: source.source_type || "text",
+        mime_type: source.mime_type || null,
+        enabled: true,
+      }).select("id,title,content,source_type,mime_type,enabled").single();
+      if (!error && data) setSavedSources((current) => [data, ...current]);
+    } catch { /* the bot's own saved knowledge remains available */ }
+  };
+
   const removeDoc = (idx) => onUpdate?.(docs.filter((_, i) => i !== idx));
 
   const addTextSource = () => {
     const content = textContent.trim();
     if (!content) return;
+    const sourceTitle = textTitle.trim() || "Pasted text";
     onUpdate?.([...docs, {
       id: makeId(),
-      title: textTitle.trim() || "Pasted text",
-      name: textTitle.trim() || "Pasted text",
+      title: sourceTitle,
+      name: sourceTitle,
       content,
       status: "ready",
       source_type: "text",
     }]);
+    saveToLibrary({ title: sourceTitle, content, source_type: "text" });
     setTextTitle("");
     setTextContent("");
   };
@@ -59,6 +107,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
           source_type: "file",
           mime_type: file.type || "text/plain",
         });
+        saveToLibrary({ title: file.name, content, source_type: "file", mime_type: file.type || "text/plain" });
       } catch (error) {
         additions.push({
           id: makeId(),
@@ -168,6 +217,33 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
             className="hudby-glass-btn flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] disabled:opacity-40">
             <Plus size={13} /> Add text source
           </button>
+          <div className="space-y-1.5 border-t pt-2 hudby-border">
+            <div className="flex items-center justify-between">
+              <span className="hudby-text-bright text-[11.5px] font-semibold">Your saved Sources</span>
+              <span className="hudby-muted text-[10px]">{savedSources.length} available</span>
+            </div>
+            {loadingSavedSources ? (
+              <div className="flex justify-center py-3"><Loader2 size={13} className="animate-spin hudby-muted" /></div>
+            ) : savedSources.length === 0 ? (
+              <p className="hudby-muted py-2 text-center text-[10.5px]">Sources saved in Chat and Code will appear here.</p>
+            ) : (
+              <div className="hudby-scroll max-h-36 space-y-1 overflow-y-auto">
+                {savedSources.map((source) => {
+                  const added = docs.some((doc) => doc.source_id === source.id);
+                  return (
+                    <div key={source.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-2.5 py-2">
+                      <FileText size={12} className="hudby-muted shrink-0" />
+                      <span className="hudby-text min-w-0 flex-1 truncate text-[11.5px]">{source.title}</span>
+                      <button type="button" onClick={() => addSavedSource(source)} disabled={added || !source.content?.trim()}
+                        className="hudby-glass-btn flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] disabled:opacity-40">
+                        {added ? <Check size={10} /> : <Plus size={10} />}{added ? "Added" : "Add"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <p className="hudby-muted text-[10.5px]">Text-based files are read into the bot's knowledge. Images and scanned PDFs are not extracted yet.</p>
         </div>
       )}
