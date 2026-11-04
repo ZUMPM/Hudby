@@ -926,8 +926,8 @@ export default async function(req) {
             deployment_url: project.deployment_url || '',
             hosting_connection_id: project.hosting_connection_id || '',
             linked: !!project.netlify_linked,
-            deploy_key_id: currentProvider === 'netlify' ? (project.deploy_key_id || '') : '',
-            deploy_key_public: currentProvider === 'netlify' ? (project.deploy_key_public || '') : '',
+            deploy_key_id: currentProvider === 'netlify' ? (project.deploy_key_id || targets[currentProvider]?.deploy_key_id || '') : '',
+            deploy_key_public: currentProvider === 'netlify' ? (project.deploy_key_public || targets[currentProvider]?.deploy_key_public || '') : '',
           };
         }
         const next = targets[body.provider] || {};
