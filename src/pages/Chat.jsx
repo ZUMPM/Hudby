@@ -459,32 +459,56 @@ export default function Chat() {
                   }
                   if (m.role === "tool") {
                     return (
-                      <div key={i} className="rounded-lg border p-3" style={{ borderColor: "rgba(var(--hudby-success-rgb),0.2)", background: "rgba(var(--hudby-success-rgb),0.04)" }}>
-                        <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
-                          <Wrench size={11} /> {m.tool_name} · {m.connector_name}
+                      <div key={i} className="assistant-task-card overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+                        <div className="flex items-center gap-3 px-3.5 py-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-success-rgb) / .10)", color: "rgb(var(--hudby-success-rgb))" }}>
+                            <Check size={14} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="hudby-text text-[12px] font-medium">Action completed</div>
+                            <div className="hudby-muted mt-0.5 truncate text-[10.5px]">{m.tool_name || "Connector action"}{m.connector_name ? ` · ${m.connector_name}` : ""}</div>
+                          </div>
+                          <span className="rounded-full px-2 py-1 text-[9px] font-semibold" style={{ background: "rgb(var(--hudby-success-rgb) / .09)", color: "rgb(var(--hudby-success-rgb))" }}>Completed</span>
                         </div>
-                        <pre className="hudby-text hudby-mono hudby-scroll overflow-x-auto whitespace-pre-wrap text-[11px] leading-relaxed max-h-40">{m.text}</pre>
+                        {m.text && (
+                          <details className="border-t hudby-border">
+                            <summary className="hudby-muted flex cursor-pointer list-none items-center justify-between px-3.5 py-2.5 text-[10.5px] hover:hudby-text">
+                              <span>View action result</span><span className="text-[9px]">Expand</span>
+                            </summary>
+                            <pre className="hudby-scroll max-h-48 overflow-auto whitespace-pre-wrap break-words px-3.5 pb-3 text-[10.5px] leading-relaxed hudby-text hudby-mono">{m.text}</pre>
+                          </details>
+                        )}
                       </div>
                     );
                   }
                   if (m.tool_calls && m.tool_calls.length > 0) {
                     const isCurrentApproval = m.approval_status === "pending" && pendingApproval && m.tool_calls[0]?.id === pendingApproval.tool_call.id;
+                    const denied = m.approval_status === "denied";
+                    const completed = m.approval_status === "approved";
                     return (
-                      <div key={i}>
-                        <div className="hudby-muted mb-1 flex items-center gap-1.5 text-[11px] font-medium">
-                          <Wrench size={11} /> {m.tool_calls[0]?.name} · {m.connector_name}
-                          {m.approval_status === "pending" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>{t("chat.needsApproval")}</span>}
-                          {m.approval_status === "approved" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("chat.approved")}</span>}
-                          {m.approval_status === "denied" && <span className="text-[10px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{t("chat.denied")}</span>}
+                      <div key={i} className="assistant-task-card overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+                        <div className="flex items-center gap-3 px-3.5 py-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: denied ? "rgb(var(--hudby-danger-rgb) / .1)" : completed ? "rgb(var(--hudby-success-rgb) / .1)" : "rgb(var(--hudby-accent-rgb) / .12)", color: denied ? "rgb(var(--hudby-danger-rgb))" : completed ? "rgb(var(--hudby-success-rgb))" : "rgb(var(--hudby-accent-bright-rgb))" }}>
+                            <Wrench size={13} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="hudby-text text-[12px] font-medium">{m.tool_calls[0]?.name || "Connector action"}</div>
+                            <div className="hudby-muted mt-0.5 truncate text-[10.5px]">{m.connector_name || "Connected service"}</div>
+                          </div>
+                          <span className="rounded-full px-2 py-1 text-[9px] font-semibold" style={denied ? { background: "rgb(var(--hudby-danger-rgb) / .09)", color: "rgb(var(--hudby-danger-rgb))" } : completed ? { background: "rgb(var(--hudby-success-rgb) / .09)", color: "rgb(var(--hudby-success-rgb))" } : { background: "rgb(var(--hudby-warning-rgb) / .09)", color: "rgb(var(--hudby-warning-rgb))" }}>
+                            {denied ? t("chat.denied") : completed ? t("chat.approved") : t("chat.needsApproval")}
+                          </span>
                         </div>
                         {isCurrentApproval && (
-                          <ToolApprovalCard
-                            toolCall={pendingApproval.tool_call}
-                            connection={{ provider_name: pendingApproval.provider_name, favicon_url: pendingApproval.favicon_url }}
-                            onApprove={handleApprove}
-                            onDeny={handleDeny}
-                            onAlwaysAllow={handleAlwaysAllow}
-                          />
+                          <div className="border-t p-3 hudby-border">
+                            <ToolApprovalCard
+                              toolCall={pendingApproval.tool_call}
+                              connection={{ provider_name: pendingApproval.provider_name, favicon_url: pendingApproval.favicon_url }}
+                              onApprove={handleApprove}
+                              onDeny={handleDeny}
+                              onAlwaysAllow={handleAlwaysAllow}
+                            />
+                          </div>
                         )}
                       </div>
                     );

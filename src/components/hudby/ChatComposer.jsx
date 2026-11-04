@@ -136,6 +136,11 @@ export default function ChatComposer({
     }
   };
 
+  const countEnabledItems = (group) => Object.values(group || {}).reduce((total, config) => {
+    if (!config?.enabled) return total;
+    return total + Object.values(config.items || {}).filter(Boolean).length;
+  }, 0);
+  const selectedSourceCount = countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length;
   const canSend = value.trim().length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon;
@@ -179,6 +184,16 @@ export default function ChatComposer({
             />
           )}
         </div>
+
+        {selectedSourceCount > 0 && (
+          <div className="relative z-10 flex items-center gap-2 px-5 pb-1 pt-1">
+            <span className="flex h-5 items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium hudby-border hudby-surface-2 hudby-muted">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-accent-bright-rgb))" }} />
+              {selectedSourceCount} selected source{selectedSourceCount === 1 ? "" : "s"}
+            </span>
+            <span className="hudby-muted text-[9.5px]">Included with this chat</span>
+          </div>
+        )}
 
         {/* toolbar */}
         <div className="relative z-10 flex items-center gap-1 px-3 pb-3 pt-1.5">
