@@ -31,6 +31,9 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
   const [loadingLinks, setLoadingLinks] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [loadingCode, setLoadingCode] = useState(false);
+  const [linksLoaded, setLinksLoaded] = useState(false);
+  const [filesLoaded, setFilesLoaded] = useState(false);
+  const [codeLoaded, setCodeLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -40,6 +43,7 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
   const [textContent, setTextContent] = useState("");
   const [addingToProject, setAddingToProject] = useState("");
   const rootRef = useRef(null);
+  const codeLoadingRef = useRef(new Set());
   const C = useChatPalette();
   const currentSelection = selection || EMPTY_SELECTION;
 
@@ -71,7 +75,7 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
       const page = await base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 });
       setLinkProjects(page.items || []);
     } catch (e) { setError(e?.message || "Could not load link projects."); setLinkProjects([]); }
-    finally { setLoadingLinks(false); }
+    finally { setLoadingLinks(false); setLinksLoaded(true); }
   }, []);
 
   const loadFiles = useCallback(async () => {
@@ -86,7 +90,7 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
       setSourceProjects(projectResult.data || []);
       setSources(sourceResult.data || []);
     } catch (e) { setError(e?.message || "Could not load source projects."); }
-    finally { setLoadingFiles(false); }
+    finally { setLoadingFiles(false); setFilesLoaded(true); }
   }, []);
 
   const loadCodeProjects = useCallback(async () => {
@@ -96,15 +100,54 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
       const rows = (result.data?.projects || []).filter((project) => project.mode === "code" && project.id);
       setCodeProjects(rows);
     } catch (e) { setError(e?.message || "Could not load Code projects."); setCodeProjects([]); }
-    finally { setLoadingCode(false); }
+    finally { setLoadingCode(false); setCodeLoaded(true); }
   }, []);
 
   useEffect(() => {
     if (!open) return;
-    if (tab === "links" && !linkProjects.length) loadLinks();
-    if (tab === "files" && !sourceProjects.length) loadFiles();
-    if (tab === "code" && !codeProjects.length) loadCodeProjects();
-  }, [open, tab, linkProjects.length, sourceProjects.length, codeProjects.length, loadLinks, loadFiles, loadCodeProjects]);
+    if (tab === "links" && !linksLoaded) loadLinks();
+    if (tab === "files" && !filesLoaded) loadFiles();
+    if (tab === "code" && !codeLoaded) loadCodeProjects();
+  }, [open, tab, linksLoaded, filesLoaded, codeLoaded, loadLinks, loadFiles, loadCodeProjects]);
+
+  useEffect(() => {
+    const needsLinks = Object.values(currentSelection.links || {}).some((item) => item?.enabled);
+    const needsFiles = Object.values(currentSelection.files || {}).some((item) => item?.enabled);
+    const needsCode = Object.values(currentSelection.code || {}).some(Boolean);
+    if (needsLinks && !linksLoaded && !loadingLinks) loadLinks();
+    if (needsFiles && !filesLoaded && !loadingFiles) loadFiles();
+    if (needsCode && !codeLoaded && !loadingCode) loadCodeProjects();
+  }, [currentSelection, linksLoaded, filesLoaded, codeLoaded, loadingLinks, loadingFiles, loadingCode, loadLinks, loadFiles, loadCodeProjects]);
+
+  useEffect(() => {
+    const missing = codeProjects.filter((project) =>
+      currentSelection.code?.[project.id] && !codeContent[project.id] && !codeLoadingRef.current.has(project.id)
+    );
+    if (!missing.length) return;
+    missing.forEach((project) => codeLoadingRef.current.add(project.id));
+    Promise.all(missing.map(async (project) => {
+      try {
+        const full = await base44.entities.CodeProject.get(project.id);
+        if (full.mode !== "code") throw new Error("This is not a Code-mode project.");
+        const files = Array.isArray(full.code_files) ? full.code_files : [];
+        const content = files.filter((file) => file && typeof file.path === "string" && typeof file.content === "string")
+          .map((file) => "--- " + file.path + " ---" + "\n" + file.content).join("\n\n").slice(0, MAX_SOURCE_CHARS);
+        if (!content.trim()) throw new Error("This Code project has no readable files yet.");
+        return { id: project.id, title: full.title || project.title || "Code project", content };
+      } catch (error) {
+        return { id: project.id, error: error?.message || "Could not load this Code project." };
+      }
+    })).then((results) => {
+      results.forEach((result) => codeLoadingRef.current.delete(result.id));
+      const loaded = results.filter((result) => result.content);
+      if (loaded.length) setCodeContent((current) => ({
+        ...current,
+        ...Object.fromEntries(loaded.map((item) => [item.id, { title: item.title, content: item.content }])),
+      }));
+      const failed = results.find((result) => result.error);
+      if (failed) setError(failed.error);
+    });
+  }, [codeProjects, currentSelection.code, codeContent]);
 
   useEffect(() => {
     const urls = [];
@@ -277,28 +320,9 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
     updateSelection({ ...currentSelection, files: { ...currentSelection.files, [project.id]: { enabled: true, items } } });
   };
 
-  const toggleCodeProject = async (project) => {
+  const toggleCodeProject = (project) => {
     const selected = !!currentSelection.code?.[project.id];
-    if (selected) {
-      const next = { ...currentSelection, code: { ...currentSelection.code, [project.id]: false } };
-      updateSelection(next);
-      return;
-    }
-    setError("");
-    updateSelection({ ...currentSelection, code: { ...currentSelection.code, [project.id]: true } });
-    if (codeContent[project.id]?.content) return;
-    try {
-      const full = await base44.entities.CodeProject.get(project.id);
-      if (full.mode !== "code") throw new Error("This is not a Code-mode project.");
-      const files = Array.isArray(full.code_files) ? full.code_files : [];
-      const content = files.filter((file) => file && typeof file.path === "string" && typeof file.content === "string")
-        .map((file) => "--- " + file.path + " ---\n" + file.content).join("\n\n").slice(0, MAX_SOURCE_CHARS);
-      if (!content.trim()) throw new Error("This Code project has no readable files yet.");
-      setCodeContent((current) => ({ ...current, [project.id]: { title: full.title || project.title || "Code project", content } }));
-    } catch (e) {
-      updateSelection({ ...currentSelection, code: { ...currentSelection.code, [project.id]: false } });
-      setError(e?.message || "Could not load this Code project.");
-    }
+    updateSelection({ ...currentSelection, code: { ...currentSelection.code, [project.id]: !selected } });
   };
 
   const toggleSavedSource = async (source) => {
