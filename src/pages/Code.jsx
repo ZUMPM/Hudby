@@ -316,9 +316,10 @@ export default function Code() {
     const projectId = typeof projectOverride === "string" ? projectOverride : project?.id;
     if (!connection?.id || !projectId || !config || connection.provider_id !== "supabase") return false;
     const previousConfig = project?.integration_config || {};
-    const next = new Set(projectId === activeProject?.id ? builderConnectors : (project?.active_connectors || []));
-    next.add(connection.id);
-    const ids = [...next];
+    // Keep the connector out of active build context until Supabase returns a verified project_ref.
+    const pendingIds = new Set(project?.active_connectors || []);
+    pendingIds.delete(connection.id);
+    const ids = [...pendingIds];
     const pendingConfig = {
       ...previousConfig,
       [connection.id]: {
@@ -327,12 +328,13 @@ export default function Code() {
         provider_name: connection.provider_name || connection.name || "Supabase",
         mode: "create",
         resource_reference: "",
-        resource_message: "Preparing an isolated Supabase project for this app.",
+        resource_message: "Creating a dedicated Supabase project for this app.",
         resource_status: "provisioning",
         updated_at: new Date().toISOString(),
       },
     };
-    setBuilderConnectors(next);
+    setBuilderConnectors(new Set());
+    setSupabaseRequested(false);
     setActiveProject((current) => current?.id === projectId ? { ...current, active_connectors: ids, integration_config: pendingConfig } : current);
     try {
       const result = await codeBuilderWithPermission("provision_project_integration", {
@@ -341,7 +343,9 @@ export default function Code() {
       }, requestPermission);
       const savedIds = Array.isArray(result?.active_connectors) ? result.active_connectors : ids;
       const savedConfig = result?.integration_config || pendingConfig;
-      setBuilderConnectors(new Set(savedIds));
+      const ready = result?.status === "ready" && savedIds.includes(connection.id);
+      setBuilderConnectors(new Set(ready ? [connection.id] : []));
+      setSupabaseRequested(ready);
       setActiveProject((current) => current?.id === projectId ? { ...current, active_connectors: savedIds, integration_config: savedConfig } : current);
       if (result?.message) addMessage("assistant", result.message);
       return result || { status: "failed", message: "Supabase setup returned no result." };
@@ -352,13 +356,15 @@ export default function Code() {
       const message = canContinue ? "Supabase setup was interrupted. Retry setup; Hudby will check the existing project before attempting creation again." : rawMessage;
       const failedConfig = { ...pendingConfig, [connection.id]: { ...pendingConfig[connection.id], resource_status: status, resource_message: message, updated_at: new Date().toISOString() } };
       await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: failedConfig }).catch(() => null);
+      setBuilderConnectors(new Set());
+      setSupabaseRequested(false);
       setActiveProject((current) => current?.id === projectId ? { ...current, active_connectors: ids, integration_config: failedConfig } : current);
       return { status, message };
     }
   };
 
   const handleSupabaseConnected = async () => {
-    setSupabaseRequested(true);
+    setSupabaseRequested(false);
     const next = await loadConnections();
     const connection = (next.connected_connectors || []).find((item) => item.provider_id === "supabase");
     if (activeProject && connection) await saveBuilderIntegration({ ...connection, provider_name: connection.name }, { mode: "create" }, activeProject);
