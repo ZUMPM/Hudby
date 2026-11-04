@@ -44,7 +44,7 @@ const accountNav = [
 
 export default function AppShell({ children }) {
   const [collapsed, setCollapsed] = useState(window.innerWidth < 1100);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);\n  const [commandOpen, setCommandOpen] = useState(false);\n  const [commandQuery, setCommandQuery] = useState("");
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const [user, setUser] = useState(null);
@@ -55,22 +55,21 @@ export default function AppShell({ children }) {
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
-  // One consistent shortcut across pages and open popovers/dialogs.
+  // Global command search is available on every authenticated page.
   useEffect(() => {
     const handleGlobalSearch = (event) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
-      const candidates = Array.from(document.querySelectorAll(
-        'input[type="search"], input[placeholder*="search" i], input[aria-label*="search" i], textarea[placeholder*="search" i]'
-      )).filter((element) => !element.disabled && element.getClientRects().length > 0);
-      if (!candidates.length) return;
-      const score = (element) => element.closest('[role="dialog"], .hudby-popover-panel, [data-state="open"]') ? 2 : 1;
-      candidates.sort((a, b) => score(b) - score(a));
-      event.preventDefault();
-      candidates[0].focus();
-      candidates[0].select?.();
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandQuery("");
+        setCommandOpen(true);
+      }
+      if (event.key === "Escape") setCommandOpen(false);
     };
     window.addEventListener("keydown", handleGlobalSearch);
     return () => window.removeEventListener("keydown", handleGlobalSearch);
+  }, []);
+
+  return () => window.removeEventListener("keydown", handleGlobalSearch);
   }, []);
 
   return (
@@ -123,6 +122,49 @@ export default function AppShell({ children }) {
         </div>
         <div className="hudby-scroll flex-1 overflow-hidden">{children}</div>
       </div>
+      <AnimatePresence>
+        {commandOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-4 pt-[12vh] backdrop-blur-sm"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}>
+            <motion.div initial={{ opacity: 0, y: -10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.985 }}
+              transition={{ duration: 0.16 }} className="hudby-border hudby-surface w-full max-w-[560px] overflow-hidden rounded-2xl border shadow-2xl">
+              <div className="flex items-center gap-3 border-b px-4 py-3.5 hudby-border">
+                <Search size={17} className="hudby-muted shrink-0" />
+                <input autoFocus value={commandQuery} onChange={(event) => setCommandQuery(event.target.value)}
+                  placeholder="Search pages and settings…" aria-label="Search pages"
+                  className="hudby-text min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[rgb(var(--hudby-muted-rgb)/.8)]" />
+                <kbd className="hudby-search-shortcut">ESC</kbd>
+                <button type="button" onClick={() => setCommandOpen(false)} aria-label="Close search" className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md hover:hudby-text"><X size={14} /></button>
+              </div>
+              <div className="hudby-scroll max-h-[min(58vh,480px)] overflow-y-auto p-2">
+                <div className="px-2 pb-2 pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] hudby-muted">Navigate</div>
+                {[...mainNav, ...accountNav].filter((item) => !item.adminOnly || user?.role === "admin")
+                  .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()))
+                  .map((item) => (
+                    <NavLink key={item.to} to={item.to} onClick={() => setCommandOpen(false)}
+                      className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12.5px] transition-colors hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><item.icon size={15} /></span>
+                      <span className="hudby-text min-w-0 flex-1 font-medium">{item.label}</span>
+                      <ArrowRight size={13} className="hudby-muted opacity-0 transition-opacity group-hover:opacity-100" />
+                    </NavLink>
+                  ))}
+                {[...mainNav, ...accountNav].filter((item) => !item.adminOnly || user?.role === "admin")
+                  .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase())).length === 0 && (
+                    <div className="px-3 py-8 text-center">
+                      <div className="hudby-text text-[12px] font-medium">No matching pages</div>
+                      <div className="hudby-muted mt-1 text-[10.5px]">Try a different search.</div>
+                    </div>
+                  )}
+              </div>
+              <div className="flex items-center justify-between border-t px-4 py-2.5 hudby-border">
+                <span className="hudby-muted text-[10px]">Quick navigation across HUDBY</span>
+                <span className="hudby-muted flex items-center gap-1 text-[10px]"><kbd className="hudby-search-shortcut">⌘</kbd><kbd className="hudby-search-shortcut">K</kbd> to open</span>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
