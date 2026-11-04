@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n";
 export default function TransactionHistory({ transactions = [], txPage = 0, pageLoading = false, loading = false, hasMore = false, goToPage, onExport, error, onRetry, className = "" }) {
   const t = useT();
   return (
-    <section className={`hudby-surface hudby-border flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border p-4 ${className}`}>
+    <section className={`billing-history-panel hudby-surface hudby-border flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border p-4 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="hudby-text-bright text-[14px] font-semibold">{t("billing.transactionHistory")}</h3>
         <div className="flex items-center gap-1.5">
