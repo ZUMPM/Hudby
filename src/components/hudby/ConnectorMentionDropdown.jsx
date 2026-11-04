@@ -16,7 +16,7 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border shadow-2xl"
+          className="absolute bottom-full left-0 z-50 mb-2 w-[min(340px,calc(100vw-28px))] overflow-hidden rounded-xl border shadow-2xl"
           style={{ background: C.bg, borderColor: C.border }}
         >
           <div className="px-2.5 py-2">
@@ -24,7 +24,7 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
               Connectors
             </p>
           </div>
-          <div className="max-h-56 overflow-y-auto px-1.5 pb-1.5 [scrollbar-width:thin]">
+          <div className="hudby-scroll max-h-[min(48vh,360px)] overflow-y-auto px-1.5 pb-1.5">
             {items.map((c, i) => {
               let domain = "";
               try { domain = c.provider_url ? new URL(c.provider_url).hostname : ""; } catch {}
