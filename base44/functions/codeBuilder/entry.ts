@@ -7,7 +7,7 @@ import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
-import { deepSeekWithTools, parseJsonContent, buildConnectorContext, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
+import { deepSeekWithTools, parseJsonContent, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
@@ -272,7 +272,10 @@ export default async function(req) {
         let plan; let usage;
         let connectorDocumentation = '';
         if (activeIds?.length) {
-          const { context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
+          const context = activeIds.length
+          ? 'Supabase is selected for this app. Its project will be provisioned after the initial plan; do not use account-wide MCP tools during planning.'
+          : '';
+        const documentation = '';
           connectorDocumentation = documentation || '';
           const r = await callDeepSeek(planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\\n\\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
           plan = r.result;
