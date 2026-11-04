@@ -46,12 +46,12 @@ export default function CodeSupabaseButton({
   const dashboardUrl = ready
     ? `https://supabase.com/dashboard/project/${encodeURIComponent(config.resource_id)}`
     : "https://supabase.com/dashboard";
-  const productionConfigured = !!(config?.production_project_url && config?.production_publishable_key);
+  const productionConfigured = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(config?.production_project_url || "")) && isPublishableKey(config?.production_publishable_key);
 
   useEffect(() => {
     setProductionUrl(config?.production_project_url || "");
     setProductionKey(config?.production_publishable_key || "");
-    setProductionSaved(!!(config?.production_project_url && config?.production_publishable_key));
+    setProductionSaved(/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(config?.production_project_url || "")) && isPublishableKey(config?.production_publishable_key));
   }, [config?.production_project_url, config?.production_publishable_key]);
 
   const setup = async (provisionInput = "") => {
