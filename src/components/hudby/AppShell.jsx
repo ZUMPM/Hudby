@@ -19,6 +19,7 @@ import {
   Gift,
   Search,
   ArrowRight,
+  FileText,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
@@ -54,7 +55,7 @@ export default function AppShell({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
-  const commandItems = [...mainNav, ...accountNav]
+  const commandItems = [...mainNav, ...accountNav, { to: "/settings?section=sources", label: "Sources", icon: FileText }]
     .filter((item) => !item.adminOnly || user?.role === "admin")
     .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()));
 
