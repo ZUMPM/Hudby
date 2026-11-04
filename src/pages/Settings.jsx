@@ -72,29 +72,42 @@ export default function Settings() {
         </motion.header>
 
         <div className="settings-shell hudby-border overflow-hidden rounded-2xl border">
-          <div className="settings-nav hudby-surface-2 border-b hudby-border">
-            <div className="settings-tabs hudby-scroll flex gap-1 overflow-x-auto px-2 py-2 sm:px-3" role="tablist" aria-label="Settings sections">
-              {SECTIONS.map((section) => {
-                const Icon = section.icon;
-                const selected = activeSection === section.id;
-                return (
-                  <button
-                    key={section.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setActiveSection(section.id)}
-                    className={`settings-tab group relative flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium transition-all ${selected ? "is-active" : ""}`}
-                  >
-                    <Icon size={14} />
-                    <span>{section.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <div className="settings-layout">
+            <aside className="settings-nav hudby-surface-2 hudby-border" aria-label="Settings navigation">
+              <div className="settings-nav-heading">
+                <span>WORKSPACE</span>
+                <span>{SECTIONS.length} sections</span>
+              </div>
+              <div className="settings-tabs hudby-scroll" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+                {SECTIONS.map((section) => {
+                  const Icon = section.icon;
+                  const selected = activeSection === section.id;
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setActiveSection(section.id)}
+                      className={`settings-tab group relative flex items-center gap-3 rounded-xl text-left transition-all ${selected ? "is-active" : ""}`}
+                    >
+                      <span className="settings-tab-icon"><Icon size={15} /></span>
+                      <span className="settings-tab-copy min-w-0 flex-1">
+                        <span className="settings-tab-label">{section.label}</span>
+                        <span className="settings-tab-description">{section.description}</span>
+                      </span>
+                      <ChevronRight size={13} className="settings-tab-chevron" />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="settings-nav-footnote">
+                <ShieldCheck size={13} />
+                <span>Your preferences are private to your account.</span>
+              </div>
+            </aside>
 
-          <div className="hudby-surface min-h-[520px] p-4 sm:p-6 lg:p-7">
+            <div className="settings-content hudby-surface min-h-[560px] p-4 sm:p-6 lg:p-7">
             <AnimatePresence mode="wait">
               <motion.section
                 key={activeSection}
@@ -106,7 +119,8 @@ export default function Settings() {
               >
                 <div className="mb-5 flex items-center justify-between gap-3">
                   <div>
-                    <h2 className="hudby-text-bright text-[17px] font-semibold tracking-tight">{active.label}</h2>
+                    <div className="settings-content-eyebrow">SETTINGS / {active.label.toUpperCase()}</div>
+                    <h2 className="hudby-text-bright mt-1 text-[18px] font-semibold tracking-tight">{active.label}</h2>
                     <p className="hudby-muted mt-0.5 text-[12px]">{active.description}</p>
                   </div>
                   <span className="hudby-muted hidden items-center gap-1 text-[10px] sm:flex">
@@ -206,6 +220,7 @@ export default function Settings() {
                 )}
               </motion.section>
             </AnimatePresence>
+            </div>
           </div>
         </div>
       </div>

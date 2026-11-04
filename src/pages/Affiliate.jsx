@@ -76,13 +76,13 @@ export default function Affiliate() {
   const isPortal = view === "portal" && portal;
 
   return (
-    <div className="hudby-bg relative h-full overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div className="affiliate-page hudby-bg relative h-full overflow-hidden">
+      <div className="affiliate-backdrop pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-40 right-[-10%] h-[420px] w-[420px] rounded-full blur-[120px]" style={{ background: "rgba(var(--hudby-accent-rgb),0.18)" }} />
         <div className="absolute -bottom-40 left-[-10%] h-[380px] w-[380px] rounded-full blur-[120px]" style={{ background: "rgba(var(--hudby-accent-deep-rgb),0.14)" }} />
       </div>
 
-      <div className={`hudby-scroll relative z-10 h-full overflow-x-hidden ${isPortal ? "overflow-y-auto" : "overflow-y-hidden"}`}>
+      <div className={`affiliate-scroll hudby-scroll relative z-10 h-full overflow-x-hidden ${isPortal ? "overflow-y-auto" : "overflow-y-hidden"}`}>
         <div className={`flex min-h-full flex-col items-center px-5 ${isPortal ? "justify-start py-8" : "justify-center"}`}>
           <AnimatePresence mode="wait">
             {view === "loading" && (
@@ -94,7 +94,7 @@ export default function Affiliate() {
 
             {view === "landing" && (
               <motion.div key="landing" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-xl">
-                <div className="hudby-surface hudby-hairline mx-auto flex flex-col items-center rounded-3xl border px-8 py-10 text-center shadow-2xl">
+                <div className="affiliate-card hudby-surface hudby-hairline mx-auto flex flex-col items-center rounded-3xl border px-8 py-10 text-center shadow-2xl">
                   <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
                     <HudbyLogo size={56} glow />
                   </motion.div>
@@ -105,7 +105,7 @@ export default function Affiliate() {
                   <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
                     {t("affiliate.description")}
                   </p>
-                  <div className="mt-6 grid w-full grid-cols-3 gap-2.5">
+                  <div className="affiliate-perk-grid mt-6 grid w-full grid-cols-3 gap-2.5">
                     <Perk icon={<TrendingUp size={15} />} label={t("affiliate.perk50")} />
                     <Perk icon={<Cookie size={15} />} label={t("affiliate.perk30Day")} />
                     <Perk icon={<InfinityIcon size={15} />} label={t("affiliate.perkLifetime")} />
@@ -120,7 +120,7 @@ export default function Affiliate() {
 
             {isPortal && (
               <motion.div key="portal" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="w-full max-w-2xl">
-                <div className="hudby-surface hudby-border w-full space-y-3 rounded-3xl border p-5 shadow-2xl">
+                <div className="affiliate-portal-card hudby-surface hudby-border w-full space-y-3 rounded-3xl border p-5 shadow-2xl">
                   <div className="flex items-center gap-3 pb-1">
                     {portal.user?.picture ? (
                       <img src={portal.user.picture} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
@@ -177,7 +177,7 @@ export default function Affiliate() {
 
 function Perk({ icon, label }) {
   return (
-    <div className="hudby-border hudby-surface-2 flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center">
+    <div className="affiliate-perk hudby-border hudby-surface-2 flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center">
       <span style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }}>{icon}</span>
       <span className="hudby-text text-[11px] font-medium leading-tight">{label}</span>
     </div>

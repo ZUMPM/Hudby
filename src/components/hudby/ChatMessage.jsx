@@ -12,6 +12,7 @@ function CodePanel({ children }) {
   const code = String(codeNode?.props?.children ?? "");
   const className = codeNode?.props?.className || "";
   const language = className.match(/language-([\w-]+)/)?.[1] || "code";
+  const lines = code.replace(/\n$/, "").split("\n");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(code.replace(/\n$/, ""));
@@ -21,17 +22,23 @@ function CodePanel({ children }) {
   };
   return (
     <div className="hudby-code-panel group/code my-3 overflow-hidden rounded-xl border hudby-border">
-      <div className="flex items-center justify-between border-b px-3 py-2 hudby-border hudby-surface-2">
-        <div className="flex items-center gap-2">
-          <Code2 size={12} className="hudby-muted" />
-          <span className="hudby-muted hudby-mono text-[10px] uppercase tracking-[0.08em]">{language}</span>
+      <div className="hudby-code-header flex items-center justify-between border-b px-3.5 py-2.5 hudby-border hudby-surface-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Code2 size={12} className="hudby-muted shrink-0" />
+          <span className="hudby-code-language hudby-mono truncate text-[10px] uppercase tracking-[0.08em]">{language}</span>
+          <span className="hudby-code-line-count hudby-muted text-[9px]">{lines.length} lines</span>
         </div>
-        <button type="button" onClick={copy} className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] transition-colors hover:bg-[rgb(var(--hudby-surface-3-rgb))]">
+        <button type="button" onClick={copy} className="hudby-code-copy hudby-muted hover:hudby-text flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[10px] transition-colors">
           {copied ? <Check size={11} /> : <Copy size={11} />}
-          {copied ? "Copied" : "Copy code"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="hudby-scroll max-w-full overflow-x-auto px-4 py-3 text-[12px] leading-[1.7]"><code className={`hudby-mono ${className}`}>{code}</code></pre>
+      <pre className="hudby-code-pre hudby-scroll max-w-full overflow-x-auto px-0 py-3 text-[12px] leading-[1.75]"><code className={`hudby-mono ${className}`}>{lines.map((line, index) => (
+        <span className="hudby-code-line" key={index}>
+          <span className="hudby-code-line-number" aria-hidden="true">{index + 1}</span>
+          <span className="hudby-code-line-content">{line || " "}</span>
+        </span>
+      ))}</code></pre>
     </div>
   );
 }
@@ -61,7 +68,7 @@ export default function ChatMessage({ role, text, botImage, botName }) {
         {isUser ? (
           <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
         ) : (
-          <div className="prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4">
+          <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4">
             <ReactMarkdown components={{ pre: ({ children }) => <CodePanel>{children}</CodePanel> }}>{text}</ReactMarkdown>
           </div>
         )}
