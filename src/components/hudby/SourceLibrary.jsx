@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink, Tag, ChevronLeft, ChevronRight, ArrowLeft } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { supabase } from "@/lib/supabaseClient";
 
 const MAX_SOURCE_CHARS = 60000;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const ACCEPT = "*/*";
+const PAGE_SIZE = 15;
+const TAG_COLORS = ["#8b5cf6", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899", "#f97316", "#64748b", "#14b8a6"];
 
 const TYPE_META = {
   code: { label: "Code", icon: Code2 },
@@ -49,6 +52,11 @@ export default function SourceLibrary({
   const [busy, setBusy] = useState(false);
   const [loadingCode, setLoadingCode] = useState("");
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [tagFilter, setTagFilter] = useState("all");
+  const [page, setPage] = useState(0);
+  const [tagEditorFor, setTagEditorFor] = useState(null);
+  const [tagDraft, setTagDraft] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [addType, setAddType] = useState("link");
   const [title, setTitle] = useState("");
@@ -61,7 +69,7 @@ export default function SourceLibrary({
     setError("");
     try {
       const [sourceResult, linkResult, codeResult] = await Promise.all([
-        supabase.from("user_sources").select("id,title,content,source_type,mime_type,source_url,storage_path,enabled,project_id,created_at").order("created_at", { ascending: false }).limit(1000),
+        supabase.from("user_sources").select("id,title,content,source_type,mime_type,source_url,storage_path,enabled,project_id,created_at,tags").order("created_at", { ascending: false }).limit(1000),
         base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 }).catch(() => ({ items: [] })),
         base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "code", limit: 200 }).catch(() => ({ data: { projects: [] } })),
       ]);
@@ -106,6 +114,7 @@ export default function SourceLibrary({
       project_id: project.id,
       virtualCode: true,
       enabled: false,
+      tags: [],
     }));
     return [...saved, ...links, ...code].sort((a, b) => {
       const aDate = a.created_at ? new Date(a.created_at).getTime() : 0;
@@ -353,10 +362,33 @@ export default function SourceLibrary({
     }
   };
 
+  const availableTags = [...new Map(items.flatMap((source) => (source.tags || []).map((tag) => [tag.name.toLowerCase(), tag])).filter(([name]) => !!name)).values()];
   const filteredItems = items.filter((source) => {
     const haystack = [source.title, source.source_type, sourceDetail(source)].join(" ").toLowerCase();
-    return haystack.includes(search.toLowerCase());
+    const typeMatch = typeFilter === "all" || source.source_type === typeFilter;
+    const tagMatch = tagFilter === "all" || (source.tags || []).some((tag) => tag.name === tagFilter);
+    return haystack.includes(search.toLowerCase()) && typeMatch && tagMatch;
   });
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const visibleItems = filteredItems.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  const addTag = async (source) => {
+    const name = tagDraft.trim().slice(0, 28);
+    if (!name || !source.isSaved) return;
+    const tags = source.tags || [];
+    if (tags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
+      setTagDraft("");
+      setTagEditorFor(null);
+      return;
+    }
+    const color = TAG_COLORS[Math.floor(Math.random() * TAG_COLORS.length)];
+    const nextTags = [...tags, { id: crypto.randomUUID(), name, color }];
+    const { error: updateError } = await supabase.from("user_sources").update({ tags: nextTags }).eq("id", source.id);
+    if (updateError) { setError(updateError.message); return; }
+    setSources((current) => current.map((item) => item.id === source.id ? { ...item, tags: nextTags } : item));
+    setTagDraft("");
+    setTagEditorFor(null);
+  };
 
   const renderSource = (source) => {
     const Icon = TYPE_META[source.source_type]?.icon || FileText;
