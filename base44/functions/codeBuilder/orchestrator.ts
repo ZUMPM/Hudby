@@ -519,8 +519,8 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     );
   }
 
-  // Reject unsupported client-side Airtable API usage before it reaches Cloudflare/Netlify.
-  // The generated app must submit public forms through the Hudby server-side runtime.
+  // Reject secret Supabase credentials in browser bundles before they reach Cloudflare/Netlify.
+  // Privileged operations belong in Supabase Edge Functions, never in client-side code.
   const integrationCheck = validateProjectIntegrationFiles(
     [...generatedByPath.values()],
     project,
@@ -542,7 +542,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         path,
         action: target?.action || "modify",
         status: "pending",
-        summary: "Replace direct Airtable browser API calls with the Hudby project runtime.",
+        summary: "Remove Supabase secret credentials from browser code and move privileged work to an Edge Function.",
       });
     }
     const checks = [...taskChecks, {
