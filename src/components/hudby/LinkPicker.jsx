@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Link as LinkIcon, X } from "lucide-react";
 import SourceLibrary from "./SourceLibrary";
 import { useChatPalette } from "./chatPalette";
