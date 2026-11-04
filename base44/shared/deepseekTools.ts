@@ -100,6 +100,12 @@ export function connectorErrorHint(provider: string, message: string): string {
   return `Explain to the user exactly what failed and give clear numbered steps to fix it (for example, check ${provider} on the Connectors page). Never claim the action succeeded.`;
 }
 
+// Runs a connector tool and returns its structured MCP result for deterministic workflows.
+export async function callConnectorToolRaw(base44: any, info: any, args: Record<string, any> = {}): Promise<any> {
+  const authHeader = await connectionAuthHeader(base44, info.connection_id);
+  return await mcpCallTool(info.server_url, '', info.tool_name, args, authHeader || undefined);
+}
+
 // Runs one connector tool and returns text for the AI — failures come back as guidance, never as exceptions.
 export async function runConnectorTool(base44: any, info: any, rawArgs: string): Promise<string> {
   let args: any = {};
