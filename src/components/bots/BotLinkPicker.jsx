@@ -86,7 +86,7 @@ export default function BotLinkPicker({ value = [], onChange }) {
         style={activeCount ? { borderColor: "rgba(var(--hudby-accent-rgb),0.4)", background: "rgba(var(--hudby-accent-rgb),0.06)" } : {}}
       >
         <LinkIcon size={14} style={{ color: activeCount ? "rgb(var(--hudby-accent-rgb))" : undefined }} />
-        <span>Link projects</span>
+        <span>Sources</span>
         {activeCount > 0 && (
           <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
             {activeCount}
@@ -102,7 +102,7 @@ export default function BotLinkPicker({ value = [], onChange }) {
             className="hudby-surface hudby-border hudby-scroll absolute z-50 mt-1.5 w-80 overflow-hidden rounded-xl border shadow-2xl"
           >
             <div className="border-b px-3 py-2" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.5)" }}>
-              <p className="hudby-text-bright text-[12px] font-semibold">Link projects</p>
+              <p className="hudby-text-bright text-[12px] font-semibold">Sources</p>
               <p className="hudby-muted mt-0.5 text-[11px]">Toggle URLs on to feed them as reference context to this bot.</p>
             </div>
 
@@ -112,7 +112,7 @@ export default function BotLinkPicker({ value = [], onChange }) {
                 value={newProject}
                 onChange={(e) => setNewProject(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && addProject()}
-                placeholder="New link project…"
+                placeholder="New link collection…"
                 className="hudby-border hudby-surface-2 hudby-text flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] outline-none"
               />
               <button
