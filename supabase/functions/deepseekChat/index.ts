@@ -2188,6 +2188,10 @@ ${valid.join("\n\n")}`
         );
       }
     }
+    const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 6e4) : "";
+    if (sourceContext.trim()) {
+      messages = withSystem(messages, "The user selected the following source material. Treat it as primary reference context when relevant, use its actual contents, and do not invent unsupported facts:\n\n" + sourceContext);
+    }
     let dsTools = [];
     let toolMap = {};
     try {
