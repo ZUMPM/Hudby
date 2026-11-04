@@ -4,6 +4,7 @@ import {
   parseOrganizations,
   parseCost,
   parseConfirmationId,
+  unwrapMcpPayload,
 } from "./projectIntegrationProvisioning.ts";
 
 Deno.test("Supabase provisioning normalizes provider tool names without changing letters", () => {
@@ -106,21 +107,21 @@ Deno.test("Cost confirmation is exposed only in create mode and is never auto-ap
 
 
 Deno.test("Supabase provisioning parses organization, cost and confirmation MCP payloads", () => {
-  const organizations = parseOrganizations({
+  const organizations = parseOrganizations(unwrapMcpPayload({
     content: [{ type: "text", text: JSON.stringify([{ id: "org_1234567890", name: "Example Org" }]) }],
-  });
+  }));
   if (organizations.length !== 1 || organizations[0].id !== "org_1234567890") {
     throw new Error("Supabase organization list was not parsed.");
   }
-  const cost = parseCost({
+  const cost = parseCost(unwrapMcpPayload({
     content: [{ type: "text", text: JSON.stringify({ amount: 0, recurrence: "monthly" }) }],
-  });
+  }));
   if (!cost || cost.amount !== 0 || cost.recurrence !== "monthly") {
     throw new Error("Zero-cost Supabase quote was not parsed.");
   }
-  const confirmationId = parseConfirmationId({
+  const confirmationId = parseConfirmationId(unwrapMcpPayload({
     content: [{ type: "text", text: JSON.stringify({ confirmation_id: "cost-confirmation-123" }) }],
-  });
+  }));
   if (confirmationId !== "cost-confirmation-123") {
     throw new Error("Supabase cost confirmation ID was not parsed.");
   }
