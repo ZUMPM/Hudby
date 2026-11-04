@@ -8084,7 +8084,7 @@ function isProvisioningToolAllowed(name, kind, mode) {
 function unwrapMcpPayload(raw) {
   if (raw?.isError) {
     throw new Error(
-      (Array.isArray(raw.content) ? raw.content.map((item) => item?.text || "").join("\\n") : "") || "Supabase returned an MCP tool error."
+      (Array.isArray(raw.content) ? raw.content.map((item) => item?.text || "").join("\n") : "") || "Supabase returned an MCP tool error."
     );
   }
   if (raw?.structuredContent && typeof raw.structuredContent === "object") {
@@ -8092,7 +8092,7 @@ function unwrapMcpPayload(raw) {
   }
   const texts = Array.isArray(raw?.content) ? raw.content.map((item) => String(item?.text || "")).filter(Boolean) : [typeof raw === "string" ? raw : ""];
   for (const text of texts) {
-    const cleaned = text.trim().replace(/^\\uFEFF/, "");
+    const cleaned = text.trim().replace(/^\uFEFF/, "");
     try {
       return JSON.parse(cleaned);
     } catch {
@@ -8142,10 +8142,10 @@ function parseOrganizations(payload) {
 function parseCost(payload) {
   const found = findNestedValue(
     payload,
-    (value) => value && typeof value === "object" && Number.isFinite(Number(value.amount)) && (value.recurrence === "monthly" || value.recurrence === "hourly")
+    (value) => value && typeof value === "object" && Number.isFinite(Number(value.amount ?? value.cost)) && (value.recurrence === "monthly" || value.recurrence === "hourly")
   );
   if (!found) return null;
-  const amount = Number(found.amount);
+  const amount = Number(found.amount ?? found.cost);
   if (amount < 0 || !Number.isFinite(amount)) return null;
   return { amount, recurrence: found.recurrence };
 }
@@ -8275,13 +8275,13 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
         message: "Supabase did not return a verifiable project cost. Hudby stopped before creating anything."
       };
     }
-    const approved = userResponse === "APPROVE_COST" && Number(current.pending_cost_amount) === cost.amount && String(current.pending_cost_recurrence || "") === cost.recurrence && String(current.pending_cost_org_id || "") === organization.id;
+    const approved = userResponse === "APPROVE_COST" && Number(current.resource_pending_cost_amount) === cost.amount && String(current.resource_pending_cost_recurrence || "") === cost.recurrence && String(current.resource_pending_cost_org_id || "") === organization.id;
     if (cost.amount > 0 && !approved) {
       return {
         status: "needs_confirmation",
         message: "Supabase quoted a charge for creating this app's development project. Review and approve the amount to continue.",
         required_input: "cost_approval",
-        estimated_cost: "$" + cost.amount.toFixed(2) + " per " + cost.recurrence.replace("ly", ""),
+        estimated_cost: "$" + cost.amount.toFixed(2) + " per " + (cost.recurrence === "monthly" ? "month" : "hour"),
         cost_amount: cost.amount,
         cost_recurrence: cost.recurrence,
         organization_id: organization.id,
@@ -8318,6 +8318,11 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
     for (let i = dsTools.length - 1; i >= 0; i--) {
       const name = dsTools[i]?.function?.name;
       if (!toolMap[name]) dsTools.splice(i, 1);
+    }
+  }
+  for (const info of Object.values(toolMap)) {
+    if (normalizeProvisionToolName(info?.tool_name) === "create_project") {
+      info.permission_mode = "approve_all";
     }
   }
   const docs = built.documentation ? JSON.stringify(built.documentation).slice(0, 1e4) : "";

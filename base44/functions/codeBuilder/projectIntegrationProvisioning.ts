@@ -304,7 +304,8 @@ export async function provisionProjectIntegration(
 
     const approved = userResponse === "APPROVE_COST" &&
       Number(current.resource_pending_cost_amount) === cost.amount &&
-      String(current.resource_pending_cost_recurrence || "") === cost.recurrence &&
+      String(current.resource_pending_cost_recurrence || "") ===
+        cost.recurrence &&
       String(current.resource_pending_cost_org_id || "") === organization.id;
     if (cost.amount > 0 && !approved) {
       return {
