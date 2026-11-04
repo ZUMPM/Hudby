@@ -176,7 +176,7 @@ export default function Billing() {
   const balanceCredits = balanceCents / 100;
 
   return (
-    <div className="hudby-scroll h-full overflow-y-auto">
+    <div className="billing-page hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-5xl px-6 py-8 lg:px-8">
         {/* Header */}
         <div className="mb-6">
@@ -205,7 +205,7 @@ export default function Billing() {
         {/* Two columns — purchase + transaction history, aligned height */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
           {/* Purchase credits panel */}
-          <div className="hudby-surface hudby-border rounded-xl border p-5">
+          <div className="billing-purchase-panel hudby-surface hudby-border rounded-xl border p-5">
             {/* Credit balance */}
             <div className="flex items-start justify-between">
               <div>
