@@ -5,7 +5,7 @@ const SENSITIVE_TOOL_NAME = /(?:secret|token|api[_-]?key|password|credential|con
 export function normalizeProvisionToolName(name: string): string {
   return String(name || "")
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .replace(/[.\\s-]+/g, "_")
+    .replace(/[.\s-]+/g, "_")
     .toLowerCase();
 }
 
