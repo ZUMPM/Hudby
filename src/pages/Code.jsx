@@ -11,7 +11,7 @@ import CodePlayground from "@/components/code/CodePlayground";
 import { codeBuilder, codeBuilderWithPermission, orchestrate, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
-import CodeSuggestedConnections from "@/components/code/CodeSuggestedConnections";
+import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -41,6 +41,8 @@ export default function Code() {
   const [model, setModel] = useState("hudby-flash");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [builderConnectors, setBuilderConnectors] = useState(new Set());
+  const [supabaseRequested, setSupabaseRequested] = useState(false);
+  const [builderMode, setBuilderMode] = useState("build");
   const [referenceUrls, setReferenceUrls] = useState([]);
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
@@ -115,7 +117,8 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(projectId);
       setActiveProject(full);
-      setBuilderConnectors(new Set(Array.isArray(full.active_connectors) ? full.active_connectors : []));
+      setBuilderConnectors(new Set((Array.isArray(full.active_connectors) ? full.active_connectors : []).filter((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
+      setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
       setSelectedHosting(String(full.hosting_provider || "netlify"));
@@ -182,7 +185,7 @@ export default function Code() {
       setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
-      setBuilderConnectors(new Set(Array.isArray(proj.active_connectors) ? proj.active_connectors : []));
+      setBuilderConnectors(new Set((Array.isArray(proj.active_connectors) ? proj.active_connectors : []).filter((id) => (connections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
       syncMessages([]);
       setPreviewUrl(proj.deployment_url || null);
     }
@@ -228,14 +231,14 @@ export default function Code() {
   };
 
   // Runs the orchestration and shows its outcome. Errors bubble up to the caller.
-  const runOrchestration = async ({ projectId, message = "", isNew = false, resume = false, isCurrent, requestId = "" }) => {
+  const runOrchestration = async ({ projectId, message = "", isNew = false, resume = false, isCurrent, requestId = "", activeConnectors = builderConnectors }) => {
     const result = await orchestrate({
       projectId,
       message,
       isNew,
       resume,
       model,
-      activeConnectors: builderConnectors,
+      activeConnectors,
       botId: botContext?.id,
       requestId,
       log: (...args) => isCurrent() && addMessage(...args),
@@ -334,83 +337,78 @@ export default function Code() {
     }
   };
 
-  const saveBuilderIntegration = async (connection, config) => {
-    const projectId = activeProject?.id;
-    if (!connection?.id || !projectId || !config) return false;
-    const previousConfig = activeProject?.integration_config || {};
-    const next = new Set(builderConnectors);
+  const saveBuilderIntegration = async (connection, config, projectOverride = activeProject) => {
+    const project = projectOverride || activeProject;
+    const projectId = typeof projectOverride === "string" ? projectOverride : project?.id;
+    if (!connection?.id || !projectId || !config || connection.provider_id !== "supabase") return false;
+    const previousConfig = project?.integration_config || {};
+    const next = new Set(projectId === activeProject?.id ? builderConnectors : (project?.active_connectors || []));
     next.add(connection.id);
     const ids = [...next];
-    const providerId = connection.provider_id || config.provider_id || connection.id;
     const pendingConfig = {
       ...previousConfig,
       [connection.id]: {
         ...(previousConfig[connection.id] || {}),
-        provider_id: providerId,
-        provider_name: connection.provider_name || connection.name || config.provider_name || providerId,
-        mode: config.mode === "existing" ? "existing" : "create",
-        resource_reference: config.mode === "existing" ? String(config.resource_reference || "").trim().slice(0, 240) : "",
+        provider_id: "supabase",
+        provider_name: connection.provider_name || connection.name || "Supabase",
+        mode: "create",
+        resource_reference: "",
+        resource_message: "Preparing an isolated Supabase project for this app.",
+        resource_status: "provisioning",
         updated_at: new Date().toISOString(),
       },
     };
     setBuilderConnectors(next);
-    setActiveProject((current) => current?.id === projectId
-      ? { ...current, active_connectors: ids, integration_config: pendingConfig }
-      : current);
+    setActiveProject((current) => current?.id === projectId ? { ...current, active_connectors: ids, integration_config: pendingConfig } : current);
     try {
       const result = await codeBuilderWithPermission("provision_project_integration", {
-        project_id: projectId,
-        connection_id: connection.id,
-        mode: config.mode === "existing" ? "existing" : "create",
-        resource_reference: config.resource_reference || "",
-        provision_input: config.provision_input || "",
-        model,
+        project_id: projectId, connection_id: connection.id, mode: "create", resource_reference: "",
+        provision_input: config.provision_input || "", model,
       }, requestPermission);
       const savedIds = Array.isArray(result?.active_connectors) ? result.active_connectors : ids;
       const savedConfig = result?.integration_config || pendingConfig;
       setBuilderConnectors(new Set(savedIds));
-      setActiveProject((current) => current?.id === projectId
-        ? { ...current, active_connectors: savedIds, integration_config: savedConfig }
-        : current);
+      setActiveProject((current) => current?.id === projectId ? { ...current, active_connectors: savedIds, integration_config: savedConfig } : current);
       if (result?.message) addMessage("assistant", result.message);
-      return result || { status: "failed", message: "The integration setup returned no result." };
+      return result || { status: "failed", message: "Supabase setup returned no result." };
     } catch (error) {
-      const rawMessage = error?.message || "Hudby couldn't provision this integration. Please retry.";
-      const canContinue = ["builder_continue", "output_limit", "timeout"].includes(error?.code) ||
-        /timed? out|request timeout|output limit|truncated/i.test(rawMessage);
+      const rawMessage = error?.message || "Hudby could not set up Supabase. Your saved app files are unchanged.";
+      const canContinue = ["builder_continue", "output_limit", "timeout"].includes(error?.code) || /timed? out|request timeout|output limit|truncated|execution limit/i.test(rawMessage);
       const status = error?.code === "connector_permission_denied" || canContinue ? "needs_input" : "failed";
-      const message = canContinue
-        ? "Integration setup is still being completed. Click Continue setup; I will check for an existing resource before retrying so it won't create a duplicate."
-        : rawMessage;
-      const failedConfig = {
-        ...pendingConfig,
-        [connection.id]: {
-          ...pendingConfig[connection.id],
-          resource_status: status,
-          resource_message: message,
-          updated_at: new Date().toISOString(),
-        },
-      };
+      const message = canContinue ? "Supabase setup was interrupted. Retry setup; Hudby will check the existing project before attempting creation again." : rawMessage;
+      const failedConfig = { ...pendingConfig, [connection.id]: { ...pendingConfig[connection.id], resource_status: status, resource_message: message, updated_at: new Date().toISOString() } };
       await base44.entities.CodeProject.update(projectId, { active_connectors: ids, integration_config: failedConfig }).catch(() => null);
-      setActiveProject((current) => current?.id === projectId
-        ? { ...current, active_connectors: ids, integration_config: failedConfig }
-        : current);
+      setActiveProject((current) => current?.id === projectId ? { ...current, active_connectors: ids, integration_config: failedConfig } : current);
       return { status, message };
     }
   };
 
-  const handleSuggestedConnectionReady = async () => {
-    await loadConnections();
+  const handleSupabaseConnected = async () => {
+    setSupabaseRequested(true);
+    const next = await loadConnections();
+    const connection = (next.connected_connectors || []).find((item) => item.provider_id === "supabase");
+    if (activeProject && connection) await saveBuilderIntegration({ ...connection, provider_name: connection.name }, { mode: "create" }, activeProject);
   };
-
-  const toggleBuilderConnectorById = (connectionId) => {
-    const connection = (connections?.connected_connectors || []).find((item) => item.id === connectionId);
-    if (connection) toggleBuilderConnector(connection);
-  };
-
   // ─── Main build flow ───
   // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
   // plans the task, writes the files one by one, reviews, and deploys.
+  const handlePlanSend = async () => {
+    const prompt = input.trim();
+    if (!prompt || busy) return;
+    const previousHistory = messagesRef.current.filter((message) => message.role === "user" || message.role === "assistant").slice(-12);
+    const isCurrent = startRun();
+    setInput("");
+    addMessage("user", prompt);
+    try {
+      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: prompt, history: previousHistory, model, bot_id: botContext?.id });
+      if (!isCurrent() || stopRef.current) return;
+      addMessage("assistant", result?.reply || "Let us work through the next part of the plan.");
+    } catch (error) {
+      if (isCurrent() && !stopRef.current) addMessage("error", error?.message || "Plan chat is temporarily unavailable. No project files were changed.", error?.code);
+    } finally {
+      await finishRun(activeProject?.id, isCurrent);
+    }
+  };
   const handleSend = async () => {
     const prompt = input.trim();
     if (!prompt || busy) return;
@@ -424,9 +422,10 @@ export default function Code() {
       return;
     }
 
-    const fullPrompt = referenceUrls.length
-      ? `${prompt}\n\nReference links (selected by the user — use as context for this build): ${referenceUrls.join(", ")}`
-      : prompt;
+    const planningHistory = messagesRef.current.filter((message) => message.role === "user" || message.role === "assistant").slice(-12)
+      .map((message) => message.role + ": " + String(message.text || "").slice(0, 1200)).join("\n");
+    const promptWithPlan = planningHistory ? "Planning discussion so far:\n" + planningHistory + "\n\nBuild this request:\n" + prompt : prompt;
+    const fullPrompt = referenceUrls.length ? promptWithPlan + "\n\nReference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : promptWithPlan;
 
     const isCurrent = startRun();
     const requestId = globalThis.crypto?.randomUUID?.() || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -438,7 +437,9 @@ export default function Code() {
     try {
       if (isNew) {
         addMessage("progress", "Planning your application...", "plan");
-        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, active_connectors: [...builderConnectors], bot_id: botContext?.id }, requestPermission);
+        const supabaseConnection = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase");
+        const initialConnectorIds = supabaseRequested && supabaseConnection ? [supabaseConnection.id] : [];
+        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -457,8 +458,8 @@ export default function Code() {
           hosting_provider: selectedHosting,
           plan,
           connector_documentation: connector_documentation || '',
-          active_connectors: [...builderConnectors],
-          integration_config: Object.fromEntries([...builderConnectors].map((id) => [id, {
+          active_connectors: initialConnectorIds,
+          integration_config: Object.fromEntries(initialConnectorIds.map((id) => [id, {
             provider_id: id,
             mode: "unspecified",
             resource_reference: "",
@@ -470,10 +471,29 @@ export default function Code() {
         });
         projectId = created.id;
         setActiveProject(created);
+        if (initialConnectorIds.length && supabaseConnection) {
+          const setup = await saveBuilderIntegration({ ...supabaseConnection, provider_name: supabaseConnection.name }, { mode: "create" }, created);
+          if (setup?.status !== "ready") {
+            if (setup?.message) addMessage("assistant", setup.message);
+            return;
+          }
+        }
+      } else if (supabaseRequested) {
+        const supabaseConnection = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase");
+        const currentConfig = supabaseConnection ? activeProject?.integration_config?.[supabaseConnection.id] : null;
+        if (supabaseConnection && currentConfig?.resource_status !== "ready") {
+          const setup = await saveBuilderIntegration({ ...supabaseConnection, provider_name: supabaseConnection.name }, { mode: "create" }, activeProject);
+          if (setup?.status !== "ready") {
+            if (setup?.message) addMessage("assistant", setup.message);
+            return;
+          }
+        }
       }
 
       await persistMessages(projectId);
-      await runOrchestration({ projectId, message: fullPrompt, isNew, requestId, isCurrent });
+      const supabaseConnectionId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
+      const activeBuilderConnectors = supabaseConnectionId && (supabaseRequested || builderConnectors.has(supabaseConnectionId)) ? new Set([supabaseConnectionId]) : new Set();
+      await runOrchestration({ projectId, message: fullPrompt, isNew, requestId, isCurrent, activeConnectors: activeBuilderConnectors });
     } catch (err) {
       await handleFailure(err, projectId, isCurrent);
     } finally {
@@ -647,15 +667,15 @@ export default function Code() {
       <div className="hudby-border flex items-center border-b px-4 py-2">
         <CodeModeSwitcher mode={mode} onChange={setMode} />
         <div className="flex-1" />
-        {mode === "builder" && activeProject && (
-          <CodeSuggestedConnections
+        {mode === "builder" && (
+          <CodeSupabaseButton
             project={activeProject}
             connections={connections?.connected_connectors || []}
-            selectedIds={[...builderConnectors]}
-            integrationConfig={activeProject.integration_config || {}}
-            onAdd={saveBuilderIntegration}
-            onRemove={toggleBuilderConnector}
-            onConnected={handleSuggestedConnectionReady}
+            integrationConfig={activeProject?.integration_config || {}}
+            enabled={supabaseRequested}
+            onEnable={() => setSupabaseRequested(true)}
+            onSetup={saveBuilderIntegration}
+            onConnected={handleSupabaseConnected}
             disabled={busy}
           />
         )}
@@ -718,13 +738,13 @@ export default function Code() {
             messages={messages}
             input={input}
             setInput={setInput}
-            onSubmit={handleSend}
+            onSubmit={builderMode === "plan" ? handlePlanSend : handleSend}
+            builderMode={builderMode}
+            onBuilderModeChange={setBuilderMode}
             onStop={stop}
             busy={busy}
             model={model}
             setModel={setModel}
-            activeConnectors={builderConnectors}
-            onToggleConnector={toggleBuilderConnectorById}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
