@@ -1859,6 +1859,9 @@ async function buildConnectorContext(base44, userId, activeIds, options = {}) {
     const accountServerUrl = "https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cstorage";
     const defaultServerUrl = isSupabase ? accountServerUrl : conn.provider_url;
     const projectRef = isSupabase ? String(options.projectRefs?.[conn.id] || "").trim() : "";
+    if (isSupabase && options.requireProjectScope && !/^[a-z0-9]{10,40}$/i.test(projectRef)) {
+      throw new Error("This app's Supabase development project is not ready or its project reference is invalid. Finish Supabase setup before using database, storage, or function tools.");
+    }
     const scopedServerUrl = projectRef ? `https://mcp.supabase.com/mcp?project_ref=${encodeURIComponent(projectRef)}&features=docs%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cstorage` : defaultServerUrl;
     let effectiveServerUrl2 = scopedServerUrl;
     if (projectRef) {
