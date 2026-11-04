@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Zap, Brain,
+  ArrowUp, Square, Check, ChevronDown, Zap, Brain, Paperclip, FileText, X, Loader2,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
@@ -53,6 +53,7 @@ const C_LIGHT = {
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
+  attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -60,6 +61,8 @@ export default function ChatComposer({
   const [modelOpen, setModelOpen] = useState(false);
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const fileInputRef = useRef(null);
   const { theme } = useTheme();
   const C = theme === "light" ? C_LIGHT : C_DARK;
   const t = useT();
@@ -132,7 +135,7 @@ export default function ChatComposer({
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (value.trim() && !busy) onSubmit();
+      if ((value.trim() || attachments.length > 0) && !busy) onSubmit();
     }
   };
 
@@ -141,12 +144,16 @@ export default function ChatComposer({
     return total + Object.values(config.items || {}).filter(Boolean).length;
   }, 0);
   const selectedSourceCount = countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length;
-  const canSend = value.trim().length > 0;
+  const canSend = value.trim().length > 0 || attachments.length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon;
 
   return (
-    <div className="relative mx-auto w-full max-w-3xl">
+    <div className={`relative mx-auto w-full max-w-3xl ${draggingFiles ? "hudby-drop-active" : ""}`}
+      onDragEnter={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
+      onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDraggingFiles(true); } }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDraggingFiles(false); }}
+      onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setDraggingFiles(false); if (event.dataTransfer?.files?.length) onAddAttachments?.(event.dataTransfer.files); }}>
       <div
         className={`relative rounded-[26px] transition-all duration-300 hudby-liquid-border ${lit ? "is-lit" : ""}`}
         style={{
@@ -159,6 +166,7 @@ export default function ChatComposer({
             : "0 4px 16px -8px rgba(0,0,0,0.45)",
         }}
       >
+        {draggingFiles && <div className="hudby-drop-overlay"><div className="hudby-drop-message"><Paperclip size={16} /> Drop files to attach to this chat</div></div>}
         {/* Input row — sparkle icon + textarea */}
         <div className="relative z-10 flex items-start gap-2.5 px-5 pt-4 pb-1">
           <ConnectorTokenTextarea
@@ -185,6 +193,19 @@ export default function ChatComposer({
           )}
         </div>
 
+        {(attachments.length > 0 || attachmentUploading) && (
+          <div className="relative z-10 flex flex-wrap items-center gap-2 px-5 pb-2 pt-1">
+            {attachments.map((attachment) => (
+              <div key={attachment.id || attachment.path} className="hudby-attachment-chip">
+                {attachment.type?.startsWith("image/") && attachment.preview_url ? <img src={attachment.preview_url} alt={attachment.name} /> : <FileText size={14} />}
+                <span title={attachment.name}>{attachment.name}</span>
+                <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={`Remove ${attachment.name}`}><X size={11} /></button>
+              </div>
+            ))}
+            {attachmentUploading && <span className="hudby-muted flex items-center gap-1.5 text-[10px]"><Loader2 size={12} className="animate-spin" /> Uploading…</span>}
+          </div>
+        )}
+
         {selectedSourceCount > 0 && (
           <div className="relative z-10 flex items-center gap-2 px-5 pb-1 pt-1">
             <span className="flex h-5 items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium hudby-border hudby-surface-2 hudby-muted">
@@ -197,6 +218,8 @@ export default function ChatComposer({
 
         {/* toolbar */}
         <div className="relative z-10 flex items-center gap-1 px-3 pb-3 pt-1.5">
+          <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(event) => { if (event.target.files?.length) onAddAttachments?.(event.target.files); event.target.value = ""; }} />
+          <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach files" aria-label="Attach files" className="hudby-composer-tool"><Paperclip size={15} /></button>
           <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
           <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
           <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
@@ -228,7 +251,7 @@ export default function ChatComposer({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
+                    className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
                     style={{ background: C.bg, borderColor: C.border }}
                   >
                     {MODELS.map((m) => {

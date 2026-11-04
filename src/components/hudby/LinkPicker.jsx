@@ -366,7 +366,7 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: 7, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6, scale: 0.98 }}
-            transition={{ duration: 0.14 }} className="absolute bottom-full left-0 z-50 mb-2 w-[min(350px,calc(100vw-28px))] overflow-hidden rounded-xl border hudby-surface hudby-border shadow-2xl">
+            transition={{ duration: 0.14 }} className="hudby-popover-panel absolute bottom-full left-0 z-50 mb-2 w-[min(350px,calc(100vw-28px))] overflow-hidden rounded-xl border hudby-surface hudby-border shadow-2xl">
             <div className="flex items-center justify-between border-b px-3 py-2 hudby-border">
               <div className="flex min-w-0 items-center gap-2">
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: "rgba(139,92,246,.12)", color: C.sparkle }}><LinkIcon size={13} /></div>
@@ -374,7 +374,7 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
               </div>
               <button type="button" onClick={() => setOpen(false)} className="hudby-muted flex h-6 w-6 items-center justify-center rounded-md"><X size={13} /></button>
             </div>
-            <div className="grid grid-cols-3 gap-1 border-b px-2 py-1 hudby-border" style={{ background: "rgb(var(--hudby-surface-2-rgb))" }}>
+            <div className="hudby-popup-tabs grid grid-cols-3 gap-1 border-b px-2 py-1 hudby-border" style={{ background: "rgb(var(--hudby-surface-2-rgb))" }}>
               {tabs.map(({ id, label, icon: Icon, count }) => (
                 <button key={id} type="button" onClick={() => { setTab(id); setSearch(""); }}
                   className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-[7px] text-[10.5px] font-medium transition-colors ${tab === id ? "hudby-text-bright" : "hudby-muted"}`}
@@ -383,9 +383,9 @@ export default function LinkPicker({ onEnabledUrlsChange, onSourceContextChange,
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-1.5 border-b px-2.5 py-2 hudby-border">
+            <div className="hudby-popup-search flex items-center gap-1.5 border-b px-2.5 py-2 hudby-border">
               <Search size={12} className="hudby-muted shrink-0" />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search projects and sources…" className="hudby-text min-w-0 flex-1 bg-transparent text-[10.5px] outline-none" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search projects and sources…" className="hudby-search-input hudby-text min-w-0 flex-1 bg-transparent text-[10.5px] outline-none" />
               {search && <button onClick={() => setSearch("")} className="hudby-muted"><X size={11} /></button>}
             </div>
             <div className="max-h-[390px] overflow-y-auto px-2.5 py-2">

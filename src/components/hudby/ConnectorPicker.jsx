@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
-import { Plug, Check, ArrowRight, Loader2 } from "lucide-react";
+import { Plug, Check, ArrowRight, Loader2, Search, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import Favicon from "@/components/connectors/Favicon";
 import { useChatPalette } from "./chatPalette";
@@ -12,9 +12,11 @@ import { useChatPalette } from "./chatPalette";
 export default function ConnectorPicker({ activeConnectors, onToggle }) {
   const [open, setOpen] = useState(false);
   const [connections, setConnections] = useState([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const ref = useRef(null);
   const active = !!activeConnectors && activeConnectors.size > 0;
+  const filteredConnections = connections.filter((connection) => (connection.provider_name || "").toLowerCase().includes(search.toLowerCase()));
   const C = useChatPalette();
 
   const load = async () => {
@@ -59,28 +61,30 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
             style={{ background: C.bg, borderColor: C.border }}
           >
-            <div className="px-2.5 py-2">
+            <div className="hudby-popup-header px-3 py-2.5">
               <p className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>
-                Your connectors
+                Connected services
               </p>
+              <p className="mt-0.5 text-[9.5px]" style={{ color: C.muted }}>Choose which services Hudby can use in this chat</p>
             </div>
+            <div className="hudby-popup-search"><Search size={13} /><input className="hudby-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search connectors…" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={12} /></button>}</div>
 
             <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5 [scrollbar-width:thin]">
               {loading ? (
                 <div className="flex items-center justify-center py-5">
                   <Loader2 size={16} className="animate-spin" style={{ color: C.muted }} />
                 </div>
-              ) : connections.length === 0 ? (
+              ) : filteredConnections.length === 0 ? (
                 <div className="px-2 py-5 text-center">
                   <p className="text-[12px]" style={{ color: C.muted }}>
                     You have no connectors connected.
                   </p>
                 </div>
               ) : (
-                connections.map((c) => {
+                filteredConnections.map((c) => {
                   const on = !!activeConnectors?.has(c.id);
                   let domain = "";
                   try { domain = c.provider_url ? new URL(c.provider_url).hostname : ""; } catch {}

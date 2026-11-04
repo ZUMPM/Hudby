@@ -6,6 +6,12 @@ import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
 
+function formatBytes(bytes = 0) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function CodePanel({ children }) {
   const [copied, setCopied] = useState(false);
   const codeNode = Array.isArray(children) ? children[0] : children;
@@ -43,7 +49,8 @@ function CodePanel({ children }) {
   );
 }
 
-export default function ChatMessage({ role, text, botImage, botName }) {
+export default function ChatMessage({ role, text, attachments = [], botImage, botName, onQuote }) {
+  const [selectedQuote, setSelectedQuote] = useState("");
   const isUser = role === "user";
   return (
     <motion.div
@@ -68,10 +75,20 @@ export default function ChatMessage({ role, text, botImage, botName }) {
         {isUser ? (
           <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
         ) : (
-          <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4">
+          <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
+            onMouseUp={() => { const selection = window.getSelection()?.toString().trim(); setSelectedQuote(selection || ""); }}>
             <ReactMarkdown components={{ pre: ({ children }) => <CodePanel>{children}</CodePanel> }}>{text}</ReactMarkdown>
           </div>
+          {!isUser && selectedQuote && <button type="button" onClick={() => { onQuote?.(selectedQuote); setSelectedQuote(""); window.getSelection()?.removeAllRanges(); }} className="hudby-quote-action"><span>“</span> Quote selected text</button>}
         )}
+        {attachments.length > 0 && <div className={`mt-2 flex flex-wrap gap-2 ${isUser ? "justify-end" : ""}`}>
+          {attachments.map((attachment) => (
+            <a key={attachment.path || attachment.id || attachment.name} href={attachment.preview_url || undefined} target={attachment.preview_url ? "_blank" : undefined} rel="noreferrer" className="hudby-message-attachment">
+              {attachment.type?.startsWith("image/") && attachment.preview_url ? <img src={attachment.preview_url} alt={attachment.name} /> : <span className="hudby-message-attachment-icon"><Code2 size={14} /></span>}
+              <span className="min-w-0"><span className="block truncate">{attachment.name}</span><span className="hudby-muted block text-[9px]">{formatBytes(attachment.size)}</span></span>
+            </a>
+          ))}
+        </div>}
       </div>
     </motion.div>
   );

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
   Plug, Folder, KeyRound, LogOut, LayoutDashboard, CreditCard, UserRound,
-  ChevronRight, ShieldCheck,
+  ChevronRight, ShieldCheck, Search,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
@@ -34,6 +34,7 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
   const [activeSection, setActiveSection] = useState("overview");
+  const [sectionSearch, setSectionSearch] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -50,6 +51,7 @@ export default function Settings() {
   const totalSpent = wallet?.total_spent || 0;
   const totalCredits = wallet?.total_credits || 0;
   const active = SECTIONS.find((section) => section.id === activeSection) || SECTIONS[0];
+  const visibleSections = SECTIONS.filter((section) => `${section.label} ${section.description}`.toLowerCase().includes(sectionSearch.toLowerCase()));
 
   return (
     <div className="hudby-scroll h-full overflow-y-auto">
@@ -64,9 +66,12 @@ export default function Settings() {
               <h1 className="hudby-text-bright text-[27px] font-semibold tracking-tight">{t("settings.title")}</h1>
               <p className="hudby-muted mt-1 text-[13px]">{t("settings.subtitle")}</p>
             </div>
+            <div className="flex items-center gap-2">
+            <div className="settings-search hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2"> <Search size={13} className="hudby-muted" /><input value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} placeholder="Search settings…" className="hudby-search-input w-36 bg-transparent text-[11px] outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)]" /> </div>
             <div className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px]">
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))", boxShadow: "0 0 9px rgb(var(--hudby-success-rgb) / .45)" }} />
-              <span className="hudby-muted">Settings synced to your account</span>
+              <span className="hudby-muted hidden sm:inline">Settings synced to your account</span>
+            </div>
             </div>
           </div>
         </motion.header>
@@ -79,7 +84,7 @@ export default function Settings() {
                 <span>{SECTIONS.length} sections</span>
               </div>
               <div className="settings-tabs hudby-scroll" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
-                {SECTIONS.map((section) => {
+                {visibleSections.map((section) => {
                   const Icon = section.icon;
                   const selected = activeSection === section.id;
                   return (
@@ -100,6 +105,7 @@ export default function Settings() {
                     </button>
                   );
                 })}
+                {visibleSections.length === 0 && <p className="hudby-muted px-3 py-4 text-[10px]">No matching settings sections.</p>}
               </div>
               <div className="settings-nav-footnote">
                 <ShieldCheck size={13} />

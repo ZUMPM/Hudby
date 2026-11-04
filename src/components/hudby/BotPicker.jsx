@@ -77,7 +77,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-full left-0 z-40 mb-2 w-72 overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-72 overflow-hidden rounded-xl border shadow-2xl"
             style={{ background: C.bg, borderColor: C.border }}
           >
             {/* Active bot banner */}
@@ -100,7 +100,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
             )}
 
             {/* Tabs */}
-            <div className="flex gap-1 px-2 pt-2">
+            <div className="hudby-popup-tabs flex gap-1 px-2 pt-2">
               {[
                     { id: "created", label: "Created" },
                     { id: "discover", label: "Discover" },
@@ -127,7 +127,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search bots…"
-                  className="w-full rounded-lg border bg-transparent py-1.5 pl-7 pr-3 text-[12px] outline-none"
+                  className="hudby-search-input w-full rounded-lg border bg-transparent py-1.5 pl-7 pr-3 text-[12px] outline-none"
                   style={{ borderColor: C.border, color: C.text }}
                 />
               </div>

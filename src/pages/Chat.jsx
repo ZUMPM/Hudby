@@ -13,11 +13,35 @@ import SuggestionCards from "@/components/hudby/SuggestionCards";
 import Typewriter from "@/components/hudby/Typewriter";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
+import { supabase } from "@/lib/supabaseClient";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 import { useT } from "@/lib/i18n";
 
 const SYSTEM_PROMPT =
   "You are Hudby, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.";
+
+function persistableMessages(messages = []) {
+  return messages.map((message) => message.attachments ? {
+    ...message,
+    attachments: message.attachments.map(({ preview_url, ...attachment }) => attachment),
+  } : message);
+}
+
+function buildAttachmentContext(messages = []) {
+  let remaining = 60000;
+  const blocks = [];
+  for (const message of messages) {
+    for (const attachment of message.attachments || []) {
+      if (remaining <= 0) break;
+      const content = String(attachment.text_content || "").slice(0, remaining);
+      if (content.trim()) {
+        blocks.push(`--- Attached file: ${attachment.name} ---\n${content}`);
+        remaining -= content.length;
+      }
+    }
+  }
+  return blocks.join("\n\n");
+}
 
 export default function Chat() {
   const [input, setInput] = useState("");
@@ -39,6 +63,9 @@ export default function Chat() {
   const [sourceContext, setSourceContext] = useState("");
   const [sourceSelection, setSourceSelection] = useState({});
   const [sourceSettingsReady, setSourceSettingsReady] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState([]);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [chatDragging, setChatDragging] = useState(false);
   const [language, setLanguage] = useState(getLanguage());
   const t = useT();
   const location = useLocation();
@@ -95,15 +122,59 @@ export default function Chat() {
       .catch(() => setBotContext(null));
   }, [botParam]);
 
+  const hydrateAttachments = async (messages = []) => Promise.all(messages.map(async (message) => {
+    if (!Array.isArray(message.attachments) || !message.attachments.length) return message;
+    const attachments = await Promise.all(message.attachments.map(async (attachment) => {
+      if (!attachment.path) return attachment;
+      try { const { data } = await supabase.storage.from("chat-attachments").createSignedUrl(attachment.path, 3600); return { ...attachment, preview_url: data?.signedUrl || "" }; }
+      catch { return { ...attachment, preview_url: "" }; }
+    }));
+    return { ...message, attachments };
+  }));
+
+  const addAttachments = async (fileList) => {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    setAttachmentUploading(true);
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error("Sign in again before attaching files.");
+      const uploaded = [];
+      for (const file of files) {
+        if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is larger than the 20 MB attachment limit.`);
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "attachment";
+        const path = `${authData.user.id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+        if (uploadError) throw uploadError;
+        const { data: signed } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
+        let textContent = "";
+        if (file.type.startsWith("text/") || /\.(txt|md|markdown|csv|json|ya?ml|xml|html|log|toml)$/i.test(file.name)) {
+          try { textContent = (await file.text()).slice(0, 60000); } catch {}
+        }
+        uploaded.push({ id: path, name: file.name, type: file.type || "application/octet-stream", size: file.size, path, preview_url: signed?.signedUrl || "", text_content: textContent });
+      }
+      setPendingAttachments((current) => [...current, ...uploaded]);
+    } catch (error) {
+      setActiveMessages((current) => [...current, { role: "error", code: "attachment_upload", text: error?.message || "Could not upload attachment.", created_at: new Date().toISOString() }]);
+    } finally { setAttachmentUploading(false); }
+  };
+
+  const removePendingAttachment = async (attachment) => {
+    setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id));
+    if (attachment.path) await supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {});
+  };
+
   const selectConversation = async (conv) => {
     if (activeId === conv.id) return;
+    pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
+    setPendingAttachments([]);
     setActiveId(conv.id);
     setSourceSettingsReady(false);
     setSourceContext(""); setReferenceUrls([]);
     setBusy(false); setStreaming("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
-      setActiveMessages(full.messages || []);
+      setActiveMessages(await hydrateAttachments(full.messages || []));
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
       setSourceSettingsReady(true);
       if (full.bot_id) {
@@ -115,6 +186,11 @@ export default function Chat() {
   };
 
   const deleteConversation = async (conv) => {
+    try {
+      const full = await base44.entities.Conversation.get(conv.id);
+      const paths = (full.messages || []).flatMap((message) => message.attachments || []).map((attachment) => attachment.path).filter(Boolean);
+      if (paths.length) await supabase.storage.from("chat-attachments").remove(paths);
+    } catch {}
     try { await base44.entities.Conversation.delete(conv.id); } catch {}
     if (activeId === conv.id) { setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false); }
     loadConversations();
@@ -139,6 +215,8 @@ export default function Chat() {
   };
 
   const newChat = () => {
+    pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
+    setPendingAttachments([]);
     setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput("");
     setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
     setBotContext(null);
@@ -157,13 +235,17 @@ export default function Chat() {
   const clearBot = () => setBotContext(null);
 
   // base: the history to send from (retry passes the history before the failed message). Error cards are never sent or saved.
-  const send = async (text, base = activeMessages) => {
-    const content = (text ?? input).trim();
-    if (!content || busy) return;
+  const send = async (text, base = activeMessages, suppliedAttachments) => {
+    const attachmentsToSend = suppliedAttachments === undefined ? pendingAttachments : suppliedAttachments;
+    const typedContent = (text ?? input).trim();
+    if ((!typedContent && !attachmentsToSend.length) || busy) return;
+    const content = typedContent || "Please review the attached file(s).";
     if (!wallet || (wallet.balance || 0) <= 0) { setShowCreditsWarning(true); return; }
     setInput(""); setBusy(true); stopRef.current = false;
 
-    const userMsg = { role: "user", text: content, created_at: new Date().toISOString() };
+    const userMsg = { role: "user", text: content, attachments: attachmentsToSend, created_at: new Date().toISOString() };
+    const attachmentContext = buildAttachmentContext([{ attachments: attachmentsToSend }]);
+    setPendingAttachments([]);
     const newMessages = [...base.filter((m) => m.role !== "error"), userMsg];
     setActiveMessages(newMessages);
     setStreaming("");
@@ -173,7 +255,7 @@ export default function Chat() {
       let convId = activeId;
       if (botContext && !convId) {
         const created = await base44.entities.Conversation.create({
-          title, messages: newMessages, preview: content.slice(0, 80),
+          title, messages: persistableMessages(newMessages), preview: content.slice(0, 80),
           message_count: newMessages.length, model: modelId,
           bot_id: botContext.id, bot_name: botContext.name, bot_image: botContext.image,
           source_settings: sourceSelection,
@@ -194,7 +276,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: sourceContext, language };
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -238,9 +320,9 @@ export default function Chat() {
 
       try {
         if (convId) {
-          await base44.entities.Conversation.update(convId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
+          await base44.entities.Conversation.update(convId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
         } else {
-          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
+          const created = await base44.entities.Conversation.create({ title, messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
           setActiveId(created.id);
           setSourceSettingsReady(true);
         }
@@ -257,7 +339,8 @@ export default function Chat() {
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: sourceContext, language };
+      const attachmentContext = buildAttachmentContext(currentMessages);
+      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
@@ -298,10 +381,10 @@ export default function Chat() {
       setStreaming("");
       try {
         if (activeId) {
-          await base44.entities.Conversation.update(activeId, { messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
+          await base44.entities.Conversation.update(activeId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
         } else {
           const title = (currentMessages[0]?.text || "Conversation").slice(0, 40);
-          const created = await base44.entities.Conversation.create({ title, messages: allMessages, preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
+          const created = await base44.entities.Conversation.create({ title, messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
           setActiveId(created.id);
           setSourceSettingsReady(true);
         }
@@ -315,7 +398,7 @@ export default function Chat() {
 
   const retryLast = () => {
     const idx = activeMessages.map((m) => m.role).lastIndexOf("user");
-    if (idx >= 0) send(activeMessages[idx].text, activeMessages.slice(0, idx));
+    if (idx >= 0) send(activeMessages[idx].text, activeMessages.slice(0, idx), activeMessages[idx].attachments || []);
   };
 
   const handleApprove = async () => {
@@ -402,7 +485,12 @@ export default function Chat() {
       </div>
 
       {/* Chat area */}
-      <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
+        onDragEnter={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); setChatDragging(true); } }}
+        onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setChatDragging(false); }}
+        onDrop={(event) => { event.preventDefault(); setChatDragging(false); if (event.dataTransfer?.files?.length) addAttachments(event.dataTransfer.files); }}>
+        {chatDragging && <div className="hudby-drop-overlay pointer-events-none absolute inset-3 z-[80]"><div className="hudby-drop-message">Drop files anywhere in this chat to attach</div></div>}
         <div className="pointer-events-none absolute inset-0 z-0">
           <AmbientLight intensity={busy ? 2 : input.length > 0 ? 1 : 0} />
         </div>
@@ -515,7 +603,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} botImage={botContext?.image} botName={botContext?.name} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} botImage={botContext?.image} botName={botContext?.name} onQuote={(quote) => setInput((current) => `${current}${current ? "\n\n" : ""}> ${quote.replace(/\n/g, "\n> ")}\n\n`)} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -556,6 +644,10 @@ export default function Chat() {
             )}
           </AnimatePresence>
           <ChatComposer
+            attachments={pendingAttachments}
+            attachmentUploading={attachmentUploading}
+            onAddAttachments={addAttachments}
+            onRemoveAttachment={removePendingAttachment}
             value={input}
             onChange={setInput}
             onSubmit={() => send()}

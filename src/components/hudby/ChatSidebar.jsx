@@ -11,6 +11,15 @@ export default function ChatSidebar({
   onTogglePin, onAddToProject, onRemoveFromProject, loading, search, onSearch,
 }) {
   const t = useT();
+  const searchRef = useRef(null);
+
+  useEffect(() => {
+    const handleShortcut = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
   const all = conversations || [];
   const pinned = all.filter((c) => c.pinned);
   const projectChats = all.filter((c) => !c.pinned && c.project_id);
@@ -51,14 +60,16 @@ export default function ChatSidebar({
           <Plus size={15} />
           {t("sidebar.new")}
         </button>
-        <div className="relative flex-[7]">
+        <div className="hudby-search-wrap relative flex-[7]">
           <Search size={13} className="hudby-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
+            ref={searchRef}
             value={search}
             onChange={(e) => onSearch(e.target.value)}
             placeholder={t("sidebar.search")}
-            className="hudby-text hudby-border hudby-surface-2 w-full rounded-xl border py-2 pl-7 pr-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.6)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
+            className="hudby-text hudby-border hudby-surface-2 w-full rounded-xl border py-2 pl-7 pr-12 text-[13px] hudby-search-input placeholder:text-[rgba(var(--hudby-muted-rgb),0.6)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]"
           />
+          <kbd className="hudby-search-shortcut">⌘ K</kbd>
         </div>
       </div>
 
