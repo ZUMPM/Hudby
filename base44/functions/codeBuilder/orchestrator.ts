@@ -20,7 +20,10 @@ const integrationSetupContext = buildProjectIntegrationContext;
 function projectScopedConnectorRefs(project: any, connectorIds?: string[] | null): Record<string, string> {
   const config = project?.integration_config && typeof project.integration_config === 'object' ? project.integration_config : {};
   const refs: Record<string, string> = {};
-  for (const id of Array.isArray(connectorIds) ? connectorIds : []) {
+  const ids = Array.isArray(connectorIds) && connectorIds.length
+    ? connectorIds
+    : (Array.isArray(project?.active_connectors) ? project.active_connectors : []);
+  for (const id of ids) {
     const item = config[id];
     if (item?.provider_id === 'supabase' && item?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(item?.resource_id || ''))) refs[id] = String(item.resource_id);
   }
