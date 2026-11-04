@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 
 const MAX_SOURCE_CHARS = 60000;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const ACCEPT = ".txt,.md,.markdown,.csv,.json,.yaml,.yml,.xml,.html,.log,.toml,text/*,application/json";
+const ACCEPT = "*/*";
 
 const TYPE_META = {
   code: { label: "Code", icon: Code2 },
