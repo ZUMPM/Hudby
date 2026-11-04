@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Trash2, ChevronDown, Link as LinkIcon, Loader2 } from "lucide-react";
+import { Plus, Trash2, ChevronDown, Link as LinkIcon, Loader2, Search } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 
 // Shared management UI for link projects — used in the composer popup and Settings.
@@ -12,6 +12,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
   const [newProject, setNewProject] = useState("");
   const [newUrl, setNewUrl] = useState({});
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
   const cbRef = useRef(onEnabledUrlsChange);
 
   useEffect(() => { cbRef.current = onEnabledUrlsChange; });
@@ -29,7 +30,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
 
   useEffect(() => {
     const urls = [];
-    projects.forEach((p) => (p.links || []).forEach((l) => { if (l.enabled && l.url) urls.push(l.url); }));
+    projects.forEach((p) => { if (p.enabled !== false) (p.links || []).forEach((l) => { if (l.enabled && l.url) urls.push(l.url); }); });
     cbRef.current?.(urls);
   }, [projects]);
 
@@ -38,7 +39,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
     if (!name || saving) return;
     setSaving(true);
     try {
-      const created = await base44.entities.LinkProject.create({ name, links: [] });
+      const created = await base44.entities.LinkProject.create({ name, enabled: true, links: [] });
       setProjects((prev) => [created, ...prev]);
       setNewProject("");
       setExpanded(created.id);
@@ -68,6 +69,8 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
   };
 
+  const toggleProject = async (projectId) => { const proj = projects.find((p) => p.id === projectId); if (!proj) return; const updated = await base44.entities.LinkProject.update(projectId, { enabled: proj.enabled === false }); setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p))); };
+
   const deleteLink = async (projectId, idx) => {
     const proj = projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -83,13 +86,14 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
 
   return (
     <div className="w-full">
+      <div className="mb-2 flex items-center gap-2 rounded-lg border px-2.5" style={{ borderColor: "rgb(var(--hudby-border-rgb) / 0.45)", background: "rgb(var(--hudby-surface-2-rgb))" }}><Search size={13} className="hudby-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search sources…" className="w-full bg-transparent py-2 text-[12px] outline-none hudby-text" /></div>
       {/* Add project input */}
       <div className="flex gap-2 pb-2.5">
         <input
           value={newProject}
           onChange={(e) => setNewProject(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && addProject()}
-          placeholder="New link project…"
+          placeholder="New link collection…"
           className="w-full rounded-lg border px-3 py-2 text-[13px] outline-none transition-colors"
           style={{
             background: "rgb(var(--hudby-surface-2-rgb))",
@@ -118,16 +122,16 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
           >
             <LinkIcon size={20} style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }} />
           </div>
-          <p className="hudby-text text-[13px] font-medium">No link projects yet</p>
+          <p className="hudby-text text-[13px] font-medium">No link sources yet</p>
           <p className="hudby-muted mt-1 max-w-[200px] text-[11.5px] leading-relaxed">
-            Create one to group reference URLs for your AI.
+            Create a collection to group reference URLs for your AI.
           </p>
         </div>
       ) : (
         <div className="hudby-scroll max-h-[280px] overflow-y-auto pr-1">
-          {projects.map((p) => {
+          {projects.filter((p) => (p.name || "").toLowerCase().includes(search.toLowerCase()) || (p.links || []).some((l) => (l.url || "").toLowerCase().includes(search.toLowerCase()))).map((p) => {
             const isOpen = expanded === p.id;
-            const enabledCount = (p.links || []).filter((l) => l.enabled).length;
+            const enabledCount = p.enabled === false ? 0 : (p.links || []).filter((l) => l.enabled).length;
             return (
               <div
                 key={p.id}
@@ -163,7 +167,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                     </span>
                   </button>
                   <button
-                    onClick={() => deleteProject(p.id)}
+                    onClick={() => toggleProject(p.id)} title={p.enabled === false ? "Enable collection" : "Disable collection"}
                     className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[rgba(var(--hudby-danger-rgb),0.1)] hover:text-[rgb(var(--hudby-danger-rgb))]"
                     title="Delete project"
                   >
@@ -187,7 +191,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                           >
                             <LinkIcon size={12} className="shrink-0 hudby-muted" />
                             <span
-                              className={`flex-1 truncate text-[12px] ${l.enabled ? "hudby-text" : "hudby-muted"}`}
+                              className={`flex-1 truncate text-[12px] ${l.enabled && p.enabled !== false ? "hudby-text" : "hudby-muted"}`}
                               title={l.url}
                             >
                               {l.url}
@@ -196,7 +200,7 @@ export default function LinkProjectsManager({ onEnabledUrlsChange }) {
                               onClick={() => toggleLink(p.id, idx)}
                               className="relative h-4 w-7 shrink-0 rounded-full transition-colors"
                               style={{
-                                background: l.enabled
+                                background: l.enabled && p.enabled !== false
                                   ? "rgb(var(--hudby-accent-rgb))"
                                   : "rgba(var(--hudby-surface-3-rgb), 0.8)",
                               }}
