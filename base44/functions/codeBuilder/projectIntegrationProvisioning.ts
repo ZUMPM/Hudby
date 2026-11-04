@@ -18,7 +18,7 @@ function unwrapMcpPayload(raw: any): any {
   if (raw?.isError) {
     throw new Error(
       (Array.isArray(raw.content)
-        ? raw.content.map((item: any) => item?.text || "").join("\\n")
+        ? raw.content.map((item: any) => item?.text || "").join("\n")
         : "") ||
         "Supabase returned an MCP tool error.",
     );
@@ -30,7 +30,7 @@ function unwrapMcpPayload(raw: any): any {
     ? raw.content.map((item: any) => String(item?.text || "")).filter(Boolean)
     : [typeof raw === "string" ? raw : ""];
   for (const text of texts) {
-    const cleaned = text.trim().replace(/^\\uFEFF/, "");
+    const cleaned = text.trim().replace(/^\uFEFF/, "");
     try {
       return JSON.parse(cleaned);
     } catch {}
@@ -101,7 +101,7 @@ function parseCost(
       (value.recurrence === "monthly" || value.recurrence === "hourly"),
   );
   if (!found) return null;
-  const amount = Number(found.amount);
+  const amount = Number(found.amount ?? found.cost);
   if (amount < 0 || !Number.isFinite(amount)) return null;
   return { amount, recurrence: found.recurrence };
 }
@@ -303,9 +303,9 @@ export async function provisionProjectIntegration(
     }
 
     const approved = userResponse === "APPROVE_COST" &&
-      Number(current.pending_cost_amount) === cost.amount &&
-      String(current.pending_cost_recurrence || "") === cost.recurrence &&
-      String(current.pending_cost_org_id || "") === organization.id;
+      Number(current.resource_pending_cost_amount) === cost.amount &&
+      String(current.resource_pending_cost_recurrence || "") === cost.recurrence &&
+      String(current.resource_pending_cost_org_id || "") === organization.id;
     if (cost.amount > 0 && !approved) {
       return {
         status: "needs_confirmation",
