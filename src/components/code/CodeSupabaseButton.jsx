@@ -43,6 +43,7 @@ export default function CodeSupabaseButton({
     config?.resource_status === "needs_confirmation" ||
     result?.status === "needs_input" ||
     result?.status === "needs_confirmation";
+  const needsConfirmation = config?.resource_status === "needs_confirmation" || result?.status === "needs_confirmation";
   const dashboardUrl = ready
     ? `https://supabase.com/dashboard/project/${encodeURIComponent(config.resource_id)}`
     : "https://supabase.com/dashboard";
@@ -222,7 +223,7 @@ export default function CodeSupabaseButton({
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => event.key === "Enter" && setup(input)}
-                placeholder="Enter organization or requested details"
+                placeholder={needsConfirmation ? "Confirm the displayed cost" : "Organization name (only if asked)"}
                 className="hudby-surface-2 hudby-border hudby-text h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-[11.5px] outline-none"
               />
               <button type="button" onClick={() => setup(input)} disabled={working || !input.trim()} className="hudby-glass-btn h-9 px-3 text-[11px] disabled:opacity-40">
