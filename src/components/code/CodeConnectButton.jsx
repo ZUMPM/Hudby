@@ -157,7 +157,7 @@ export default function CodeConnectButton({ providerId, connected, onConnected, 
       <button onClick={handleConnect} disabled={loading} className="hudby-glass-btn group px-3 py-1.5 text-[12px]">
         {loading ? <><Loader2 size={13} className="animate-spin" /> Connecting…</> : <><KeyRound size={12} /> {label || "Connect"}</>}
       </button>
-      {providerId === "supabase" && (
+      {providerId === "supabase" && error?.toLowerCase().includes("client_id") && (
         <div className="space-y-1">
           <p className="text-[10.5px] leading-relaxed" style={{ color: "var(--hudby-text-muted)" }}>
             If Supabase shows “Unrecognized client_id”, the saved OAuth registration may be stale.
