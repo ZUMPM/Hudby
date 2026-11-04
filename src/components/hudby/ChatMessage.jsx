@@ -75,11 +75,13 @@ export default function ChatMessage({ role, text, attachments = [], botImage, bo
         {isUser ? (
           <p className="whitespace-pre-wrap"><ConnectorText text={text} /></p>
         ) : (
+          <>
           <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
             onMouseUp={() => { const selection = window.getSelection()?.toString().trim(); setSelectedQuote(selection || ""); }}>
             <ReactMarkdown components={{ pre: ({ children }) => <CodePanel>{children}</CodePanel> }}>{text}</ReactMarkdown>
           </div>
-          {!isUser && selectedQuote && <button type="button" onClick={() => { onQuote?.(selectedQuote); setSelectedQuote(""); window.getSelection()?.removeAllRanges(); }} className="hudby-quote-action"><span>“</span> Quote selected text</button>}
+          {selectedQuote && <button type="button" onClick={() => { onQuote?.(selectedQuote); setSelectedQuote(""); window.getSelection()?.removeAllRanges(); }} className="hudby-quote-action"><span>“</span> Quote selected text</button>}
+          </>
         )}
         {attachments.length > 0 && <div className={`mt-2 flex flex-wrap gap-2 ${isUser ? "justify-end" : ""}`}>
           {attachments.map((attachment) => (
