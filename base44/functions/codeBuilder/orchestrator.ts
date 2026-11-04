@@ -17,6 +17,18 @@ const ACTIONS = ['create', 'modify', 'delete'];
 
 const integrationSetupContext = buildProjectIntegrationContext;
 
+function projectScopedConnectorRefs(project: any, connectorIds?: string[] | null): Record<string, string> {
+  const config = project?.integration_config && typeof project.integration_config === 'object' ? project.integration_config : {};
+  const refs: Record<string, string> = {};
+  for (const id of Array.isArray(connectorIds) ? connectorIds : []) {
+    const item = config[id];
+    if (item?.provider_id === 'supabase' && item?.resource_status === 'ready' && item?.resource_id) refs[id] = String(item.resource_id);
+  }
+  return refs;
+}
+
+
+
 // Refresh a compact, durable map of the actual app only when the Git branch changes.
 async function refreshProjectIntelligence(base44: any, project: any, userId: string, token: string, branch: string, tree: any[], model?: string) {
   const headSha = await getRepoHeadSha(token, project.repo_full_name, branch);
@@ -106,7 +118,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .map((m: any) => `${m.role}: ${String(m.text || '').slice(0, 1200)}`)
       .join('\n');
     if (opts.activeConnectors?.length) {
-      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [], projectMode: true });
+      const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [], projectMode: true, projectRefs: projectScopedConnectorRefs(planningProject, opts.activeConnectors) });
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join('\n\n');
@@ -196,7 +208,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
 
   let raw; let usage;
   if (activeConnectors?.length) {
-    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
+    const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors) });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
     const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] });
     raw = res.content;
@@ -348,7 +360,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     });
     const generateFile = async (filePrompt: string, maxTokens: number) => {
       if (activeConnectors?.length) {
-        const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request });
+        const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors) });
         const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
