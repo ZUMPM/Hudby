@@ -175,10 +175,11 @@ export default function Code() {
     if (activeProject?.id === proj.id) return;
     runRef.current++;
     setBusy(false); stopRef.current = false;
+    const refreshedConnections = await loadConnections();
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveProject(full);
-      const supabaseId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
+      const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const selectedSupabase = !!(supabaseId && (full.active_connectors || []).includes(supabaseId));
       setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
       setSupabaseRequested(selectedSupabase);
@@ -188,7 +189,7 @@ export default function Code() {
       setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
-      const supabaseId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
+      const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const selectedSupabase = !!(supabaseId && (proj.active_connectors || []).includes(supabaseId));
       setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
       setSupabaseRequested(selectedSupabase);
@@ -455,10 +456,7 @@ export default function Code() {
         const currentConfig = supabaseConnection ? activeProject?.integration_config?.[supabaseConnection.id] : null;
         if (supabaseConnection && currentConfig?.resource_status !== "ready") {
           const setup = await saveBuilderIntegration({ ...supabaseConnection, provider_name: supabaseConnection.name }, { mode: "create" }, activeProject);
-          if (setup?.status !== "ready") {
-            if (setup?.message) addMessage("assistant", setup.message);
-            return;
-          }
+          if (setup?.status !== "ready") return;
         }
       }
 
