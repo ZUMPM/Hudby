@@ -97,7 +97,7 @@ function parseCost(
     payload,
     (value) =>
       value && typeof value === "object" &&
-      Number.isFinite(Number(value.amount)) &&
+      Number.isFinite(Number(value.amount ?? value.cost)) &&
       (value.recurrence === "monthly" || value.recurrence === "hourly"),
   );
   if (!found) return null;
