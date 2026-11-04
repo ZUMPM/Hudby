@@ -2095,14 +2095,14 @@ function toPublicModel(internalId) {
 
 // functions/deepseekChat/entry.ts
 async function fetchUrlText(url) {
-  if (!url.startsWith("https://")) return null;
+  if (!/^https?:\/\//i.test(url)) return null;
   try {
     const res = await safeFetch(url, { signal: AbortSignal.timeout(8e3) });
     if (!res.ok) return null;
     let html = await res.text();
     html = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<nav[\s\S]*?<\/nav>/gi, " ").replace(/<footer[\s\S]*?<\/footer>/gi, " ");
     const text = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
-    return text.slice(0, 3e3);
+    return text.slice(0, 6e3);
   } catch {
     return null;
   }
