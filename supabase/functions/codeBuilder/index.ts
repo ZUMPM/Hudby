@@ -8216,6 +8216,20 @@ var insufficient = (balance = 0) => Response.json({ error: "You need credits to 
 function slug(s) {
   return String(s || "echo-site").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "echo-site";
 }
+function hostingTargetMap(project) {
+  const config2 = project?.integration_config && typeof project.integration_config === "object" ? project.integration_config : {};
+  return config2.__hosting_targets && typeof config2.__hosting_targets === "object" ? config2.__hosting_targets : {};
+}
+function saveHostingTarget(project, provider, target) {
+  const config2 = project?.integration_config && typeof project.integration_config === "object" ? project.integration_config : {};
+  return {
+    ...config2,
+    __hosting_targets: {
+      ...hostingTargetMap(project),
+      [provider]: { ...hostingTargetMap(project)[provider] || {}, ...target }
+    }
+  };
+}
 function cleanPath(p) {
   const s = String(p || "").trim().replace(/\\/g, "/").replace(/^(\.\/|\/)+/, "");
   if (!s || s.includes("..") || s.startsWith(".git/")) return "";
@@ -8414,7 +8428,18 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
           dir: isStatic ? "" : project.output_dir || ""
         });
         if (linked.deploy_hook) await addWebhook(ghToken, repo.full_name, linked.deploy_hook);
-        await updateProject(project.id, { netlify_linked: true });
+        await updateProject(project.id, {
+          netlify_linked: true,
+          integration_config: saveHostingTarget(project, "netlify", {
+            site_id: site.id,
+            site_name: site.name,
+            deployment_url: siteUrl,
+            hosting_connection_id: nfAuth.conn.id,
+            linked: true,
+            deploy_key_id: key.id,
+            deploy_key_public: key.public_key
+          })
+        });
         return Response.json({ site_name: site.name, site_url: siteUrl });
       }
       // Creates a Cloudflare Pages project linked to the GitHub repo via the Cloudflare GitHub app.
@@ -8448,7 +8473,14 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
           site_name: pagesProject.name,
           hosting_connection_id: cfAuth.conn.id,
           deployment_url: subdomain,
-          netlify_linked: true
+          netlify_linked: true,
+          integration_config: saveHostingTarget(project, "cloudflare", {
+            site_id: accountId,
+            site_name: pagesProject.name,
+            hosting_connection_id: cfAuth.conn.id,
+            deployment_url: subdomain,
+            linked: true
+          })
         });
         return Response.json({ site_name: pagesProject.name, site_url: subdomain });
       }
@@ -8483,7 +8515,14 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
             site_name: pagesProject.name,
             hosting_connection_id: cfAuth.conn.id,
             deployment_url: subdomain,
-            netlify_linked: true
+            netlify_linked: true,
+            integration_config: saveHostingTarget(project, "cloudflare", {
+              site_id: accountId,
+              site_name: pagesProject.name,
+              hosting_connection_id: cfAuth.conn.id,
+              deployment_url: subdomain,
+              linked: true
+            })
           });
           return Response.json({ site_name: pagesProject.name, site_url: subdomain });
         }
@@ -8776,7 +8815,13 @@ ${botSuffix}` : ""), { json: true, model: modelKey, base44, userId: user.id });
         if (!token) return fail("Connect GitHub first.", 400, "github_reconnect");
         const summary = String(task?.plan?.summary || task?.request || project.title).slice(0, 100);
         const sha = await emptyCommit(token, project.repo_full_name, project.branch || "main", `Publish: ${summary}`);
-        await updateProject(project.id, { status: "deploying", deploy_status: "building", last_commit_sha: sha, error_message: "" });
+        await updateProject(project.id, {
+          status: "deploying",
+          deploy_status: "building",
+          last_commit_sha: sha,
+          current_task_id: "",
+          error_message: ""
+        });
         if (task) await base44.asServiceRole.entities.CodeTask.update(task.id, { status: "deploying", commit_sha: sha });
         return Response.json({ commit_sha: sha });
       }
@@ -8889,21 +8934,42 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
         const project = await loadProject();
         if (!project) return fail("Project not found", 404);
         if (!["netlify", "cloudflare"].includes(body.provider)) return fail("Invalid hosting provider");
-        if (project.hosting_provider === body.provider && project.netlify_linked) {
+        if (project.hosting_provider === body.provider && project.netlify_linked && project.site_id) {
           return Response.json({ ok: true, unchanged: true });
         }
+        const targets = { ...hostingTargetMap(project) };
+        const currentProvider = project.hosting_provider || "netlify";
+        if (project.site_id && project.site_name) {
+          targets[currentProvider] = {
+            ...targets[currentProvider] || {},
+            site_id: project.site_id,
+            site_name: project.site_name,
+            deployment_url: project.deployment_url || "",
+            hosting_connection_id: project.hosting_connection_id || "",
+            linked: !!project.netlify_linked,
+            deploy_key_id: currentProvider === "netlify" ? project.deploy_key_id || "" : "",
+            deploy_key_public: currentProvider === "netlify" ? project.deploy_key_public || "" : ""
+          };
+        }
+        const next = targets[body.provider] || {};
+        const linked = !!(next.linked && next.site_id && next.site_name);
+        const config2 = project.integration_config && typeof project.integration_config === "object" ? project.integration_config : {};
         await updateProject(project.id, {
+          integration_config: { ...config2, __hosting_targets: targets },
           hosting_provider: body.provider,
-          netlify_linked: false,
-          site_id: "",
-          site_name: "",
-          deployment_url: "",
+          netlify_linked: linked,
+          site_id: linked ? next.site_id : "",
+          site_name: linked ? next.site_name : "",
+          deployment_url: linked ? next.deployment_url || "" : "",
+          hosting_connection_id: linked ? next.hosting_connection_id || "" : "",
+          deploy_key_id: linked && body.provider === "netlify" ? next.deploy_key_id || "" : "",
+          deploy_key_public: linked && body.provider === "netlify" ? next.deploy_key_public || "" : "",
           deploy_id: "",
-          deploy_status: "unknown",
-          status: project.repo_full_name ? "repo_created" : "idle",
+          deploy_status: linked ? "published" : "unknown",
+          status: linked ? "deployed" : project.repo_full_name ? "repo_created" : "idle",
           error_message: ""
         });
-        return Response.json({ ok: true });
+        return Response.json({ ok: true, reused: linked });
       }
       // Lists recent commits for the version-history dropdown.
       case "list_commits": {
