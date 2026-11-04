@@ -53,6 +53,14 @@ function hostingTargetMap(project: any): Record<string, any> {
     : {};
 }
 
+function isHostingTargetLinked(project: any, provider: string): boolean {
+  const target = hostingTargetMap(project)[provider];
+  if (target?.linked && target?.site_id && target?.site_name) return true;
+  // Backwards compatibility for projects created before provider-specific target maps existed.
+  return project?.hosting_provider === provider &&
+    !!project?.netlify_linked && !!project?.site_id && !!project?.site_name;
+}
+
 function saveHostingTarget(project: any, provider: string, target: Record<string, any>) {
   const config = project?.integration_config && typeof project.integration_config === 'object'
     ? project.integration_config
@@ -322,7 +330,10 @@ export default async function(req) {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
-        if (project.netlify_linked && project.site_id) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
+        if (isHostingTargetLinked(project, 'netlify')) {
+          const target = hostingTargetMap(project).netlify || project;
+          return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
+        }
         const nfAuth = await netlifyAuth(base44, user.id);
         if (!nfAuth.token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
         const { token: ghToken } = await githubAuth(base44, user.id);
@@ -373,7 +384,10 @@ export default async function(req) {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
-        if (project.netlify_linked && project.site_id) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
+        if (isHostingTargetLinked(project, 'cloudflare')) {
+            const target = hostingTargetMap(project).cloudflare || project;
+            return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
+          }
         const cfAuth = await cloudflareAuth(base44, user.id);
         if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
         const { token: ghToken } = await githubAuth(base44, user.id);
@@ -890,7 +904,7 @@ export default async function(req) {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
         if (!['netlify', 'cloudflare'].includes(body.provider)) return fail('Invalid hosting provider');
-        if (project.hosting_provider === body.provider && project.netlify_linked && project.site_id) {
+        if (project.hosting_provider === body.provider && isHostingTargetLinked(project, body.provider)) {
           return Response.json({ ok: true, unchanged: true });
         }
 
