@@ -1,7 +1,21 @@
-import { useState } from "react";
-import { Check, Database, ExternalLink, Loader2, RotateCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Database, ExternalLink, Loader2, RotateCw, Settings2 } from "lucide-react";
 import CodeConnectButton from "./CodeConnectButton";
 import Favicon from "@/components/connectors/Favicon";
+
+function isPublishableKey(value) {
+  const key = String(value || "").trim();
+  if (/^sb_publishable_[a-z0-9_-]{12,}$/i.test(key)) return true;
+  const parts = key.split(".");
+  if (parts.length !== 3 || !parts[0].startsWith("eyJ")) return false;
+  try {
+    const encoded = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    return payload?.role === "anon";
+  } catch {
+    return false;
+  }
+}
 
 export default function CodeSupabaseButton({
   project,
@@ -10,12 +24,18 @@ export default function CodeSupabaseButton({
   enabled = false,
   onEnable,
   onSetup,
+  onSaveProduction,
   onConnected,
   disabled = false,
 }) {
   const [working, setWorking] = useState(false);
   const [input, setInput] = useState("");
   const [result, setResult] = useState(null);
+  const [showProduction, setShowProduction] = useState(false);
+  const [productionUrl, setProductionUrl] = useState("");
+  const [productionKey, setProductionKey] = useState("");
+  const [savingProduction, setSavingProduction] = useState(false);
+  const [productionSaved, setProductionSaved] = useState(false);
   const connection = connections.find((item) => item.provider_id === "supabase");
   const config = connection ? integrationConfig?.[connection.id] : null;
   const ready = config?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(config?.resource_id || ""));
@@ -26,6 +46,13 @@ export default function CodeSupabaseButton({
   const dashboardUrl = ready
     ? `https://supabase.com/dashboard/project/${encodeURIComponent(config.resource_id)}`
     : "https://supabase.com/dashboard";
+  const productionConfigured = !!(config?.production_project_url && config?.production_publishable_key);
+
+  useEffect(() => {
+    setProductionUrl(config?.production_project_url || "");
+    setProductionKey(config?.production_publishable_key || "");
+    setProductionSaved(false);
+  }, [config?.production_project_url, config?.production_publishable_key]);
 
   const setup = async (provisionInput = "") => {
     if (!connection || !project?.id || working || disabled) return;
@@ -46,6 +73,26 @@ export default function CodeSupabaseButton({
     }
   };
 
+  const saveProduction = async () => {
+    if (!connection || !project?.id || savingProduction || disabled) return;
+    const url = productionUrl.trim().replace(/\/$/, "");
+    const key = productionKey.trim();
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || !isPublishableKey(key)) return;
+    setSavingProduction(true);
+    try {
+      const ok = await onSaveProduction?.(connection, {
+        production_project_url: url,
+        production_publishable_key: key,
+      }, project);
+      setProductionSaved(!!ok);
+    } finally {
+      setSavingProduction(false);
+    }
+  };
+
+  const productionUrlValid = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(productionUrl.trim().replace(/\/$/, ""));
+  const productionKeyValid = isPublishableKey(productionKey);
+
   if (!connection) {
     return (
       <div className="flex items-center gap-2">
@@ -61,7 +108,7 @@ export default function CodeSupabaseButton({
           type="button"
           onClick={onEnable}
           disabled={disabled}
-          title="Use Supabase as this app's backend"
+          title="Use Supabase MCP to provision a development backend. Configure a separate production project before using real customer data."
           className="hudby-surface-2 hudby-border flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)] disabled:opacity-50"
           style={enabled ? { color: "rgb(var(--hudby-success-rgb))" } : undefined}
         >
@@ -77,12 +124,12 @@ export default function CodeSupabaseButton({
 
   if (ready) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="relative flex items-center gap-1.5">
         <a
           href={dashboardUrl}
           target="_blank"
           rel="noopener noreferrer"
-          title={`Configure ${config.resource_name || "this app"} in Supabase`}
+          title="Open the development Supabase project. Do not use this MCP-connected project for real customer data."
           className="hudby-surface-2 hudby-border flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)]"
           style={{ color: "rgb(var(--hudby-success-rgb))" }}
         >
@@ -91,6 +138,54 @@ export default function CodeSupabaseButton({
           <Check size={12} />
           <ExternalLink size={11} className="hudby-muted" />
         </a>
+        <button
+          type="button"
+          onClick={() => setShowProduction((value) => !value)}
+          disabled={disabled}
+          title="Configure a separate production Supabase project"
+          className={`hudby-surface-2 hudby-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)] ${productionConfigured ? "text-emerald-400" : "hudby-muted"}`}
+        >
+          <Settings2 size={12} />
+          {productionConfigured ? "Production configured" : "Production setup"}
+        </button>
+        {showProduction && (
+          <div className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,390px)] rounded-xl border p-3 shadow-2xl hudby-surface hudby-border" style={{ boxShadow: "0 18px 50px rgba(0,0,0,0.38)" }}>
+            <div className="mb-2">
+              <p className="hudby-text text-[12px] font-semibold">Production Supabase project</p>
+              <p className="hudby-muted mt-1 text-[10.5px] leading-relaxed">Use a separate project created in your Supabase dashboard. The MCP connection remains scoped to the development project and will never access production data.</p>
+            </div>
+            <label className="hudby-muted mb-1 block text-[10px]">Production project URL</label>
+            <input
+              value={productionUrl}
+              onChange={(event) => { setProductionUrl(event.target.value); setProductionSaved(false); }}
+              placeholder="https://your-project-ref.supabase.co"
+              spellCheck={false}
+              className="hudby-surface-2 hudby-border hudby-text mb-2 h-9 w-full rounded-lg border px-2.5 text-[11px] outline-none"
+            />
+            <label className="hudby-muted mb-1 block text-[10px]">Publishable key (never service-role)</label>
+            <input
+              value={productionKey}
+              onChange={(event) => { setProductionKey(event.target.value); setProductionSaved(false); }}
+              placeholder="sb_publishable_…"
+              spellCheck={false}
+              type="password"
+              className="hudby-surface-2 hudby-border hudby-text h-9 w-full rounded-lg border px-2.5 text-[11px] outline-none"
+            />
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="hudby-muted text-[10px]">{productionConfigured ? "A production config is saved." : "Only a public publishable/anon key is accepted."}</p>
+              <button
+                type="button"
+                onClick={saveProduction}
+                disabled={savingProduction || disabled || !productionUrlValid || !productionKeyValid}
+                className="hudby-glass-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-[10.5px] disabled:opacity-40"
+              >
+                {savingProduction ? <Loader2 size={11} className="animate-spin" /> : productionSaved ? <Check size={11} /> : null}
+                {productionSaved ? "Saved" : "Save production"}
+              </button>
+            </div>
+            <p className="hudby-muted mt-2 text-[10px] leading-relaxed">Before sending live traffic, apply the repository's <code>supabase/migrations</code> to this production project in the Supabase dashboard. Rebuild the app after saving so it uses these production credentials.</p>
+          </div>
+        )}
       </div>
     );
   }
