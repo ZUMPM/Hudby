@@ -395,31 +395,33 @@ export default function SourceLibrary({
     const checked = isEnabled(source);
     const meta = TYPE_META[source.source_type]?.label || "Source";
     return (
-      <div key={source.id} className="group flex min-w-0 items-center gap-2.5 border-b px-2.5 py-2.5 transition-colors last:border-b-0 hudby-border hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><Icon size={15} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="hudby-text truncate text-[12px] font-medium" title={source.title}>{source.title || "Untitled source"}</span>
-            <span className="shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] hudby-border hudby-muted">{meta}</span>
+      <div key={source.id} className="border-b px-2.5 py-2.5 last:border-b-0 hudby-border hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
+        <div className="group flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><Icon size={15} /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="hudby-text truncate text-[12px] font-medium" title={source.title}>{source.title || "Untitled source"}</span>
+              <span className="shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] hudby-border hudby-muted">{meta}</span>
+            </div>
+            <div className="hudby-muted mt-0.5 truncate text-[10px]" title={sourceDetail(source)}>{sourceDetail(source)}</div>
           </div>
-          <div className="hudby-muted mt-0.5 truncate text-[10px]" title={sourceDetail(source)}>{sourceDetail(source)}</div>
+          {source.source_type === "link" && source.source_url && <a href={source.source_url} target="_blank" rel="noreferrer" aria-label={"Open " + source.title} className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:hudby-text"><ExternalLink size={13} /></a>}
+          {!source.virtualCode && <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} disabled={!standalone && source.enabled === false} label={(checked ? "Disable " : "Enable ") + source.title} />}
+          {source.virtualCode && !standalone && <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} label={"Use " + source.title} />}
+          {source.virtualCode && standalone && <button type="button" onClick={() => toggle(source, true)} disabled={!!loadingCode || busy} className="hudby-muted flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[10px] hover:hudby-text disabled:opacity-50">{loadingCode === source.project_id ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Save</button>}
+          {!source.virtualCode && <button type="button" onClick={() => remove(source)} aria-label={"Delete " + source.title} title="Delete source" className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md opacity-70 hover:text-[rgb(var(--hudby-danger-rgb))] group-hover:opacity-100"><Trash2 size={13} /></button>}
         </div>
-        {source.source_type === "link" && source.source_url && (
-          <a href={source.source_url} target="_blank" rel="noreferrer" aria-label={"Open " + source.title} className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:hudby-text"><ExternalLink size={13} /></a>
-        )}
-        {!source.virtualCode && (
-          <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} disabled={!standalone && (source.enabled === false)} label={(checked ? "Disable " : "Enable ") + source.title} />
-        )}
-        {source.virtualCode && !standalone && (
-          <Switch checked={checked} onChange={(enabled) => toggle(source, enabled)} label={"Use " + source.title} />
-        )}
-        {source.virtualCode && standalone && (
-          <button type="button" onClick={() => toggle(source, true)} disabled={!!loadingCode || busy} className="hudby-muted flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[10px] hover:hudby-text disabled:opacity-50">
-            {loadingCode === source.project_id ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Save
-          </button>
-        )}
-        {!source.virtualCode && (
-          <button type="button" onClick={() => remove(source)} aria-label={"Delete " + source.title} title="Delete source" className="hudby-muted flex h-7 w-7 shrink-0 items-center justify-center rounded-md opacity-70 transition-colors hover:bg-[rgb(var(--hudby-danger-rgb)/.1)] hover:text-[rgb(var(--hudby-danger-rgb))] group-hover:opacity-100"><Trash2 size={13} /></button>
+        {source.isSaved && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-10">
+            {(source.tags || []).map((tag) => <span key={tag.id || tag.name} className="rounded-md px-1.5 py-0.5 text-[9px] font-medium" style={{ color: tag.color, background: tag.color + "18", border: "1px solid " + tag.color + "35" }}>{tag.name}</span>)}
+            {tagEditorFor === source.id ? (
+              <form className="flex items-center gap-1" onSubmit={(event) => { event.preventDefault(); addTag(source); }}>
+                <input autoFocus value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} maxLength={28} placeholder="Tag name" className="hudby-border hudby-surface hudby-text w-24 rounded-md border px-2 py-1 text-[9.5px] outline-none" />
+                <button type="submit" disabled={!tagDraft.trim()} className="hudby-glass-btn rounded-md px-2 py-1 text-[9px] disabled:opacity-40">Add</button>
+                <button type="button" onClick={() => { setTagEditorFor(null); setTagDraft(""); }} aria-label="Cancel tag" className="hudby-muted p-1"><X size={11} /></button>
+              </form>
+            ) : <button type="button" onClick={() => { setTagEditorFor(source.id); setTagDraft(""); }} className="hudby-muted inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9px] hover:hudby-text"><Tag size={10} /> Add tag</button>}
+          </div>
         )}
       </div>
     );
