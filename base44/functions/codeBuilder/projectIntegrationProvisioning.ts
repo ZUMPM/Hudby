@@ -52,7 +52,9 @@ export async function provisionProjectIntegration(
   } = {},
 ): Promise<any> {
   if (connection?.provider_id !== "supabase") {
-    throw new Error("App Builder supports Supabase as its only backend integration.");
+    throw new Error(
+      "App Builder supports Supabase as its only backend integration.",
+    );
   }
   const mode = options.mode === "existing" ? "existing" : "create";
   const projectName = safeString(project?.title, 120) || "App";
@@ -63,8 +65,14 @@ export async function provisionProjectIntegration(
   const resourceReference = safeString(options.resourceReference, 240);
   const userResponse = safeString(options.userResponse, 1200);
   const current = options.currentConfig || {};
-  const previousResourceCandidate = safeString(current.resource_id || current.resource_reference, 240);
-  const previousResourceId = /^[a-z0-9]{10,40}$/i.test(previousResourceCandidate) ? previousResourceCandidate : "";
+  const previousResourceCandidate = safeString(
+    current.resource_id || current.resource_reference,
+    240,
+  );
+  const previousResourceId =
+    /^[a-z0-9]{10,40}$/i.test(previousResourceCandidate)
+      ? previousResourceCandidate
+      : "";
   const previousResourceName = safeString(current.resource_name, 120);
   const previousResourceUrl = safeString(current.resource_url, 500);
 

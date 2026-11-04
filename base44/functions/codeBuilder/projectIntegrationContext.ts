@@ -8,20 +8,33 @@ function safeText(value: unknown, max = 240): string {
   return String(value ?? "").trim().slice(0, max);
 }
 
-function integrationConfig(project: ProjectIntegrationProject): Record<string, Record<string, unknown>> {
+function integrationConfig(
+  project: ProjectIntegrationProject,
+): Record<string, Record<string, unknown>> {
   const raw = project.integration_config;
   return raw && typeof raw === "object" && !Array.isArray(raw)
     ? raw as Record<string, Record<string, unknown>>
     : {};
 }
 
-function selectedSupabaseIds(project: ProjectIntegrationProject, connectorIds?: string[] | null): string[] {
+function selectedSupabaseIds(
+  project: ProjectIntegrationProject,
+  connectorIds?: string[] | null,
+): string[] {
   const config = integrationConfig(project);
-  const saved = Array.isArray(project.active_connectors) ? project.active_connectors : [];
-  const source = Array.isArray(connectorIds) && connectorIds.length ? connectorIds : saved;
-  return [...new Set(source.filter((id): id is string =>
-    typeof id === "string" && config[id]?.provider_id === "supabase"
-  ))];
+  const saved = Array.isArray(project.active_connectors)
+    ? project.active_connectors
+    : [];
+  const source = Array.isArray(connectorIds) && connectorIds.length
+    ? connectorIds
+    : saved;
+  return [
+    ...new Set(
+      source.filter((id): id is string =>
+        typeof id === "string" && config[id]?.provider_id === "supabase"
+      ),
+    ),
+  ];
 }
 
 function isPublicPublishableKey(value: string): boolean {
@@ -30,7 +43,9 @@ function isPublicPublishableKey(value: string): boolean {
   if (parts.length !== 3 || !parts[0].startsWith("eyJ")) return false;
   try {
     const encoded = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    const payload = JSON.parse(
+      atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
+    );
     return payload?.role === "anon";
   } catch {
     return false;
@@ -49,25 +64,34 @@ export function buildProjectIntegrationContext(
     const item = config[id] || {};
     const status = safeText(item.resource_status, 40);
     const resourceId = safeText(item.resource_id, 80);
-    const resourceName = safeText(item.resource_name || project.title || "App", 120);
+    const resourceName = safeText(
+      item.resource_name || project.title || "App",
+      120,
+    );
     if (status !== "ready" || !/^[a-z0-9]{10,40}$/i.test(resourceId)) {
       return "- Supabase: this app's development project is not ready yet. Do not use account-wide tools or guess a project reference. Ask the user to finish Supabase setup in the App Builder before creating database/auth/storage code.";
     }
 
     const productionUrl = safeText(item.production_project_url, 500);
     const productionKey = safeText(item.production_publishable_key, 500);
-    const validProductionUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(productionUrl);
+    const validProductionUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
+      productionUrl,
+    );
     const validProductionKey = isPublicPublishableKey(productionKey);
     const productionRuntime = validProductionUrl && validProductionKey
-      ? "Production runtime: use the separate user-configured production URL " + productionUrl +
+      ? "Production runtime: use the separate user-configured production URL " +
+        productionUrl +
         " and publishable key " + productionKey +
         " in the visitor-facing browser client. Do not embed the development project's URL/key in the deployed production runtime, and never call MCP tools against this production project. The user must apply the repository's versioned migrations, deploy the repository's Supabase Edge Functions, and verify the production Data API exposes the required schema with least-privilege grants before live traffic."
       : "No production project is configured yet. Use the MCP-connected development project for preview/testing only; do not handle real customer data.";
 
     return [
-      "- Supabase: use the verified development/testing project " + resourceName + " (project_ref: " + resourceId + ").",
+      "- Supabase: use the verified development/testing project " +
+      resourceName + " (project_ref: " + resourceId + ").",
       "This MCP-connected project is strictly for development/testing; never query or write real customer/production data, and never call it production-ready.",
-      "Use only the project-scoped MCP endpoint https://mcp.supabase.com/mcp?project_ref=" + resourceId + "&features=docs,database,debugging,development,functions,storage. Do not use account-wide tools for app implementation.",
+      "Use only the project-scoped MCP endpoint https://mcp.supabase.com/mcp?project_ref=" +
+      resourceId +
+      "&features=docs,database,debugging,development,functions,storage. Do not use account-wide tools for app implementation.",
       "Use Supabase publishable keys (sb_publishable_) or legacy anon keys only in browser code; never use service_role or sb_secret keys. For Storage, create explicit storage.objects RLS policies per bucket and operation; uploads/upserts need matching INSERT, SELECT and UPDATE privileges/policies. Pin @supabase/supabase-js v2 and commit the package lockfile.",
       "Before implementing Supabase-specific features, use the official Supabase search_docs/documentation reader for the relevant current Auth, Postgres/RLS, Storage, migrations, Edge Functions, and secrets guidance. During build-time, call get_project_url and get_publishable_keys for this exact development project. Use @supabase/supabase-js v2 for client-side Auth, Data API, Storage and Realtime.",
       "Keep the visitor-facing app client-side by default; use Supabase Edge Functions only for operations requiring server-side secrets or elevated privileges. Edge Functions must validate the caller JWT/user authorization for user-scoped operations, apply input validation and rate limits, use CORS deliberately, and never trust client-supplied user IDs as authorization. Read secrets only from Deno.env on the server.",
@@ -92,7 +116,11 @@ export function validateProjectIntegrationFiles(
     /^[a-z0-9]{10,40}$/i.test(String(config[id]?.resource_id || ""))
   );
   if (!hasReadySupabase) {
-    return { valid: true, message: "No ready Supabase development project to validate.", invalidPaths: [] };
+    return {
+      valid: true,
+      message: "No ready Supabase development project to validate.",
+      invalidPaths: [],
+    };
   }
 
   const invalidPaths: string[] = [];
@@ -106,11 +134,18 @@ export function validateProjectIntegrationFiles(
     /service_role\s*[:=]\s*["'][^"']{16,}["']/i,
   ];
   const containsServiceRoleJwt = (source: string) => {
-    const tokens = source.match(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g) || [];
+    const tokens = source.match(
+      /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+    ) || [];
     return tokens.some((token) => {
       try {
-        const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+        const encoded = token.split(".")[1].replace(/-/g, "+").replace(
+          /_/g,
+          "/",
+        );
+        const payload = JSON.parse(
+          atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
+        );
         return payload?.role === "service_role";
       } catch {
         return false;
@@ -120,14 +155,24 @@ export function validateProjectIntegrationFiles(
   for (const file of files || []) {
     if (!frontendPath.test(file.path) || !sourceFile.test(file.path)) continue;
     const source = String(file.content || "");
-    if (secretPatterns.some((pattern) => pattern.test(source)) || containsServiceRoleJwt(source)) invalidPaths.push(file.path);
+    if (
+      secretPatterns.some((pattern) => pattern.test(source)) ||
+      containsServiceRoleJwt(source)
+    ) invalidPaths.push(file.path);
   }
   if (!invalidPaths.length) {
-    return { valid: true, message: "Generated browser files contain no Supabase secret credentials.", invalidPaths: [] };
+    return {
+      valid: true,
+      message:
+        "Generated browser files contain no Supabase secret credentials.",
+      invalidPaths: [],
+    };
   }
   return {
     valid: false,
-    message: "Browser code must never contain Supabase secret/service-role credentials, personal access tokens, or database connection strings. Move privileged work into a Supabase Edge Function and read secrets from server-side environment variables. Offending files: " + invalidPaths.join(", "),
+    message:
+      "Browser code must never contain Supabase secret/service-role credentials, personal access tokens, or database connection strings. Move privileged work into a Supabase Edge Function and read secrets from server-side environment variables. Offending files: " +
+      invalidPaths.join(", "),
     invalidPaths,
   };
 }
