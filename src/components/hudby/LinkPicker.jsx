@@ -47,7 +47,7 @@ export default function LinkPicker({
       {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
       <motion.div initial={false} animate={{ opacity: open ? 1 : 0, y: open ? 0 : 7, scale: open ? 1 : 0.985 }}
         transition={{ duration: 0.14 }} aria-hidden={!open}
-        className="hudby-popover-panel absolute bottom-full left-0 z-50 mb-2 w-[min(390px,calc(100vw-28px))] overflow-hidden rounded-xl border hudby-border hudby-surface shadow-2xl"
+        className="hudby-popover-panel absolute bottom-full left-0 z-50 mb-2 w-[min(390px,calc(100vw-28px))] max-h-[min(82vh,680px)] overflow-hidden rounded-xl border hudby-border hudby-surface shadow-2xl"
         style={{ background: C.bg, visibility: open ? "visible" : "hidden", pointerEvents: open ? "auto" : "none" }}>
         <SourceLibrary compact selection={selection} onSelectionChange={onSelectionChange}
           onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange}
