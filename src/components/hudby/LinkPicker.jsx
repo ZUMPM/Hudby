@@ -24,7 +24,7 @@ export default function LinkPicker({ onEnabledUrlsChange }) {
       <motion.button
         whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
         onClick={() => setOpen((o) => !o)}
-        title="Links" aria-label="Links"
+        title="Sources" aria-label="Sources"
         className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
         style={{
           color: active ? C.sparkle : C.icon,
@@ -56,8 +56,8 @@ export default function LinkPicker({ onEnabledUrlsChange }) {
                   <LinkIcon size={14} style={{ color: C.sparkle }} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[12px] font-semibold hudby-text-bright">Link projects</p>
-                  <p className="text-[10.5px] hudby-muted">Toggle links to feed as reference context</p>
+                  <p className="text-[12px] font-semibold hudby-text-bright">Sources</p>
+                  <p className="text-[10.5px] hudby-muted">Choose context for your AI</p>
                 </div>
               </div>
             </div>
