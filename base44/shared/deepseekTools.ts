@@ -140,22 +140,46 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
   for (let i = 0; i < connections.length; i++) {
     const conn = connections[i];
     let connTools = Array.isArray(conn.tools) ? conn.tools : [];
-    const projectRef = conn.provider_id === 'supabase' ? String(options.projectRefs?.[conn.id] || '').trim() : '';
+    const isSupabase = conn.provider_id === 'supabase';
+    const accountServerUrl = 'https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cstorage';
+    const defaultServerUrl = isSupabase ? accountServerUrl : conn.provider_url;
+    const projectRef = isSupabase ? String(options.projectRefs?.[conn.id] || '').trim() : '';
     const scopedServerUrl = projectRef
       ? `https://mcp.supabase.com/mcp?project_ref=${encodeURIComponent(projectRef)}&features=docs%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cstorage`
-      : conn.provider_url;
+      : defaultServerUrl;
+    let effectiveServerUrl = scopedServerUrl;
     if (projectRef) {
       // Never fall back to account-wide cached tools when this app has a Supabase project.
       const authHeader = await connectionAuthHeader(base44, conn.id);
       if (!authHeader) throw new Error('Supabase needs to be reconnected before this app can access its project-scoped tools.');
       connTools = await mcpListTools(scopedServerUrl, '', authHeader, 20);
       if (!connTools.length) throw new Error('Supabase returned no tools for this app-specific project.');
+    } else if (isSupabase && conn.provider_url !== accountServerUrl) {
+      // Migrate older Supabase OAuth connections off the obsolete feature list (which
+      // omitted Storage). Persist the canonical URL only after discovery succeeds.
+      try {
+        const authHeader = await connectionAuthHeader(base44, conn.id);
+        const discovered = await mcpListTools(accountServerUrl, '', authHeader || undefined, 20);
+        if (!discovered.length) throw new Error('No tools returned');
+        connTools = discovered;
+        await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, {
+          provider_url: accountServerUrl,
+          tools: discovered,
+          last_tested_at: new Date().toISOString(),
+          last_test_result: 'success',
+          status: 'connected',
+          error_message: '',
+        });
+      } catch (e: any) {
+        effectiveServerUrl = conn.provider_url;
+        console.warn(`[deepseekTools] Supabase feature refresh failed for ${conn.provider_name}; using the previous connection URL and ${connTools.length} cached tools:`, e?.message || e);
+      }
     } else if (shouldRefreshConnectorTools(connTools, conn.last_tested_at)) {
       // MCP tool catalogs evolve. Refresh cached schemas periodically so newly added
       // provider capabilities (and changed input schemas) reach App Builder projects.
       try {
         const authHeader = await connectionAuthHeader(base44, conn.id);
-        const discovered = await mcpListTools(conn.provider_url, '', authHeader || undefined, 20);
+        const discovered = await mcpListTools(defaultServerUrl, '', authHeader || undefined, 20);
         if (!discovered.length) throw new Error('No tools returned');
         connTools = discovered;
         await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, { tools: discovered, last_tested_at: new Date().toISOString(), last_test_result: 'success', status: 'connected', error_message: '' });
@@ -189,7 +213,7 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     toolMap[name] = {
       connection_id: connectionId,
       tool_name: toolName,
-      server_url: scopedServerUrl,
+      server_url: effectiveServerUrl,
       permission_mode: override === 'allow' || (options.allowSelectedIds?.includes(connectionId) && isProjectAutoApprovedTool(tool)) ? 'approve_all' : conn.permission_mode,
       provider_name: conn.provider_name,
       favicon_url: conn.favicon_url,
