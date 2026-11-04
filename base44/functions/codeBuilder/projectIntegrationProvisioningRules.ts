@@ -1,5 +1,5 @@
 const SAFE_CONTAINER_CREATE = /^create_project$/i;
-const SAFE_READ = /^(?:list_organizations|list_projects|list_regions|get_project|get_project_url|get_publishable_keys|get_cost)$/i;
+const SAFE_READ = /^(?:list_organizations|list_projects|list_regions|get_project|get_project_url|get_publishable_keys|get_cost|get_project_cost|get_project_cost_estimate|get_organization|get_region)$/i;
 const SENSITIVE_TOOL_NAME = /(?:secret|token|api[_-]?key|password|credential|connection[_-]?string)/i;
 
 export function normalizeProvisionToolName(name: string): string {
