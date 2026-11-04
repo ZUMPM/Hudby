@@ -7,7 +7,7 @@ import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
-import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
+import { deepSeekWithTools, parseJsonContent, buildConnectorContext, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
@@ -204,7 +204,7 @@ export default async function(req) {
           .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant'))
           .slice(-12)
           .map((item: any) => `${item.role}: ${String(item.text || '').slice(0, 1400)}`)
-          .join('\\n');
+          .join('\n');
         let repositoryContext = '';
         if (project?.repo_full_name) {
           try {
@@ -213,7 +213,7 @@ export default async function(req) {
               const tree = await getFileTree(token, project.repo_full_name, project.branch || 'main');
               const paths = selectArchitectureFiles(tree, 12);
               const files = await readFiles(token, project.repo_full_name, project.branch || 'main', paths);
-              repositoryContext = files.map((file) => `--- ${file.path} ---\\n${file.content.slice(0, 5000)}`).join('\\n\\n').slice(0, 30000);
+              repositoryContext = files.map((file) => `--- ${file.path} ---\n${file.content.slice(0, 5000)}`).join('\n\n').slice(0, 30000);
             }
           } catch (error: any) {
             repositoryContext = 'The repository could not be inspected during this turn: ' + String(error?.message || error).slice(0, 400);
@@ -226,7 +226,7 @@ export default async function(req) {
           'Architecture summary: ' + String(project.architecture?.summary || '').slice(0, 3000),
           'Saved project plan: ' + JSON.stringify(project.plan || {}).slice(0, 5000),
           'Supabase integration: ' + JSON.stringify(Object.values(project.integration_config || {}).filter((item: any) => item?.provider_id === 'supabase').map((item: any) => ({ resource_status: item.resource_status, resource_name: item.resource_name, resource_id: item.resource_id })).slice(0, 2)),
-        ].join('\\n') : 'No project has been created yet.';
+        ].join('\n') : 'No project has been created yet.';
         const prompt = [
           'You are Hudby App Builder in PLAN mode.',
           'Help the user reason about product requirements, architecture, UX, implementation order, trade-offs and risks.',
@@ -245,8 +245,8 @@ export default async function(req) {
           '',
           'LATEST USER MESSAGE:',
           message,
-          botSuffix ? '\\n\\n' + botSuffix : '',
-        ].join('\\n');
+          botSuffix ? '\n\n' + botSuffix : '',
+        ].join('\n');
         const result = await callDeepSeek(prompt, { model: modelKey, maxTokens: 6000, base44, userId: user.id });
         try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: 'App Builder plan chat — ' + message.slice(0, 60) }); }
         catch (e: any) { console.warn('[codeBuilder] plan chat charge failed:', e?.message || e); }
@@ -272,7 +272,7 @@ export default async function(req) {
         if (activeIds?.length) {
           const { context, documentation } = await buildConnectorContext(base44, user.id, activeIds, { includeDocumentation: true, request: body.prompt, allowSelectedIds: Array.isArray(body.active_connectors) ? body.active_connectors : [], projectMode: true });
           connectorDocumentation = documentation || '';
-          const r = await callDeepSeek(planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\\n\\n')) + (botSuffix ? `\\n\\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
+          const r = await callDeepSeek(planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\\n\\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
           plan = r.result;
           usage = r.usage;
         } else {
