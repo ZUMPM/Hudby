@@ -13,13 +13,6 @@ export default function ChatSidebar({
   const t = useT();
   const searchRef = useRef(null);
 
-  useEffect(() => {
-    const handleShortcut = (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
-    };
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
   const all = conversations || [];
   const pinned = all.filter((c) => c.pinned);
   const projectChats = all.filter((c) => !c.pinned && c.project_id);
