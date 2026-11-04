@@ -22,7 +22,7 @@ function projectScopedConnectorRefs(project: any, connectorIds?: string[] | null
   const refs: Record<string, string> = {};
   for (const id of Array.isArray(connectorIds) ? connectorIds : []) {
     const item = config[id];
-    if (item?.provider_id === 'supabase' && item?.resource_status === 'ready' && item?.resource_id) refs[id] = String(item.resource_id);
+    if (item?.provider_id === 'supabase' && item?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(item?.resource_id || ''))) refs[id] = String(item.resource_id);
   }
   return refs;
 }
