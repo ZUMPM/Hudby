@@ -15,7 +15,7 @@ import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shar
 // (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
 // redirects manually and re-validates each hop.
 async function fetchUrlText(url) {
-  if (!url.startsWith('https://')) return null;
+  if (!/^https?:\/\//i.test(url)) return null;
   try {
     const res = await safeFetch(url, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) return null;
@@ -33,7 +33,7 @@ async function fetchUrlText(url) {
       .replace(/&gt;/g, ">")
       .replace(/\s+/g, " ")
       .trim();
-    return text.slice(0, 3000);
+    return text.slice(0, 6000);
   } catch { return null; }
 }
 
@@ -116,7 +116,7 @@ export default async function(req) {
     // When the user enables link projects in chat, these are their PRIMARY sources.
     // The AI must read them first, answer from them, search them for relevant info,
     // and cite details from them — exactly like a connector or bot context works.
-    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 5) : [];
+    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 10) : [];
     if (refUrls.length) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
       const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
