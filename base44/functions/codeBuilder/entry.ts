@@ -267,33 +267,32 @@ export default async function(req) {
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
-        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
-        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
-        let plan; let usage;
-        let connectorDocumentation = '';
-        if (activeIds?.length) {
-          const context = activeIds.length
-          ? 'Supabase is selected for this app. Its project will be provisioned after the initial plan; do not use account-wide MCP tools during planning.'
+        const activeIds = supabaseId && requestedIds.includes(supabaseId) ? [supabaseId] : [];
+        const connectorDocumentation = activeIds.length
+          ? 'Supabase is selected for this app. Its isolated development project will be provisioned after the initial plan; do not use account-wide MCP tools during planning.'
           : '';
-        const documentation = '';
-          connectorDocumentation = documentation || '';
-          const r = await callDeepSeek(planPrompt(body.prompt, [context, documentation].filter(Boolean).join('\n\n')) + (botSuffix ? `\\n\\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
-          plan = r.result;
-          usage = r.usage;
-        } else {
-          const r = await callDeepSeek(planPrompt(body.prompt) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, base44, userId: user.id });
-          plan = r.result;
-          usage = r.usage;
+        const suffix = botSuffix ? '\n\n' + botSuffix : '';
+        const result = await callDeepSeek(
+          planPrompt(body.prompt, connectorDocumentation) + suffix,
+          { json: true, model: modelKey, base44, userId: user.id },
+        );
+        let plan = result.result;
+        const usage = result.usage;
+        try {
+          await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', {
+            description: 'Code plan — ' + String(body.prompt).slice(0, 60),
+          });
+        } catch (error: any) {
+          console.warn('[codeBuilder] charge failed:', error?.message || error);
         }
-        try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code plan — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
-        if (plan.is_build_request) {
+        if (plan?.is_build_request) {
           plan.files = (plan.files || [])
-            .map((f: any) => ({ path: cleanPath(f?.path), purpose: String(f?.purpose || '') }))
-            .filter((f: any) => f.path)
+            .map((file: any) => ({ path: cleanPath(file?.path), purpose: String(file?.purpose || '') }))
+            .filter((file: any) => file.path)
             .slice(0, 10);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
-        plan.active_connectors = activeIds || [];
+        plan.active_connectors = activeIds;
         return Response.json({ plan, connector_documentation: connectorDocumentation });
       }
 
