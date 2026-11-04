@@ -435,7 +435,10 @@ export default async function(req) {
           if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
           const { token: ghToken } = await githubAuth(base44, user.id);
           if (!ghToken) return fail('Connect GitHub first.', 400, 'github_reconnect');
-          if (project.netlify_linked && project.site_id) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
+          if (isHostingTargetLinked(project, 'cloudflare')) {
+            const target = hostingTargetMap(project).cloudflare || project;
+            return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
+          }
           if (!project.repo_full_name) return fail('The GitHub repository has not been created yet.');
 
           const accountId = await getAccountId(cfAuth.conn.provider_url, cfAuth.token);
@@ -470,7 +473,10 @@ export default async function(req) {
           }
 
           // Netlify (default)
-        if (project.netlify_linked && project.site_id) return Response.json({ site_name: project.site_name, site_url: project.deployment_url });
+        if (isHostingTargetLinked(project, 'netlify')) {
+          const target = hostingTargetMap(project).netlify || project;
+          return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
+        }
         const nfAuth = await netlifyAuth(base44, user.id);
         if (!nfAuth.token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
         const { token: ghToken } = await githubAuth(base44, user.id);
