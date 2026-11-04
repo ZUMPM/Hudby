@@ -266,7 +266,9 @@ export default async function(req) {
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
-        const activeIds = supabaseId && Array.isArray(body.active_connectors) && body.active_connectors.includes(supabaseId) ? [supabaseId] : [];
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         let plan; let usage;
         let connectorDocumentation = '';
         if (activeIds?.length) {
@@ -715,7 +717,9 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
-        const activeIds = supabaseId && Array.isArray(body.active_connectors) && body.active_connectors.includes(supabaseId) ? [supabaseId] : [];
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
@@ -740,7 +744,9 @@ export default async function(req) {
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
-        const activeIds = supabaseId && Array.isArray(body.active_connectors) && body.active_connectors.includes(supabaseId) ? [supabaseId] : [];
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const activeIds = supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
         if (result.usage && hasTokens(result.usage)) {
