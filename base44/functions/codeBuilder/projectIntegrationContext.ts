@@ -61,7 +61,7 @@ export function buildProjectIntegrationContext(
     const productionRuntime = validProductionUrl && validProductionKey
       ? "Production runtime: use the separate user-configured production URL " + productionUrl +
         " and publishable key " + productionKey +
-        " in the visitor-facing browser client. Do not embed the development project's URL/key in the deployed production runtime, and never call MCP tools against this production project. The user must apply the repository's versioned migrations and deploy the repository's Supabase Edge Functions to production before live traffic."
+        " in the visitor-facing browser client. Do not embed the development project's URL/key in the deployed production runtime, and never call MCP tools against this production project. The user must apply the repository's versioned migrations, deploy the repository's Supabase Edge Functions, and verify the production Data API exposes the required schema with least-privilege grants before live traffic."
       : "No production project is configured yet. Use the MCP-connected development project for preview/testing only; do not handle real customer data.";
 
     return [
