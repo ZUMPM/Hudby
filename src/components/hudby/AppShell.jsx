@@ -17,6 +17,8 @@ import {
   X,
   Users,
   Gift,
+  Search,
+  ArrowRight,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
