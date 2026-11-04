@@ -2,6 +2,7 @@ import {
   buildConnectorContext,
   deepSeekWithTools,
   parseJsonContent,
+  callConnectorToolRaw,
 } from "../../shared/deepseekTools.ts";
 
 import { isProvisioningToolAllowed } from "./projectIntegrationProvisioningRules.ts";
@@ -9,6 +10,81 @@ export {
   isProvisioningToolAllowed,
   normalizeProvisionToolName,
 } from "./projectIntegrationProvisioningRules.ts";
+
+function unwrapMcpPayload(raw: any): any {
+  if (raw?.isError) throw new Error(
+    (Array.isArray(raw.content) ? raw.content.map((item: any) => item?.text || "").join("\\n") : "") ||
+      "Supabase returned an MCP tool error.",
+  );
+  if (raw?.structuredContent && typeof raw.structuredContent === "object") {
+    return raw.structuredContent;
+  }
+  const texts = Array.isArray(raw?.content)
+    ? raw.content.map((item: any) => String(item?.text || "")).filter(Boolean)
+    : [typeof raw === "string" ? raw : ""];
+  for (const text of texts) {
+    const cleaned = text.trim().replace(/^\\uFEFF/, "");
+    try { return JSON.parse(cleaned); } catch {}
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first >= 0 && last > first) {
+      try { return JSON.parse(cleaned.slice(first, last + 1)); } catch {}
+    }
+  }
+  return raw;
+}
+
+function findNestedValue(value: any, predicate: (item: any) => boolean, depth = 0): any {
+  if (depth > 6 || value == null) return null;
+  if (predicate(value)) return value;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findNestedValue(item, predicate, depth + 1);
+      if (found) return found;
+    }
+  } else if (typeof value === "object") {
+    for (const item of Object.values(value)) {
+      const found = findNestedValue(item, predicate, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function parseOrganizations(payload: any): any[] {
+  const found = findNestedValue(payload, (value) =>
+    Array.isArray(value) && value.some((item) =>
+      item && typeof item === "object" &&
+      (typeof item.organization_id === "string" || typeof item.id === "string") &&
+      (typeof item.name === "string" || typeof item.organization_name === "string")
+    )
+  );
+  return (Array.isArray(found) ? found : [])
+    .map((item: any) => ({
+      id: safeString(item.organization_id || item.id, 120),
+      name: safeString(item.name || item.organization_name || "Supabase organization", 120),
+    }))
+    .filter((item: any) => item.id);
+}
+
+function parseCost(payload: any): { amount: number; recurrence: "monthly" | "hourly" } | null {
+  const found = findNestedValue(payload, (value) =>
+    value && typeof value === "object" && Number.isFinite(Number(value.amount)) &&
+    (value.recurrence === "monthly" || value.recurrence === "hourly")
+  );
+  if (!found) return null;
+  const amount = Number(found.amount);
+  if (amount < 0 || !Number.isFinite(amount)) return null;
+  return { amount, recurrence: found.recurrence };
+}
+
+function parseConfirmationId(payload: any): string {
+  const found = findNestedValue(payload, (value) =>
+    value && typeof value === "object" &&
+    (typeof value.confirm_cost_id === "string" || typeof value.confirmation_id === "string")
+  );
+  return safeString(found?.confirm_cost_id || found?.confirmation_id, 500);
+}
 
 function safeString(value: unknown, max = 1200): string {
   return String(value ?? "").trim().slice(0, max);
