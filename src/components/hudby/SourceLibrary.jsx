@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink, Check } from "lucide-react";
+import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -189,6 +189,21 @@ export default function SourceLibrary({
     }
   };
 
+  useEffect(() => {
+    if (standalone) return;
+    const pending = items.filter((source) => source.virtualCode && isEnabled(source) && !codeContent[source.project_id]?.content);
+    if (!pending.length) return;
+    let cancelled = false;
+    (async () => {
+      for (const source of pending) {
+        if (cancelled) break;
+        try { await loadCode(source); }
+        catch (loadError) { if (!cancelled) setError(loadError?.message || "Could not read this Code source."); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [standalone, items, isEnabled, codeContent, loadCode]);
+
   const toggle = async (source, enabled) => {
     setError("");
     if (!standalone) {
@@ -221,7 +236,7 @@ export default function SourceLibrary({
     if (source.legacy_project_id) {
       const project = await base44.entities.LinkProject.get(source.legacy_project_id);
       const links = (project.links || []).map((link) => link.url === source.source_url ? { ...link, enabled } : link);
-      await base44.entities.LinkProject.update(source.legacy_project_id, { links });
+      await base44.entities.LinkProject.update(source.legacy_project_id, { links, enabled: true });
       setLegacyLinks((current) => current.map((item) => item.id === source.id ? { ...item, enabled } : item));
       return;
     }
