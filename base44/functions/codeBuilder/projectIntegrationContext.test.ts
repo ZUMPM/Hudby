@@ -24,7 +24,7 @@ Deno.test("Supabase context is project-scoped and retrieves only public browser 
     "get_project_url",
     "get_publishable_keys",
     "sb_publishable_",
-    "Row Level Security",
+    "RLS",
     "service-role",
     "development/testing",
     "features=docs,database,debugging,development,functions,storage",
