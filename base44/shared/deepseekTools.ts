@@ -118,7 +118,7 @@ export async function runConnectorTool(base44: any, info: any, rawArgs: string):
 // ─── Build DeepSeek tool definitions from the user's active connections ───
 // activeIds null = every connected connector; otherwise only the listed ids.
 
-export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string; allowSelectedIds?: string[]; projectMode?: boolean; projectRefs?: Record<string, string> } = {}) {
+export async function buildConnectorContext(base44: any, userId: string, activeIds: string[] | null, options: { includeDocumentation?: boolean; request?: string; allowSelectedIds?: string[]; projectMode?: boolean; projectRefs?: Record<string, string>; requireProjectScope?: boolean } = {}) {
   const connPage = await base44.asServiceRole.entities.ConnectorConnection.filter(
     { user_id: userId, status: 'connected' },
     { limit: 50 }
@@ -144,6 +144,9 @@ export async function buildConnectorContext(base44: any, userId: string, activeI
     const accountServerUrl = 'https://mcp.supabase.com/mcp?features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cstorage';
     const defaultServerUrl = isSupabase ? accountServerUrl : conn.provider_url;
     const projectRef = isSupabase ? String(options.projectRefs?.[conn.id] || '').trim() : '';
+    if (isSupabase && options.requireProjectScope && !/^[a-z0-9]{10,40}$/i.test(projectRef)) {
+      throw new Error("This app's Supabase development project is not ready or its project reference is invalid. Finish Supabase setup before using database, storage, or function tools.");
+    }
     const scopedServerUrl = projectRef
       ? `https://mcp.supabase.com/mcp?project_ref=${encodeURIComponent(projectRef)}&features=docs%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cstorage`
       : defaultServerUrl;
