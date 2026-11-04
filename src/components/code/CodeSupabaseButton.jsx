@@ -51,7 +51,7 @@ export default function CodeSupabaseButton({
   useEffect(() => {
     setProductionUrl(config?.production_project_url || "");
     setProductionKey(config?.production_publishable_key || "");
-    setProductionSaved(false);
+    setProductionSaved(!!(config?.production_project_url && config?.production_publishable_key));
   }, [config?.production_project_url, config?.production_publishable_key]);
 
   const setup = async (provisionInput = "") => {
