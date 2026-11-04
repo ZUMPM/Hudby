@@ -946,7 +946,13 @@ export default async function(req) {
         const { token } = await githubAuth(base44, user.id);
         if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
         const sha = await revertToCommit(token, project.repo_full_name, project.branch || 'main', body.commit_sha, body.message);
-        await updateProject(project.id, { status: 'deploying', deploy_status: 'building', last_commit_sha: sha, error_message: '' });
+        await updateProject(project.id, {
+          status: 'deploying',
+          deploy_status: 'building',
+          last_commit_sha: sha,
+          current_task_id: '',
+          error_message: '',
+        });
         return Response.json({ commit_sha: sha });
       }
 
