@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
   Plug, Folder, KeyRound, LogOut, LayoutDashboard, CreditCard, UserRound,
-  ChevronRight, ShieldCheck, Search,
+  ChevronRight, ShieldCheck, Search, X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
@@ -35,6 +35,19 @@ export default function Settings() {
   const [wallet, setWallet] = useState(null);
   const [activeSection, setActiveSection] = useState("overview");
   const [sectionSearch, setSectionSearch] = useState("");
+  const sectionSearchRef = useRef(null);
+
+  useEffect(() => {
+    const handleShortcut = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        sectionSearchRef.current?.focus();
+        sectionSearchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -67,7 +80,7 @@ export default function Settings() {
               <p className="hudby-muted mt-1 text-[13px]">{t("settings.subtitle")}</p>
             </div>
             <div className="flex items-center gap-2">
-            <div className="settings-search hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2"> <Search size={13} className="hudby-muted" /><input value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} placeholder="Search settings…" className="hudby-search-input w-36 bg-transparent text-[11px] outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)]" /> </div>
+            <div className="settings-search hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2" role="search"> <Search size={13} className="hudby-muted shrink-0" /><input ref={sectionSearchRef} value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setSectionSearch(""); }} aria-label="Search settings sections" placeholder="Search settings…" className="hudby-search-input w-36 bg-transparent text-[11px] outline-none placeholder:text-[rgba(var(--hudby-muted-rgb),0.7)]" /> {sectionSearch ? <button type="button" onClick={() => { setSectionSearch(""); sectionSearchRef.current?.focus(); }} aria-label="Clear settings search" className="hudby-muted hover:hudby-text flex h-4 w-4 items-center justify-center rounded"><X size={11} /></button> : <kbd className="hudby-search-shortcut">⌘ K</kbd>} </div>
             <div className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px]">
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))", boxShadow: "0 0 9px rgb(var(--hudby-success-rgb) / .45)" }} />
               <span className="hudby-muted hidden sm:inline">Settings synced to your account</span>
