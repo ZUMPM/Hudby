@@ -18,7 +18,7 @@ export default function CodeSupabaseButton({
   const [result, setResult] = useState(null);
   const connection = connections.find((item) => item.provider_id === "supabase");
   const config = connection ? integrationConfig?.[connection.id] : null;
-  const ready = config?.resource_status === "ready" && !!config?.resource_id;
+  const ready = config?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(config?.resource_id || ""));
   const needsInput = config?.resource_status === "needs_input" ||
     config?.resource_status === "needs_confirmation" ||
     result?.status === "needs_input" ||
