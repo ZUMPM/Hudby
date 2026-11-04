@@ -30,8 +30,11 @@ export default function LinkPicker({
     };
   }, []);
 
-  const count = Object.values(selection.sources || {}).filter(Boolean).length
+  const flatCount = Object.values(selection.sources || {}).filter(Boolean).length;
+  const legacyCount = Object.values(selection.links || {}).reduce((total, group) => total + (group?.enabled ? Object.values(group.items || {}).filter(Boolean).length : 0), 0)
+    + Object.values(selection.files || {}).reduce((total, group) => total + (group?.enabled ? Object.values(group.items || {}).filter(Boolean).length : 0), 0)
     + Object.values(selection.code || {}).filter(Boolean).length;
+  const count = flatCount || legacyCount;
 
   return (
     <div className="relative" ref={rootRef}>
