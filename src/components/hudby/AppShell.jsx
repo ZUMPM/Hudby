@@ -73,9 +73,6 @@ export default function AppShell({ children }) {
     return () => window.removeEventListener("keydown", handleGlobalSearch);
   }, []);
 
-  return () => window.removeEventListener("keydown", handleGlobalSearch);
-  }, []);
-
   return (
     <div className="hudby-bg flex h-screen w-screen overflow-hidden">
       <LanguageInitializer />
