@@ -66,7 +66,7 @@ function findNestedValue(
   return null;
 }
 
-function parseOrganizations(payload: any): any[] {
+export function parseOrganizations(payload: any): any[] {
   const found = findNestedValue(
     payload,
     (value) =>
@@ -90,7 +90,7 @@ function parseOrganizations(payload: any): any[] {
     .filter((item: any) => item.id);
 }
 
-function parseCost(
+export function parseCost(
   payload: any,
 ): { amount: number; recurrence: "monthly" | "hourly" } | null {
   const found = findNestedValue(
@@ -106,7 +106,7 @@ function parseCost(
   return { amount, recurrence: found.recurrence };
 }
 
-function parseConfirmationId(payload: any): string {
+export function parseConfirmationId(payload: any): string {
   const found = findNestedValue(
     payload,
     (value) =>
@@ -313,7 +313,7 @@ export async function provisionProjectIntegration(
           "Supabase quoted a charge for creating this app's development project. Review and approve the amount to continue.",
         required_input: "cost_approval",
         estimated_cost: "$" + cost.amount.toFixed(2) + " per " +
-          cost.recurrence.replace("ly", ""),
+          (cost.recurrence === "monthly" ? "month" : "hour"),
         cost_amount: cost.amount,
         cost_recurrence: cost.recurrence,
         organization_id: organization.id,
