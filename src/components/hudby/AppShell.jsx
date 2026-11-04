@@ -44,7 +44,9 @@ const accountNav = [
 
 export default function AppShell({ children }) {
   const [collapsed, setCollapsed] = useState(window.innerWidth < 1100);
-  const [mobileOpen, setMobileOpen] = useState(false);\n  const [commandOpen, setCommandOpen] = useState(false);\n  const [commandQuery, setCommandQuery] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const [user, setUser] = useState(null);
