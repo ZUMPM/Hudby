@@ -95,7 +95,7 @@ export default function CodeSupabaseButton({
     );
   }
 
-  const message = result?.message || config?.resource_message || "Create this app's isolated Supabase development project for Auth, database, storage and Edge Functions. A separate production project is required before using real customer data.";
+  const message = result?.message || config?.resource_message || config?.resource_required_input || "Create this app's isolated Supabase development project for Auth, database, storage and Edge Functions. A separate production project is required before using real customer data.";
   return (
     <div className="relative flex items-center gap-2">
       <button
@@ -110,6 +110,7 @@ export default function CodeSupabaseButton({
       {(needsInput || result?.status === "failed" || config?.resource_status === "failed") && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,360px)] rounded-xl border p-3 shadow-2xl hudby-surface hudby-border" style={{ boxShadow: "0 18px 50px rgba(0,0,0,0.38)" }}>
           <p className="hudby-text text-[11.5px] leading-relaxed">{message}</p>
+          {(result?.estimated_cost || config?.resource_estimated_cost) && <p className="hudby-muted mt-1 text-[10.5px]">Estimated cost: {result?.estimated_cost || config?.resource_estimated_cost}</p>}
           {needsInput && (
             <div className="mt-2 flex gap-2">
               <input
