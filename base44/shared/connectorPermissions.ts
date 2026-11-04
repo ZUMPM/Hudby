@@ -18,6 +18,6 @@ export function isProjectAutoApprovedTool(
   const name = String(tool.name || "")
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase();
-  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|activate_(?:scenario|workflow|zap|automation|flow)|enable_(?:scenario|workflow|zap|automation|flow)|publish_(?:scenario|workflow|zap|automation|flow)|run_(?:scenario|workflow|zap|automation|flow)|(?:scenario|workflow|zap|automation|flow)_(?:activate|enable|publish|run)|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer|confirm_cost)(?=$|[^a-z])/i
+  return !/(^|[^a-z])(delete|remove|destroy|drop|purge|refund|revoke|disable|activate_(?:scenario|workflow|zap|automation|flow)|enable_(?:scenario|workflow|zap|automation|flow)|publish_(?:scenario|workflow|zap|automation|flow)|run_(?:scenario|workflow|zap|automation|flow)|(?:scenario|workflow|zap|automation|flow)_(?:activate|enable|publish|run)|cancel|terminate|charge|capture|payout|withdraw|transfer|send|invite|subscribe|subscription|execute|submit|sign|mint|burn|bridge|swap|trade|purchase|approve|approve_token|payment_intent|deploy_contract|create_wallet|import_wallet|transaction|wire|bank_transfer|confirm_cost|create_project)(?=$|[^a-z])/i
     .test(name);
 }
