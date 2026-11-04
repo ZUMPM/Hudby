@@ -24,7 +24,7 @@ export default function CodeSupabaseButton({
     result?.status === "needs_input" ||
     result?.status === "needs_confirmation";
   const dashboardUrl = ready
-    ? (config.resource_url || `https://supabase.com/dashboard/project/${encodeURIComponent(config.resource_id)}`)
+    ? `https://supabase.com/dashboard/project/${encodeURIComponent(config.resource_id)}`
     : "https://supabase.com/dashboard";
 
   const setup = async (provisionInput = "") => {
@@ -87,7 +87,7 @@ export default function CodeSupabaseButton({
           style={{ color: "rgb(var(--hudby-success-rgb))" }}
         >
           <Favicon domain="supabase.com" size={14} />
-          <span>Supabase</span>
+          <span>Supabase Dev</span>
           <Check size={12} />
           <ExternalLink size={11} className="hudby-muted" />
         </a>
@@ -95,7 +95,7 @@ export default function CodeSupabaseButton({
     );
   }
 
-  const message = result?.message || config?.resource_message || "Connect this app to its own Supabase project for Auth, database, storage and Edge Functions.";
+  const message = result?.message || config?.resource_message || "Create this app's isolated Supabase development project for Auth, database, storage and Edge Functions. A separate production project is required before using real customer data.";
   return (
     <div className="relative flex items-center gap-2">
       <button
@@ -105,7 +105,7 @@ export default function CodeSupabaseButton({
         className="hudby-surface-2 hudby-border flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)] disabled:opacity-50"
       >
         {working ? <Loader2 size={13} className="animate-spin" /> : <Database size={13} />}
-        {working ? "Setting up…" : config?.resource_status === "failed" ? "Retry Supabase" : "Set up Supabase"}
+        {working ? "Setting up…" : config?.resource_status === "failed" ? "Retry Supabase Dev" : "Set up Supabase Dev"}
       </button>
       {(needsInput || result?.status === "failed" || config?.resource_status === "failed") && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,360px)] rounded-xl border p-3 shadow-2xl hudby-surface hudby-border" style={{ boxShadow: "0 18px 50px rgba(0,0,0,0.38)" }}>
