@@ -512,7 +512,7 @@ export default async function(req) {
         const resourceReference = ''; // Always auto-create or reuse the saved app resource.
         const nextIds = [...new Set([...(Array.isArray(project.active_connectors) ? project.active_connectors : []), connectionId])];
 
-        if (mode === 'create' && current.resource_status === 'ready' && (current.resource_id || current.resource_url)) {
+        if (mode === 'create' && current.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(current.resource_id || ''))) {
           return Response.json({
             status: 'ready',
             message: 'This app already has its dedicated ' + String(current.resource_type || 'resource') + '. I will reuse it and will not create another.',
