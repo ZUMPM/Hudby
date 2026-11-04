@@ -19,7 +19,7 @@ function integrationConfig(project: ProjectIntegrationProject): Record<string, R
 function selectedSupabaseIds(project: ProjectIntegrationProject, connectorIds?: string[] | null): string[] {
   const config = integrationConfig(project);
   const saved = Array.isArray(project.active_connectors) ? project.active_connectors : [];
-  const source = Array.isArray(connectorIds) ? connectorIds : saved;
+  const source = Array.isArray(connectorIds) && connectorIds.length ? connectorIds : saved;
   return [...new Set(source.filter((id): id is string =>
     typeof id === "string" && config[id]?.provider_id === "supabase"
   ))];
@@ -73,10 +73,22 @@ export function validateProjectIntegrationFiles(
     /postgres(?:ql)?:\/\/[^\s"']+/i,
     /service_role\s*[:=]\s*["'][^"']{16,}["']/i,
   ];
+  const containsServiceRoleJwt = (source: string) => {
+    const tokens = source.match(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g) || [];
+    return tokens.some((token) => {
+      try {
+        const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+        return payload?.role === "service_role";
+      } catch {
+        return false;
+      }
+    });
+  };
   for (const file of files || []) {
     if (!frontendPath.test(file.path) || !sourceFile.test(file.path)) continue;
     const source = String(file.content || "");
-    if (secretPatterns.some((pattern) => pattern.test(source))) invalidPaths.push(file.path);
+    if (secretPatterns.some((pattern) => pattern.test(source)) || containsServiceRoleJwt(source)) invalidPaths.push(file.path);
   }
   if (!invalidPaths.length) {
     return { valid: true, message: "Generated browser files contain no Supabase secret credentials.", invalidPaths: [] };
