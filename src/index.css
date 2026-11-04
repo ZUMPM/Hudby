@@ -652,3 +652,101 @@ input[placeholder*="Search" i], input[aria-label*="Search" i] { border-radius: 9
 .settings-search:focus-within { border-color: rgb(var(--hudby-accent-rgb) / .55); box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .1); }
 input[placeholder*="Search" i]:focus { border-color: rgb(var(--hudby-accent-rgb) / .65); box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .11); outline: none; }
 @media (max-width: 640px) { .settings-search { min-width: 0; flex: 1; } .settings-search input { width: 100%; } }
+
+
+/* ── Geist finish: API keys, billing and assistant response containers ── */
+.assistant-message-bubble {
+  border-radius: 15px;
+  background: rgb(var(--hudby-surface-rgb));
+  border-color: rgb(var(--hudby-border-rgb));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .025), 0 8px 24px -22px rgba(0,0,0,.65);
+}
+.assistant-message-bubble .hudby-markdown > :first-child { margin-top: 0; }
+.assistant-message-bubble .hudby-markdown > :last-child { margin-bottom: 0; }
+
+.api-keys-page .api-surface {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .88);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-rgb) / .94));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .035), 0 14px 38px -34px rgba(0,0,0,.8);
+}
+.api-keys-page .api-stat-pill {
+  min-height: 38px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  background: rgb(var(--hudby-surface-rgb) / .86);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .025);
+}
+.api-keys-page .api-surface-hover {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .78);
+  background: linear-gradient(180deg, rgb(var(--hudby-surface-2-rgb) / .92), rgb(var(--hudby-surface-rgb)));
+  transition: border-color .16s ease, background .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+.api-keys-page .api-surface-hover:hover {
+  border-color: rgb(var(--hudby-border-rgb));
+  background: rgb(var(--hudby-surface-2-rgb));
+  box-shadow: 0 8px 24px -22px rgba(0,0,0,.8);
+}
+.api-keys-page .api-soft-inset {
+  border-color: rgb(var(--hudby-border-rgb) / .85);
+  background: rgb(var(--hudby-bg-rgb) / .48);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .12);
+}
+.api-keys-page .api-divider { border-color: rgb(var(--hudby-border-rgb) / .75); }
+.api-keys-page .api-surface h3 { letter-spacing: -.018em; }
+.api-keys-page .api-guide-panel code { overflow-wrap: anywhere; }
+.api-keys-page .api-guide-panel :where(pre) {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .78);
+  border-radius: 10px;
+  background: rgb(var(--hudby-bg-rgb) / .62);
+}
+.api-keys-page .api-guide-panel :where(button):focus-visible,
+.api-keys-page .api-surface :where(button):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb));
+  outline-offset: 2px;
+}
+
+.billing-page .billing-purchase-panel,
+.billing-page .billing-history-panel {
+  border-radius: 15px;
+  border-color: rgb(var(--hudby-border-rgb) / .9);
+  background: linear-gradient(180deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-rgb) / .96));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .035), 0 16px 42px -38px rgba(0,0,0,.85);
+}
+.billing-page .billing-purchase-panel {
+  position: relative;
+  overflow: hidden;
+}
+.billing-page .billing-purchase-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 12% auto;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(var(--hudby-accent-bright-rgb) / .28), transparent);
+}
+.billing-page .billing-purchase-panel > * { position: relative; }
+.billing-page input[type="number"] {
+  min-height: 42px;
+  font-variant-numeric: tabular-nums;
+}
+.billing-page input[type="number"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .12);
+}
+.billing-page .billing-history-panel > div:first-child {
+  min-height: 34px;
+}
+.billing-page .billing-history-panel [class*="border-b"] {
+  border-color: rgb(var(--hudby-border-rgb) / .68);
+}
+.billing-page .billing-history-panel button:not(.hudby-glass-btn):not(.hudby-glass-btn-ghost):hover,
+.billing-page .billing-history-panel a:hover {
+  transform: translateY(-1px);
+}
+.billing-page .billing-purchase-panel .hudby-glass-btn-ghost {
+  border-color: rgb(var(--hudby-border-rgb) / .9);
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+.billing-page .billing-purchase-panel .hudby-glass-btn-ghost:hover {
+  border-color: rgba(196,170,255,0.5);
+}
