@@ -103,6 +103,9 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
     }
   };
 
+  const codePageCount = Math.max(1, Math.ceil(codeProjects.length / 15));
+  const visibleCodeProjects = codeProjects.slice(codePage * 15, (codePage + 1) * 15);
+
   const removeDoc = (idx) => onUpdate?.(docs.filter((_, i) => i !== idx));
 
   const addTextSource = async () => {
@@ -321,7 +324,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
             <p className="hudby-muted rounded-lg border hudby-border px-3 py-4 text-center text-[11.5px]">No Code projects found.</p>
           ) : (
             <div className="hudby-scroll max-h-48 space-y-1 overflow-y-auto">
-              {codeProjects.map((project) => (
+              {visibleCodeProjects.map((project) => (
                 <div key={project.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-3 py-2">
                   <Code2 size={13} className="hudby-muted shrink-0" />
                   <span className="hudby-text min-w-0 flex-1 truncate text-[12px]">{project.title || "Untitled code project"}</span>
@@ -331,6 +334,16 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+          {!loadingCode && codeProjects.length > 15 && (
+            <div className="flex items-center justify-between border-t pt-1.5 hudby-border">
+              <span className="hudby-muted text-[9px]">{codePage * 15 + 1}–{Math.min((codePage + 1) * 15, codeProjects.length)} of {codeProjects.length}</span>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setCodePage((p) => Math.max(0, p - 1))} disabled={codePage === 0} className="hudby-muted flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30"><ChevronLeft size={11} /> Prev</button>
+                <span className="hudby-muted text-[9px]">{codePage + 1}/{codePageCount}</span>
+                <button type="button" onClick={() => setCodePage((p) => Math.min(codePageCount - 1, p + 1))} disabled={codePage >= codePageCount - 1} className="hudby-muted flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30">Next <ChevronRight size={11} /></button>
+              </div>
             </div>
           )}
         </div>
