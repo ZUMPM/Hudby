@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from "react";
-import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon, ChevronLeft, ChevronRight, Search, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotLinkPicker from "./BotLinkPicker";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
@@ -9,6 +9,9 @@ const makeId = () => (globalThis.crypto?.randomUUID?.() || `source-${Date.now()}
 
 export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLinks, onLinksChange, language, onLanguageChange }) {
   const [tab, setTab] = useState("links");
+  const [sourceSearch, setSourceSearch] = useState("");
+  const [sourcePage, setSourcePage] = useState(0);
+  const [codePage, setCodePage] = useState(0);
   const [textTitle, setTextTitle] = useState("");
   const [textContent, setTextContent] = useState("");
   const [codeProjects, setCodeProjects] = useState([]);
@@ -16,7 +19,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   const [addingCode, setAddingCode] = useState(null);
   const [savedSources, setSavedSources] = useState([]);
   const [loadingSavedSources, setLoadingSavedSources] = useState(false);
-  const savedProjectIdRef = useRef(null);
+
 
   useEffect(() => {
     if (tab !== "code" || codeProjects.length) return;
@@ -32,20 +35,26 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   }, [tab, codeProjects.length]);
 
   useEffect(() => {
-    if (tab !== "files" || savedSources.length) return;
     let cancelled = false;
     setLoadingSavedSources(true);
-    supabase.from("user_sources").select("id,title,content,source_type,mime_type,enabled").order("created_at", { ascending: false }).limit(100)
+    supabase.from("user_sources").select("id,title,content,source_type,mime_type,source_url,storage_path,tags,enabled").order("created_at", { ascending: false }).limit(1000)
       .then(({ data, error }) => {
         if (!cancelled) setSavedSources(error ? [] : (data || []));
       })
       .catch(() => { if (!cancelled) setSavedSources([]); })
       .finally(() => { if (!cancelled) setLoadingSavedSources(false); });
     return () => { cancelled = true; };
-  }, [tab, savedSources.length]);
+  }, []);
 
   const addSavedSource = (source) => {
-    if (!source?.content?.trim() || docs.some((doc) => doc.source_id === source.id)) return;
+    if (!source) return;
+    if (source.source_type === "link") {
+      const url = source.source_url;
+      if (!url || (knowledgeLinks || []).includes(url)) return;
+      onLinksChange?.([...(knowledgeLinks || []), url]);
+      return;
+    }
+    if (!source.content?.trim() || docs.some((doc) => doc.source_id === source.id)) return;
     onUpdate?.([...docs, {
       id: makeId(),
       source_id: source.id,
@@ -62,31 +71,16 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
     try {
       const { data: authData } = await supabase.auth.getUser();
       if (!authData?.user?.id) return;
-      let projectId = savedProjectIdRef.current;
-      if (!projectId) {
-        const existing = await supabase.from("source_projects").select("id")
-          .eq("user_id", authData.user.id).eq("title", "Bot Builder Sources").limit(1).maybeSingle();
-        if (existing.error) throw existing.error;
-        projectId = existing.data?.id;
-        if (!projectId) {
-          const created = await supabase.from("source_projects").insert({
-            user_id: authData.user.id, title: "Bot Builder Sources",
-          }).select("id").single();
-          if (created.error) throw created.error;
-          projectId = created.data.id;
-        }
-        savedProjectIdRef.current = projectId;
-      }
       const { data, error } = await supabase.from("user_sources").insert({
         user_id: authData.user.id,
-        project_id: projectId,
         title: source.title,
-        content: source.content,
+        content: source.content || "",
         source_type: source.source_type || "text",
         mime_type: source.mime_type || null,
         enabled: true,
-      }).select("id,title,content,source_type,mime_type,enabled,project_id").single();
-      if (!error && data) setSavedSources((current) => [data, ...current]);
+      }).select("id,title,content,source_type,mime_type,source_url,tags,enabled").single();
+      if (error) throw error;
+      if (data) setSavedSources((current) => [data, ...current]);
     } catch { /* the bot's own saved knowledge remains available */ }
   };
 
