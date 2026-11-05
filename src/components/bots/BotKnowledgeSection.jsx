@@ -103,8 +103,9 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
     }
   };
 
-  const codePageCount = Math.max(1, Math.ceil(codeProjects.length / 15));
-  const visibleCodeProjects = codeProjects.slice(codePage * 15, (codePage + 1) * 15);
+  const availableCodeProjects = codeProjects.filter((project) => !savedSources.some((source) => source.source_url === "code-project:" + project.id));
+  const codePageCount = Math.max(1, Math.ceil(availableCodeProjects.length / 15));
+  const visibleCodeProjects = availableCodeProjects.slice(codePage * 15, (codePage + 1) * 15);
 
   const removeDoc = (idx) => onUpdate?.(docs.filter((_, i) => i !== idx));
 
@@ -176,7 +177,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         source_type: "code",
         project_id: full.id,
       }]);
-      await saveToLibrary({ title: sourceTitle, content, source_type: "code" });
+      await saveToLibrary({ title: sourceTitle, content, source_type: "code", source_url: "code-project:" + full.id });
     } catch {
       // Keep the picker usable if a project cannot be read.
     } finally {
@@ -320,7 +321,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
           <p className="hudby-muted text-[10.5px]">Add the actual source files from one of your Code projects to this bot's knowledge.</p>
           {loadingCode ? (
             <div className="flex justify-center py-5"><Loader2 size={15} className="animate-spin hudby-muted" /></div>
-          ) : codeProjects.length === 0 ? (
+          ) : availableCodeProjects.length === 0 ? (
             <p className="hudby-muted rounded-lg border hudby-border px-3 py-4 text-center text-[11.5px]">No Code projects found.</p>
           ) : (
             <div className="hudby-scroll max-h-48 space-y-1 overflow-y-auto">
@@ -328,7 +329,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
                 <div key={project.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-3 py-2">
                   <Code2 size={13} className="hudby-muted shrink-0" />
                   <span className="hudby-text min-w-0 flex-1 truncate text-[12px]">{project.title || "Untitled code project"}</span>
-                  <button type="button" onClick={() => addCodeProject(project)} disabled={!!addingCode}
+                  <button type="button" onClick={() => addCodeProject(project)} disabled={!!addingCode || docs.some((doc) => doc.project_id === project.id)}
                     className="hudby-glass-btn flex items-center gap-1 rounded-md px-2 py-1 text-[11px] disabled:opacity-40">
                     {addingCode === project.id ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />} Add
                   </button>
@@ -336,9 +337,9 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
               ))}
             </div>
           )}
-          {!loadingCode && codeProjects.length > 15 && (
+          {!loadingCode && availableCodeProjects.length > 15 && (
             <div className="flex items-center justify-between border-t pt-1.5 hudby-border">
-              <span className="hudby-muted text-[9px]">{codePage * 15 + 1}–{Math.min((codePage + 1) * 15, codeProjects.length)} of {codeProjects.length}</span>
+              <span className="hudby-muted text-[9px]">{codePage * 15 + 1}–{Math.min((codePage + 1) * 15, availableCodeProjects.length)} of {availableCodeProjects.length}</span>
               <div className="flex items-center gap-1">
                 <button type="button" onClick={() => setCodePage((p) => Math.max(0, p - 1))} disabled={codePage === 0} className="hudby-muted flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30"><ChevronLeft size={11} /> Prev</button>
                 <span className="hudby-muted text-[9px]">{codePage + 1}/{codePageCount}</span>
