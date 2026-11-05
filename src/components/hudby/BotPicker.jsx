@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bot as BotIcon, Check, X, Loader2, Search } from "lucide-react";
+import { Bot as BotIcon, Check, X, Loader2, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotAvatar from "@/components/bots/BotAvatar";
 import { useChatPalette } from "./chatPalette";
@@ -13,6 +13,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("created");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
   const [bots, setBots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [meId, setMeId] = useState(null);
@@ -54,6 +55,8 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
   const filtered = q
     ? bots.filter((b) => (b.name || "").toLowerCase().includes(q) || (b.description || "").toLowerCase().includes(q))
     : bots;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / 15));
+  const visibleBots = filtered.slice(page * 15, (page + 1) * 15);
 
   return (
     <div className="relative" ref={ref}>
@@ -107,7 +110,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
                   ].map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => { setTab(t.id); setPage(0); }}
                   className="flex-1 rounded-lg py-1.5 text-[12px] font-medium transition-colors"
                   style={{
                     color: tab === t.id ? C.text : C.muted,
@@ -122,7 +125,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
             {/* Search */}
             <div className="hudby-popup-search">
               <Search size={13} className="shrink-0" />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search bots…" aria-label="Search bots" className="hudby-search-input" />
+              <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search bots…" aria-label="Search bots" className="hudby-search-input" />
               {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={12} /></button>}
             </div>
 
@@ -137,7 +140,7 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
                   {tab === "created" ? "You haven't created any bots yet." : "No bots found."}
                 </p>
               ) : (
-                filtered.map((b) => {
+                visibleBots.map((b) => {
                   const selected = botContext?.id === b.id;
                   return (
                     <button
@@ -156,6 +159,16 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
                 })
               )}
             </div>
+            {!loading && filtered.length > 15 && (
+              <div className="flex items-center justify-between border-t px-3 py-2" style={{ borderColor: C.border }}>
+                <span className="text-[9px]" style={{ color: C.muted }}>{page * 15 + 1}–{Math.min((page + 1) * 15, filtered.length)} of {filtered.length}</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} className="flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30" style={{ color: C.muted }}><ChevronLeft size={11} /> Prev</button>
+                  <span className="px-1 text-[9px]" style={{ color: C.muted }}>{page + 1}/{pageCount}</span>
+                  <button type="button" onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1} className="flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30" style={{ color: C.muted }}>Next <ChevronRight size={11} /></button>
+                </div>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
