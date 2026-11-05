@@ -21,7 +21,7 @@ export default function LinkPicker({
 
   useEffect(() => {
     const close = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target) && popupRef.current && !popupRef.current.contains(event.target)) setOpen(false);
+      if (rootRef.current && !rootRef.current.contains(event.target) && (!popupRef.current || !popupRef.current.contains(event.target))) setOpen(false);
     };
     const onKey = (event) => {
       if (event.key === "Escape") setOpen(false);
