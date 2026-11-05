@@ -1,117 +1,157 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Code2, Eye, FileCode } from "lucide-react";
+import { Code2, Eye, FileCode, FilePlus2, Folder, FolderOpen } from "lucide-react";
+import CodeModeMonacoEditor from "./CodeModeMonacoEditor";
 
-// Right panel for Code mode — toggle between raw code (editable) and live preview (iframe).
-// Falls back to code on black/white when there's nothing to preview.
 function buildSrcDoc(files) {
   const htmlFile = files.find((f) => f.path === "index.html" || f.path.endsWith(".html"));
   if (!htmlFile) return null;
-  let html = htmlFile.content;
-
-  // Inline linked CSS files
+  let html = htmlFile.content || "";
   files.forEach((f) => {
     if (!f.path.endsWith(".css")) return;
-    const linkRegex = new RegExp(
-      `<link[^>]*href=["']\\.?\\/?${f.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'][^>]*>`,
-      "g"
-    );
-    html = html.replace(linkRegex, `<style>\n${f.content}\n</style>`);
+    const escaped = f.path.split(".").join("\\.");
+    const linkRegex = new RegExp("<link[^>]*href=[\"']\\.?\\/?" + escaped + "[\"'][^>]*>", "g");
+    html = html.replace(linkRegex, "<style>\n" + f.content + "\n</style>");
   });
-
-  // Inline linked JS files
   files.forEach((f) => {
     if (!f.path.endsWith(".js")) return;
-    const scriptRegex = new RegExp(
-      `<script[^>]*src=["']\\.?\\/?${f.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'][^>]*><\\/script>`,
-      "g"
-    );
-    html = html.replace(scriptRegex, `<script>\n${f.content}\n</script>`);
+    const escaped = f.path.split(".").join("\\.");
+    const scriptRegex = new RegExp("<script[^>]*src=[\"']\\.?\\/?" + escaped + "[\"'][^>]*><\\/script>", "g");
+    html = html.replace(scriptRegex, "<script>\n" + f.content + "\n</script>");
   });
-
   return html;
 }
 
-export default function CodePlayground({ files, view, setView, activeFile, setActiveFile, onEditFile }) {
-  const srcDoc = useMemo(() => buildSrcDoc(files), [files]);
-  const canPreview = !!srcDoc;
-  const fileNames = files.map((f) => f.path);
-  const current = files.find((f) => f.path === activeFile) || files[0];
+function makeTree(files) {
+  const root = { children: [] };
+  files.forEach((file) => {
+    const parts = file.path.split("/");
+    let parent = root;
+    parts.forEach((part, index) => {
+      const folder = index < parts.length - 1;
+      const path = parts.slice(0, index + 1).join("/");
+      let node = parent.children.find((item) => item.name === part && item.folder === folder);
+      if (!node) {
+        node = { name: part, path, folder, children: [], file: folder ? null : file };
+        parent.children.push(node);
+      }
+      parent = node;
+    });
+  });
+  const sort = (nodes) => {
+    nodes.sort((a, b) => a.folder !== b.folder ? (a.folder ? -1 : 1) : a.name.localeCompare(b.name));
+    nodes.forEach((node) => sort(node.children));
+  };
+  sort(root.children);
+  return root.children;
+}
 
-  const showCode = view === "code" || !canPreview;
+function FileNodes({ nodes, depth = 0, activeFile, collapsed, onToggle, onSelect }) {
+  return nodes.map((node) => {
+    if (node.folder) {
+      const isCollapsed = collapsed.has(node.path);
+      return (
+        <div key={node.path}>
+          <button type="button" onClick={() => onToggle(node.path)} className="flex w-full items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-[11px] hover:bg-white/[0.05]" style={{ paddingLeft: 8 + depth * 12, color: "var(--hudby-text-secondary,#a1a1aa)" }}>
+            {isCollapsed ? <Folder size={13} /> : <FolderOpen size={13} />}
+            <span className="truncate">{node.name}</span>
+          </button>
+          {!isCollapsed && <FileNodes nodes={node.children} depth={depth + 1} activeFile={activeFile} collapsed={collapsed} onToggle={onToggle} onSelect={onSelect} />}
+        </div>
+      );
+    }
+    return (
+      <button type="button" key={node.path} onClick={() => onSelect(node.file)} className="flex w-full items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-[11px] transition-colors" style={{ paddingLeft: 22 + depth * 12, background: activeFile === node.path ? "rgba(var(--hudby-accent-rgb),.13)" : "transparent", color: activeFile === node.path ? "var(--hudby-text-bright,#fff)" : "var(--hudby-text-secondary,#a1a1aa)" }}>
+        <FileCode size={12} className="shrink-0" />
+        <span className="truncate">{node.name}</span>
+      </button>
+    );
+  });
+}
+
+export default function CodePlayground({ files = [], view, setView, activeFile, setActiveFile, onEditFile, onCreateFile, language = "auto" }) {
+  const [collapsed, setCollapsed] = useState(new Set());
+  const [addingFile, setAddingFile] = useState(false);
+  const [newPath, setNewPath] = useState("");
+  const srcDoc = useMemo(() => buildSrcDoc(files), [files]);
+  const htmlFile = files.some((file) => file.path.toLowerCase().endsWith(".html"));
+  const hasUnsupportedRuntime = files.some((file) => /\\.(?:py|pyi|rs|go|java|cs|cpp|c|h|php|rb|swift|kt|kts|dart|ts|tsx|jsx|vue|svelte|astro|sol|vy|move|ex|hs|scala|lua|pl|jl)$/i.test(file.path));
+  const canPreview = Boolean(srcDoc && htmlFile && !hasUnsupportedRuntime && ["auto", "html", "css", "javascript"].includes(language));
+  const tree = useMemo(() => makeTree(files), [files]);
+  const current = files.find((file) => file.path === activeFile) || files[0];
+  const showCode = view !== "preview" || !canPreview;
+
+  const createFile = (event) => {
+    event.preventDefault();
+    if (onCreateFile?.(newPath)) {
+      setNewPath("");
+      setAddingFile(false);
+    }
+  };
 
   return (
-    <div className="relative flex h-full flex-col">
-      {/* File tabs (Code/Preview switcher now lives in the chat column) */}
-      {showCode && fileNames.length > 0 && (
-        <div className="hudby-border hudby-scroll flex items-center gap-1 overflow-x-auto border-b px-3 py-2">
-          {fileNames.map((name) => (
-            <button
-              key={name}
-              onClick={() => setActiveFile(name)}
-              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors"
-              style={{
-                color: name === current?.path ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-muted-rgb))",
-                background: name === current?.path ? "rgba(var(--hudby-accent-rgb),0.08)" : "transparent",
-              }}
-            >
-              <FileCode size={10} />
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Content */}
+    <div className="relative flex h-full min-h-0 flex-col">
       {showCode ? (
-        fileNames.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center bg-black">
-            <p className="font-mono text-[13px] text-white/40">No code yet — describe what you want to build.</p>
-          </div>
-        ) : (
-          <textarea
-            value={current?.content || ""}
-            onChange={(e) => onEditFile(current?.path, e.target.value)}
-            spellCheck={false}
-            className="hudby-scroll flex-1 resize-none bg-black p-4 pb-14 font-mono text-[12.5px] leading-relaxed text-white outline-none"
-            style={{ tabSize: 2 }}
-          />
-        )
-      ) : (
-        <iframe
-          srcDoc={srcDoc}
-          title="preview"
-          className="flex-1 border-0 bg-white"
-          sandbox="allow-scripts allow-modals allow-forms allow-popups"
-        />
-      )}
-
-      {/* Code / Preview switcher — floating, centred at the bottom of the right column */}
-      <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2">
-        <div className="hudby-switcher pointer-events-auto" style={{ boxShadow: "0 8px 24px -10px rgba(0,0,0,0.55)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
-          {[
-            { id: "code", label: "Code", Icon: Code2 },
-            { id: "preview", label: "Preview", Icon: Eye },
-          ].map((m) => {
-            const active = (view === m.id) || (m.id === "code" && !canPreview);
-            const disabled = m.id === "preview" && !canPreview;
-            return (
-              <button
-                key={m.id}
-                onClick={() => !disabled && setView(m.id)}
-                disabled={disabled}
-                className={`hudby-switcher-item flex items-center gap-1.5 px-3 py-1 text-[11.5px] ${active ? "is-active" : ""} ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
-              >
-                {active && (
-                  <motion.div layoutId="cp-view-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
-                )}
-                <m.Icon size={12} className="relative z-10" />
-                <span className="relative z-10">{m.label}</span>
-              </button>
-            );
-          })}
+        <div className="hudby-border flex min-h-0 flex-1 overflow-hidden">
+          <aside className="hudby-border flex w-[190px] min-w-[150px] flex-col border-r">
+            <div className="flex items-center justify-between px-3 py-2">
+              <span className="hudby-muted text-[9px] font-semibold uppercase tracking-[.13em]">Files</span>
+              <button type="button" onClick={() => setAddingFile((value) => !value)} title="New file" className="hudby-muted rounded-md p-1 hover:bg-white/[.06] hover:text-white"><FilePlus2 size={13} /></button>
+            </div>
+            {addingFile && (
+              <form onSubmit={createFile} className="flex gap-1 px-2 pb-2">
+                <input autoFocus value={newPath} onChange={(event) => setNewPath(event.target.value)} placeholder="src/file.ts" className="hudby-input min-w-0 flex-1 rounded-md px-2 py-1.5 text-[10.5px]" />
+                <button type="submit" className="rounded-md px-2 text-[10px] font-medium" style={{ background: "rgba(var(--hudby-accent-rgb),.16)", color: "rgb(var(--hudby-text-bright-rgb))" }}>Add</button>
+              </form>
+            )}
+            <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
+              {tree.length ? <FileNodes nodes={tree} activeFile={current?.path} collapsed={collapsed} onToggle={(path) => setCollapsed((prev) => { const next = new Set(prev); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(file) => setActiveFile(file.path)} /> : (
+                <p className="hudby-muted px-2 py-4 text-[10.5px] leading-relaxed">Your generated files will appear here.</p>
+              )}
+            </div>
+            <div className="hudby-border border-t px-3 py-2">
+              <span className="hudby-muted text-[9px] tabular-nums">{files.length} {files.length === 1 ? "file" : "files"}</span>
+            </div>
+          </aside>
+          <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="hudby-border flex min-h-[36px] items-center gap-1 overflow-x-auto border-b px-2">
+              {files.map((file) => (
+                <div key={file.path} className="flex shrink-0 items-center gap-1 rounded-t-md px-2 py-2 text-[10.5px]" style={{ background: current?.path === file.path ? "rgba(var(--hudby-accent-rgb),.1)" : "transparent", color: current?.path === file.path ? "var(--hudby-text-bright,#fff)" : "var(--hudby-text-secondary,#aaa)" }}>
+                  <button type="button" onClick={() => setActiveFile(file.path)} className="max-w-[145px] truncate" title={file.path}>{file.path.split("/").pop()}</button>
+                </div>
+              ))}
+              {!files.length && <span className="hudby-muted px-2 text-[10.5px]">No file open</span>}
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {current ? (
+                <CodeModeMonacoEditor file={current} onChange={onEditFile} />
+              ) : (
+                <div className="flex h-full items-center justify-center bg-[#08090d] px-6 text-center">
+                  <p className="hudby-muted text-[11.5px]">Describe what you want to write and Hudby will create the files.</p>
+                </div>
+              )}
+            </div>
+          </section>
         </div>
-      </div>
+      ) : (
+        <iframe srcDoc={srcDoc} title="Code preview" className="min-h-0 flex-1 border-0 bg-white" sandbox="allow-scripts allow-modals allow-forms allow-popups" />
+      )}
+      {canPreview && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2">
+          <div className="hudby-switcher pointer-events-auto" style={{ boxShadow: "0 8px 24px -10px rgba(0,0,0,.55)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}>
+            {[{ id: "code", label: "Code", Icon: Code2 }, { id: "preview", label: "Preview", Icon: Eye }].map((item) => {
+              const active = view === item.id;
+              return (
+                <button key={item.id} type="button" onClick={() => setView(item.id)} className={"hudby-switcher-item flex items-center gap-1.5 px-3 py-1 text-[11.5px] " + (active ? "is-active" : "")}>
+                  {active && <motion.div layoutId="cp-view-pill" className="hudby-switcher-pill" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
+                  <item.Icon size={12} className="relative z-10" />
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
-import { createRepo, ensureInitialized, getRepo, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
+import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys, getDeploy } from './netlify.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
@@ -190,6 +190,26 @@ export default async function(req) {
           connected_connectors,
           netlify_reconnect: hasNetlify && !netlify,
           cloudflare_reconnect: hasCloudflare && !cloudflare,
+        });
+      }
+
+      case 'list_code_repositories': {
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first to browse your repositories.', 400, 'github_reconnect');
+        const repositories = await gh(token, 'GET', '/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member');
+        return Response.json({
+          repositories: (repositories || [])
+            .filter((repo: any) => !repo.archived && !repo.disabled)
+            .map((repo: any) => ({
+              id: repo.id,
+              name: repo.name,
+              full_name: repo.full_name,
+              description: String(repo.description || '').slice(0, 240),
+              private: Boolean(repo.private),
+              default_branch: repo.default_branch || 'main',
+              html_url: repo.html_url,
+              updated_at: repo.updated_at || '',
+            })),
         });
       }
 
@@ -900,9 +920,60 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
+        const project = body.project_id ? await loadProject() : null;
+        if (body.project_id && (!project || project.mode !== 'code')) return fail('Code workspace not found.', 404);
         const files = Array.isArray(body.files) ? body.files : [];
         const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        const language = String(body.language || project?.source_settings?.__code_language || 'auto').slice(0, 80);
+        const frozenPaths = Array.isArray(body.frozen_paths)
+          ? body.frozen_paths.map((path: any) => cleanPath(String(path || ''))).filter(Boolean).slice(0, 300)
+          : Array.isArray(project?.source_settings?.__frozen_paths)
+            ? project.source_settings.__frozen_paths.map((path: any) => cleanPath(String(path || ''))).filter(Boolean).slice(0, 300)
+            : [];
+        let repositoryContext = '';
+        let repositoryToken: string | null = null;
+        if (project?.repo_full_name) {
+          const auth = await githubAuth(base44, user.id);
+          repositoryToken = auth.token;
+          if (!repositoryToken) return fail('Reconnect GitHub to read and edit this repository.', 400, 'github_reconnect');
+          const branch = String(project.branch || 'main');
+          const tree = await getFileTree(repositoryToken, project.repo_full_name, branch);
+          const safeTree = tree.filter((file) =>
+            file.size > 0 &&
+            file.size <= 120000 &&
+            !/(^|\/)(node_modules|\.git|dist|build|\.next|coverage|vendor|secrets?|credentials?)(\/|$)/i.test(file.path) &&
+            !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(file.path) &&
+            !/(^|\/)\.env(?:\.|$)/i.test(file.path) &&
+            !/\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|woff2?|ttf|mp4|mov|lock)$/i.test(file.path)
+          );
+          const architecturePaths = selectArchitectureFiles(safeTree, 24);
+          const sourcePaths = safeTree
+            .filter((file) => /\\.(?:[cm]?[jt]sx?|py|pyi|go|rs|java|cs|cpp|c|h|hpp|php|rb|swift|kt|kts|dart|vue|svelte|astro|html|css|scss|sql|sol|vy|move|ex|exs|hs|scala|lua|sh|bash)$/i.test(file.path))
+            .sort((left, right) => left.size - right.size)
+            .slice(0, 28)
+            .map((file) => file.path);
+          const promptText = String(body.prompt || '').toLowerCase();
+          const mentionedPaths = safeTree
+            .filter((file) => promptText.includes(file.path.toLowerCase()) || promptText.includes(file.path.split('/').pop().toLowerCase()))
+            .slice(0, 12)
+            .map((file) => file.path);
+          const pathsToRead = [...new Set([...architecturePaths, ...sourcePaths, ...mentionedPaths])].slice(0, 64);
+          const contextFiles = await readFiles(repositoryToken, project.repo_full_name, branch, pathsToRead);
+          const pathIndex = safeTree.map((file) => file.path).slice(0, 1200).join('\n');
+          const sourceIndex = contextFiles
+            .map((file) => '--- ' + file.path + ' ---\n' + file.content.slice(0, 9000))
+            .join('\n\n')
+            .slice(0, 95000);
+          repositoryContext = [
+            'Repository: ' + project.repo_full_name,
+            'Branch: ' + branch,
+            'Complete visible file index (paths only):',
+            pathIndex,
+            'Selected architecture and request-relevant source files:',
+            sourceIndex,
+          ].join('\n\n').slice(0, 115000);
+        }
         let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
         const mentionedChatIds = await resolveMentionedConnectors(base44, user.id, [{ role: 'user', content: body.prompt }]);
         if (mentionedChatIds.length) {
@@ -910,22 +981,46 @@ export default async function(req) {
         }
         const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 60000) : "";
         const promptWithSources = sourceContext.trim() ? body.prompt + "\n\nSelected source material (use as primary context when relevant):\n\n" + sourceContext : body.prompt;
+        const promptOptions = { language, repositoryContext, frozenPaths };
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(promptWithSources, files) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id });
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id });
           res = r.result;
           usage = r.usage;
         }
         try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
-        const out = (res.files || [])
+        const frozenOwner = (path: string) => frozenPaths.find((item: string) => path === item || path.startsWith(item + '/'));
+        const allOut = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
-          .filter((f: any) => f.path && f.content.trim());
-        return Response.json({ files: out, reply: res.reply || 'Done.' });
+          .filter((f: any) => f.path && f.content.trim() &&
+            !/(^|\\/)(node_modules|\\.git|dist|build|\\.next|secrets?)(\\/|$)/i.test(f.path) &&
+            !/(^|\\/)\\.env(?:\\.[^/]*)?$/i.test(f.path) &&
+            !/(^|\\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
+        const out = [...new Map(allOut.filter((file: any) => !frozenOwner(file.path)).map((file: any) => [file.path, file])).values()];
+        const protectedCount = allOut.length - out.length;
+        let commitSha = '';
+        if (project?.repo_full_name && out.length) {
+          commitSha = await commitFiles(
+            repositoryToken!,
+            project.repo_full_name,
+            String(project.branch || 'main'),
+            out,
+            'Hudby Code: ' + String(body.prompt).replace(/\s+/g, ' ').slice(0, 70),
+          );
+          await updateProject(project.id, { last_commit_sha: commitSha });
+        }
+        const reply = String(res.reply || (out.length ? 'Updated the requested code.' : 'No code changes were needed.'));
+        return Response.json({
+          files: out,
+          reply: protectedCount ? reply + ' Protected files and folders were left untouched.' : reply,
+          commit_sha: commitSha || undefined,
+          repo_full_name: project?.repo_full_name || undefined,
+        });
       }
 
       // Switch a project's hosting provider (e.g. from Netlify to Cloudflare or vice versa).
@@ -1053,7 +1148,7 @@ export default async function(req) {
         const limit = Number.isFinite(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 200;
         const page = await base44.entities.CodeProject.filter(
           query,
-          { sort: '-updated_date', limit, fields: ['id', 'title', 'description', 'status', 'repo_name', 'deployment_url', 'framework', 'hosting_provider', 'mode', 'updated_date'] }
+          { sort: '-updated_date', limit, fields: ['id', 'title', 'description', 'status', 'repo_name', 'repo_full_name', 'deployment_url', 'framework', 'hosting_provider', 'mode', 'updated_date'] }
         );
         const projects = (page.items || []).filter((project) => project.mode === (body.mode === 'code' ? 'code' : project.mode) && project.id);
         return Response.json({ projects });
