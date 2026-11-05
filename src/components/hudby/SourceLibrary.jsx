@@ -241,6 +241,7 @@ export default function SourceLibrary({
         }).select("id,title,content,source_type,source_url,enabled,created_at").single();
         if (insertError) throw insertError;
         setSources((current) => [data, ...current]);
+        setPage(0);
       } catch (saveError) {
         setError(saveError?.message || "Could not save this Code source.");
       }
@@ -354,6 +355,7 @@ export default function SourceLibrary({
         additions.push(data);
       }
       setSources((current) => [...additions, ...current]);
+      setPage(0);
       setShowAdd(false);
     } catch (uploadError) {
       setError(uploadError?.message || "Could not upload files.");
@@ -371,6 +373,8 @@ export default function SourceLibrary({
   });
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const visibleItems = filteredItems.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  useEffect(() => { setPage((current) => Math.min(current, pageCount - 1)); }, [pageCount]);
 
   const addTag = async (source) => {
     const name = tagDraft.trim().slice(0, 28);
@@ -465,7 +469,7 @@ export default function SourceLibrary({
               {!standalone && <kbd className="hudby-search-shortcut">⌘ K</kbd>}
             </div>
             <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-2 hudby-border [scrollbar-width:none]">
-              {["all", "link", "file", "text", "code"].map((type) => <button key={type} type="button" onClick={() => { setTypeFilter(type); setPage(0); }} className={"shrink-0 rounded-md px-2.5 py-1.5 text-[10px] font-medium transition-colors " + (typeFilter === type ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted hover:hudby-text")}>{type === "all" ? "All" : type === "file" ? "Uploads" : TYPE_META[type].label + "s"}</button>)}
+              {["all", "link", "file", "text", "code"].map((type) => <button key={type} type="button" onClick={() => { setTypeFilter(type); setPage(0); }} className={"shrink-0 rounded-md px-2.5 py-1.5 text-[10px] font-medium transition-colors " + (typeFilter === type ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted hover:hudby-text")}>{type === "all" ? "All" : type === "file" ? "Uploads" : type === "link" ? "Links" : TYPE_META[type].label}</button>)}
             </div>
             {availableTags.length > 0 && <div className="flex items-center gap-1.5 overflow-x-auto border-b px-2 py-2 hudby-border [scrollbar-width:none]"><span className="hudby-muted shrink-0 text-[9px]">Tags</span><button type="button" onClick={() => { setTagFilter("all"); setPage(0); }} className={"rounded-md px-2 py-1 text-[9px] " + (tagFilter === "all" ? "hudby-text-bright bg-[rgb(var(--hudby-surface-3-rgb))]" : "hudby-muted")}>All</button>{availableTags.map((tag) => <button key={tag.id || tag.name} type="button" onClick={() => { setTagFilter(tag.name); setPage(0); }} className="shrink-0 rounded-md px-2 py-1 text-[9px]" style={{ color: tag.color, background: tag.color + "18", border: "1px solid " + tag.color + "35" }}>{tag.name}</button>)}</div>}
             {error && <div className="border-b px-3 py-2 text-[10.5px] hudby-border" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</div>}
