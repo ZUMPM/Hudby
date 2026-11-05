@@ -228,32 +228,48 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
             className="hudby-glass-btn flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] disabled:opacity-40">
             <Plus size={13} /> Add text source
           </button>
-          <div className="space-y-1.5 border-t pt-2 hudby-border">
+          <div className="space-y-2 border-t pt-3 hudby-border">
             <div className="flex items-center justify-between">
-              <span className="hudby-text-bright text-[11.5px] font-semibold">Your saved Sources</span>
+              <span className="hudby-text-bright text-[11.5px] font-semibold">Saved Sources</span>
               <span className="hudby-muted text-[10px]">{savedSources.length} available</span>
+            </div>
+            <div className="hudby-popup-search rounded-lg border hudby-border">
+              <Search size={12} />
+              <input value={sourceSearch} onChange={(event) => { setSourceSearch(event.target.value); setSourcePage(0); }} placeholder="Search saved sources…" className="hudby-search-input" />
             </div>
             {loadingSavedSources ? (
               <div className="flex justify-center py-3"><Loader2 size={13} className="animate-spin hudby-muted" /></div>
-            ) : savedSources.length === 0 ? (
-              <p className="hudby-muted py-2 text-center text-[10.5px]">Sources saved in Chat and Code will appear here.</p>
-            ) : (
-              <div className="hudby-scroll max-h-36 space-y-1 overflow-y-auto">
-                {savedSources.map((source) => {
-                  const added = docs.some((doc) => doc.source_id === source.id);
-                  return (
-                    <div key={source.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-2.5 py-2">
-                      <FileText size={12} className="hudby-muted shrink-0" />
-                      <span className="hudby-text min-w-0 flex-1 truncate text-[11.5px]">{source.title}</span>
-                      <button type="button" onClick={() => addSavedSource(source)} disabled={added || !source.content?.trim()}
-                        className="hudby-glass-btn flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] disabled:opacity-40">
-                        {added ? <Check size={10} /> : <Plus size={10} />}{added ? "Added" : "Add"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            ) : (() => {
+              const matches = savedSources.filter((source) => [source.title, source.source_type, source.source_url].join(" ").toLowerCase().includes(sourceSearch.toLowerCase()));
+              const pages = Math.max(1, Math.ceil(matches.length / 15));
+              const visible = matches.slice(sourcePage * 15, (sourcePage + 1) * 15);
+              return matches.length === 0 ? (
+                <p className="hudby-muted py-2 text-center text-[10.5px]">No matching saved sources yet. Add them in the Sources picker.</p>
+              ) : (
+                <>
+                  <div className="hudby-scroll max-h-52 space-y-1 overflow-y-auto">
+                    {visible.map((source) => {
+                      const isLink = source.source_type === "link";
+                      const added = isLink ? (knowledgeLinks || []).includes(source.source_url) : docs.some((doc) => doc.source_id === source.id);
+                      const canAdd = isLink ? !!source.source_url : !!source.content?.trim();
+                      const Icon = source.source_type === "code" ? Code2 : isLink ? LinkIcon : FileText;
+                      return (
+                        <div key={source.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-2.5 py-2">
+                          <Icon size={12} className="hudby-muted shrink-0" />
+                          <span className="hudby-text min-w-0 flex-1 truncate text-[11px]" title={source.title}>{source.title}</span>
+                          <span className="hudby-muted text-[9px]">{source.source_type}</span>
+                          <button type="button" onClick={() => addSavedSource(source)} disabled={added || !canAdd}
+                            className="hudby-glass-btn flex items-center gap-1 rounded-md px-2 py-1 text-[10px] disabled:opacity-40">
+                            {added ? <Check size={10} /> : <Plus size={10} />}{added ? "Added" : "Add"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {matches.length > 15 && <div className="flex items-center justify-between border-t pt-1.5 hudby-border"><span className="hudby-muted text-[9px]">{sourcePage * 15 + 1}–{Math.min((sourcePage + 1) * 15, matches.length)} of {matches.length}</span><div className="flex items-center gap-1"><button type="button" onClick={() => setSourcePage((p) => Math.max(0, p - 1))} disabled={sourcePage === 0} className="hudby-muted flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30"><ChevronLeft size={11} /> Prev</button><span className="hudby-muted text-[9px]">{sourcePage + 1}/{pages}</span><button type="button" onClick={() => setSourcePage((p) => Math.min(pages - 1, p + 1))} disabled={sourcePage >= pages - 1} className="hudby-muted flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30">Next <ChevronRight size={11} /></button></div></div>}
+                </>
+              );
+            })()}
           </div>
           <p className="hudby-muted text-[10.5px]">Text-based files are read into the bot's knowledge. Images and scanned PDFs are not extracted yet.</p>
         </div>
