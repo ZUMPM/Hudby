@@ -66,7 +66,7 @@ export default function LinkPicker({
         <motion.div ref={popupRef} initial={{ opacity: 0, y: 7, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 7, scale: 0.985 }}
           transition={{ duration: 0.14 }} role="dialog" aria-label="Sources"
           className="hudby-popover-panel fixed w-[min(390px,calc(100vw-28px))] max-h-[min(82vh,680px)] overflow-hidden rounded-xl border hudby-border hudby-surface shadow-2xl"
-          style={{ background: C.bg, zIndex: 10000, left: Math.max(14, Math.min(anchorRect.left, window.innerWidth - Math.min(390, window.innerWidth - 28) - 14)), top: Math.max(12, anchorRect.top - 8), transform: "translateY(-100%)" }}>
+          style={{ background: C.bg, zIndex: 10000, left: Math.max(14, Math.min(anchorRect.left, window.innerWidth - Math.min(390, window.innerWidth - 28) - 14)), bottom: Math.max(12, window.innerHeight - anchorRect.top + 8) }}>
           <SourceLibrary compact selection={selection} onSelectionChange={onSelectionChange}
             onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange}
             onSelectedSourcesChange={onSelectedSourcesChange} />
