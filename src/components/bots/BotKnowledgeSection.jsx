@@ -163,15 +163,17 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
       const files = Array.isArray(full.code_files) ? full.code_files : [];
       const content = files.map((file) => `--- ${file.path} ---\n${file.content || ""}`).join("\n\n");
       if (!content.trim()) return;
+      const sourceTitle = full.title || project.title || "Code project";
       onUpdate?.([...docs, {
         id: makeId(),
-        title: full.title || project.title || "Code project",
-        name: full.title || project.title || "Code project",
+        title: sourceTitle,
+        name: sourceTitle,
         content,
         status: "ready",
         source_type: "code",
         project_id: full.id,
       }]);
+      await saveToLibrary({ title: sourceTitle, content, source_type: "code" });
     } catch {
       // Keep the picker usable if a project cannot be read.
     } finally {
@@ -228,7 +230,23 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         ))}
       </div>
 
-      {tab === "links" && <BotLinkPicker value={knowledgeLinks || []} onChange={onLinksChange} />}
+      {tab === "links" && (
+        <div className="space-y-3">
+          <div className="space-y-2">
+            <input value={linkTitle} onChange={(event) => setLinkTitle(event.target.value)} placeholder="Name (optional)" className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[12px] outline-none" />
+            <div className="flex gap-2">
+              <input value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} onKeyDown={(event) => event.key === "Enter" && addLinkSource()} placeholder="https://example.com/docs" className="hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border px-3 py-2 text-[12px] outline-none" />
+              <button type="button" onClick={addLinkSource} disabled={!linkUrl.trim()} className="hudby-glass-btn flex items-center gap-1 rounded-lg px-3 py-2 text-[11px] disabled:opacity-40"><Plus size={12} /> Add</button>
+            </div>
+          </div>
+          {(knowledgeLinks || []).length > 0 ? (
+            <div className="hudby-scroll max-h-48 space-y-1 overflow-y-auto">
+              {(knowledgeLinks || []).map((url) => <div key={url} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-2.5 py-2"><LinkIcon size={12} className="hudby-muted shrink-0" /><span className="hudby-text min-w-0 flex-1 truncate text-[11px]" title={url}>{url}</span><a href={url} target="_blank" rel="noreferrer" className="hudby-muted p-1"><ExternalLink size={11} /></a><button type="button" onClick={() => onLinksChange?.((knowledgeLinks || []).filter((item) => item !== url))} className="hudby-muted p-1 hover:text-[rgb(var(--hudby-danger-rgb))]" aria-label="Remove link"><Trash2 size={11} /></button></div>)}
+            </div>
+          ) : <p className="hudby-muted rounded-lg border hudby-border px-3 py-4 text-center text-[11px]">No documentation links added yet.</p>}
+          <p className="hudby-muted text-[10.5px]">Links are saved to your unified Sources library and fetched when someone chats with this bot.</p>
+        </div>
+      )}
 
       {tab === "files" && (
         <div className="space-y-2.5">
