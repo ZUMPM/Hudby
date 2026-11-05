@@ -1,4 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Favicon from "@/components/connectors/Favicon";
 import { useChatPalette } from "./chatPalette";
 
@@ -8,6 +9,10 @@ import { useChatPalette } from "./chatPalette";
 // in the chat composer. Renders connected connectors filtered by the query.
 export default function ConnectorMentionDropdown({ items, activeIndex, onSelect, onHover }) {
   const C = useChatPalette();
+  const safeIndex = Number.isInteger(activeIndex) ? activeIndex : 0;
+  const page = Math.floor(safeIndex / 15);
+  const pageCount = Math.ceil(items.length / 15);
+  const visibleItems = items.slice(page * 15, (page + 1) * 15);
   return (
     <AnimatePresence>
       {items.length > 0 && (
@@ -25,7 +30,8 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
             </p>
           </div>
           <div className="hudby-scroll max-h-[min(48vh,360px)] overflow-y-auto px-1.5 pb-1.5">
-            {items.map((c, i) => {
+            {visibleItems.map((c, localIndex) => {
+              const i = page * 15 + localIndex;
               let domain = "";
               try { domain = c.provider_url ? new URL(c.provider_url).hostname : ""; } catch {}
               return (
@@ -53,6 +59,16 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
               );
             })}
           </div>
+          {items.length > 15 && (
+            <div className="flex items-center justify-between border-t px-3 py-2" style={{ borderColor: C.border }}>
+              <span className="text-[9px]" style={{ color: C.muted }}>{page * 15 + 1}–{Math.min((page + 1) * 15, items.length)} of {items.length}</span>
+              <div className="flex items-center gap-1">
+                <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onHover?.(Math.max(0, (page - 1) * 15))} disabled={page === 0} className="flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30" style={{ color: C.muted }}><ChevronLeft size={11} /> Prev</button>
+                <span className="px-1 text-[9px]" style={{ color: C.muted }}>{page + 1}/{pageCount}</span>
+                <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onHover?.(Math.min(items.length - 1, (page + 1) * 15))} disabled={page >= pageCount - 1} className="flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30" style={{ color: C.muted }}>Next <ChevronRight size={11} /></button>
+              </div>
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
