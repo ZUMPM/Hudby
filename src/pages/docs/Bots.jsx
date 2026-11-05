@@ -45,7 +45,7 @@ export default function Bots() {
         <LI><strong>1.</strong> Go to the <a href="/bots" className="text-[var(--hudby-accent)] underline">Bots</a> page and click <strong>New bot</strong>.</LI>
         <LI><strong>2.</strong> Enter a name and optional description.</LI>
         <LI><strong>3.</strong> Fill in the bot builder fields (described below).</LI>
-        <LI><strong>4.</strong> Add knowledge documents or links if needed.</LI>
+        <LI><strong>4.</strong> Add saved Sources, documentation links, text or Code snapshots if needed.</LI>
         <LI><strong>5.</strong> Associate connectors the bot should use.</LI>
         <LI><strong>6.</strong> Set visibility (private or public) and save.</LI>
       </UL>
@@ -74,24 +74,31 @@ export default function Bots() {
 
       <H2 id="knowledge">Knowledge &amp; documents</H2>
       <P>
-        You can give a bot knowledge by adding documents. Each knowledge document has a title and
-        content. There are two ways to add them:
+        Bot knowledge uses the same flat <strong>Sources</strong> library available from Chat and Code.
+        Open the Knowledge &amp; Documentation section in the bot builder to add a link, paste text,
+        upload a supported text-based file, or reuse a saved source.
       </P>
       <UL>
-        <LI><strong>Text</strong> — Paste or type content directly. Useful for short reference material, FAQs, or instructions.</LI>
-        <LI><strong>File upload</strong> — Upload a file (stored privately). The content is extracted and added to the bot's knowledge base.</LI>
+        <LI><strong>Saved text and files</strong> — Add a saved source to include its extracted text in the bot's knowledge.</LI>
+        <LI><strong>Code snapshots</strong> — Add a Code project to include a snapshot of its readable project files. The snapshot does not change the original project.</LI>
+        <LI><strong>Links</strong> — Add documentation URLs. Hudby fetches the page content when the bot is used in chat.</LI>
       </UL>
       <P>
-        When the bot is used in chat, its knowledge documents are included as context so the AI can
-        reference them in responses.
+        Selected documents are stored with the bot configuration and included as reference context
+        when the bot responds. Changes to a source in your library do not silently rewrite an
+        existing bot snapshot; remove and add the source again when you want to refresh it.
       </P>
+      <Callout type="info" title="Supported file content">
+        Text-based files such as TXT, Markdown, CSV, JSON, YAML, XML and HTML can be extracted.
+        PDFs and images can be stored in Sources, but OCR or visual extraction is not currently
+        available for bot knowledge.
+      </Callout>
 
       <H2 id="links">Knowledge links</H2>
       <P>
-        You can also add web page URLs from your <strong>link projects</strong> as reference context.
-        Link projects are collections of URLs you manage — the bot uses selected links as additional
-        context when answering questions. This is useful for pointing a bot at specific documentation
-        pages or web resources.
+        Add a URL directly in the bot builder or reuse a link already saved in Sources. Each link is
+        stored in the unified Sources library and attached to the bot as a reference URL. Hudby reads
+        up to five bot knowledge links for each chat request, so prioritize the most relevant pages.
       </P>
 
       <H2 id="connectors">Connector associations</H2>
