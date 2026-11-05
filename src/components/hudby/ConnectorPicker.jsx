@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
-import { Plug, Check, ArrowRight, Loader2, Search, X } from "lucide-react";
+import { Plug, Check, ArrowRight, Loader2, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import Favicon from "@/components/connectors/Favicon";
 import { useChatPalette } from "./chatPalette";
@@ -13,10 +13,13 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
   const [open, setOpen] = useState(false);
   const [connections, setConnections] = useState([]);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const ref = useRef(null);
   const active = !!activeConnectors && activeConnectors.size > 0;
   const filteredConnections = connections.filter((connection) => (connection.provider_name || "").toLowerCase().includes(search.toLowerCase()));
+  const pageCount = Math.max(1, Math.ceil(filteredConnections.length / 15));
+  const visibleConnections = filteredConnections.slice(page * 15, (page + 1) * 15);
   const C = useChatPalette();
 
   const load = async () => {
@@ -70,7 +73,7 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
               </p>
               <p className="mt-0.5 text-[9.5px]" style={{ color: C.muted }}>Choose which services Hudby can use in this chat</p>
             </div>
-            <div className="hudby-popup-search"><Search size={13} /><input className="hudby-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search connectors…" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={12} /></button>}</div>
+            <div className="hudby-popup-search"><Search size={13} /><input className="hudby-search-input" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search connectors…" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search"><X size={12} /></button>}</div>
 
             <div className="hudby-scroll max-h-[min(58vh,520px)] overflow-y-auto px-1.5 pb-1.5">
               {loading ? (
@@ -84,7 +87,7 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
                   </p>
                 </div>
               ) : (
-                filteredConnections.map((c) => {
+                visibleConnections.map((c) => {
                   const on = !!activeConnectors?.has(c.id);
                   let domain = "";
                   try { domain = c.provider_url ? new URL(c.provider_url).hostname : ""; } catch {}
@@ -112,7 +115,16 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
                 })
               )}
             </div>
-
+            {!loading && filteredConnections.length > 15 && (
+              <div className="flex items-center justify-between border-t px-3 py-2" style={{ borderColor: C.border }}>
+                <span className="text-[9px]" style={{ color: C.muted }}>{page * 15 + 1}–{Math.min((page + 1) * 15, filteredConnections.length)} of {filteredConnections.length}</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} className="flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30" style={{ color: C.muted }}><ChevronLeft size={11} /> Prev</button>
+                  <span className="px-1 text-[9px]" style={{ color: C.muted }}>{page + 1}/{pageCount}</span>
+                  <button type="button" onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1} className="flex items-center gap-1 px-1.5 py-1 text-[9px] disabled:opacity-30" style={{ color: C.muted }}>Next <ChevronRight size={11} /></button>
+                </div>
+              </div>
+            )}
             <div className="border-t p-1.5" style={{ borderColor: C.border }}>
               <Link
                 to="/connectors"
