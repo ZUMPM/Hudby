@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon, ChevronLeft, ChevronRight, Search, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import BotLinkPicker from "./BotLinkPicker";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -13,6 +12,8 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   const [sourcePage, setSourcePage] = useState(0);
   const [codePage, setCodePage] = useState(0);
   const [textTitle, setTextTitle] = useState("");
+  const [linkTitle, setLinkTitle] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
   const [textContent, setTextContent] = useState("");
   const [codeProjects, setCodeProjects] = useState([]);
   const [loadingCode, setLoadingCode] = useState(false);
@@ -76,12 +77,30 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         title: source.title,
         content: source.content || "",
         source_type: source.source_type || "text",
+        source_url: source.source_url || null,
         mime_type: source.mime_type || null,
         enabled: true,
       }).select("id,title,content,source_type,mime_type,source_url,tags,enabled").single();
       if (error) throw error;
       if (data) setSavedSources((current) => [data, ...current]);
     } catch { /* the bot's own saved knowledge remains available */ }
+  };
+
+  const addLinkSource = async () => {
+    const raw = linkUrl.trim();
+    if (!raw) return;
+    try {
+      const normalized = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+      const parsed = new URL(normalized);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Use an HTTP or HTTPS link.");
+      if ((knowledgeLinks || []).includes(normalized)) return;
+      onLinksChange?.([...(knowledgeLinks || []), normalized]);
+      await saveToLibrary({ title: linkTitle.trim() || parsed.hostname, source_url: normalized, content: "", source_type: "link" });
+      setLinkTitle("");
+      setLinkUrl("");
+    } catch (error) {
+      console.error("Could not add bot knowledge link", error);
+    }
   };
 
   const removeDoc = (idx) => onUpdate?.(docs.filter((_, i) => i !== idx));
