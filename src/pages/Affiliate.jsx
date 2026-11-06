@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { LogOut, Sparkles, TrendingUp, Cookie, Infinity as InfinityIcon, BarChart3, Wallet } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -6,7 +6,7 @@ import HudbyLogo from "@/components/hudby/HudbyLogo";
 import WhopLogo from "@/components/hudby/WhopLogo";
 import AffiliateTraffic from "@/components/hudby/AffiliateTraffic";
 import AffiliateReferralCard from "@/components/hudby/AffiliateReferralCard";
-import { startWhopOAuth, handleWhopCallback, getValidAccessToken, clearTokens } from "@/lib/whopAuth";
+import { startWhopOAuth, handleWhopCallback, getValidAccessToken, setStoredAccessToken, clearTokens } from "@/lib/whopAuth";
 import { useT } from "@/lib/i18n";
 
 export default function Affiliate() {
@@ -16,7 +16,8 @@ export default function Affiliate() {
   const [portal, setPortal] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const redirectUri = `${window.location.origin}/affiliate`;
+  const authPopup = useRef(null);
+  const isEmbedded = window.self !== window.top;
 
   useEffect(() => {
     (async () => {
@@ -31,7 +32,12 @@ export default function Affiliate() {
       try {
         if (params.get("code") && params.get("state")) {
           setView("loading");
-          await handleWhopCallback();
+          const accessToken = await handleWhopCallback();
+          if (window.opener && window.opener !== window) {
+            window.opener.postMessage({ type: "HUDBY_WHOP_OAUTH_SUCCESS", accessToken }, window.location.origin);
+            window.close();
+            return;
+          }
           window.history.replaceState({}, "", "/affiliate");
           await loadPortal();
           return;
@@ -44,6 +50,22 @@ export default function Affiliate() {
         setView("error");
       }
     })();
+  }, []);
+
+  useEffect(() => {
+    const handleOAuthMessage = (event) => {
+      if (
+        event.origin !== window.location.origin ||
+        event.source !== authPopup.current ||
+        event.data?.type !== "HUDBY_WHOP_OAUTH_SUCCESS" ||
+        typeof event.data.accessToken !== "string"
+      ) return;
+      authPopup.current = null;
+      setStoredAccessToken(event.data.accessToken);
+      loadPortal();
+    };
+    window.addEventListener("message", handleOAuthMessage);
+    return () => window.removeEventListener("message", handleOAuthMessage);
   }, []);
 
   async function loadPortal() {
@@ -64,7 +86,27 @@ export default function Affiliate() {
   async function handleJoin() {
     if (!clientId) { setError(t("affiliate.notConfigured")); setView("error"); return; }
     setBusy(true);
-    try { await startWhopOAuth(); } catch (e) { setBusy(false); setError(e.message); setView("error"); }
+    let popup = null;
+    if (isEmbedded) {
+      // Open synchronously from the click so browser popup blockers allow the OAuth tab.
+      popup = window.open("about:blank", "_blank");
+      if (!popup) {
+        setBusy(false);
+        setError("Your Whop embed blocked the sign-in window. Allow pop-ups for this Whop app, then try again.");
+        setView("error");
+        return;
+      }
+      authPopup.current = popup;
+    }
+    try {
+      await startWhopOAuth({ popup });
+    } catch (e) {
+      if (popup && !popup.closed) popup.close();
+      authPopup.current = null;
+      setBusy(false);
+      setError(e.message);
+      setView("error");
+    }
   }
 
   function handleLogout() {

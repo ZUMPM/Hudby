@@ -7,12 +7,13 @@ let memoryAccessToken = null;
 
 // Starts the OAuth flow server-side: the backend generates the PKCE verifier + state
 // and returns the authorize URL. The client never sees the verifier.
-export async function startWhopOAuth() {
+export async function startWhopOAuth({ popup = null } = {}) {
   const redirect_uri = `${window.location.origin}/affiliate`;
   const res = await base44.functions.invoke("affiliatePortal", { action: "start_oauth", redirect_uri });
   if (res.data?.error) throw new Error(res.data.error);
   if (!res.data?.authorize_url) throw new Error("Could not start OAuth flow.");
-  window.location.href = res.data.authorize_url;
+  if (popup) popup.location.href = res.data.authorize_url;
+  else window.location.href = res.data.authorize_url;
 }
 
 // Exchanges the callback code for tokens via the backend (which holds the client_secret).
@@ -40,6 +41,10 @@ export async function handleWhopCallback() {
 }
 
 // Returns the in-memory token (if any) for compatibility with callers that check its presence.
+export function setStoredAccessToken(accessToken) {
+  memoryAccessToken = accessToken || null;
+}
+
 export function getStoredTokens() {
   return memoryAccessToken ? { access_token: memoryAccessToken } : null;
 }
