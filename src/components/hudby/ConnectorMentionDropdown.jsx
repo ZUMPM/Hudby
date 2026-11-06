@@ -21,13 +21,26 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute bottom-full left-0 z-50 mb-2 w-[min(340px,calc(100vw-28px))] max-h-[min(70vh,520px)] overflow-hidden rounded-xl border shadow-2xl"
-          style={{ background: C.bg, borderColor: C.border }}
+          className="absolute bottom-full left-0 z-50 mb-3 w-[min(360px,calc(100vw-28px))] max-h-[min(70vh,520px)] overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-2xl"
+          style={{
+            background: "linear-gradient(145deg, rgba(39,29,58,0.97) 0%, rgba(25,21,35,0.96) 58%, rgba(19,17,27,0.98) 100%)",
+            borderColor: "rgba(167,139,250,0.38)",
+            boxShadow: "0 20px 55px -22px rgba(0,0,0,0.88), 0 0 0 1px rgba(167,139,250,0.08), 0 10px 32px -18px rgba(139,92,246,0.65), inset 0 1px 0 rgba(255,255,255,0.12)",
+            backdropFilter: "blur(24px) saturate(155%)",
+            WebkitBackdropFilter: "blur(24px) saturate(155%)",
+          }}
         >
-          <div className="px-2.5 py-2">
-            <p className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>
-              Connectors
-            </p>
+          <div className="relative border-b px-3.5 py-3" style={{ borderColor: "rgba(167,139,250,0.18)", background: "linear-gradient(90deg, rgba(139,92,246,0.14), rgba(139,92,246,0.025) 75%, transparent)" }}>
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border" style={{ color: "#c4b5fd", borderColor: "rgba(167,139,250,0.3)", background: "rgba(139,92,246,0.16)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" }}>
+                <span className="text-[15px] font-semibold">@</span>
+              </span>
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold tracking-tight" style={{ color: C.text }}>Use a connected tool</p>
+                <p className="mt-0.5 text-[10px]" style={{ color: C.muted }}>Choose a connector to add it to this chat</p>
+              </div>
+              <span className="ml-auto rounded-md border px-1.5 py-1 text-[9px] font-semibold uppercase tracking-wider" style={{ color: "#c4b5fd", borderColor: "rgba(167,139,250,0.24)", background: "rgba(139,92,246,0.1)" }}>Tools</span>
+            </div>
           </div>
           <div className="hudby-scroll max-h-[min(48vh,360px)] overflow-y-auto px-1.5 pb-1.5">
             {visibleItems.map((c, localIndex) => {
@@ -39,10 +52,17 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
                   key={c.id}
                   onMouseDown={(e) => { e.preventDefault(); onSelect(i); }}
                   onMouseEnter={() => onHover?.(i)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors"
-                  style={{ background: i === activeIndex ? "rgba(74,56,117,0.25)" : "transparent" }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-all duration-150 hover:bg-white/[0.045]"
+                  style={{
+                    background: i === activeIndex ? "linear-gradient(100deg, rgba(139,92,246,0.28), rgba(109,40,217,0.13))" : "transparent",
+                    boxShadow: i === activeIndex ? "inset 0 0 0 1px rgba(167,139,250,0.3), inset 0 1px 0 rgba(255,255,255,0.07)" : "none",
+                  }}
                 >
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: i === activeIndex ? "rgba(139,92,246,0.18)" : "rgba(255,255,255,0.04)", boxShadow: i === activeIndex ? "inset 0 0 0 1px rgba(139,92,246,0.4)" : "none" }}>
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{
+                    background: i === activeIndex ? "linear-gradient(145deg, rgba(167,139,250,0.28), rgba(109,40,217,0.16))" : "rgba(255,255,255,0.045)",
+                    boxShadow: i === activeIndex ? "inset 0 1px 0 rgba(255,255,255,0.18), 0 0 14px -7px rgba(167,139,250,0.8)" : "inset 0 1px 0 rgba(255,255,255,0.045)",
+                    border: "1px solid rgba(167,139,250,0.12)",
+                  }}>
                     <Favicon domain={domain} url={c.favicon_url} size={18} />
                   </div>
                   <div className="min-w-0 flex-1">
