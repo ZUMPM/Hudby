@@ -258,7 +258,7 @@ export default function AmbientLight({ intensity = 0 }) {
       <canvas
         ref={canvasRef}
         className="absolute inset-0 block h-full w-full"
-        style={{ pointerEvents: "none", opacity: 0.5 }}
+        style={{ pointerEvents: "none", opacity: dark ? 0.5 : 0.65 }}
       />
     </div>
   );
