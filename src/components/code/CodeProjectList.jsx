@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, GitBranch, Globe, AlertCircle, Loader2, Check, Rocket } from "lucide-react";
+import { Plus, GitBranch, Globe, AlertCircle, Loader2, Check, Rocket, Github } from "lucide-react";
 
 const STATUS_CONFIG = {
   idle: { label: "Draft", color: "var(--hudby-muted-rgb)", icon: null, bg: "transparent" },
@@ -55,8 +55,9 @@ export default function CodeProjectList({ projects, activeId, onSelect, onNew, l
                   style={isActive ? { boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.2)" } : undefined}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className={`truncate text-[12.5px] font-medium ${isActive ? "hudby-text-bright" : "hudby-text"}`}>
-                      {p.title}
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {p.repo_full_name && <Github size={11} className="shrink-0 hudby-muted" />}
+                      <div className={`truncate text-[12.5px] font-medium ${isActive ? "hudby-text-bright" : "hudby-text"}`}>{p.title}</div>
                     </div>
                     <div className="hudby-muted truncate text-[10.5px]">
                       {p.framework || "—"}

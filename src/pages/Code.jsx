@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageSquare, Eye, Github } from "lucide-react";
+import { MessageSquare, Eye } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
@@ -241,6 +241,43 @@ export default function Code() {
       setPreviewUrl(proj.deployment_url || null);
     }
     setMobileTab("chat");
+  };
+
+  const importCodeProject = async (codeProject) => {
+    if (!codeProject?.repo_full_name) return;
+    const existing = projects.find((project) => project.repo_full_name === codeProject.repo_full_name);
+    if (existing) {
+      await selectProject(existing);
+      return;
+    }
+    try {
+      const imported = await base44.entities.CodeProject.create({
+        title: codeProject.title || codeProject.repo_name || codeProject.repo_full_name.split("/").pop(),
+        description: codeProject.description || `Imported from Code workspace: ${codeProject.title || codeProject.repo_full_name}`,
+        mode: "builder",
+        status: "idle",
+        repo_name: codeProject.repo_name || codeProject.repo_full_name.split("/").pop(),
+        repo_full_name: codeProject.repo_full_name,
+        repo_url: codeProject.repo_url || `https://github.com/${codeProject.repo_full_name}`,
+        branch: codeProject.branch || "main",
+        framework: codeProject.framework || "",
+        hosting_provider: selectedHosting,
+        github_connection_id: connections?.github?.id || "",
+        hosting_connection_id: connections?.[selectedHosting]?.id || "",
+      });
+      setActiveProject(imported);
+      setSourceSelection({});
+      setSourceContext("");
+      setReferenceUrls([]);
+      syncMessages([]);
+      setPreviewUrl(null);
+      setDeployStatus(null);
+      setSelectedHosting(imported.hosting_provider || selectedHosting);
+      setProjects((current) => [imported, ...current.filter((item) => item.id !== imported.id)]);
+      loadProjects();
+    } catch (error) {
+      addMessage("error", error?.message || "Could not use this Code project.", "import_code_project");
+    }
   };
 
   const newProject = () => {
@@ -555,6 +592,11 @@ export default function Code() {
         }
       }
 
+      if (!isNew && activeProject && activeProject.hosting_provider !== selectedHosting) {
+        const hostingUpdate = { hosting_provider: selectedHosting, hosting_connection_id: connections?.[selectedHosting]?.id || "" };
+        const updatedProject = await base44.entities.CodeProject.update(projectId, hostingUpdate);
+        setActiveProject((current) => current?.id === projectId ? { ...current, ...updatedProject, ...hostingUpdate } : current);
+      }
       await persistMessages(projectId);
       const supabaseConnectionId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const activeBuilderConnectors = supabaseConnectionId && (supabaseRequested || builderConnectors.has(supabaseConnectionId)) ? new Set([supabaseConnectionId]) : new Set();
@@ -662,9 +704,11 @@ export default function Code() {
   // retry: re-runs the last prompt in place of the error instead of adding it again.
   const sendCode = async (prompt, retry = false) => {
     if (!prompt || codeBusy) return;
+    const maxFiles = Math.max(0, Number(sourceSelection.__code_max_files ?? activeCodeProject?.source_settings?.__code_max_files ?? 0) || 0);
+    const limitedPrompt = maxFiles > 0 ? `${prompt}\n\nFILE OUTPUT LIMIT: Return no more than ${maxFiles} changed or newly created files. Prioritize the most important files and do not exceed this limit.` : prompt;
     const fullPrompt = referenceUrls.length
-      ? `${prompt}\n\nReference links (selected by the user — use as context): ${referenceUrls.join(", ")}`
-      : prompt;
+      ? `${limitedPrompt}\n\nReference links (selected by the user — use as context): ${referenceUrls.join(", ")}`
+      : limitedPrompt;
     setCodeBusy(true);
     let baseMessages;
     if (retry) {
@@ -679,6 +723,7 @@ export default function Code() {
         prompt: fullPrompt,
         project_id: activeCodeProject?.id,
         language: codeLanguage,
+        frozen_paths: Array.isArray(sourceSelection.__frozen_paths) ? sourceSelection.__frozen_paths : Array.isArray(activeCodeProject?.source_settings?.__frozen_paths) ? activeCodeProject.source_settings.__frozen_paths : [],
         source_context: sourceContext,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
@@ -792,9 +837,34 @@ export default function Code() {
     }
   };
 
+  const handleCodeMaxFilesChange = async (value) => {
+    const nextValue = Math.max(0, Number(value) || 0);
+    const settings = { ...(activeCodeProject?.source_settings || {}), ...sourceSelection, __code_max_files: nextValue };
+    setSourceSelection(settings);
+    setActiveCodeProject((current) => activeCodeProject?.id && current?.id === activeCodeProject.id ? { ...current, source_settings: settings } : current);
+    if (activeCodeProject?.id) await base44.entities.CodeProject.update(activeCodeProject.id, { source_settings: settings }).catch(() => {});
+  };
+
+  const handleToggleFreezeAll = async (paths, lock) => {
+    const settings = { ...(activeCodeProject?.source_settings || {}), ...sourceSelection, __frozen_paths: lock ? [...new Set(paths.filter(Boolean))] : [] };
+    setSourceSelection(settings);
+    setActiveCodeProject((current) => activeCodeProject?.id && current?.id === activeCodeProject.id ? { ...current, source_settings: settings } : current);
+    if (activeCodeProject?.id) await base44.entities.CodeProject.update(activeCodeProject.id, { source_settings: settings }).catch(() => {});
+  };
+
+  const handleOnlyThisFile = async (path, paths = []) => {
+    if (!path) return;
+    const settings = { ...(activeCodeProject?.source_settings || {}), ...sourceSelection, __frozen_paths: [...new Set(paths.filter((item) => item && item !== path))] };
+    setSourceSelection(settings);
+    setActiveCodeProject((current) => activeCodeProject?.id && current?.id === activeCodeProject.id ? { ...current, source_settings: settings } : current);
+    if (activeCodeProject?.id) await base44.entities.CodeProject.update(activeCodeProject.id, { source_settings: settings }).catch(() => {});
+    setCodeMessages((current) => [...current, { role: "assistant", text: `Editing scope set to ${path}. The next request will only change this file.`, timestamp: new Date().toISOString() }]);
+    setCodeInput(`Only modify ${path}. Do not create, edit, rename, or delete any other file.\n\n`);
+  };
+
   const toggleFrozenPath = async (path) => {
     if (!activeCodeProject?.id || !path) return;
-    const settings = { ...(activeCodeProject.source_settings || {}) };
+    const settings = { ...(activeCodeProject.source_settings || {}), ...sourceSelection };
     const frozen = new Set(Array.isArray(settings.__frozen_paths) ? settings.__frozen_paths : []);
     if (frozen.has(path)) frozen.delete(path); else frozen.add(path);
     settings.__frozen_paths = [...frozen];
@@ -804,9 +874,15 @@ export default function Code() {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* Top bar — mode switcher, Supabase backend, project controls */}
-      <div className="hudby-border flex items-center border-b px-4 py-2">
+      <div className="hudby-border flex min-h-[52px] items-center gap-2 border-b px-3 py-2 sm:px-4">
+        {mode === "builder" ? (
+          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" />
+        ) : (
+          <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" />
+        )}
+        <div className="hidden h-6 w-px shrink-0 bg-white/10 sm:block" />
         <CodeModeSwitcher mode={mode} onChange={(nextMode) => { setMode(nextMode); window.history.replaceState(null, "", window.location.pathname + window.location.search + (nextMode === "builder" ? "#VIBE" : "")); setSourceSelection(nextMode === "code" ? (activeCodeProject?.source_settings || {}) : (activeProject?.source_settings || {})); setSourceContext(""); setReferenceUrls([]); }} />
         <div className="flex-1" />
         {mode === "builder" && (
@@ -832,20 +908,10 @@ export default function Code() {
           />
         )}
         <div className="w-2" />
-        {mode === "builder" ? (
-          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" />
-        ) : (
+        {mode === "code" && (
           <>
-            <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" />
-            <div className="mx-2 hidden h-5 w-px shrink-0 bg-white/10 sm:block" />
             <CodeLanguagePicker value={codeLanguage} onChange={handleCodeLanguageChange} />
-            {!activeCodeProject?.repo_full_name ? (
-              <CodeRepositoryPicker connected={Boolean(connections?.github)} onSelect={handleSelectCodeRepository} disabled={codeBusy || loadingProjects || loadingCodeProjects} excludeRepositories={[...projects, ...codeProjects].map((project) => project.repo_full_name).filter(Boolean)} />
-            ) : (
-              <a href={activeCodeProject.repo_url || ("https://github.com/" + activeCodeProject.repo_full_name)} target="_blank" rel="noreferrer" className="hudby-muted hidden max-w-[190px] items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-[10.5px] transition-colors hover:bg-white/[0.05] hover:text-white lg:flex" title={activeCodeProject.repo_full_name}>
-                <Github size={12} /> {activeCodeProject.repo_full_name}
-              </a>
-            )}
+            <CodeRepositoryPicker connected={Boolean(connections?.github)} currentRepository={activeCodeProject?.repo_full_name} onSelect={handleSelectCodeRepository} disabled={codeBusy || loadingProjects || loadingCodeProjects} excludeRepositories={[]} />
             {activeCodeProject && !activeCodeProject.repo_full_name && connections?.github && (
               <CodeGitHubPushButton project={activeCodeProject} files={codeFiles} disabled={codeBusy} onPushed={(updated) => {
                 setActiveCodeProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
@@ -952,7 +1018,7 @@ export default function Code() {
         </div>
 
         {/* Preview panel */}
-        <div className={`min-w-0 flex-1 ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
+        <div className={`min-h-0 min-w-0 flex-1 overflow-hidden ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
           <CodePreviewPanel
             project={activeProject}
             busy={busy}
@@ -965,6 +1031,9 @@ export default function Code() {
             onConnected={loadConnections}
             onRevert={handleRevert}
             onContinueWithLogs={handleContinueWithLogs}
+            codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}
+            codeProjectsLoading={loadingCodeProjects}
+            onSelectCodeProject={importCodeProject}
           />
         </div>
       </div>
@@ -1013,7 +1082,7 @@ export default function Code() {
             onSourceSelectionChange={setSourceSelection}
               />
             </div>
-            <div className={"min-w-0 flex-1 " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
+            <div className={"min-h-0 min-w-0 flex-1 overflow-hidden " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
                             {activeCodeProject?.repo_full_name ? (
                 <div className="h-full min-h-0">
                   <CodeRepoWorkspacePanel
@@ -1021,13 +1090,17 @@ export default function Code() {
                     project={activeCodeProject}
                     busy={codeBusy}
                     freezeControls
-                    frozenPaths={activeCodeProject.source_settings?.__frozen_paths || []}
+                    frozenPaths={activeCodeProject.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                    maxFiles={Number(activeCodeProject.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                    onMaxFilesChange={handleCodeMaxFilesChange}
                     onToggleFreeze={toggleFrozenPath}
+                    onToggleFreezeAll={handleToggleFreezeAll}
+                    onOnlyThisFile={handleOnlyThisFile}
                     onSaveCommitted={() => setRepoRefreshKey((value) => value + 1)}
                   />
                 </div>
               ) : (
-                <div className="h-[calc(100%-42px)] min-h-0">
+                <div className="h-full min-h-0">
                   <CodePlayground
                     files={codeFiles}
                     view={codeView}
@@ -1037,6 +1110,12 @@ export default function Code() {
                     onEditFile={handleEditFile}
                     onCreateFile={handleCreateCodeFile}
                     language={codeLanguage}
+                    maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                    frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                    onMaxFilesChange={handleCodeMaxFilesChange}
+                    onToggleFreeze={toggleFrozenPath}
+                    onToggleFreezeAll={handleToggleFreezeAll}
+                    onOnlyThisFile={handleOnlyThisFile}
                   />
                 </div>
               )}

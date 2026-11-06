@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Github, Cloud, Check, Zap } from "lucide-react";
+import { Github, Cloud, Check, Zap, FolderGit2, Plus, ArrowRight } from "lucide-react";
 import CodeConnectButton from "./CodeConnectButton";
 import CodeHostingPicker from "./CodeHostingPicker";
 import { useT } from "@/lib/i18n";
@@ -7,11 +8,12 @@ import { useT } from "@/lib/i18n";
 // Onboarding is shown in the preview panel before a project exists.
 // The hosting picker is ALWAYS visible — both cards show so the user can
 // select or switch providers at any time, even when both are already connected.
-export default function CodeOnboarding({ connections, onConnected, selectedHosting, onSelectHosting }) {
+export default function CodeOnboarding({ connections, onConnected, selectedHosting, onSelectHosting, project, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject }) {
+  const [setupChoice, setSetupChoice] = useState("choose");
   const githubConnected = !!connections?.github;
   const hostingConn = connections?.[selectedHosting];
   const hostingConnected = !!hostingConn;
-  const allDone = githubConnected && hostingConnected;
+  const allDone = githubConnected && hostingConnected && (Boolean(project?.repo_full_name) || setupChoice === "new");
   const t = useT();
 
   return (
@@ -24,10 +26,10 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
       >
         <div className="mb-6 flex flex-col items-center text-center">
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">
-            {githubConnected ? t("code.chooseHosting") : t("code.completeSetupToStart")}
+            {githubConnected ? (project?.repo_full_name ? "Choose where to host" : setupChoice === "new" ? "Start a new project" : "Choose a project") : t("code.completeSetupToStart")}
           </h2>
           <p className="hudby-muted mt-2 max-w-md text-[13.5px] leading-relaxed">
-            {githubConnected ? t("code.chooseHostingDesc") : t("code.connectGithubDesc")}
+            {githubConnected ? (project?.repo_full_name ? "Your GitHub repository is ready. Connect a hosting provider to continue." : setupChoice === "new" ? "Connect a hosting provider, then describe what you want to build." : "Use a Code project already on GitHub, or start with a clean repository.") : t("code.connectGithubDesc")}
           </p>
           {allDone && (
             <motion.div
@@ -71,19 +73,52 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           </motion.div>
         )}
 
-        {/* Hosting picker — only shown after GitHub is connected, both cards visible */}
-        {githubConnected && (
+        {githubConnected && !project?.repo_full_name && setupChoice === "choose" && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setSetupChoice("existing")} className="hudby-surface-2 hudby-border rounded-xl border p-3 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)]">
+                <FolderGit2 size={17} className="mb-2" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                <span className="block text-[12px] font-semibold hudby-text-bright">Use existing Code project</span>
+                <span className="mt-1 block text-[10px] hudby-muted">Continue from GitHub</span>
+              </button>
+              <button type="button" onClick={() => setSetupChoice("new")} className="hudby-surface-2 hudby-border rounded-xl border p-3 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)]">
+                <Plus size={17} className="mb-2 hudby-muted" />
+                <span className="block text-[12px] font-semibold hudby-text-bright">Start a new project</span>
+                <span className="mt-1 block text-[10px] hudby-muted">Create a new repository</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+
+        {githubConnected && !project?.repo_full_name && setupChoice === "existing" && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="hudby-surface hudby-border overflow-hidden rounded-xl border">
+            <div className="flex items-center justify-between border-b border-white/10 px-3 py-2.5">
+              <span className="text-[12px] font-semibold hudby-text-bright">Code projects on GitHub</span>
+              <button type="button" onClick={() => setSetupChoice("choose")} className="hudby-muted text-[10px] hover:text-white">Back</button>
+            </div>
+            <div className="hudby-scroll max-h-56 overflow-y-auto p-1.5">
+              {codeProjectsLoading ? <div className="hudby-muted flex items-center justify-center gap-2 py-6 text-[11px]"><span className="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent" /> Loading projects...</div> : codeProjects.length ? codeProjects.map((item) => (
+                <button key={item.id} type="button" onClick={() => onSelectCodeProject?.(item)} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.06]">
+                  <Github size={14} className="shrink-0 hudby-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[11.5px] font-medium hudby-text-bright">{item.title || item.repo_name}</span>
+                    <span className="block truncate text-[10px] hudby-muted">{item.repo_full_name}</span>
+                  </span>
+                  <ArrowRight size={13} className="hudby-muted" />
+                </button>
+              )) : <p className="px-3 py-6 text-center text-[11px] hudby-muted">No Code projects have been pushed to GitHub yet.</p>}
+            </div>
+            <p className="border-t border-white/10 px-3 py-2 text-[10px] leading-relaxed hudby-muted">You must migrate a Code project to GitHub before you can use it here.</p>
+          </motion.div>
+        )}
+
+        {githubConnected && (project?.repo_full_name || setupChoice === "new") && (
           <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
             <div className="mb-3 flex items-center gap-2">
               <span className="hudby-muted text-[10.5px] font-semibold uppercase tracking-wider">{t("code.step2")}</span>
               <span className="text-[10.5px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{t("code.githubConnected")}</span>
             </div>
-            <CodeHostingPicker
-              connections={connections}
-              selected={selectedHosting}
-              onSelect={onSelectHosting}
-              onConnected={onConnected}
-            />
+            <CodeHostingPicker connections={connections} selected={selectedHosting} onSelect={onSelectHosting} onConnected={onConnected} />
           </motion.div>
         )}
 

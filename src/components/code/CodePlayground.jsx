@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Code2, Eye, FileCode, FilePlus2, Folder, FolderOpen } from "lucide-react";
+import { Code2, Eye, FileCode, FilePlus2, Folder, FolderOpen, Lock, Unlock } from "lucide-react";
 import CodeModeMonacoEditor from "./CodeModeMonacoEditor";
 
 function buildSrcDoc(files) {
@@ -46,7 +46,7 @@ function makeTree(files) {
   return root.children;
 }
 
-function FileNodes({ nodes, depth = 0, activeFile, collapsed, onToggle, onSelect }) {
+function FileNodes({ nodes, depth = 0, activeFile, collapsed, onToggle, onSelect, frozenPaths = [], onToggleFreeze }) {
   return nodes.map((node) => {
     if (node.folder) {
       const isCollapsed = collapsed.has(node.path);
@@ -56,20 +56,23 @@ function FileNodes({ nodes, depth = 0, activeFile, collapsed, onToggle, onSelect
             {isCollapsed ? <Folder size={13} /> : <FolderOpen size={13} />}
             <span className="truncate">{node.name}</span>
           </button>
-          {!isCollapsed && <FileNodes nodes={node.children} depth={depth + 1} activeFile={activeFile} collapsed={collapsed} onToggle={onToggle} onSelect={onSelect} />}
+          {!isCollapsed && <FileNodes nodes={node.children} depth={depth + 1} activeFile={activeFile} collapsed={collapsed} onToggle={onToggle} onSelect={onSelect} frozenPaths={frozenPaths} onToggleFreeze={onToggleFreeze} />}
         </div>
       );
     }
+    const locked = frozenPaths.some((path) => node.path === path || node.path.startsWith(path + "/"));
     return (
-      <button type="button" key={node.path} onClick={() => onSelect(node.file)} className="flex w-full items-center gap-1.5 rounded-md py-1.5 pr-2 text-left text-[11px] transition-colors" style={{ paddingLeft: 22 + depth * 12, background: activeFile === node.path ? "rgba(var(--hudby-accent-rgb),.13)" : "transparent", color: activeFile === node.path ? "var(--hudby-text-bright,#fff)" : "var(--hudby-text-secondary,#a1a1aa)" }}>
-        <FileCode size={12} className="shrink-0" />
-        <span className="truncate">{node.name}</span>
-      </button>
+      <div key={node.path} className="group flex items-center">
+        <button type="button" onClick={() => onSelect(node.file)} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1.5 pr-1 text-left text-[11px] transition-colors" style={{ paddingLeft: 22 + depth * 12, background: activeFile === node.path ? "rgba(var(--hudby-accent-rgb),.13)" : "transparent", color: activeFile === node.path ? "var(--hudby-text-bright,#fff)" : "var(--hudby-text-secondary,#a1a1aa)" }}>
+          <FileCode size={12} className="shrink-0" /><span className="truncate">{node.name}</span>
+        </button>
+        <button type="button" onClick={() => onToggleFreeze?.(node.path)} title={locked ? "Unlock file for AI edits" : "Lock file from AI edits"} aria-label={locked ? "Unlock file" : "Lock file"} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-white/[0.07]">{locked ? <Lock size={11} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Unlock size={11} className="opacity-65" />}</button>
+      </div>
     );
   });
 }
 
-export default function CodePlayground({ files = [], view, setView, activeFile, setActiveFile, onEditFile, onCreateFile, language = "auto" }) {
+export default function CodePlayground({ files = [], view, setView, activeFile, setActiveFile, onEditFile, onCreateFile, language = "auto", maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile }) {
   const [collapsed, setCollapsed] = useState(new Set());
   const [addingFile, setAddingFile] = useState(false);
   const [newPath, setNewPath] = useState("");
@@ -80,6 +83,7 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
   const tree = useMemo(() => makeTree(files), [files]);
   const current = files.find((file) => file.path === activeFile) || files[0];
   const showCode = view !== "preview" || !canPreview;
+  const allLocked = files.length > 0 && files.every((file) => frozenPaths.some((path) => file.path === path || file.path.startsWith(path + "/")));
 
   const createFile = (event) => {
     event.preventDefault();
@@ -94,9 +98,15 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
       {showCode ? (
         <div className="hudby-border flex min-h-0 flex-1 overflow-hidden">
           <aside className="hudby-border flex w-[190px] min-w-[150px] flex-col border-r">
-            <div className="flex items-center justify-between px-3 py-2">
-              <span className="hudby-muted text-[9px] font-semibold uppercase tracking-[.13em]">Files</span>
-              <button type="button" onClick={() => setAddingFile((value) => !value)} title="New file" className="hudby-muted rounded-md p-1 hover:bg-white/[.06] hover:text-white"><FilePlus2 size={13} /></button>
+            <div className="space-y-2 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="hudby-muted text-[9px] font-semibold uppercase tracking-[.13em]">Files · {files.length}</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => onToggleFreezeAll?.(files.map((file) => file.path), !allLocked)} className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] hover:bg-white/[.06]" style={{ color: allLocked ? "rgb(var(--hudby-accent-rgb))" : "var(--hudby-text-secondary,#a1a1aa)" }}>{allLocked ? <Unlock size={11} /> : <Lock size={11} />}{allLocked ? "Unlock all" : "Lock all"}</button>
+                  <button type="button" onClick={() => setAddingFile((value) => !value)} title="New file" className="hudby-muted rounded-md p-1 hover:bg-white/[.06] hover:text-white"><FilePlus2 size={13} /></button>
+                </div>
+              </div>
+              <label className="flex items-center justify-between gap-2"><span className="hudby-muted text-[10px]">Max files per reply</span><select value={maxFiles || 0} onChange={(event) => onMaxFilesChange?.(Number(event.target.value))} className="hudby-input h-7 min-w-[112px] rounded-md px-2 text-[10.5px]"><option value={0}>Unlimited</option><option value={1}>1 file</option><option value={2}>2 files</option><option value={3}>3 files</option><option value={4}>4 files</option></select></label>
             </div>
             {addingFile && (
               <form onSubmit={createFile} className="flex gap-1 px-2 pb-2">
@@ -105,7 +115,7 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
               </form>
             )}
             <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
-              {tree.length ? <FileNodes nodes={tree} activeFile={current?.path} collapsed={collapsed} onToggle={(path) => setCollapsed((prev) => { const next = new Set(prev); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(file) => setActiveFile(file.path)} /> : (
+              {tree.length ? <FileNodes nodes={tree} activeFile={current?.path} collapsed={collapsed} frozenPaths={frozenPaths} onToggleFreeze={onToggleFreeze} onToggle={(path) => setCollapsed((prev) => { const next = new Set(prev); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(file) => setActiveFile(file.path)} /> : (
                 <p className="hudby-muted px-2 py-4 text-[10.5px] leading-relaxed">Your generated files will appear here.</p>
               )}
             </div>
@@ -121,6 +131,7 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
                 </div>
               ))}
               {!files.length && <span className="hudby-muted px-2 text-[10.5px]">No file open</span>}
+              {current && <button type="button" onClick={() => onOnlyThisFile?.(current.path, files.map((file) => file.path))} className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[10px] hudby-muted hover:bg-white/[.06] hover:text-white" title="Ask Hudby to edit only this file"><Lock size={11} /> Only this file</button>}
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {current ? (

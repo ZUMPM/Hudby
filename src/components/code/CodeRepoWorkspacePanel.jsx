@@ -46,7 +46,7 @@ function FileTreeNodes({ nodes, depth = 0, selectedPath, collapsedPaths, onToggl
         onClick={(event) => { event.stopPropagation(); onToggleFreeze?.(owner || path); }}
         className="hudby-muted flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-white/[0.07]"
       >
-        {locked ? <Lock size={11} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Unlock size={11} className="opacity-0 transition-opacity group-hover:opacity-70" />}
+        {locked ? <Lock size={11} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Unlock size={11} className="opacity-65" />}
       </button>
     );
   };
@@ -191,6 +191,10 @@ export default function CodeRepoWorkspacePanel({
   freezeControls = false,
   frozenPaths = [],
   onToggleFreeze,
+  onToggleFreezeAll,
+  onOnlyThisFile,
+  maxFiles = 0,
+  onMaxFilesChange,
 }) {
   const [files, setFiles] = useState([]);
   const [branchHeadSha, setBranchHeadSha] = useState("");
@@ -222,6 +226,7 @@ export default function CodeRepoWorkspacePanel({
     return files.filter((file) => file.path.toLowerCase().includes(query)).slice(0, 250);
   }, [files, search]);
   const saveBlocked = Boolean(busy || saving || project?.status === "deploying" || project?.deploy_status === "building" || deployState?.status === "building");
+  const allLocked = files.length > 0 && files.every((file) => frozenPaths.some((path) => file.path === path || file.path.startsWith(path + "/")));
 
   const refreshFiles = useCallback(async () => {
     setLoadingFiles(true);
@@ -386,6 +391,7 @@ export default function CodeRepoWorkspacePanel({
         >
           <RefreshCw size={14} className={loadingFiles ? "animate-spin" : ""} />
         </button>
+        {activeFile && <button type="button" onClick={() => onOnlyThisFile?.(activeFile.path, files.map((file) => file.path))} disabled={saveBlocked} className="hudby-surface-2 hudby-border inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] hudby-text hover:bg-white/[0.05] disabled:opacity-40" title="Ask Hudby to edit only this file"><Lock size={12} /> Only this file</button>}
         <button
           type="button"
           onClick={saveAll}
@@ -424,29 +430,33 @@ export default function CodeRepoWorkspacePanel({
       ) : (
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside className="hudby-border flex w-[230px] min-w-[190px] flex-col border-r">
-          <div className="flex items-center justify-between px-3 py-2">
-            <span className="hudby-muted text-[10px] font-semibold uppercase tracking-[0.12em]">Explorer</span>
-            <div className="flex items-center gap-2">
-              {freezeControls && <span className="hudby-muted text-[9px]">{frozenPaths.length} protected</span>}
-              <span className="hudby-muted text-[10px] tabular-nums">{files.length} files</span>
+          <div className="space-y-2 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="hudby-muted text-[10px] font-semibold uppercase tracking-[0.12em]">Explorer <span className="ml-1 font-normal normal-case tracking-normal">· {files.length}</span></span>
+              {freezeControls && <button type="button" onClick={() => onToggleFreezeAll?.(files.map((file) => file.path), !allLocked)} className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium transition-colors hover:bg-white/[0.06]" style={{ color: allLocked ? "rgb(var(--hudby-accent-rgb))" : "var(--hudby-text-secondary,#a1a1aa)" }}>{allLocked ? <Unlock size={11} /> : <Lock size={11} />}{allLocked ? "Unlock all" : "Lock all"}</button>}
             </div>
+            <label className="flex items-center justify-between gap-2">
+              <span className="hudby-muted text-[10px]">Max files per reply</span>
+              <select value={maxFiles || 0} onChange={(event) => onMaxFilesChange?.(Number(event.target.value))} className="hudby-input h-7 min-w-[112px] rounded-md px-2 text-[10.5px]">
+                <option value={0}>Unlimited</option><option value={1}>1 file</option><option value={2}>2 files</option><option value={3}>3 files</option><option value={4}>4 files</option>
+              </select>
+            </label>
           </div>
           <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
             {loadingFiles ? (
               <div className="hudby-muted flex items-center gap-2 px-3 py-4 text-[12px]"><Loader2 size={13} className="animate-spin" /> Loading repository...</div>
             ) : search.trim() ? (
-              filteredFiles.map((file) => (
-                <button
-                  type="button"
-                  key={file.path}
-                  onClick={() => openFile(file)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] hover:bg-white/[0.05]"
-                  style={{ color: selectedPath === file.path ? "var(--hudby-text-bright, #f4f4f5)" : "var(--hudby-text-secondary, #a1a1aa)" }}
-                >
-                  <FileCode2 size={13} className="shrink-0" />
-                  <span className="truncate">{file.path}</span>
-                </button>
-              ))
+              filteredFiles.map((file) => {
+                const locked = frozenPaths.some((path) => file.path === path || file.path.startsWith(path + "/"));
+                return (
+                  <div key={file.path} className="group flex items-center">
+                    <button type="button" onClick={() => openFile(file)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] hover:bg-white/[0.05]" style={{ color: selectedPath === file.path ? "var(--hudby-text-bright, #f4f4f5)" : "var(--hudby-text-secondary, #a1a1aa)" }}>
+                      <FileCode2 size={13} className="shrink-0" /><span className="truncate">{file.path}</span>
+                    </button>
+                    {freezeControls && <button type="button" onClick={() => onToggleFreeze?.(file.path)} title={locked ? "Unlock file for AI edits" : "Lock file from AI edits"} aria-label={locked ? "Unlock file" : "Lock file"} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-white/[0.07]">{locked ? <Lock size={11} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /> : <Unlock size={11} className="opacity-65" />}</button>}
+                  </div>
+                );
+              })
             ) : tree.length ? (
               <FileTreeNodes
                 nodes={tree}

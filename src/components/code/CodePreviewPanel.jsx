@@ -12,7 +12,7 @@ import { useT } from "@/lib/i18n";
 
 const CodeWorkspacePanel = lazy(() => import("./CodeWorkspacePanel"));
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -99,7 +99,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 
   // No project — show onboarding or ready state
   if (!project || status === "idle") {
-    return <CodeOnboarding connections={connections} onConnected={onConnected || onRefresh} selectedHosting={selectedHosting} onSelectHosting={onSelectHosting} />;
+    return <CodeOnboarding connections={connections} onConnected={onConnected || onRefresh} selectedHosting={selectedHosting} onSelectHosting={onSelectHosting} project={project} codeProjects={codeProjects} codeProjectsLoading={codeProjectsLoading} onSelectCodeProject={onSelectCodeProject} />;
   }
 
   // Repository workspace — available after the GitHub repository exists, including during recovery.
