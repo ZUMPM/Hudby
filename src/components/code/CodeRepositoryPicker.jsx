@@ -13,6 +13,8 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const rootRef = useRef(null);
+  const loadingRef = useRef(false);
+  const hoverTimerRef = useRef(null);
 
   useEffect(() => {
     const close = (event) => { if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false); };
@@ -21,7 +23,8 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
   }, []);
 
   const loadRepositories = async () => {
-    if (loading || repositories.length) return;
+    if (loadingRef.current || repositories.length) return;
+    loadingRef.current = true;
     setLoading(true);
     setError("");
     try {
@@ -32,6 +35,7 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
     } catch (err) {
       setError(err?.message || "Could not load GitHub repositories.");
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   };
@@ -47,22 +51,27 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
     );
   }, [repositories, search, excludeRepositories]);
 
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    if (next && connected) loadRepositories();
+  const handleMouseEnter = () => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    setOpen(true);
+    if (connected) loadRepositories();
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = setTimeout(() => setOpen(false), 90);
   };
 
   return (
-    <div className="relative" ref={rootRef} onMouseEnter={() => { setOpen(true); if (connected) loadRepositories(); }} onMouseLeave={() => setOpen(false)}>
-      <button type="button" disabled={disabled} className="hudby-surface-2 hudby-border flex h-9 max-w-[220px] shrink-0 items-center gap-2 rounded-xl border px-3 text-[11.5px] font-medium hudby-text transition-colors disabled:opacity-40">
+    <div className="relative" ref={rootRef} onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
+      <button type="button" disabled={disabled} aria-expanded={open} className="hudby-surface-2 hudby-border flex h-9 max-w-[220px] shrink-0 items-center gap-2 rounded-xl border px-3 text-[11.5px] font-medium hudby-text transition-colors duration-150 disabled:opacity-40">
         <Favicon domain="github.com" size={15} />
         <span className="truncate">{connected ? (currentRepository || selected?.full_name || "Repositories") : "Connect GitHub"}</span>
-        <ChevronDown size={12} className="hudby-muted" />
+        <ChevronDown size={12} className={`hudby-muted shrink-0 transition-transform duration-200 ease-out ${open ? "rotate-180" : "rotate-0"}`} />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: 5, scale: .985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 5, scale: .985 }} transition={{ duration: .13 }} className="hudby-surface hudby-border absolute right-0 top-full z-[90] mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl" style={{ boxShadow: "0 18px 55px rgba(0,0,0,.42)" }}>
+          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: .18, ease: [0.22, 1, 0.36, 1] }} className="hudby-surface hudby-border absolute right-0 top-full z-[90] mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl" style={{ boxShadow: "0 18px 55px rgba(0,0,0,.42)" }}>
             <div className="hudby-border border-b p-2.5">
               <div className="flex items-center justify-between gap-2 pb-2">
                 <div className="flex items-center gap-2 text-[12px] font-semibold hudby-text-bright"><Github size={14} /> GitHub repositories</div>
