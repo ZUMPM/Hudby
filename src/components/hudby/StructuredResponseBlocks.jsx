@@ -1,0 +1,220 @@
+import { useState } from "react";
+import {
+  ArrowRight, Check, CheckCircle2, Circle, CircleDot, Clock3, ListChecks,
+  ListTodo, AlertCircle, ChevronDown, ExternalLink, ClipboardList, MessageSquareText,
+} from "lucide-react";
+
+const text = (value, fallback = "") => typeof value === "string" ? value : fallback;
+const array = (value) => Array.isArray(value) ? value : [];
+const safeUrl = (value) => {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch { return ""; }
+};
+const statusLabel = (status) => ({
+  completed: "Completed", running: "In progress", pending: "Up next", error: "Needs attention",
+}[status] || "Planned");
+
+function StatusIcon({ status = "pending" }) {
+  if (status === "completed") return <CheckCircle2 size={15} style={{ color: "rgb(var(--hudby-success-rgb))" }} />;
+  if (status === "running") return <span className="flex h-[15px] w-[15px] items-center justify-center"><span className="h-2 w-2 animate-pulse rounded-full" style={{ background: "rgb(var(--hudby-accent-bright-rgb))" }} /></span>;
+  if (status === "error") return <AlertCircle size={15} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />;
+  return <Circle size={15} className="hudby-muted" />;
+}
+
+function PlanBlock({ payload }) {
+  const steps = array(payload.steps);
+  const completed = steps.filter((step) => step?.status === "completed").length;
+  const running = steps.some((step) => step?.status === "running");
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="my-4 overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><ListChecks size={16} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="hudby-text-bright block text-[12px] font-semibold">{text(payload.title, "Plan")}</span>
+          <span className="hudby-muted mt-0.5 block text-[10px]">{completed} of {steps.length} steps completed{running ? " · In progress" : ""}</span>
+        </span>
+        <ChevronDown size={15} className={"hudby-muted transition-transform " + (open ? "rotate-180" : "")} />
+      </button>
+      {text(payload.description) && <p className="hudby-muted px-3.5 pb-2 text-[11px] leading-relaxed">{payload.description}</p>}
+      {steps.length > 0 && <div className="px-3.5 pb-3.5">
+        <div className="mb-3 h-1 overflow-hidden rounded-full" style={{ background: "rgb(var(--hudby-border-rgb))" }}>
+          <div className="h-full rounded-full transition-all" style={{ width: (completed / steps.length * 100) + "%", background: "rgb(var(--hudby-accent-bright-rgb))" }} />
+        </div>
+        {open && <div className="space-y-3">
+          {steps.map((step, index) => (
+            <div key={step.id || index} className="flex items-start gap-2.5">
+              <span className="mt-0.5 shrink-0"><StatusIcon status={step.status} /></span>
+              <span className="min-w-0 flex-1">
+                <span className={"block text-[11.5px] font-medium " + (step.status === "completed" ? "hudby-muted" : "hudby-text")}>{text(step.title, "Step " + (index + 1))}</span>
+                {text(step.description) && <span className="hudby-muted mt-0.5 block text-[10.5px] leading-relaxed">{step.description}</span>}
+              </span>
+              <span className="hudby-muted shrink-0 text-[9px]">{statusLabel(step.status)}</span>
+            </div>
+          ))}
+        </div>}
+      </div>}
+    </section>
+  );
+}
+
+function TaskBlock({ payload }) {
+  const status = payload.status || "pending";
+  const steps = array(payload.steps);
+  const [open, setOpen] = useState(status === "running" || status === "error");
+  return (
+    <section className="my-4 overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><ClipboardList size={16} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="hudby-text block text-[11.5px] font-semibold">{text(payload.title, "Task update")}</span>
+          <span className="hudby-muted mt-0.5 block text-[10px]">{statusLabel(status)}</span>
+        </span>
+        <StatusIcon status={status} />
+        {steps.length > 0 && <ChevronDown size={14} className={"hudby-muted transition-transform " + (open ? "rotate-180" : "")} />}
+      </button>
+      {text(payload.description) && <p className="hudby-muted px-3.5 pb-3 text-[11px] leading-relaxed">{payload.description}</p>}
+      {open && steps.length > 0 && <div className="space-y-2 border-t px-3.5 py-3 hudby-border">
+        {steps.map((step, index) => <div key={step.id || index} className="flex items-center gap-2.5 text-[11px]">
+          <StatusIcon status={step.status} /><span className="hudby-text">{text(step.title, "Step " + (index + 1))}</span>
+        </div>)}
+      </div>}
+    </section>
+  );
+}
+
+function QueueBlock({ payload }) {
+  const todo = array(payload.todo);
+  const completed = array(payload.completed);
+  const [showDone, setShowDone] = useState(false);
+  return (
+    <section className="my-4 rounded-xl border p-3.5 hudby-border hudby-surface-2">
+      <div className="mb-3 flex items-center gap-2.5">
+        <ListTodo size={15} className="hudby-muted" />
+        <span className="hudby-text text-[11.5px] font-semibold">{text(payload.title, "Next steps")}</span>
+        <span className="hudby-muted ml-auto text-[10px]">{todo.length} remaining</span>
+      </div>
+      {todo.length > 0 ? <div className="space-y-2">
+        {todo.map((item, index) => <div key={index} className="flex items-start gap-2.5"><Circle size={13} className="hudby-muted mt-0.5 shrink-0" /><span className="hudby-text text-[11px] leading-relaxed">{text(item, String(item))}</span></div>)}
+      </div> : <p className="hudby-muted text-[11px]">Nothing left in the queue.</p>}
+      {completed.length > 0 && <div className="mt-3 border-t pt-2.5 hudby-border">
+        <button type="button" onClick={() => setShowDone((value) => !value)} className="hudby-muted flex items-center gap-2 text-[10px]"><Check size={12} /> {completed.length} completed <ChevronDown size={12} className={showDone ? "rotate-180" : ""} /></button>
+        {showDone && <div className="mt-2 space-y-2">{completed.map((item,index) => <div key={index} className="flex items-start gap-2.5"><CheckCircle2 size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /><span className="hudby-muted text-[11px] line-through">{text(item, String(item))}</span></div>)}</div>}
+      </div>}
+    </section>
+  );
+}
+
+function QuestionnaireBlock({ payload, onAction }) {
+  const questions = array(payload.questions);
+  const [answers, setAnswers] = useState({});
+  const [error, setError] = useState("");
+  const setAnswer = (id, value) => setAnswers((current) => ({ ...current, [id]: value }));
+  const submit = (event) => {
+    event.preventDefault();
+    const missing = questions.find((question) => question.required && (
+      Array.isArray(answers[question.id]) ? answers[question.id].length === 0 : !String(answers[question.id] || "").trim()
+    ));
+    if (missing) { setError("Please answer: " + text(missing.label, "the required question")); return; }
+    const response = questions.map((question) => {
+      const value = answers[question.id];
+      return value == null || value === "" || (Array.isArray(value) && !value.length) ? null :
+        text(question.label, question.id) + ": " + (Array.isArray(value) ? value.join(", ") : value);
+    }).filter(Boolean);
+    if (response.length) onAction?.("Here are my answers:\n" + response.map((item) => "- " + item).join("\n"));
+  };
+  if (!questions.length) return null;
+  return (
+    <form onSubmit={submit} className="my-4 rounded-xl border p-3.5 hudby-border hudby-surface-2">
+      <div className="mb-3 flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
+        <span className="min-w-0"><span className="hudby-text block text-[12px] font-semibold">{text(payload.title, "A few quick questions")}</span>{text(payload.description) && <span className="hudby-muted mt-0.5 block text-[10.5px]">{payload.description}</span>}</span>
+      </div>
+      <div className="space-y-4">
+        {questions.map((question,index) => {
+          const options = array(question.options);
+          const multiple = question.type === "multiple";
+          return <fieldset key={question.id || index} className="min-w-0">
+            <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}{question.required && <span className="ml-1 text-red-400">*</span>}</legend>
+            {question.type === "text" || !options.length ? (
+              <input value={answers[question.id] || ""} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={text(question.placeholder, "Your answer...")} className="hudby-input h-9 w-full rounded-lg px-3 text-[11.5px]" />
+            ) : <div className="grid gap-2 sm:grid-cols-2">
+              {options.map((option, optionIndex) => {
+                const value = text(option.value, text(option.label, String(optionIndex)));
+                const selected = multiple ? (answers[question.id] || []).includes(value) : answers[question.id] === value;
+                return <button key={value} type="button" aria-pressed={selected} onClick={() => setAnswer(question.id, multiple ? selected ? answers[question.id].filter((item) => item !== value) : [...(answers[question.id] || []), value] : value)} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent", color: selected ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-text-rgb))" }}>
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: selected ? "rgb(var(--hudby-accent-bright-rgb))" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .25)" : "transparent" }}>{selected && <Check size={11} />}</span>
+                  <span>{text(option.label, value)}</span>
+                </button>;
+              })}
+            </div>}
+          </fieldset>;
+        })}
+      </div>
+      {error && <p className="mt-3 text-[10.5px] text-red-400">{error}</p>}
+      <div className="mt-4 flex justify-end">
+        <button type="submit" className="hudby-glass-btn inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[11px] font-medium">Add answers to chat <ArrowRight size={13} /></button>
+      </div>
+    </form>
+  );
+}
+
+function ConfirmationBlock({ payload, onAction }) {
+  const [choice, setChoice] = useState("");
+  const choose = (next) => {
+    setChoice(next);
+    const message = next === "confirm" ? text(payload.confirmMessage, "I'd like to continue with: " + text(payload.title, "the proposed option") + ".") :
+      text(payload.cancelMessage, "I'd prefer not to continue with that for now.");
+    onAction?.(message);
+  };
+  return (
+    <section className="my-4 rounded-xl border p-3.5 hudby-border hudby-surface-2">
+      <div className="flex items-start gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
+        <div className="min-w-0 flex-1">
+          <div className="hudby-text text-[12px] font-semibold">{text(payload.title, "Choose how to continue")}</div>
+          {text(payload.description) && <p className="hudby-muted mt-1 text-[11px] leading-relaxed">{payload.description}</p>}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={Boolean(choice)} onClick={() => choose("confirm")} className="hudby-glass-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] disabled:opacity-50">{text(payload.confirmLabel, "Continue")} <ArrowRight size={12} /></button>
+        <button type="button" disabled={Boolean(choice)} onClick={() => choose("cancel")} className="hudby-muted rounded-lg border px-3 py-2 text-[11px] hudby-border hover:hudby-text disabled:opacity-50">{text(payload.cancelLabel, "Not now")}</button>
+      </div>
+      {choice && <p className="hudby-muted mt-2 text-[9.5px]">Added to the chat composer. Review and send when ready.</p>}
+    </section>
+  );
+}
+
+function SourcesBlock({ payload }) {
+  const sources = array(payload.sources).map((source) => ({ ...source, href: safeUrl(source.url) })).filter((source) => source.href);
+  if (!sources.length) return null;
+  return (
+    <section className="my-4 overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+      <div className="flex items-center gap-2 border-b px-3.5 py-2.5 hudby-border"><ExternalLink size={13} className="hudby-muted" /><span className="hudby-text text-[10.5px] font-semibold">Sources used</span><span className="hudby-muted ml-auto text-[9.5px]">{sources.length} links</span></div>
+      <div className="divide-y hudby-border">
+        {sources.map((source,index) => {
+          let host = "";
+          try { host = new URL(source.href).hostname.replace(/^www\./, ""); } catch {}
+          return <a key={source.href + index} href={source.href} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-white/[.025]">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md hudby-surface-3"><ExternalLink size={11} className="hudby-muted" /></span>
+            <span className="min-w-0 flex-1"><span className="hudby-text block truncate text-[11px] font-medium">{text(source.title, host)}</span><span className="hudby-muted block text-[9.5px]">{host}</span>{text(source.description) && <span className="hudby-muted mt-1 block text-[10px] leading-relaxed">{source.description}</span>}</span>
+            <ArrowRight size={12} className="hudby-muted mt-1 shrink-0" />
+          </a>;
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default function StructuredResponseBlock({ type, payload = {}, onAction }) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  if (type === "plan") return <PlanBlock payload={payload} />;
+  if (type === "task") return <TaskBlock payload={payload} />;
+  if (type === "queue") return <QueueBlock payload={payload} />;
+  if (type === "questionnaire") return <QuestionnaireBlock payload={payload} onAction={onAction} />;
+  if (type === "confirmation") return <ConfirmationBlock payload={payload} onAction={onAction} />;
+  if (type === "sources") return <SourcesBlock payload={payload} />;
+  return null;
+}

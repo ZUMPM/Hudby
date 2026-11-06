@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import { useState } from "react";
+import StructuredResponseBlock from "./StructuredResponseBlocks";
 import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
@@ -49,7 +50,7 @@ function CodePanel({ children }) {
   );
 }
 
-export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, onQuote }) {
+export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, onQuote, onAction }) {
   const [selectedQuote, setSelectedQuote] = useState("");
   const isUser = role === "user";
   return (
@@ -96,7 +97,21 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
           <>
           <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
             onMouseUp={() => { const selection = window.getSelection()?.toString().trim(); setSelectedQuote(selection || ""); }}>
-            <ReactMarkdown components={{ pre: ({ children }) => <CodePanel>{children}</CodePanel> }}>{text}</ReactMarkdown>
+            <ReactMarkdown components={{ pre: ({ children }) => {
+              const codeNode = Array.isArray(children) ? children[0] : children;
+              const className = codeNode?.props?.className || "";
+              const language = className.match(/language-([\\w-]+)/)?.[1] || "";
+              const raw = String(codeNode?.props?.children ?? "").trim();
+              if (language.startsWith("hudby-")) {
+                try {
+                  const payload = JSON.parse(raw);
+                  return <StructuredResponseBlock type={language.slice(6)} payload={payload} onAction={onAction} />;
+                } catch {
+                  // Invalid or incomplete structured output stays visible as an ordinary code block.
+                }
+              }
+              return <CodePanel>{children}</CodePanel>;
+            } }}>{text}</ReactMarkdown>
           </div>
           {selectedQuote && <button type="button" onClick={() => { onQuote?.(selectedQuote); setSelectedQuote(""); window.getSelection()?.removeAllRanges(); }} className="hudby-quote-action"><span>“</span> Quote selected text</button>}
           </>
@@ -120,13 +135,26 @@ export function ThinkingIndicator({ botImage, botName }) {
       <div className="mt-0.5 shrink-0">
         {botImage ? <BotAvatar image_url={botImage} name={botName} size={32} /> : <div className="flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline"><HudbyLogo size={18} animated /></div>}
       </div>
-      <div className="assistant-thinking flex min-h-9 items-center gap-2 rounded-xl border px-3.5 py-2 hudby-border hudby-surface-2">
-        <span className="thinking-orbit"><span /></span>
-        <span className="hudby-text text-[11.5px] font-medium">Thinking</span>
-        <span className="hudby-muted text-[10.5px]">Working through your request</span>
-        <span className="ml-1 flex items-center gap-1">
-          {[0, 1, 2].map((i) => <motion.span key={i} className="h-1 w-1 rounded-full" style={{ background: "rgb(var(--hudby-accent-bright-rgb))" }} animate={{ opacity: [0.25, 1, 0.25] }} transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.18 }} />)}
-        </span>
+      <div className="assistant-thinking min-w-0 flex-1 rounded-xl border px-3.5 py-3 hudby-border hudby-surface-2">
+        <div className="flex items-center gap-2.5">
+          <span className="thinking-orbit"><span /></span>
+          <span className="hudby-text text-[11.5px] font-semibold">Hudby is working on your response</span>
+          <span className="hudby-muted ml-auto text-[9.5px]">In progress</span>
+        </div>
+        <div className="mt-3 flex items-center gap-2.5">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" style={{ background: "rgb(var(--hudby-success-rgb) / .10)", color: "rgb(var(--hudby-success-rgb))" }}>
+            <Check size={11} />
+          </span>
+          <span className="hudby-muted text-[10.5px]">Request sent</span>
+          <span className="h-px min-w-4 flex-1" style={{ background: "rgb(var(--hudby-border-rgb))" }} />
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border" style={{ borderColor: "rgb(var(--hudby-accent-rgb) / .45)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "currentColor" }} />
+          </span>
+          <span className="hudby-text text-[10.5px]">Waiting for response</span>
+        </div>
+        <div className="mt-2.5 h-1 overflow-hidden rounded-full" style={{ background: "rgb(var(--hudby-border-rgb) / .6)" }}>
+          <motion.div className="h-full w-1/3 rounded-full" style={{ background: "linear-gradient(90deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-bright-rgb)))" }} animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.8, ease: "easeInOut", repeat: Infinity }} />
+        </div>
       </div>
     </motion.div>
   );
