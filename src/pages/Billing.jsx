@@ -206,47 +206,28 @@ export default function Billing() {
           )}
         </AnimatePresence>
 
+        {/* Credit balance — full-width account overview */}
+        <section className="hudby-surface hudby-border relative mb-4 overflow-hidden rounded-xl border">
+          <div className="pointer-events-none absolute inset-0" style={{ background: "linear-gradient(110deg, rgba(var(--hudby-accent-rgb),0.075), transparent 42%, rgba(var(--hudby-accent-rgb),0.025))" }} />
+          <div className="relative flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border hudby-border" style={{ background: "rgba(var(--hudby-accent-rgb),0.08)" }}><Wallet size={17} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /></div>
+              <div className="min-w-0"><div className="hudby-muted text-[11px] font-semibold uppercase tracking-[0.11em]">{t("billing.currentBalance")}</div><div className="hudby-muted mt-1 text-[11.5px]">Available to use · $1 USD = 1 credit</div></div>
+            </div>
+            <div className="flex items-center justify-between gap-4 sm:justify-end">
+              <div className="text-left sm:text-right"><div className="hudby-text-bright hudby-mono text-[29px] font-semibold leading-none tracking-tight">{balanceCredits.toFixed(2)}</div><div className="hudby-muted mt-1 text-[10.5px] font-medium">{t("billing.credits")}</div></div>
+              <button onClick={load} className="hudby-muted hover:hudby-text flex h-8 w-8 items-center justify-center rounded-md border hudby-border transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]" title="Refresh balance" aria-label="Refresh balance"><RefreshCw size={13} /></button>
+            </div>
+          </div>
+          <div className="relative flex items-start gap-2.5 border-t px-4 py-3 sm:px-5" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.16)", background: "rgba(var(--hudby-warning-rgb),0.025)" }}>
+            <Info size={14} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
+            <p className="hudby-muted text-[11.5px] leading-relaxed">Only keep subscriptions you need. <Link to="/settings?section=billing" className="hudby-text font-semibold underline decoration-current/30 underline-offset-2">Manage or cancel them in Settings → Billing</Link> to avoid future charges.</p>
+          </div>
+        </section>
         {/* Two columns — purchase + transaction history, aligned height */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
           {/* Purchase credits panel */}
           <div className="billing-purchase-panel hudby-surface hudby-border rounded-xl border p-5">
-            {/* Compact credit balance */}
-            <div
-              className="relative mb-1 overflow-hidden rounded-xl border px-3.5 py-3"
-              style={{
-                borderColor: "rgba(var(--hudby-accent-rgb),0.22)",
-                background: "linear-gradient(120deg, rgba(var(--hudby-accent-rgb),0.105), rgba(var(--hudby-surface-2-rgb),0.72) 58%, rgba(var(--hudby-accent-rgb),0.035))",
-              }}
-            >
-              <div className="pointer-events-none absolute -right-8 -top-12 h-28 w-28 rounded-full" style={{ background: "rgba(var(--hudby-accent-rgb),0.10)", filter: "blur(28px)" }} />
-              <div className="relative flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.2)", background: "rgba(var(--hudby-accent-rgb),0.11)" }}>
-                    <Wallet size={16} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="hudby-muted text-[10.5px] font-semibold uppercase tracking-[0.12em]">{t("billing.currentBalance")}</div>
-                    <div className="hudby-muted mt-0.5 text-[10.5px]">Available to use · $1 USD = 1 credit</div>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2.5">
-                  <div className="text-right">
-                    <div className="hudby-text-bright hudby-mono text-[25px] font-semibold leading-none tracking-tight">{balanceCredits.toFixed(2)}</div>
-                    <div className="hudby-muted mt-1 text-[10.5px] font-medium">{t("billing.credits")}</div>
-                  </div>
-                  <button
-                    onClick={load}
-                    className="hudby-muted hover:hudby-text flex h-7 w-7 items-center justify-center rounded-md border transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
-                    style={{ borderColor: "rgba(var(--hudby-border-rgb),0.7)" }}
-                    title="Refresh balance"
-                    aria-label="Refresh balance"
-                  >
-                    <RefreshCw size={13} />
-                  </button>
-                </div>
-              </div>
-            </div>
-
             <h3 className="hudby-text-bright mt-5 text-[15px] font-semibold">{t("billing.purchaseCredits")}</h3>
 
             {/* Amount input */}
@@ -290,27 +271,28 @@ export default function Billing() {
               <label className="hudby-muted mb-2 block text-[12px] font-medium">{t("billing.billingFrequency")}</label>
               <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 sm:grid-cols-4">
                 {FREQUENCIES.map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => setFrequency(f.id)}
-                    className={`relative flex items-center justify-center gap-1.5 px-3 py-2 text-[12.5px] ${frequency === f.id ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
-                  >
-                    {f.id !== "one_time" && <Calendar size={12} />}
-                    {f.label}
+                  <div key={f.id} className="relative min-w-0">
+                    <button
+                      onClick={() => setFrequency(f.id)}
+                      className={"flex w-full items-center justify-center gap-1.5 px-3 py-2 text-[12.5px] " + (frequency === f.id ? "hudby-glass-btn" : "hudby-glass-btn-ghost")}
+                    >
+                      {f.id !== "one_time" && <Calendar size={12} />}
+                      {f.label}
+                    </button>
                     {f.discount > 0 && (
                       <span
-                        className="pointer-events-none absolute -right-1.5 -top-2 rotate-[7deg] rounded-md border px-1.5 py-[2px] text-[9px] font-bold leading-none tracking-tight shadow-lg backdrop-blur-xl"
+                        className="pointer-events-none absolute -right-1.5 -top-2 z-20 rotate-[7deg] whitespace-nowrap rounded-md border px-1.5 py-[3px] text-[9px] font-bold leading-none tracking-tight shadow-lg backdrop-blur-xl"
                         style={{
                           color: "rgb(var(--hudby-success-rgb))",
                           borderColor: "rgba(var(--hudby-success-rgb),0.32)",
-                          background: "rgba(var(--hudby-surface-2-rgb),0.88)",
+                          background: "rgba(var(--hudby-surface-2-rgb),0.94)",
                           boxShadow: "0 3px 10px rgba(0,0,0,0.16)",
                         }}
                       >
                         {f.discount}% off
                       </span>
                     )}
-                  </button>
+                  </div>
                 ))}
               </div>
               {frequency !== "one_time" && (
@@ -375,17 +357,13 @@ export default function Billing() {
         />
 
         {/* Affiliate promotion and subscription reminder */}
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mt-4">
           <div className="hudby-surface hudby-border flex min-w-0 items-center justify-between gap-3 rounded-xl border p-4">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}><Gift size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /></div>
               <div className="min-w-0"><div className="hudby-text-bright text-[14px] font-semibold">Earn with Hudby</div><p className="hudby-muted text-[12px]">Get 50% recurring commission for life.</p></div>
             </div>
             <Link to="/affiliate" className="hudby-glass-btn group flex shrink-0 items-center gap-1 px-3 py-2 text-[12px]">Join <ArrowUpRight size={13} /></Link>
-          </div>
-          <div className="hudby-surface hudby-border flex min-w-0 items-start gap-3 rounded-xl border p-4" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.2)", background: "rgba(var(--hudby-warning-rgb),0.035)" }}>
-            <Info size={16} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
-            <p className="hudby-muted text-[12px] leading-relaxed">If you purchase multiple subscriptions, cancel any you don’t need in <Link to="/settings?section=billing" className="hudby-text font-semibold underline decoration-current/30 underline-offset-2">Settings → Billing</Link>. Otherwise, you’ll continue to be billed for each active subscription.</p>
           </div>
         </div>
       </div>
