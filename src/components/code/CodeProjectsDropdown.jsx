@@ -104,7 +104,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="hudby-surface-2 hudby-border flex min-h-9 items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold hudby-text shadow-sm transition-all hover:border-[rgba(var(--hudby-accent-rgb),0.45)] hover:bg-[rgba(var(--hudby-accent-rgb),0.07)]"
+        className="hudby-surface-2 hudby-border flex min-h-9 items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold hudby-text shadow-sm transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.04)]"
       >
         <Folder size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
         <span>Projects</span>
