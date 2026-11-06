@@ -159,12 +159,12 @@ export default function Login() {
             <p className="mt-3 text-[13px] leading-[1.65]" style={{ color: "#cbd5e1" }}>
               We sent a one-time sign-in code to{" "}
               <span className="font-semibold break-all" style={{ color: "#ffffff" }}>{email.trim()}</span>.
-              Enter the code below to securely access your Hudby account.
+              Enter the 6-digit code below to continue.
             </p>
             <div className="mt-3 flex items-start gap-2 border-t pt-3" style={{ borderColor: "rgba(148,163,184,0.15)" }}>
               <span className="mt-px text-xs" style={{ color: "#a78bfa" }}>•</span>
               <p className="text-xs leading-relaxed" style={{ color: "#aeb8c8" }}>
-                Can’t find the email? Check your spam or trash folder.
+                No email yet? Check your spam or trash folder.
               </p>
             </div>
           </div>
@@ -181,12 +181,12 @@ export default function Login() {
                 containerClassName="w-full justify-center"
                 aria-label="Email one-time code"
               >
-                <InputOTPGroup className="w-full justify-center gap-2">
+                <InputOTPGroup className="w-auto justify-center gap-1.5 sm:gap-2">
                   {Array.from({ length: 6 }, (_, index) => (
                     <InputOTPSlot
                       key={index}
                       index={index}
-                      className="h-14 w-11 flex-1 max-w-11 rounded-xl border text-lg font-semibold shadow-none ring-violet-400/70 ring-offset-2 ring-offset-[#171b27]"
+                      className="h-12 w-9 shrink-0 rounded-xl border text-base font-semibold shadow-none ring-violet-400/70 ring-offset-2 ring-offset-[#171b27] sm:h-[52px] sm:w-10 sm:text-lg"
                       style={{ background: "rgba(12,17,27,0.92)", borderColor: "rgba(148,163,184,0.32)", color: "#f8fafc" }}
                     />
                   ))}
