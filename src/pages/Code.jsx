@@ -12,7 +12,7 @@ import CodeLanguagePicker from "@/components/code/CodeLanguagePicker";
 import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
 import CodeGitHubPushButton from "@/components/code/CodeGitHubPushButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
-import { codeBuilder, codeBuilderWithPermission, orchestrate, sanitizeBuildLogs } from "@/lib/codePipeline";
+import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
@@ -296,17 +296,29 @@ export default function Code() {
     const isCurrent = startRun();
     const providerName = providerId === "cloudflare" ? "Cloudflare Pages" : "Netlify";
     try {
-      const hostingUpdate = { hosting_provider: providerId, hosting_connection_id: hostingConnection.id || "", status: "planning", error_message: "" };
+      // Reset through the backend so a previous provider's site identity cannot be
+      // mistaken for the selected provider's deployment.
+      await codeBuilder("switch_hosting", { project_id: projectId, provider: providerId });
+      const hostingUpdate = { hosting_provider: providerId, hosting_connection_id: hostingConnection.id || "", status: "planning", deploy_status: "building", error_message: "" };
       const updated = await base44.entities.CodeProject.update(projectId, hostingUpdate);
       setActiveProject((current) => current?.id === projectId ? { ...current, ...updated, ...hostingUpdate } : current);
-      addMessage("progress", `Preparing your existing GitHub project for ${providerName}…`, "plan");
-      await runOrchestration({
+      addMessage("progress", `Connecting your existing GitHub repository to ${providerName}…`, "deploy");
+      const liveUrl = await deployExistingRepository({
         projectId,
-        message: `Build and deploy this existing application from its connected GitHub repository using ${providerName}. Inspect the repository structure and existing source files, identify its framework and build settings, preserve the existing implementation, configure the selected hosting provider and publish it. Do not create a new GitHub repository or replace the project with a blank starter.`,
-        isNew: false,
-        requestId: globalThis.crypto?.randomUUID?.() || `existing-${Date.now()}`,
-        isCurrent,
+        log: (...args) => isCurrent() && addMessage(...args),
+        stopped: () => stopRef.current || !isCurrent(),
+        onProject: (project) => isCurrent() && setActiveProject(project),
       });
+      if (!isCurrent()) return;
+      if (liveUrl) {
+        setPreviewUrl(liveUrl);
+        setDeployStatus("published");
+        addMessage("assistant", `Your existing site is live at ${liveUrl}. The original GitHub repository was deployed without replacing its files.`);
+        setMobileTab("preview");
+      } else {
+        pendingImportedBuildRef.current = true;
+        addMessage("progress", `The repository and ${providerName} connection are saved. The provider has not reported the deployment yet; select the hosting provider again to check its status.`, "resume");
+      }
     } catch (error) {
       await handleFailure(error, projectId, isCurrent);
       pendingImportedBuildRef.current = true;

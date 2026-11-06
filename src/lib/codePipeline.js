@@ -97,6 +97,78 @@ async function retryWithBackoff(fn, attempts = 3) {
   throw lastErr;
 }
 
+
+// Deploy an imported GitHub repository as-is. This path deliberately skips the AI
+// planner and file generator: existing repositories (including plain index.html
+// sites) should be published from their current branch without being rewritten.
+export async function deployExistingRepository({ projectId, log = () => {}, stopped = () => false, onProject = () => {} }) {
+  const refresh = async () => {
+    const project = await base44.entities.CodeProject.get(projectId);
+    onProject(project);
+    return project;
+  };
+  let project = await refresh();
+  if (!project?.repo_full_name) throw new Error("The selected Code project has no connected GitHub repository.");
+  const provider = project.hosting_provider === "cloudflare" ? "Cloudflare Pages" : "Netlify";
+
+  if (!project.netlify_linked || !project.site_id || !project.site_name) {
+    log("progress", `Creating the ${provider} project and linking your existing GitHub repository…`, "deploy");
+    await retryWithBackoff(() => codeBuilder("link_hosting", { project_id: projectId }));
+    project = await refresh();
+  }
+  if (!project.netlify_linked || !project.site_id || !project.site_name) {
+    throw new Error(`${provider} did not finish linking to the GitHub repository. Check the provider connection and try again.`);
+  }
+  if (stopped()) return null;
+
+  const head = await codeBuilder("repo_head", { project_id: projectId });
+  const commitSha = String(head?.commit_sha || "");
+  if (!commitSha) throw new Error("Hudby could not read the latest commit from the selected GitHub branch.");
+  const updated = await base44.entities.CodeProject.update(projectId, {
+    last_commit_sha: commitSha,
+    status: "deploying",
+    deploy_status: "building",
+    deploy_id: "",
+    error_message: "",
+  });
+  onProject(updated);
+  log("progress", `Waiting for ${provider} to publish the existing GitHub commit…`, "deploy");
+
+  let consecutiveErrors = 0;
+  let waitingLogged = false;
+  let buildingLogged = false;
+  for (let attempt = 0; attempt < 90; attempt++) {
+    if (stopped()) return null;
+    if (attempt > 0) await sleep(4000);
+    let status;
+    try {
+      status = await codeBuilder("deploy_status", { project_id: projectId, commit_sha: commitSha });
+      consecutiveErrors = 0;
+    } catch (error) {
+      if (++consecutiveErrors >= 3) throw error;
+      continue;
+    }
+    if (status?.status === "published" && status.url) {
+      await refresh();
+      log("progress", `✓ Live at ${status.url}`, "deploy");
+      return status.url;
+    }
+    if (status?.status === "failed") {
+      throw new Error(status.error || `${provider} reported that the existing repository deployment failed.`);
+    }
+    if (status?.status === "building" && !buildingLogged) {
+      buildingLogged = true;
+      log("progress", `${provider} is building the existing repository…`, "deploy");
+    } else if (status?.status === "waiting" && !waitingLogged) {
+      waitingLogged = true;
+      log("progress", `${provider} is preparing the first deployment from GitHub…`, "deploy");
+    }
+  }
+
+  log("progress", `${provider} has not reported a completed deployment yet. The repository and hosting connection are saved; you can select the provider again to check the deployment status.`, "resume");
+  return null;
+}
+
 // Build flow: GitHub repo → hosting linked to the repo → plan → checkpoint files individually → one final commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.

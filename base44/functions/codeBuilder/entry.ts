@@ -843,6 +843,27 @@ export default async function(req) {
         return Response.json({ commit_sha: sha });
       }
 
+      // Read the current branch head for an existing-repository deployment. This
+      // intentionally does not create a CodeTask or modify the GitHub repository.
+      case 'repo_head': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (!project.repo_full_name) return fail('The GitHub repository has not been selected.');
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail('Connect GitHub first.', 400, 'github_reconnect');
+        const branch = String(project.branch || 'main');
+        const ref = await gh(token, 'GET', `/repos/${project.repo_full_name}/git/ref/heads/${encodeURIComponent(branch)}`);
+        const commitSha = String(ref?.object?.sha || '');
+        if (!commitSha) return fail('GitHub did not return a commit for the selected branch.');
+        await updateProject(project.id, {
+          last_commit_sha: commitSha,
+          status: 'deploying',
+          deploy_status: 'building',
+          error_message: '',
+        });
+        return Response.json({ commit_sha: commitSha });
+      }
+
       // Read-only: finds the deploy for the published commit on the project's hosting provider.
       case 'deploy_status': {
         const project = await loadProject();
