@@ -160,7 +160,7 @@ export default function Login() {
                 autoFocus
                 placeholder="Enter your code"
                 value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\\s/g, "").slice(0, 8))}
+                onChange={(event) => setCode(event.target.value.replace(/\s/g, "").slice(0, 8))}
                 className="h-14 text-center text-xl font-semibold tracking-[0.35em]"
                 required
                 disabled={loading || verifying}
