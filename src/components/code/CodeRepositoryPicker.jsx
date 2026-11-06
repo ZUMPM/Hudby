@@ -53,9 +53,9 @@ export default function CodeRepositoryPicker({ connected, onSelect, disabled, ex
 
   return (
     <div className="relative" ref={rootRef}>
-      <button type="button" onClick={toggle} disabled={disabled} className="hudby-surface-2 hudby-border flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[11.5px] font-medium hudby-text transition-colors hover:bg-white/[0.05] disabled:opacity-40">
+      <button type="button" onClick={toggle} disabled={disabled} className="hudby-surface-2 hudby-border flex h-8 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[11.5px] font-medium hudby-text transition-colors hover:bg-white/[0.05] disabled:opacity-40">
         <Github size={13} className="hudby-muted" />
-        <span>{selected ? selected.full_name : "Add GitHub repo"}</span>
+        <span>{selected ? selected.full_name : connected ? "Connect repository" : "Connect GitHub"}</span>
         <ChevronDown size={12} className="hudby-muted" />
       </button>
       <AnimatePresence>
@@ -64,7 +64,7 @@ export default function CodeRepositoryPicker({ connected, onSelect, disabled, ex
             <div className="hudby-border border-b p-2.5">
               <div className="flex items-center justify-between pb-2">
                 <div className="flex items-center gap-2 text-[12px] font-semibold hudby-text-bright"><Github size={14} /> Select a repository</div>
-                <span className="hudby-muted text-[10px]">Fresh Code workspace</span>
+                <span className="hudby-muted text-[10px]">New or unattached workspace</span>
               </div>
               <div className="relative">
                 <Search size={13} className="hudby-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -76,7 +76,7 @@ export default function CodeRepositoryPicker({ connected, onSelect, disabled, ex
                 <div className="px-3 py-6 text-center">
                   <AlertCircle size={17} className="mx-auto mb-2 hudby-muted" />
                   <p className="text-[11.5px] hudby-text-bright">Connect GitHub to browse repositories.</p>
-                  <p className="hudby-muted mt-1 text-[10.5px]">Use the integrations control in the chat composer.</p>
+                  <p className="hudby-muted mt-1 text-[10.5px]">Open Integrations in the Code chat to connect GitHub, then return here.</p>
                 </div>
               ) : loading ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-[11px] hudby-muted"><Loader2 size={14} className="animate-spin" /> Loading repositories...</div>
@@ -92,7 +92,7 @@ export default function CodeRepositoryPicker({ connected, onSelect, disabled, ex
                   {selected?.full_name === repo.full_name && <Check size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
                 </button>
               )) : (
-                <p className="hudby-muted px-3 py-6 text-center text-[11px]">{search ? "No repositories match your search." : "No unused repositories are available for a new Code workspace."}</p>
+                <p className="hudby-muted px-3 py-6 text-center text-[11px]">{search ? "No repositories match your search." : "No unused repositories are available."}</p>
               )}
             </div>
           </motion.div>

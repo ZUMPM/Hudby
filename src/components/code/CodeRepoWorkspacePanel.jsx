@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, Check, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen,
-  Loader2, RefreshCw, Save, Search, X, GitBranch, CloudUpload, Wand2, Lock, Unlock,
+  Loader2, RefreshCw, Save, Search, X, GitBranch, CloudUpload, Wand2, Lock, Unlock, Eye, Code2,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeModeMonacoEditor from "./CodeModeMonacoEditor";
@@ -133,6 +133,55 @@ async function invokeFileManager(projectId, action, payload = {}) {
   return data;
 }
 
+function resolvePreviewPath(source, htmlPath) {
+  const clean = String(source || "").split(/[?#]/)[0].replace(/^\.\//, "");
+  if (!clean || /^(?:https?:|data:|\/\/|#)/i.test(clean)) return "";
+  const base = htmlPath.includes("/") ? htmlPath.slice(0, htmlPath.lastIndexOf("/") + 1) : "";
+  const parts = (clean.startsWith("/") ? clean.slice(1) : base + clean).split("/");
+  const normalized = [];
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part === "..") normalized.pop();
+    else normalized.push(part);
+  }
+  return normalized.join("/");
+}
+function buildRepositoryPreview(previewFiles) {
+  const htmlFile = previewFiles.find((file) => file.isHtml);
+  if (!htmlFile) return "";
+  let html = htmlFile.content || "";
+  html = html.replace(/<link\b[^>]*\bhref=(["'])([^"']+)\1[^>]*>/gi, (tag, quote, source) => {
+    const path = resolvePreviewPath(source, htmlFile.path);
+    const asset = previewFiles.find((file) => file.path === path && /\.css$/i.test(file.path));
+    return asset ? "<style>\n" + asset.content + "\n</style>" : tag;
+  });
+  html = html.replace(/<script\b([^>]*?)\bsrc=(["'])([^"']+)\2([^>]*)>\s*<\/script>/gi, (tag, before, quote, source, after) => {
+    if (/type\s*=\s*["']module["']/i.test(before + after)) return tag;
+    const path = resolvePreviewPath(source, htmlFile.path);
+    const asset = previewFiles.find((file) => file.path === path && /\.js$/i.test(file.path));
+    return asset ? "<script>\n" + asset.content + "\n</script>" : tag;
+  });
+  return html;
+}
+async function loadStaticRepositoryPreview(projectId, repositoryFiles) {
+  const htmlFile = repositoryFiles.find((file) => /(^|\/)index\.html$/i.test(file.path));
+  if (!htmlFile || Number(htmlFile.size || 0) > 180000) return [];
+  if (repositoryFiles.some((file) => /(^|\/)(package\.json|vite\.config\.[^/]+|webpack\.config\.[^/]+|next\.config\.[^/]+|astro\.config\.[^/]+|angular\.json)$/i.test(file.path))) return [];
+  if (repositoryFiles.some((file) => /\.(?:tsx?|jsx?|vue|svelte|astro|py|go|rs|java|php|rb|swift|kt|dart)$/i.test(file.path))) return [];
+  const htmlResult = await invokeFileManager(projectId, "read_file", { path: htmlFile.path });
+  const html = htmlResult?.file?.content || "";
+  if (!html || /<script\b[^>]*type=["']module["']/i.test(html)) return [];
+  const references = [...html.matchAll(/(?:href|src)\s*=\s*(["'])([^"']+\.(?:css|js)(?:[?#][^"']*)?)\1/gi)]
+    .map((match) => resolvePreviewPath(match[2], htmlFile.path)).filter(Boolean);
+  const assets = [...new Set(references)].map((path) => repositoryFiles.find((file) => file.path === path))
+    .filter((file) => file && Number(file.size || 0) <= 180000).slice(0, 24);
+  const loadedAssets = await Promise.all(assets.map(async (file) => {
+    const result = await invokeFileManager(projectId, "read_file", { path: file.path });
+    return { path: file.path, content: result?.file?.content || "" };
+  }));
+  return [{ path: htmlFile.path, content: html, isHtml: true }, ...loadedAssets];
+}
+
 export default function CodeRepoWorkspacePanel({
   project,
   busy,
@@ -157,6 +206,9 @@ export default function CodeRepoWorkspacePanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [truncated, setTruncated] = useState(false);
+  const [previewFiles, setPreviewFiles] = useState([]);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const dirtyFiles = useMemo(
     () => Object.values(loadedFiles).filter((file) => file.content !== file.originalContent),
@@ -176,7 +228,18 @@ export default function CodeRepoWorkspacePanel({
     setError("");
     try {
       const data = await invokeFileManager(project.id, "list_files");
-      setFiles((data.files || []).filter((file) => !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(file.path)));
+      const safeFiles = (data.files || []).filter((file) => !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(file.path));
+      setFiles(safeFiles);
+      setPreviewMode(false);
+      setPreviewFiles([]);
+      setPreviewLoading(true);
+      try {
+        setPreviewFiles(await loadStaticRepositoryPreview(project.id, safeFiles));
+      } catch {
+        setPreviewFiles([]);
+      } finally {
+        setPreviewLoading(false);
+      }
       setBranch(data.branch || project.branch || "main");
       setBranchHeadSha(data.branch_head_sha || "");
       setTruncated(Boolean(data.truncated));
@@ -224,10 +287,8 @@ export default function CodeRepoWorkspacePanel({
   }, [loadedFiles, project.id]);
 
   const handleChange = (path, content) => {
-    setLoadedFiles((current) => ({
-      ...current,
-      [path]: { ...current[path], content },
-    }));
+    setLoadedFiles((current) => ({ ...current, [path]: { ...current[path], content } }));
+    setPreviewFiles((current) => current.map((file) => file.path === path ? { ...file, content } : file));
   };
 
   const closeTab = (path) => {
@@ -334,6 +395,12 @@ export default function CodeRepoWorkspacePanel({
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
           Save {dirtyFiles.length ? "(" + dirtyFiles.length + ")" : ""}
         </button>
+        {(previewFiles.length > 0 || previewLoading) && (
+          <div className="hudby-switcher flex h-8 shrink-0 items-center">
+            <button type="button" onClick={() => setPreviewMode(false)} className={"hudby-switcher-item flex h-full items-center gap-1.5 px-2.5 text-[11px] " + (!previewMode ? "is-active" : "")}><Code2 size={12} /> Code</button>
+            <button type="button" disabled={!previewFiles.length} onClick={() => setPreviewMode(true)} className={"hudby-switcher-item flex h-full items-center gap-1.5 px-2.5 text-[11px] " + (previewMode ? "is-active" : "") + " disabled:opacity-40"}>{previewLoading ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} />} Preview</button>
+          </div>
+        )}
       </div>
 
       {(error || notice || truncated || deployState?.status === "failed") && (
@@ -352,6 +419,9 @@ export default function CodeRepoWorkspacePanel({
         </div>
       )}
 
+      {previewMode && previewFiles.length ? (
+        <iframe title="GitHub repository preview" srcDoc={buildRepositoryPreview(previewFiles)} className="min-h-0 flex-1 border-0 bg-white" sandbox="allow-scripts allow-modals allow-forms allow-popups" />
+      ) : (
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside className="hudby-border flex w-[230px] min-w-[190px] flex-col border-r">
           <div className="flex items-center justify-between px-3 py-2">
@@ -449,6 +519,7 @@ export default function CodeRepoWorkspacePanel({
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }

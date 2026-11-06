@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, Code2, Search } from "lucide-react";
 
 export const CODE_LANGUAGES = [
@@ -173,64 +172,69 @@ export const CODE_LANGUAGES = [
 ];
 
 const POPULAR = ["auto", "html", "css", "javascript", "typescript", "python", "java", "csharp", "cpp", "go", "rust", "php", "ruby", "swift", "kotlin", "sql", "shell", "json", "yaml", "markdown", "solidity"];
+const POPULAR_RANK = new Map(POPULAR.map((id, index) => [id, index]));
+const SORTED_LANGUAGES = [...CODE_LANGUAGES].sort((a, b) => {
+  const aRank = POPULAR_RANK.has(a.id) ? POPULAR_RANK.get(a.id) : Number.MAX_SAFE_INTEGER;
+  const bRank = POPULAR_RANK.has(b.id) ? POPULAR_RANK.get(b.id) : Number.MAX_SAFE_INTEGER;
+  return aRank - bRank || CODE_LANGUAGES.indexOf(a) - CODE_LANGUAGES.indexOf(b);
+});
 
 export default function CodeLanguagePicker({ value = "auto", onChange }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const rootRef = useRef(null);
+  const searchRef = useRef(null);
   const selected = CODE_LANGUAGES.find((item) => item.id === value) || CODE_LANGUAGES[0];
   const results = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const filtered = CODE_LANGUAGES.filter((item) => !q || item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q));
-    const originalOrder = new Map(CODE_LANGUAGES.map((item, index) => [item.id, index]));
-    return filtered.slice().sort((a, b) => {
-      const pa = POPULAR.indexOf(a.id);
-      const pb = POPULAR.indexOf(b.id);
-      if (pa !== -1 && pb !== -1) return pa - pb;
-      if (pa !== -1) return -1;
-      if (pb !== -1) return 1;
-      return (originalOrder.get(a.id) || 0) - (originalOrder.get(b.id) || 0);
-    });
+    return q ? SORTED_LANGUAGES.filter((item) => item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)) : SORTED_LANGUAGES;
   }, [search]);
-
   useEffect(() => {
-    const close = (event) => { if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
-
+    if (!open) return;
+    const close = (event) => {
+      if (event.key === "Escape") setOpen(false);
+      if (event.type === "pointerdown" && rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    searchRef.current?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const choose = (item) => {
+    if (item.id !== value) onChange?.(item.id);
+    setOpen(false);
+    setSearch("");
+  };
   return (
-    <div className="relative" ref={rootRef}>
-      <button type="button" onClick={() => setOpen((current) => !current)} className="hudby-surface-2 hudby-border flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[11.5px] font-medium hudby-text hover:bg-white/[0.05]">
-        <Code2 size={13} className="hudby-muted" />
-        <span>{selected.label}</span>
-        <ChevronDown size={12} className="hudby-muted" />
+    <div className="relative shrink-0" ref={rootRef}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)} className="hudby-surface-2 hudby-border flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[11.5px] font-medium hudby-text transition-colors hover:bg-white/[0.05]">
+        <Code2 size={13} className="hudby-muted" /><span>{selected.label}</span><ChevronDown size={12} className="hudby-muted" />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div initial={{ opacity: 0, y: 5, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 5, scale: 0.985 }} transition={{ duration: 0.13 }} className="hudby-surface hudby-border absolute left-0 top-full z-[80] mt-2 w-[290px] overflow-hidden rounded-xl border shadow-2xl" style={{ boxShadow: "0 18px 55px rgba(0,0,0,.42)" }}>
-            <div className="hudby-border border-b p-2.5">
-              <div className="relative">
-                <Search size={13} className="hudby-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search languages..." className="hudby-input h-8 w-full rounded-lg pl-8 pr-3 text-[12px]" />
+      {open && (
+        <div className="hudby-surface hudby-border absolute left-0 top-full z-[100] mt-2 w-[290px] overflow-hidden rounded-xl border shadow-2xl" style={{ boxShadow: "0 18px 55px rgba(0,0,0,.42)" }}>
+          <div className="hudby-border border-b p-2.5">
+            <div className="relative">
+              <Search size={13} className="hudby-muted pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search languages..." className="hudby-input h-8 w-full rounded-lg pl-8 pr-3 text-[12px]" />
+            </div>
+          </div>
+          <div className="hudby-scroll max-h-[340px] overflow-y-auto p-1.5" role="listbox" aria-label="Code languages">
+            {!search && <div className="hudby-muted px-2 pb-1 pt-1 text-[9px] font-semibold uppercase tracking-[.13em]">Popular</div>}
+            {results.map((item,index) => (
+              <div key={item.id}>
+                {!search && index === POPULAR.length && <div className="hudby-muted px-2 pb-1 pt-2 text-[9px] font-semibold uppercase tracking-[.13em]">All languages</div>}
+                <button type="button" role="option" aria-selected={item.id === value} onClick={() => choose(item)} className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[11.5px] transition-colors hover:bg-white/[0.06]" style={{ color: item.id === value ? "var(--hudby-text-bright,#fff)" : "var(--hudby-text-secondary,#aaa)" }}>
+                  <span>{item.label}</span>{item.id === value && <Check size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
+                </button>
               </div>
-            </div>
-            <div className="hudby-scroll max-h-[340px] overflow-y-auto p-1.5">
-              {!search && <div className="hudby-muted px-2 pb-1 pt-1 text-[9px] font-semibold uppercase tracking-[.13em]">Popular</div>}
-              {results.map((item, index) => (
-                <div key={item.id + "-" + item.label}>
-                  {!search && index === POPULAR.length && <div className="hudby-muted px-2 pb-1 pt-2 text-[9px] font-semibold uppercase tracking-[.13em]">All languages</div>}
-                  <button type="button" onClick={() => { onChange?.(item.id); setOpen(false); setSearch(""); }} className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[11.5px] hover:bg-white/[0.06]" style={{ color: item.id === value ? "var(--hudby-text-bright,#fff)" : "var(--hudby-text-secondary,#aaa)" }}>
-                    <span>{item.label}</span>
-                    {item.id === value && <Check size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
-                  </button>
-                </div>
-              ))}
-              {!results.length && <p className="hudby-muted px-3 py-5 text-center text-[11px]">No languages found.</p>}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            ))}
+            {!results.length && <p className="hudby-muted px-3 py-5 text-center text-[11px]">No languages found.</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

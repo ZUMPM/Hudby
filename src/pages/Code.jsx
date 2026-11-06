@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageSquare, Eye } from "lucide-react";
+import { MessageSquare, Eye, Github } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
@@ -10,6 +10,7 @@ import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
 import CodeLanguagePicker from "@/components/code/CodeLanguagePicker";
 import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
+import CodeGitHubPushButton from "@/components/code/CodeGitHubPushButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
 import { codeBuilder, codeBuilderWithPermission, orchestrate, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
@@ -759,27 +760,31 @@ export default function Code() {
   };
 
   const handleSelectCodeRepository = async (repo) => {
-    if (activeCodeProject || !repo?.full_name) return;
+    if (!repo?.full_name) return;
     try {
-      const settings = { ...sourceSelection, __code_language: codeLanguage, __frozen_paths: [] };
-      setSourceSelection(settings);
-      const created = await base44.entities.CodeProject.create({
-        title: repo.name || repo.full_name.split("/").pop() || "Repository",
-        mode: "code",
-        status: "idle",
-        repo_name: repo.name,
+      const settings = { ...(activeCodeProject?.source_settings || sourceSelection), __code_language: codeLanguage };
+      const repoFields = {
+        repo_name: repo.name || repo.full_name.split("/").pop(),
         repo_full_name: repo.full_name,
         repo_url: repo.html_url || ("https://github.com/" + repo.full_name),
         branch: repo.default_branch || "main",
         github_connection_id: connections?.github?.id || "",
-        code_files: [],
-        messages: [],
         source_settings: settings,
-      });
-      setActiveCodeProject(created);
-      setCodeFiles([]);
-      setCodeMessages([]);
-      setActiveFile(null);
+      };
+      setSourceSelection(settings);
+      if (activeCodeProject?.id) {
+        const updated = await base44.entities.CodeProject.update(activeCodeProject.id, repoFields);
+        setActiveCodeProject((current) => current?.id === activeCodeProject.id ? { ...current, ...updated, ...repoFields } : current);
+      } else {
+        const created = await base44.entities.CodeProject.create({
+          title: repo.name || repo.full_name.split("/").pop() || "Repository",
+          mode: "code", status: "idle", code_files: [], messages: [], ...repoFields,
+        });
+        setActiveCodeProject(created);
+        setCodeFiles([]);
+        setCodeMessages([]);
+        setActiveFile(null);
+      }
       setRepoRefreshKey((value) => value + 1);
       loadCodeProjects();
     } catch (error) {
@@ -828,23 +833,27 @@ export default function Code() {
         )}
         <div className="w-2" />
         {mode === "builder" ? (
-          <CodeProjectsDropdown
-            projects={projects}
-            activeProject={activeProject}
-            onSelect={selectProject}
-            onNew={newProject}
-            loading={loadingProjects}
-            mode="builder"
-          />
+          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" />
         ) : (
-          <CodeProjectsDropdown
-            projects={codeProjects}
-            activeProject={activeCodeProject}
-            onSelect={selectCodeProject}
-            onNew={newCodeProject}
-            loading={loadingCodeProjects}
-            mode="code"
-          />
+          <>
+            <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" />
+            <div className="mx-2 hidden h-5 w-px shrink-0 bg-white/10 sm:block" />
+            <CodeLanguagePicker value={codeLanguage} onChange={handleCodeLanguageChange} />
+            {!activeCodeProject?.repo_full_name ? (
+              <CodeRepositoryPicker connected={Boolean(connections?.github)} onSelect={handleSelectCodeRepository} disabled={codeBusy || loadingProjects || loadingCodeProjects} excludeRepositories={[...projects, ...codeProjects].map((project) => project.repo_full_name).filter(Boolean)} />
+            ) : (
+              <a href={activeCodeProject.repo_url || ("https://github.com/" + activeCodeProject.repo_full_name)} target="_blank" rel="noreferrer" className="hudby-muted hidden max-w-[190px] items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-[10.5px] transition-colors hover:bg-white/[0.05] hover:text-white lg:flex" title={activeCodeProject.repo_full_name}>
+                <Github size={12} /> {activeCodeProject.repo_full_name}
+              </a>
+            )}
+            {activeCodeProject && !activeCodeProject.repo_full_name && connections?.github && (
+              <CodeGitHubPushButton project={activeCodeProject} files={codeFiles} disabled={codeBusy} onPushed={(updated) => {
+                setActiveCodeProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
+                loadCodeProjects();
+                setRepoRefreshKey((value) => value + 1);
+              }} />
+            )}
+          </>
         )}
       </div>
 
@@ -1005,19 +1014,8 @@ export default function Code() {
               />
             </div>
             <div className={"min-w-0 flex-1 " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
-              <div className="hudby-border flex min-h-[42px] items-center justify-between gap-2 border-b px-3 py-1.5">
-                <CodeLanguagePicker value={codeLanguage} onChange={handleCodeLanguageChange} />
-                <div className="flex min-w-0 items-center gap-2">
-                  {!activeCodeProject && codeMessages.length === 0 && codeFiles.length === 0 && (
-                    <CodeRepositoryPicker connected={Boolean(connections?.github)} onSelect={handleSelectCodeRepository} disabled={codeBusy || loadingProjects || loadingCodeProjects} excludeRepositories={[...projects, ...codeProjects].map((project) => project.repo_full_name).filter(Boolean)} />
-                  )}
-                  {activeCodeProject?.repo_full_name && (
-                    <span className="hudby-muted max-w-[230px] truncate text-[10.5px]" title={activeCodeProject.repo_full_name}>{activeCodeProject.repo_full_name}</span>
-                  )}
-                </div>
-              </div>
-              {activeCodeProject?.repo_full_name ? (
-                <div className="h-[calc(100%-42px)] min-h-0">
+                            {activeCodeProject?.repo_full_name ? (
+                <div className="h-full min-h-0">
                   <CodeRepoWorkspacePanel
                     key={activeCodeProject.id + ":" + repoRefreshKey}
                     project={activeCodeProject}
