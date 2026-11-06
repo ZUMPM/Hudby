@@ -263,7 +263,8 @@ export default function Billing() {
                   <button
                     key={a}
                     onClick={() => setAmount(String(a))}
-                    className={`min-w-0 whitespace-nowrap rounded-lg px-1 py-2.5 text-[10px] leading-tight hover:!text-[rgb(var(--hudby-text-rgb))] sm:py-3 sm:text-[11px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
+                    style={{ color: amountNum === a ? "#fff" : "rgb(var(--hudby-text-rgb))" }}
+                    className={`min-w-0 whitespace-nowrap rounded-lg px-1 py-2.5 text-[10px] leading-tight sm:py-3 sm:text-[11px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
                   >
                     + ${a.toLocaleString("en-US")}
                   </button>
@@ -279,15 +280,15 @@ export default function Billing() {
             {/* Compact billing frequency selector */}
             <div className="mt-5 w-full sm:w-[55%]">
               <label className="hudby-muted mb-2 block text-[12px] font-medium">{t("billing.billingFrequency")}</label>
-              <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1">
+              <div className="grid grid-cols-4 gap-1 pt-1">
                 {FREQUENCIES.map((f) => (
                   <div key={f.id} className="relative min-w-0">
                     <button
                       onClick={() => setFrequency(f.id)}
-                      style={{ color: "rgb(var(--hudby-text-rgb))" }}
-                      className={"flex w-full items-center justify-center gap-1.5 px-3 py-2 text-[12.5px] " + (frequency === f.id ? "hudby-glass-btn" : "hudby-glass-btn-ghost")}
+                      style={{ color: frequency === f.id ? "#fff" : "rgb(var(--hudby-text-rgb))" }}
+                      className={"flex w-full min-w-0 items-center justify-center gap-1 whitespace-nowrap px-1.5 py-2 text-[10.5px] " + (frequency === f.id ? "hudby-glass-btn" : "hudby-glass-btn-ghost")}
                     >
-                      {f.id !== "one_time" && <Calendar size={12} />}
+                      {f.id !== "one_time" && <Calendar size={10} className="shrink-0" />}
                       {f.label}
                     </button>
                     {f.discount > 0 && (
