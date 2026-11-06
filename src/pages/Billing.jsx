@@ -12,7 +12,7 @@ import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 
-const QUICK_AMOUNTS = [5, 10, 25, 50, 100, 250, 500, 1000, 2000];
+const QUICK_AMOUNTS = [5, 10, 25, 50, 100, 250, 500];
 const TX_PAGE_SIZE = 20;
 
 export default function Billing() {
@@ -258,12 +258,12 @@ export default function Billing() {
                   />
                 </div>
               </div>
-              <div className="mt-2 grid grid-cols-9 gap-1">
+              <div className="mt-2 grid grid-cols-7 gap-1.5">
                 {QUICK_AMOUNTS.map((a) => (
                   <button
                     key={a}
                     onClick={() => setAmount(String(a))}
-                    className={`min-w-0 whitespace-nowrap px-0 py-1.5 text-[8px] leading-none sm:text-[10px] md:text-[11px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
+                    className={`min-w-0 whitespace-nowrap rounded-lg px-1 py-2.5 text-[10px] leading-tight sm:py-3 sm:text-[11px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
                   >
                     + ${a.toLocaleString("en-US")}
                   </button>
