@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { base44 } from '@/api/base44Client';
+import { supabase } from '@/lib/supabaseClient';
 
 /**
  * Self-hosted replacement for Base44's hosted /login page.
@@ -10,10 +10,8 @@ import { base44 } from '@/api/base44Client';
  * migration and wired to `/login` (outside the app Layout, which would otherwise re-trigger the
  * redirect and loop).
  *
- * Auth path: passwordless email OTP via the shim (`auth.sendLoginOtp` / `auth.verifyLoginOtp`).
- * Imported Base44 users have no password and no OAuth identity, so email OTP is the login method that
- * works for them out of the box. The emailed message contains both a magic link (click → returns to
- * `next`, session auto-detected) and a 6-digit code (enter below — needs no redirect allowlist).
+ * Auth path: passwordless email OTP directly through Supabase. Keep this consistent with /login:
+ * request an OTP and verify the entered token. Do not generate or advertise a magic link.
  *
  * OAUTH_PROVIDERS is empty by default: the migration does not provision Google/Microsoft OAuth client
  * credentials on the target project (Base44's are private and locked to base44.app). Once a provider
@@ -50,11 +48,11 @@ export default function LoginPage() {
   const next = getNext();
   const name = appName();
 
-  // Already signed in (e.g. landed here after a magic-link redirect) → leave immediately.
+  // Already signed in → leave immediately.
   useEffect(() => {
     let cancelled = false;
-    base44.auth.isAuthenticated().then((yes) => {
-      if (yes && !cancelled) window.location.assign(next);
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!error && data?.session && !cancelled) window.location.assign(next);
     });
     return () => { cancelled = true; };
   }, [next]);
@@ -65,9 +63,13 @@ export default function LoginPage() {
     if (!email) { setError('Enter your email address.'); return; }
     setBusy(true);
     try {
-      await base44.auth.sendLoginOtp(email, next);
+      const { error: sendError } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { shouldCreateUser: true },
+      });
+      if (sendError) throw sendError;
       setStep('code');
-      setNotice(`We emailed a sign-in link and a verification code to ${email}.`);
+      setNotice(`We emailed a one-time sign-in code to ${email}.`);
     } catch (err) {
       setError(err?.message || 'Could not send the code. Please try again.');
     } finally {
@@ -81,7 +83,12 @@ export default function LoginPage() {
     if (!code) { setError('Enter the verification code from your email.'); return; }
     setBusy(true);
     try {
-      await base44.auth.verifyLoginOtp(email, code.trim());
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: code.trim(),
+        type: 'email',
+      });
+      if (verifyError) throw verifyError;
       window.location.assign(next); // full reload so AuthContext picks up the new session
     } catch (err) {
       setError(err?.message || 'That code is invalid or expired. Request a new one.');
