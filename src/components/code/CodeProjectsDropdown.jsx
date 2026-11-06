@@ -151,10 +151,10 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                   const isWorking = workingId === p.id;
                   return (
                     <div key={p.id} className="relative mb-1">
-                      <div className={`group flex items-center gap-2 rounded-lg border px-2 py-2 text-left transition-all duration-150 ${isActive ? "border-[rgba(var(--hudby-accent-rgb),0.32)] bg-[rgba(var(--hudby-accent-rgb),0.13)] shadow-[inset_0_0_0_1px_rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:border-[rgba(var(--hudby-accent-rgb),0.24)] hover:bg-[rgba(var(--hudby-accent-rgb),0.12)] hover:shadow-sm"}`}>
+                      <div className={`group flex items-center gap-2 rounded-lg border px-2 py-2 text-left transition-all duration-150 ${isActive ? "border-[rgba(var(--hudby-accent-rgb),0.32)] bg-[rgba(var(--hudby-accent-rgb),0.13)] shadow-[inset_0_0_0_1px_rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent bg-transparent hover:bg-[rgba(var(--hudby-accent-rgb),0.07)]"}`}>
                         <button type="button" onClick={() => { if (!isEditing && !isDeleting) { onSelect(p); setOpen(false); } }} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--hudby-accent-rgb),0.5)]">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
-                            {mode === "code" || p.repo_full_name ? <Github size={15} className="hudby-text" /> : p.status === "deployed" ? (
+                            {p.repo_full_name ? <Github size={15} className="hudby-text" /> : p.status === "deployed" ? (
                               <Rocket size={14} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                             ) : p.status === "error" ? (
                               <AlertCircle size={14} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
