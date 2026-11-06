@@ -263,7 +263,7 @@ export default function Billing() {
                   <button
                     key={a}
                     onClick={() => setAmount(String(a))}
-                    className={`min-w-0 whitespace-nowrap rounded-lg px-1 py-2.5 text-[10px] leading-tight sm:py-3 sm:text-[11px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
+                    className={`min-w-0 whitespace-nowrap rounded-lg px-1 py-2.5 text-[10px] leading-tight hover:!text-[rgb(var(--hudby-text-rgb))] sm:py-3 sm:text-[11px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
                   >
                     + ${a.toLocaleString("en-US")}
                   </button>
