@@ -54,8 +54,8 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
   };
 
   return (
-    <div className="relative" ref={rootRef}>
-      <button type="button" onClick={toggle} disabled={disabled} className="hudby-surface-2 hudby-border flex h-9 max-w-[220px] shrink-0 items-center gap-2 rounded-xl border px-3 text-[11.5px] font-medium hudby-text transition-all hover:border-[rgba(var(--hudby-accent-rgb),0.4)] hover:bg-white/[0.05] disabled:opacity-40">
+    <div className="relative" ref={rootRef} onMouseEnter={() => { setOpen(true); if (connected) loadRepositories(); }} onMouseLeave={() => setOpen(false)}>
+      <button type="button" disabled={disabled} className="hudby-surface-2 hudby-border flex h-9 max-w-[220px] shrink-0 items-center gap-2 rounded-xl border px-3 text-[11.5px] font-medium hudby-text transition-colors disabled:opacity-40">
         <Favicon domain="github.com" size={15} />
         <span className="truncate">{connected ? (currentRepository || selected?.full_name || "Repositories") : "Connect GitHub"}</span>
         <ChevronDown size={12} className="hudby-muted" />
