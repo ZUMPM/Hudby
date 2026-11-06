@@ -12,7 +12,7 @@ import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 
-const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
+const QUICK_AMOUNTS = [5, 10, 25, 50, 100, 250, 500, 1000, 1500, 2000];
 const TX_PAGE_SIZE = 20;
 
 export default function Billing() {
@@ -235,7 +235,7 @@ export default function Billing() {
           </div>
         </section>
         {/* Two columns — purchase + transaction history, aligned height */}
-        <div className="grid flex-none grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)] lg:grid-rows-1 lg:overflow-hidden lg:items-stretch">
+        <div className="grid flex-none grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.86fr)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden lg:items-stretch">
           {/* Purchase credits panel */}
           <div className="billing-purchase-panel hudby-surface hudby-border min-h-[320px] overflow-y-auto rounded-xl border p-4 sm:p-5 lg:min-h-0 lg:p-5">
             <h3 className="hudby-text-bright mt-0 text-[15px] font-semibold">{t("billing.purchaseCredits")}</h3>
@@ -258,14 +258,14 @@ export default function Billing() {
                   />
                 </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-5">
                 {QUICK_AMOUNTS.map((a) => (
                   <button
                     key={a}
                     onClick={() => setAmount(String(a))}
-                    className={`px-3 py-1.5 text-[12.5px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
+                    className={`min-w-0 px-1.5 py-1.5 text-[11px] sm:px-2 sm:text-[12px] ${amountNum === a ? "hudby-glass-btn" : "hudby-glass-btn-ghost"}`}
                   >
-                    ${a}
+                    + ${a.toLocaleString("en-US")}
                   </button>
                 ))}
               </div>
@@ -315,16 +315,30 @@ export default function Billing() {
 
             {/* Summary — no multiplier shown */}
             <div className="hudby-border mt-4 border-t pt-3">
-              <div className="flex items-center justify-between py-1">
-                <span className="hudby-muted text-[13px]">{t("billing.totalCharge")}</span>
-                <span className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-3 py-1">
+                <div className="min-w-0">
+                  <span className="hudby-muted text-[13px]">{t("billing.totalCharge")}</span>
+                  {discountPercent > 0 && (
+                    <span className="mt-0.5 block text-[10px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>
+                      {discountPercent}% discount applied every billing cycle
+                    </span>
+                  )}
+                </div>
+                <span className="flex shrink-0 items-center gap-2">
                   {discountPercent > 0 && <span className="hudby-muted hudby-mono text-[12px] line-through">${amountNum.toFixed(2)}</span>}
                   <span className="hudby-text-bright hudby-mono text-[15px] font-semibold">${discountPercent > 0 ? discountedAmount.toFixed(2) : amountNum.toFixed(2)}</span>
                 </span>
               </div>
-              <div className="flex items-center justify-between py-1">
+              <div className="flex items-center justify-between gap-3 py-1">
                 <span className="hudby-muted text-[13px]">{t("billing.frequency")}</span>
-                <span className="hudby-text text-[13px] font-medium capitalize">{FREQUENCIES.find(f => f.id === frequency)?.label}</span>
+                <span className="flex items-center gap-2 text-right">
+                  <span className="hudby-text text-[13px] font-medium capitalize">{FREQUENCIES.find(f => f.id === frequency)?.label}</span>
+                  {discountPercent > 0 && (
+                    <span className="shrink-0 rounded-md px-1.5 py-1 text-[9px] font-semibold" style={{ color: "rgb(var(--hudby-success-rgb))", background: "rgb(var(--hudby-success-rgb) / .09)" }}>
+                      {discountPercent}% off / cycle
+                    </span>
+                  )}
+                </span>
               </div>
             </div>
 
