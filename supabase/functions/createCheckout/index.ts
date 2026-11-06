@@ -105,10 +105,10 @@ function dollarsToCents(dollars) {
   return Math.round(dollars * 100);
 }
 var FREQUENCIES = {
-  one_time: { label: "One-time", billing_period: null },
-  weekly: { label: "Weekly", billing_period: 7 },
-  monthly: { label: "Monthly", billing_period: 30 },
-  annual: { label: "Annual", billing_period: 365 }
+  one_time: { label: "One-time", billing_period: null, discount: 0 },
+  weekly: { label: "Weekly", billing_period: 7, discount: 15 },
+  monthly: { label: "Monthly", billing_period: 30, discount: 10 },
+  annual: { label: "Annual", billing_period: 365, discount: 5 }
 };
 
 // shared/rateLimiter.ts
@@ -260,7 +260,7 @@ async function findExistingPlan(productId, accountId, freqConfig, amountDollars)
       if (pProductId && pProductId !== productId) return false;
       const bp = p.billing_period ?? null;
       if (isRenewal) {
-        return bp === freqConfig.billing_period && Number(p.renewal_price) === amountDollars;
+        return bp === freqConfig.billing_period && Number(p.renewal_price) === Math.round(amountDollars * (1 - (freqConfig.discount || 0) / 100) * 100) / 100 && Number(p.strike_through_renewal_price) === amountDollars && Number(p.metadata?.credit_cents || 0) === dollarsToCents(amountDollars);
       }
       return bp === null && Number(p.initial_price) === amountDollars;
     });
@@ -293,8 +293,10 @@ async function entry_default(req) {
     if (!freqConfig) {
       return Response.json({ error: "Invalid billing frequency" }, { status: 400 });
     }
-    const amountCents = dollarsToCents(amountDollars);
-    const creditCents = amountCents;
+    const creditCents = dollarsToCents(amountDollars);
+    const discountRate = freqConfig.discount || 0;
+    const chargedAmountDollars = Math.round(amountDollars * (1 - discountRate / 100) * 100) / 100;
+    const amountCents = dollarsToCents(chargedAmountDollars);
     const product = await getOrCreateProduct();
     const productId = product.id;
     const accountId = product.company_id || product.account?.id;
@@ -331,7 +333,7 @@ async function entry_default(req) {
           // For renewal plans: initial_price=0 so the customer only pays the
           // renewal_price at checkout (not initial + first renewal = 2×).
           // For one-time plans: initial_price is the full charge.
-          ...freqConfig.billing_period ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars, initial_price: 0 } : { initial_price: amountDollars }
+          ...freqConfig.billing_period ? { billing_period: freqConfig.billing_period, renewal_price: chargedAmountDollars, strike_through_renewal_price: amountDollars, initial_price: 0, metadata: { credit_cents: String(creditCents), discount_percent: String(discountRate) } } : { initial_price: amountDollars }
         },
         mode: "payment",
         metadata: {

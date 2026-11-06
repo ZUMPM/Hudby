@@ -220,7 +220,7 @@ async function entry_default(req) {
       case "payment.succeeded": {
         const metadata = data.metadata || {};
         let userId = metadata.user_id;
-        let creditCents = parseInt(metadata.credit_cents || "0", 10);
+        let creditCents = parseInt(metadata.credit_cents || data.plan?.metadata?.credit_cents || "0", 10);
         const paymentId = data.id;
         if (!userId || !creditCents) {
           const customerEmail = data.customer?.email || data.customer_email || "";

@@ -172,7 +172,7 @@ export default async function(req) {
       case 'payment.succeeded': {
         const metadata = data.metadata || {};
         let userId = metadata.user_id;
-        let creditCents = parseInt(metadata.credit_cents || '0', 10);
+        let creditCents = parseInt(metadata.credit_cents || data.plan?.metadata?.credit_cents || '0', 10);
         const paymentId = data.id;
 
         // Fallback for subscription renewals where metadata may not be passed:

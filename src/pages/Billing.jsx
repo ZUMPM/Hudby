@@ -19,10 +19,10 @@ export default function Billing() {
   const t = useT();
   const { user } = useAuth();
   const FREQUENCIES = [
-    { id: "one_time", label: t("billing.oneTime") },
-    { id: "weekly", label: t("billing.weekly") },
-    { id: "monthly", label: t("billing.monthly") },
-    { id: "annual", label: t("billing.annual") },
+    { id: "one_time", label: t("billing.oneTime"), discount: 0 },
+    { id: "weekly", label: t("billing.weekly"), discount: 15 },
+    { id: "monthly", label: t("billing.monthly"), discount: 10 },
+    { id: "annual", label: t("billing.annual"), discount: 5 },
   ];
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
@@ -111,6 +111,9 @@ export default function Billing() {
 
   const amountNum = parseFloat(amount) || 0;
   const valid = amountNum >= 5 && amountNum <= 2000;
+  const selectedFrequency = FREQUENCIES.find((f) => f.id === frequency) || FREQUENCIES[0];
+  const discountPercent = selectedFrequency.discount;
+  const discountedAmount = Math.round(amountNum * (1 - discountPercent / 100) * 100) / 100;
 
   const handleCheckout = async () => {
     if (!valid || checkoutLoading) return;
@@ -273,9 +276,20 @@ export default function Billing() {
               )}
             </div>
 
-            {/* Frequency */}
+            {/* Subscription savings */}
             <div className="mt-5">
-              <label className="hudby-muted mb-1.5 block text-[12px] font-medium">{t("billing.billingFrequency")}</label>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="hudby-muted text-[12px] font-medium">{t("billing.billingFrequency")}</label>
+                <span className="text-[10.5px] font-semibold" style={{ color: "rgb(var(--hudby-success-rgb))" }}>Savings on every renewal</span>
+              </div>
+              <div className="mb-2 grid grid-cols-3 gap-2">
+                {[{ label: "Weekly", discount: 15 }, { label: "Monthly", discount: 10 }, { label: "Annual", discount: 5 }].map((offer) => (
+                  <div key={offer.label} className="hudby-surface-2 hudby-border rounded-lg border px-2 py-2 text-center">
+                    <div className="hudby-text-bright text-[12px] font-semibold">{offer.label}</div>
+                    <div className="mt-0.5 text-[11px] font-semibold" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{offer.discount}% off</div>
+                  </div>
+                ))}
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {FREQUENCIES.map((f) => (
                   <button
@@ -285,6 +299,7 @@ export default function Billing() {
                   >
                     {f.id !== "one_time" && <Calendar size={12} />}
                     {f.label}
+                    {f.discount > 0 && <span className="text-[10px] font-semibold" style={{ color: "rgb(var(--hudby-success-rgb))" }}>-{f.discount}%</span>}
                   </button>
                 ))}
               </div>
@@ -300,7 +315,10 @@ export default function Billing() {
             <div className="hudby-border mt-5 border-t pt-4">
               <div className="flex items-center justify-between py-1">
                 <span className="hudby-muted text-[13px]">{t("billing.totalCharge")}</span>
-                <span className="hudby-text-bright hudby-mono text-[15px] font-semibold">${amountNum.toFixed(2)}</span>
+                <span className="flex items-center gap-2">
+                  {discountPercent > 0 && <span className="hudby-muted hudby-mono text-[12px] line-through">${amountNum.toFixed(2)}</span>}
+                  <span className="hudby-text-bright hudby-mono text-[15px] font-semibold">${discountPercent > 0 ? discountedAmount.toFixed(2) : amountNum.toFixed(2)}</span>
+                </span>
               </div>
               <div className="flex items-center justify-between py-1">
                 <span className="hudby-muted text-[13px]">{t("billing.frequency")}</span>
@@ -346,20 +364,19 @@ export default function Billing() {
           onClose={() => setCheckoutSession(null)}
         />
 
-        {/* Affiliate promo */}
-        <div className="hudby-surface hudby-border mt-4 flex flex-col items-start gap-3 rounded-xl border p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
-              <Gift size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+        {/* Affiliate promotion and subscription reminder */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="hudby-surface hudby-border flex min-w-0 items-center justify-between gap-3 rounded-xl border p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}><Gift size={18} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /></div>
+              <div className="min-w-0"><div className="hudby-text-bright text-[14px] font-semibold">Earn with Hudby</div><p className="hudby-muted text-[12px]">Get 50% recurring commission for life.</p></div>
             </div>
-            <div>
-              <div className="hudby-text-bright text-[14px] font-semibold">Earn with the Hudby Affiliate Program</div>
-              <p className="hudby-muted text-[12.5px]">Get 50% recurring commission on every referral, for life.</p>
-            </div>
+            <Link to="/affiliate" className="hudby-glass-btn group flex shrink-0 items-center gap-1 px-3 py-2 text-[12px]">Join <ArrowUpRight size={13} /></Link>
           </div>
-          <Link to="/affiliate" className="hudby-glass-btn group flex items-center gap-1.5 px-4 py-2.5 text-[13px]">
-            Join Affiliate Program <ArrowUpRight size={14} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </Link>
+          <div className="hudby-surface hudby-border flex min-w-0 items-start gap-3 rounded-xl border p-4" style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.2)", background: "rgba(var(--hudby-warning-rgb),0.035)" }}>
+            <Info size={16} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
+            <p className="hudby-muted text-[12px] leading-relaxed">If you purchase multiple subscriptions, cancel any you don’t need in <Link to="/settings?section=billing" className="hudby-text font-semibold underline decoration-current/30 underline-offset-2">Settings → Billing</Link>. Otherwise, you’ll continue to be billed for each active subscription.</p>
+          </div>
         </div>
       </div>
 

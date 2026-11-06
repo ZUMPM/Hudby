@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, XCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function TransactionHistoryFooter({ txPage, pageLoading, hasMore, goToPage }) {
   return (
@@ -12,9 +12,6 @@ export default function TransactionHistoryFooter({ txPage, pageLoading, hasMore,
           Next <ChevronRight size={13} />
         </button>
       </div>
-      <a href="https://whop.com/@me/settings/orders/" target="_blank" rel="noopener noreferrer" className="hudby-muted hover:text-[rgb(var(--hudby-danger-rgb))] flex w-full items-center justify-center gap-1.5 py-1.5 text-[12px] transition-colors">
-        <XCircle size={13} /> Cancel subscriptions
-      </a>
     </div>
   );
 }

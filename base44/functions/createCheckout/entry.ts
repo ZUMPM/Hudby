@@ -102,7 +102,10 @@ async function findExistingPlan(productId, accountId, freqConfig, amountDollars)
       if (pProductId && pProductId !== productId) return false;
       const bp = p.billing_period ?? null;
       if (isRenewal) {
-        return bp === freqConfig.billing_period && Number(p.renewal_price) === amountDollars;
+        return bp === freqConfig.billing_period
+          && Number(p.renewal_price) === Math.round(amountDollars * (1 - (freqConfig.discount || 0) / 100) * 100) / 100
+          && Number(p.strike_through_renewal_price) === amountDollars
+          && Number(p.metadata?.credit_cents || 0) === dollarsToCents(amountDollars);
       }
       return bp === null && Number(p.initial_price) === amountDollars;
     });
@@ -142,8 +145,10 @@ export default async function(req) {
       return Response.json({ error: 'Invalid billing frequency' }, { status: 400 });
     }
 
-    const amountCents = dollarsToCents(amountDollars);
-    const creditCents = amountCents; // $1 = 1 credit = 100 cents
+    const creditCents = dollarsToCents(amountDollars); // Preserve the full credit amount selected.
+    const discountRate = freqConfig.discount || 0;
+    const chargedAmountDollars = Math.round(amountDollars * (1 - discountRate / 100) * 100) / 100;
+    const amountCents = dollarsToCents(chargedAmountDollars);
 
     // Always create a fresh Whop checkout configuration for each checkout attempt.
     // Whop checkout configuration URLs are short-lived and must never be reused
@@ -197,7 +202,7 @@ export default async function(req) {
           // renewal_price at checkout (not initial + first renewal = 2×).
           // For one-time plans: initial_price is the full charge.
           ...(freqConfig.billing_period
-            ? { billing_period: freqConfig.billing_period, renewal_price: amountDollars, initial_price: 0 }
+            ? { billing_period: freqConfig.billing_period, renewal_price: chargedAmountDollars, strike_through_renewal_price: amountDollars, initial_price: 0, metadata: { credit_cents: String(creditCents), discount_percent: String(discountRate) } }
             : { initial_price: amountDollars }),
         },
         mode: 'payment',
