@@ -949,7 +949,7 @@ export default async function(req) {
           );
           const architecturePaths = selectArchitectureFiles(safeTree, 24);
           const sourcePaths = safeTree
-            .filter((file) => /\\.(?:[cm]?[jt]sx?|py|pyi|go|rs|java|cs|cpp|c|h|hpp|php|rb|swift|kt|kts|dart|vue|svelte|astro|html|css|scss|sql|sol|vy|move|ex|exs|hs|scala|lua|sh|bash)$/i.test(file.path))
+            .filter((file) => /\.(?:[cm]?[jt]sx?|py|pyi|go|rs|java|cs|cpp|c|h|hpp|php|rb|swift|kt|kts|dart|vue|svelte|astro|html|css|scss|sql|sol|vy|move|ex|exs|hs|scala|lua|sh|bash)$/i.test(file.path))
             .sort((left, right) => left.size - right.size)
             .slice(0, 28)
             .map((file) => file.path);
@@ -998,9 +998,9 @@ export default async function(req) {
         const allOut = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
           .filter((f: any) => f.path && f.content.trim() &&
-            !/(^|\\/)(node_modules|\\.git|dist|build|\\.next|secrets?)(\\/|$)/i.test(f.path) &&
-            !/(^|\\/)\\.env(?:\\.[^/]*)?$/i.test(f.path) &&
-            !/(^|\\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
+            !/(^|\/)(node_modules|\.git|dist|build|\.next|secrets?)(\/|$)/i.test(f.path) &&
+            !/(^|\/)\.env(?:\.[^/]*)?$/i.test(f.path) &&
+            !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
         const out = [...new Map(allOut.filter((file: any) => !frozenOwner(file.path)).map((file: any) => [file.path, file])).values()];
         const protectedCount = allOut.length - out.length;
         let commitSha = '';

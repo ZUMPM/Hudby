@@ -176,7 +176,7 @@ export default function CodeRepoWorkspacePanel({
     setError("");
     try {
       const data = await invokeFileManager(project.id, "list_files");
-      setFiles((data.files || []).filter((file) => !/(^|\\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(file.path)));
+      setFiles((data.files || []).filter((file) => !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(file.path)));
       setBranch(data.branch || project.branch || "main");
       setBranchHeadSha(data.branch_head_sha || "");
       setTruncated(Boolean(data.truncated));
