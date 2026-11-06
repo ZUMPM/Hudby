@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Save, Globe, Lock, Loader2 } from "lucide-react";
+import { ArrowLeft, Save, Globe, Lock, Loader2, RefreshCw } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import BotAvatar from "@/components/bots/BotAvatar";
 import BotPromptBuilder from "@/components/bots/BotPromptBuilder";
 import BotKnowledgeSection from "@/components/bots/BotKnowledgeSection";
 import BotPreview from "@/components/bots/BotPreview";
 import BotConnectorPicker from "@/components/bots/BotConnectorPicker";
+import { dicebearAvatarUrl, randomAvatarSeed } from "@/lib/dicebearAvatars";
 
 const inputCls = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]";
 
@@ -36,12 +37,14 @@ export default function BotBuilder() {
   }, [id]);
 
   const update = (patch) => setConfig(prev => ({ ...prev, ...patch }));
+  const regenerateBotAvatar = () => update({ image_url: dicebearAvatarUrl("voxel-bot", randomAvatarSeed()) });
 
   const handleSave = async () => {
     if (!config.name.trim()) { setError("Bot name is required"); return; }
     setSaving(true); setError(null);
     try {
-      const res = await base44.functions.invoke("botDirectory", { action: "save", ...config, bot_id: id });
+      const image_url = config.image_url || dicebearAvatarUrl("voxel-bot", randomAvatarSeed());
+      const res = await base44.functions.invoke("botDirectory", { action: "save", ...config, image_url, bot_id: id });
       if (res.data?.error) throw new Error(res.data.error);
       navigate("/bots");
     } catch (e) {
@@ -99,7 +102,10 @@ export default function BotBuilder() {
               <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Identity</h3>
               <div className="flex items-start gap-4">
                 <div className="shrink-0">
-                  <BotAvatar image_url={config.image_url} name={config.name} size={64} />
+                  <BotAvatar image_url={config.image_url} name={config.name} seed={id || config.name || "new-bot"} size={64} />
+                  <button type="button" onClick={regenerateBotAvatar} className="hudby-muted hover:hudby-text mt-2 flex w-full items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]" title="Generate another bot picture">
+                    <RefreshCw size={11} /> Swap
+                  </button>
                 </div>
                 <div className="flex-1 space-y-3">
                   <div>
@@ -117,7 +123,7 @@ export default function BotBuilder() {
                       <BotConnectorPicker value={config.connector_ids || []} onChange={(ids) => update({ connector_ids: ids })} />
                     </div>
                     <div>
-                      <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Profile image URL</label>
+                      <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Custom image URL (optional)</label>
                       <input
                         value={config.image_url}
                         onChange={(e) => update({ image_url: e.target.value })}

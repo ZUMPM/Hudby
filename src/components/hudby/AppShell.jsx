@@ -21,12 +21,15 @@ import {
   Search,
   ArrowRight,
   FileText,
+  RefreshCw,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
 import LanguageInitializer from "@/components/hudby/LanguageInitializer";
 import { useTheme } from "./ThemeProvider";
 import { base44 } from "@/api/base44Client";
+import { supabase } from "@/lib/supabaseClient";
+import { dicebearAvatarUrl, randomAvatarSeed } from "@/lib/dicebearAvatars";
 import { useT } from "@/lib/i18n";
 
 const mainNav = [
@@ -56,6 +59,8 @@ export default function AppShell({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState("");
+  const [avatarSaving, setAvatarSaving] = useState(false);
   const [walletBalance, setWalletBalance] = useState(null);
   const [walletLoaded, setWalletLoaded] = useState(false);
   const commandItems = [...mainNav, ...accountNav, { to: "/settings?section=sources", label: "Sources", icon: FileText }]
@@ -63,8 +68,28 @@ export default function AppShell({ children }) {
     .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()));
 
   useEffect(() => {
-    base44.auth.me().then(setUser).catch(() => {});
+    let active = true;
+    Promise.all([base44.auth.me(), supabase.auth.getUser()]).then(([currentUser, authResult]) => {
+      if (!active) return;
+      setUser(currentUser);
+      const authUser = authResult.data?.user;
+      setProfileAvatarUrl(authUser?.user_metadata?.avatar_url || dicebearAvatarUrl("voxel-art", authUser?.id || currentUser?.id || "hudby-user"));
+    }).catch(() => {});
+    return () => { active = false; };
   }, []);
+
+  const regenerateProfileAvatar = async () => {
+    if (avatarSaving) return;
+    setAvatarSaving(true);
+    const nextUrl = dicebearAvatarUrl("voxel-art", randomAvatarSeed());
+    try {
+      const { error } = await supabase.auth.updateUser({ data: { avatar_url: nextUrl } });
+      if (error) throw error;
+      setProfileAvatarUrl(nextUrl);
+    } catch (error) {
+      console.error("Could not update profile avatar:", error);
+    } finally { setAvatarSaving(false); }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -126,7 +151,7 @@ export default function AppShell({ children }) {
         transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         className="hudby-aside relative z-30 hidden h-full shrink-0 flex-col border-r hudby-border md:flex"
       >
-        <SidebarContent collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} theme={theme} toggleTheme={toggle} user={user} />
+        <SidebarContent collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} theme={theme} toggleTheme={toggle} user={user} profileAvatarUrl={profileAvatarUrl} onRegenerateAvatar={regenerateProfileAvatar} avatarSaving={avatarSaving} />
       </motion.aside>
 
       {/* Mobile sidebar */}
@@ -143,7 +168,7 @@ export default function AppShell({ children }) {
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="hudby-aside fixed left-0 top-0 z-50 flex h-full w-[240px] flex-col border-r hudby-border md:hidden"
             >
-              <SidebarContent collapsed={false} onToggle={() => setMobileOpen(false)} theme={theme} toggleTheme={toggle} user={user} mobile />
+              <SidebarContent collapsed={false} onToggle={() => setMobileOpen(false)} theme={theme} toggleTheme={toggle} user={user} profileAvatarUrl={profileAvatarUrl} onRegenerateAvatar={regenerateProfileAvatar} avatarSaving={avatarSaving} mobile />
             </motion.aside>
           </>
         )}
@@ -267,7 +292,7 @@ export default function AppShell({ children }) {
   );
 }
 
-function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile }) {
+function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profileAvatarUrl, onRegenerateAvatar, avatarSaving, mobile }) {
   const t = useT();
   return (
     <>
@@ -411,9 +436,11 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, mobile 
         </div>
 
         <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold text-white"
-            style={{ background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-deep-rgb)))" }}>
-            {(user?.full_name?.[0] || user?.email?.[0] || "U").toUpperCase()}
+          <div className="group relative h-8 w-8 shrink-0">
+            <img src={profileAvatarUrl || dicebearAvatarUrl("voxel-art", user?.id || "hudby-user")} alt="Your profile avatar" className="h-8 w-8 rounded-full object-cover" />
+            <button type="button" onClick={onRegenerateAvatar} disabled={avatarSaving} title="Generate a new profile picture" aria-label="Generate a new profile picture" className="absolute inset-0 flex items-center justify-center rounded-full bg-black/65 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-wait">
+              <RefreshCw size={13} className={avatarSaving ? "animate-spin" : ""} />
+            </button>
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
