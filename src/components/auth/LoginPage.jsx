@@ -100,7 +100,11 @@ export default function LoginPage() {
   const oauth = async (provider) => {
     setError(null);
     try {
-      await base44.auth.loginWithProvider(provider, next);
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: new URL(next, window.location.origin).href },
+      });
+      if (oauthError) throw oauthError;
     } catch (err) {
       setError(err?.message || `Could not start ${PROVIDER_LABEL[provider] || provider} sign-in.`);
     }
