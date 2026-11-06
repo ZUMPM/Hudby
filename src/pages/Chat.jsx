@@ -29,8 +29,8 @@ Supported blocks:
   Use to summarize a concrete task or action and its known state. Never claim a tool action succeeded unless its result confirms it.
 - \`\`\`hudby-queue\`\`\` followed by JSON: {"title":"...","todo":["..."],"completed":["..."]}
   Use for a useful to-do / completed list, not as a substitute for a real task status.
-- \`\`\`hudby-questionnaire\`\`\` followed by JSON: {"title":"...","description":"...","questions":[{"id":"...","label":"...","type":"single|multiple|text","required":true,"options":[{"label":"...","value":"..."}]}]}
-  Use when a few user choices or answers would materially improve the next response. Keep it short. For single/multiple questions include options; for text questions use type "text".
+- \`\`\`hudby-questionnaire\`\`\` followed by JSON: {"title":"...","description":"...","questions":[{"id":"...","label":"...","type":"single|multiple|text","options":[{"label":"...","value":"..."}]}]}
+  Use only when a few user choices or answers would materially improve the next response. Keep it short (usually 1–3 questions). Every question is optional. For each question choose exactly one input style: type "single" or "multiple" with options, OR type "text" without options. Never create duplicate choice and text questions for the same information. Never mark a question required. Users must always be able to skip.
 - \`\`\`hudby-confirmation\`\`\` followed by JSON: {"title":"...","description":"...","confirmLabel":"Continue","cancelLabel":"Not now","confirmMessage":"...","cancelMessage":"..."}
   Use only for conversational choices. These buttons place a follow-up in the chat composer; they do not authorize external actions. Actual connector/tool approvals must continue through the existing Hudby approval flow.
 - \`\`\`hudby-sources\`\`\` followed by JSON: {"sources":[{"title":"...","url":"https://...","description":"..."}]}

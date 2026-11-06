@@ -29,7 +29,7 @@ function PlanBlock({ payload }) {
   const running = steps.some((step) => step?.status === "running");
   const [open, setOpen] = useState(true);
   return (
-    <section className="my-4 overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+    <section className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><ListChecks size={16} /></span>
         <span className="min-w-0 flex-1">
@@ -65,7 +65,7 @@ function TaskBlock({ payload }) {
   const steps = array(payload.steps);
   const [open, setOpen] = useState(status === "running" || status === "error");
   return (
-    <section className="my-4 overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+    <section className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><ClipboardList size={16} /></span>
         <span className="min-w-0 flex-1">
@@ -90,7 +90,7 @@ function QueueBlock({ payload }) {
   const completed = array(payload.completed);
   const [showDone, setShowDone] = useState(false);
   return (
-    <section className="my-4 rounded-xl border p-3.5 hudby-border hudby-surface-2">
+    <section className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface">
       <div className="mb-3 flex items-center gap-2.5">
         <ListTodo size={15} className="hudby-muted" />
         <span className="hudby-text text-[11.5px] font-semibold">{text(payload.title, "Next steps")}</span>
@@ -110,14 +110,9 @@ function QueueBlock({ payload }) {
 function QuestionnaireBlock({ payload, onAction }) {
   const questions = array(payload.questions);
   const [answers, setAnswers] = useState({});
-  const [error, setError] = useState("");
   const setAnswer = (id, value) => setAnswers((current) => ({ ...current, [id]: value }));
   const submit = (event) => {
     event.preventDefault();
-    const missing = questions.find((question) => question.required && (
-      Array.isArray(answers[question.id]) ? answers[question.id].length === 0 : !String(answers[question.id] || "").trim()
-    ));
-    if (missing) { setError("Please answer: " + text(missing.label, "the required question")); return; }
     const response = questions.map((question) => {
       const value = answers[question.id];
       return value == null || value === "" || (Array.isArray(value) && !value.length) ? null :
@@ -127,7 +122,7 @@ function QuestionnaireBlock({ payload, onAction }) {
   };
   if (!questions.length) return null;
   return (
-    <form onSubmit={submit} className="my-4 rounded-xl border p-3.5 hudby-border hudby-surface-2">
+    <form onSubmit={submit} className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface">
       <div className="mb-3 flex items-center gap-2.5">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
         <span className="min-w-0"><span className="hudby-text block text-[12px] font-semibold">{text(payload.title, "A few quick questions")}</span>{text(payload.description) && <span className="hudby-muted mt-0.5 block text-[10.5px]">{payload.description}</span>}</span>
@@ -137,7 +132,7 @@ function QuestionnaireBlock({ payload, onAction }) {
           const options = array(question.options);
           const multiple = question.type === "multiple";
           return <fieldset key={question.id || index} className="min-w-0">
-            <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}{question.required && <span className="ml-1 text-red-400">*</span>}</legend>
+            <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}</legend>
             {question.type === "text" || !options.length ? (
               <input value={answers[question.id] || ""} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={text(question.placeholder, "Your answer...")} className="hudby-input h-9 w-full rounded-lg px-3 text-[11.5px]" />
             ) : <div className="grid gap-2 sm:grid-cols-2">
@@ -153,9 +148,9 @@ function QuestionnaireBlock({ payload, onAction }) {
           </fieldset>;
         })}
       </div>
-      {error && <p className="mt-3 text-[10.5px] text-red-400">{error}</p>}
-      <div className="mt-4 flex justify-end">
-        <button type="submit" className="hudby-glass-btn inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[11px] font-medium">Add answers to chat <ArrowRight size={13} /></button>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <button type="button" onClick={() => onAction?.("I'd like to skip these questions and continue.")} className="hudby-muted rounded-lg px-2.5 py-2 text-[11px] hover:hudby-text">Skip</button>
+        <button type="submit" className="hudby-question-submit inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border">Send answers <ArrowRight size={13} /></button>
       </div>
     </form>
   );
@@ -170,7 +165,7 @@ function ConfirmationBlock({ payload, onAction }) {
     onAction?.(message);
   };
   return (
-    <section className="my-4 rounded-xl border p-3.5 hudby-border hudby-surface-2">
+    <section className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface">
       <div className="flex items-start gap-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
         <div className="min-w-0 flex-1">
@@ -191,7 +186,7 @@ function SourcesBlock({ payload }) {
   const sources = array(payload.sources).map((source) => ({ ...source, href: safeUrl(source.url) })).filter((source) => source.href);
   if (!sources.length) return null;
   return (
-    <section className="my-4 overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+    <section className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface">
       <div className="flex items-center gap-2 border-b px-3.5 py-2.5 hudby-border"><ExternalLink size={13} className="hudby-muted" /><span className="hudby-text text-[10.5px] font-semibold">Sources used</span><span className="hudby-muted ml-auto text-[9.5px]">{sources.length} links</span></div>
       <div className="divide-y hudby-border">
         {sources.map((source,index) => {

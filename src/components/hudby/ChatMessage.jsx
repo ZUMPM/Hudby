@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
 import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
@@ -52,6 +53,23 @@ function CodePanel({ children }) {
 
 export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, onQuote, onAction }) {
   const [selectedQuote, setSelectedQuote] = useState("");
+  const [quotePosition, setQuotePosition] = useState(null);
+  const captureSelection = () => {
+    const selection = window.getSelection();
+    const value = selection?.toString().trim() || "";
+    if (!value || !selection?.rangeCount) { setSelectedQuote(""); setQuotePosition(null); return; }
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (!rect.width && !rect.height) return;
+    setSelectedQuote(value);
+    setQuotePosition({ left: Math.max(12, Math.min(window.innerWidth - 164, rect.left + rect.width / 2 - 82)), top: Math.max(12, rect.top - 46) });
+  };
+  const applyQuote = () => {
+    if (!selectedQuote) return;
+    onQuote?.(selectedQuote);
+    setSelectedQuote("");
+    setQuotePosition(null);
+    window.getSelection()?.removeAllRanges();
+  };
   const isUser = role === "user";
   return (
     <motion.div
@@ -96,7 +114,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
         ) : (
           <>
           <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
-            onMouseUp={() => { const selection = window.getSelection()?.toString().trim(); setSelectedQuote(selection || ""); }}>
+            onMouseUp={captureSelection}>
             <ReactMarkdown components={{ pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
@@ -113,7 +131,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
               return <CodePanel>{children}</CodePanel>;
             } }}>{text}</ReactMarkdown>
           </div>
-          {selectedQuote && <button type="button" onClick={() => { onQuote?.(selectedQuote); setSelectedQuote(""); window.getSelection()?.removeAllRanges(); }} className="hudby-quote-action"><span>“</span> Quote selected text</button>}
+          {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
         {attachments.length > 0 && <div className={`mt-2 flex flex-wrap gap-2 ${isUser ? "justify-end" : ""}`}>
@@ -129,33 +147,13 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator({ botImage, botName }) {
+export function ThinkingIndicator() {
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3">
-      <div className="mt-0.5 shrink-0">
-        {botImage ? <BotAvatar image_url={botImage} name={botName} size={32} /> : <div className="flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline"><HudbyLogo size={18} animated /></div>}
-      </div>
-      <div className="assistant-thinking min-w-0 flex-1 rounded-xl border px-3.5 py-3 hudby-border hudby-surface-2">
-        <div className="flex items-center gap-2.5">
-          <span className="thinking-orbit"><span /></span>
-          <span className="hudby-text text-[11.5px] font-semibold">Hudby is working on your response</span>
-          <span className="hudby-muted ml-auto text-[9.5px]">In progress</span>
-        </div>
-        <div className="mt-3 flex items-center gap-2.5">
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" style={{ background: "rgb(var(--hudby-success-rgb) / .10)", color: "rgb(var(--hudby-success-rgb))" }}>
-            <Check size={11} />
-          </span>
-          <span className="hudby-muted text-[10.5px]">Request sent</span>
-          <span className="h-px min-w-4 flex-1" style={{ background: "rgb(var(--hudby-border-rgb))" }} />
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border" style={{ borderColor: "rgb(var(--hudby-accent-rgb) / .45)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: "currentColor" }} />
-          </span>
-          <span className="hudby-text text-[10.5px]">Waiting for response</span>
-        </div>
-        <div className="mt-2.5 h-1 overflow-hidden rounded-full" style={{ background: "rgb(var(--hudby-border-rgb) / .6)" }}>
-          <motion.div className="h-full w-1/3 rounded-full" style={{ background: "linear-gradient(90deg, rgb(var(--hudby-accent-rgb)), rgb(var(--hudby-accent-bright-rgb)))" }} animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.8, ease: "easeInOut", repeat: Infinity }} />
-        </div>
-      </div>
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 py-2 pl-11">
+      <span className="hudby-thinking-shimmer text-[13px] font-medium">Thinking</span>
+      <span className="flex items-center gap-1" aria-hidden="true">
+        <span className="hudby-thinking-dot" /><span className="hudby-thinking-dot" /><span className="hudby-thinking-dot" />
+      </span>
     </motion.div>
   );
 }
