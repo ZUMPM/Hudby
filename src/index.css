@@ -770,3 +770,53 @@ input[placeholder*="Search" i]:focus { border-color: rgb(var(--hudby-accent-rgb)
 .hudby-quote-popover { margin: 0; border-color: rgb(var(--hudby-border-rgb) / .95); background: rgb(var(--hudby-surface-rgb)); color: rgb(var(--hudby-text-rgb)); box-shadow: 0 8px 28px -12px rgba(0,0,0,.65), 0 2px 8px rgba(0,0,0,.18); }
 .hudby-quote-popover:hover { border-color: rgb(var(--hudby-accent-rgb) / .42); color: rgb(var(--hudby-text-bright-rgb)); background: rgb(var(--hudby-surface-2-rgb)); }
 @media (prefers-reduced-motion: reduce) { .hudby-thinking-shimmer, .hudby-thinking-dot { animation: none; } }
+
+/* ── Site-wide form and search field polish ───────────────────────────────
+   Theme-aware surfaces for fields in pages, dialogs, menus and Code dropdowns. */
+.dark :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea, select) {
+  color: rgb(var(--hudby-text-rgb));
+  caret-color: rgb(var(--hudby-accent-bright-rgb));
+  background-color: rgb(var(--hudby-surface-2-rgb));
+  border-color: rgb(var(--hudby-border-rgb));
+}
+.dark :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea, select)::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .78);
+  opacity: 1;
+}
+.dark :where(input[type="search"], input[placeholder*="search" i], input[aria-label*="search" i]) {
+  background-color: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  border-color: rgb(var(--hudby-border-rgb));
+}
+.dark :where([role="dialog"], [data-radix-dialog-content], [data-radix-popper-content-wrapper]) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea, select) {
+  background-color: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-text-rgb));
+  border-color: rgb(var(--hudby-border-rgb));
+}
+.dark .hudby-popup-search input,
+.dark .hudby-search-wrap > input,
+.dark .settings-search input {
+  background: transparent !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  box-shadow: none !important;
+}
+.dark .hudby-popup-search input:focus,
+.dark .hudby-search-wrap > input:focus,
+.dark .settings-search input:focus {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Remove harsh focus halos on pointer interaction; retain a subtle keyboard cue. */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea, select):focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea, select):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: rgb(var(--hudby-accent-rgb) / .62);
+}
+
