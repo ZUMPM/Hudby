@@ -8,6 +8,7 @@ import {
   Plug,
   KeyRound,
   Wallet,
+  Sparkles,
   BookOpen,
   Settings,
   PanelLeftClose,
@@ -171,17 +172,27 @@ export default function AppShell({ children }) {
               animate={{ opacity: 1, height: "auto", y: 0 }}
               exit={{ opacity: 0, height: 0, y: -6 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-20 shrink-0 overflow-hidden border-b hudby-border"
-              style={{ background: "linear-gradient(105deg, rgba(var(--hudby-warning-rgb),0.105), rgba(var(--hudby-warning-rgb),0.035) 52%, rgba(var(--hudby-accent-rgb),0.045))" }}
+              className="relative z-20 shrink-0 overflow-hidden border-b"
+              style={{
+                borderColor: "rgb(var(--hudby-accent-rgb) / .22)",
+                background: "linear-gradient(105deg, rgb(var(--hudby-accent-rgb) / .16) 0%, rgb(var(--hudby-accent-rgb) / .085) 48%, rgb(var(--hudby-surface-rgb) / .82) 100%)",
+                boxShadow: "inset 0 1px 0 rgb(255 255 255 / .055), 0 8px 30px -24px rgb(var(--hudby-accent-rgb) / .55)",
+                backdropFilter: "blur(18px) saturate(145%)",
+              }}
               role="status"
               aria-live="polite"
             >
               <div className="mx-auto flex max-w-[1440px] flex-col items-stretch gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
-                    style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.24)", background: "rgba(var(--hudby-warning-rgb),0.11)" }}>
-                    <Wallet size={17} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
-                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: "rgb(var(--hudby-bg-rgb))", background: "rgb(var(--hudby-warning-rgb))" }} />
+                  <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border"
+                    style={{
+                      borderColor: "rgb(var(--hudby-accent-rgb) / .34)",
+                      background: "linear-gradient(145deg, rgb(var(--hudby-accent-rgb) / .28), rgb(var(--hudby-accent-rgb) / .10) 58%, rgb(255 255 255 / .045))",
+                      boxShadow: "inset 0 1px 0 rgb(255 255 255 / .22), 0 5px 18px -8px rgb(var(--hudby-accent-rgb) / .65)",
+                    }}>
+                    <div className="absolute inset-0 opacity-70" style={{ background: "radial-gradient(circle at 28% 18%, rgb(255 255 255 / .24), transparent 56%)" }} />
+                    <Sparkles size={21} strokeWidth={1.8} className="relative drop-shadow-[0_1px_5px_rgb(139_92_246_/_0.45)]" style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }} />
+                    <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2" style={{ borderColor: "rgb(var(--hudby-bg-rgb))", background: "rgb(var(--hudby-accent-bright-rgb))", boxShadow: "0 0 10px rgb(var(--hudby-accent-rgb) / .8)" }} />
                   </div>
                   <div className="min-w-0">
                     <div className="hudby-text-bright text-[13px] font-semibold tracking-tight">You're out of credits</div>
@@ -190,8 +201,12 @@ export default function AppShell({ children }) {
                 </div>
                 <NavLink
                   to="/billing"
-                  className="group inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-[12px] font-semibold transition-all duration-150 hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                  style={{ background: "rgb(var(--hudby-text-bright-rgb))", color: "rgb(var(--hudby-bg-rgb))" }}
+                  className="group inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-[12px] font-semibold text-white transition-all duration-150 hover:-translate-y-px hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 focus-visible:ring-offset-2"
+                  style={{
+                    borderColor: "rgb(var(--hudby-accent-rgb) / .42)",
+                    background: "linear-gradient(135deg, rgb(var(--hudby-accent-bright-rgb)), rgb(var(--hudby-accent-rgb)))",
+                    boxShadow: "0 5px 18px -8px rgb(var(--hudby-accent-rgb) / .85), inset 0 1px 0 rgb(255 255 255 / .22)",
+                  }}
                 >
                   Buy credits
                   <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
