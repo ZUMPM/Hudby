@@ -1,5 +1,6 @@
 // Connectors page — browse one-click catalog, manage connections, handle OAuth callbacks
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Loader2, Check, AlertCircle, Plug, Sparkles } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -308,6 +309,7 @@ const ONE_CLICK = CATALOG.filter((p) => ONE_CLICK_IDS.has(p.id));
 
 export default function Connectors() {
   const t = useT();
+  const location = useLocation();
   const [tab, setTab] = useState("discover");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All categories");
@@ -335,6 +337,16 @@ export default function Connectors() {
   }, []);
 
   useEffect(() => { loadConnections(); }, [loadConnections]);
+
+  useEffect(() => {
+    const requestedId = new URLSearchParams(location.search).get("manage");
+    if (!requestedId || loading) return;
+    const connection = connections.find((item) => item.id === requestedId);
+    if (connection) {
+      setTab("yours");
+      setSelected(connection);
+    }
+  }, [location.search, connections, loading]);
 
   const loadAudits = useCallback(async () => {
     try {

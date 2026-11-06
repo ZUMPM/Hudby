@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink, Tag, ChevronLeft, ChevronRight, ArrowLeft, Github } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -43,6 +44,7 @@ export default function SourceLibrary({
   onSourceContextChange,
   onSelectedSourcesChange,
 }) {
+  const location = useLocation();
   const [sources, setSources] = useState([]);
   const [legacyLinks, setLegacyLinks] = useState([]);
   const [codeProjects, setCodeProjects] = useState([]);
@@ -96,6 +98,13 @@ export default function SourceLibrary({
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    const requestedId = new URLSearchParams(location.search).get("source");
+    if (!requestedId || loading) return;
+    const match = [...sources, ...legacyLinks].find((item) => item.id === requestedId);
+    if (match) setSearch(match.title || "");
+  }, [location.search, sources, legacyLinks, loading]);
 
   const savedCodeRefs = useMemo(() => new Set(sources.filter((item) => item.source_type === "code" && item.source_url).map((item) => item.source_url)), [sources]);
 

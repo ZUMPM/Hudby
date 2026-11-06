@@ -218,6 +218,21 @@ export default function Chat() {
     } catch { setActiveMessages([]); setSourceSelection({}); setSourceSettingsReady(true); }
   };
 
+  useEffect(() => {
+    const requestedId = new URLSearchParams(location.search).get("conversation");
+    if (!requestedId || loadingList || activeId === requestedId) return;
+    let cancelled = false;
+    const match = conversations.find((conversation) => conversation.id === requestedId);
+    if (match) {
+      selectConversation(match);
+    } else {
+      base44.entities.Conversation.get(requestedId).then((conversation) => {
+        if (!cancelled && conversation?.id) selectConversation(conversation);
+      }).catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [location.search, conversations, loadingList, activeId]);
+
   const deleteConversation = async (conv) => {
     try {
       const full = await base44.entities.Conversation.get(conv.id);

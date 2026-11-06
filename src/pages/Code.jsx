@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageSquare, Eye } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -21,6 +22,7 @@ import { useT } from "@/lib/i18n";
 
 export default function Code() {
   const t = useT();
+  const location = useLocation();
   const [connections, setConnections] = useState(null);
   const [projects, setProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -272,6 +274,22 @@ export default function Code() {
     }
     setMobileTab("chat");
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const requestedId = params.get("project");
+    const requestedMode = params.get("mode") || (window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
+    if (!requestedId) return;
+    if (requestedMode === "builder") {
+      if (loadingProjects) return;
+      const project = projects.find((item) => item.id === requestedId);
+      if (project && activeProject?.id !== requestedId) selectProject(project);
+    } else {
+      if (loadingCodeProjects) return;
+      const project = codeProjects.find((item) => item.id === requestedId);
+      if (project && activeCodeProject?.id !== requestedId) selectCodeProject(project);
+    }
+  }, [location.search, projects, codeProjects, loadingProjects, loadingCodeProjects, activeProject?.id, activeCodeProject?.id]);
 
   const importCodeProject = async (codeProject) => {
     if (!codeProject?.repo_full_name) return;

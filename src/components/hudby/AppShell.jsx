@@ -55,6 +55,7 @@ export default function AppShell({ children }) {
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandActiveIndex, setCommandActiveIndex] = useState(0);
+  const [commandData, setCommandData] = useState({ chats: [], projects: [], sources: [], connectors: [] });
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -66,6 +67,15 @@ export default function AppShell({ children }) {
   const commandItems = [...mainNav, ...accountNav, { to: "/settings?section=sources", label: "Sources", icon: FileText }]
     .filter((item) => !item.adminOnly || user?.role === "admin")
     .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()));
+  const query = commandQuery.trim().toLowerCase();
+  const matches = (value) => String(value || "").toLowerCase().includes(query);
+  const commandResults = query ? [
+    ...commandData.chats.filter((item) => matches(item.title)).map((item) => ({ kind: "Chats", label: item.title || "New chat", detail: "Conversation", icon: MessageSquare, to: "/chat?conversation=" + encodeURIComponent(item.id) })),
+    ...commandData.projects.filter((item) => matches(item.title)).map((item) => ({ kind: "Projects", label: item.title || "Untitled project", detail: item.mode === "builder" ? "Webapp project" : "Code project", icon: Code2, to: "/code?project=" + encodeURIComponent(item.id) + "&mode=" + (item.mode === "builder" ? "builder" : "code") + (item.mode === "builder" ? "#VIBE" : "") })),
+    ...commandData.sources.filter((item) => matches(item.title) || matches(item.source_type) || matches(item.source_url)).map((item) => ({ kind: "Sources", label: item.title || "Untitled source", detail: (item.source_type || "source") + " · Manage in Settings", icon: FileText, to: "/settings?section=sources&source=" + encodeURIComponent(item.id) })),
+    ...commandData.connectors.filter((item) => matches(item.provider_name) || matches(item.description) || matches(item.category)).map((item) => ({ kind: "Connectors", label: item.provider_name || "Connector", detail: "Connected service · Manage connector", icon: Plug, to: "/connectors?manage=" + encodeURIComponent(item.id) })),
+  ] : [];
+  const selectableCount = commandItems.length + commandResults.length;
 
   useEffect(() => {
     let active = true;
@@ -135,6 +145,29 @@ export default function AppShell({ children }) {
   }, []);
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+
+  // Load personal records only while the global Command-K overlay is open.
+  useEffect(() => {
+    if (!commandOpen) return;
+    let active = true;
+    Promise.all([
+      base44.entities.Conversation.filter({ status: { $ne: "deleted" } }, { sort: "-updated_date", limit: 100, fields: ["title"] }).catch(() => ({ items: [] })),
+      base44.entities.CodeProject.filter({}, { sort: "-updated_date", limit: 200, fields: ["title", "mode", "status"] }).catch(() => ({ items: [] })),
+      supabase.from("user_sources").select("id,title,source_type,source_url").order("created_at", { ascending: false }).limit(500).then((result) => result.data || []).catch(() => []),
+      base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 }).catch(() => ({ items: [] })),
+      base44.entities.ConnectorConnection.filter({ status: { $ne: "deleted" } }, { sort: "-created_date", limit: 100 }).catch(() => ({ items: [] })),
+    ]).then(([chats, projects, sources, linkProjects, connectors]) => {
+      if (!active) return;
+      const legacySources = (linkProjects.items || []).flatMap((project) => (project.links || []).filter((link) => link.url).map((link) => ({
+        id: "legacy-link:" + project.id + ":" + link.url,
+        title: link.title || link.label || link.url,
+        source_type: "link",
+        source_url: link.url,
+      })));
+      setCommandData({ chats: chats.items || [], projects: projects.items || [], sources: [...(sources || []), ...legacySources], connectors: connectors.items || [] });
+    });
+    return () => { active = false; };
+  }, [commandOpen]);
 
   // Global command search is available on every authenticated page.
   useEffect(() => {
@@ -265,17 +298,18 @@ export default function AppShell({ children }) {
                   placeholder="Search pages and settings…" aria-label="Search pages"
                   onChange={(event) => { setCommandQuery(event.target.value); setCommandActiveIndex(0); }}
                   onKeyDown={(event) => {
-                    if (event.key === "ArrowDown" && commandItems.length) { event.preventDefault(); setCommandActiveIndex((index) => (index + 1) % commandItems.length); }
-                    if (event.key === "ArrowUp" && commandItems.length) { event.preventDefault(); setCommandActiveIndex((index) => (index - 1 + commandItems.length) % commandItems.length); }
-                    if (event.key === "Enter" && commandItems.length) { event.preventDefault(); navigate(commandItems[commandActiveIndex]?.to || commandItems[0].to); setCommandOpen(false); }
+                    if (event.key === "ArrowDown" && selectableCount) { event.preventDefault(); setCommandActiveIndex((index) => (index + 1) % selectableCount); }
+                    if (event.key === "ArrowUp" && selectableCount) { event.preventDefault(); setCommandActiveIndex((index) => (index - 1 + selectableCount) % selectableCount); }
+                    if (event.key === "Enter" && selectableCount) { event.preventDefault(); const target = [...commandItems, ...commandResults][commandActiveIndex] || [...commandItems, ...commandResults][0]; navigate(target.to); setCommandOpen(false); }
                   }}
                   className="hudby-text min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[rgb(var(--hudby-muted-rgb)/.8)]" />
                 <kbd className="hudby-search-shortcut">ESC</kbd>
                 <button type="button" onClick={() => setCommandOpen(false)} aria-label="Close search" className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md hover:hudby-text"><X size={14} /></button>
               </div>
               <div className="hudby-scroll max-h-[min(58vh,480px)] overflow-y-auto p-2">
-                <div className="px-2 pb-2 pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] hudby-muted">Navigate</div>
-                {commandItems.map((item, index) => (
+                {commandItems.length > 0 && <>
+                  <div className="px-2 pb-2 pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] hudby-muted">Navigate</div>
+                  {commandItems.map((item, index) => (
                     <NavLink key={item.to} to={item.to} onClick={() => setCommandOpen(false)} onMouseEnter={() => setCommandActiveIndex(index)}
                       className={"group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12.5px] transition-colors " + (commandActiveIndex === index ? "bg-[rgb(var(--hudby-surface-2-rgb))]" : "hover:bg-[rgb(var(--hudby-surface-2-rgb))]")}>
                       <span className="flex h-8 w-8 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><item.icon size={15} /></span>
@@ -283,12 +317,26 @@ export default function AppShell({ children }) {
                       <ArrowRight size={13} className="hudby-muted opacity-0 transition-opacity group-hover:opacity-100" />
                     </NavLink>
                   ))}
-                {commandItems.length === 0 && (
-                    <div className="px-3 py-8 text-center">
-                      <div className="hudby-text text-[12px] font-medium">No matching pages</div>
-                      <div className="hudby-muted mt-1 text-[10.5px]">Try a different search.</div>
-                    </div>
-                  )}
+                </>}
+                {commandResults.length > 0 && <>
+                  <div className="px-2 pb-2 pt-3 text-[9px] font-semibold uppercase tracking-[0.12em] hudby-muted">Your workspace</div>
+                  {commandResults.map((item, index) => {
+                    const activeIndex = commandItems.length + index;
+                    return <button key={item.kind + ":" + item.to} type="button" onClick={() => { navigate(item.to); setCommandOpen(false); }}
+                      onMouseEnter={() => setCommandActiveIndex(activeIndex)}
+                      className={"group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12.5px] transition-colors " + (commandActiveIndex === activeIndex ? "bg-[rgb(var(--hudby-surface-2-rgb))]" : "hover:bg-[rgb(var(--hudby-surface-2-rgb))]")}>
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><item.icon size={15} /></span>
+                      <span className="min-w-0 flex-1"><span className="hudby-text block truncate font-medium">{item.label}</span><span className="hudby-muted block truncate text-[10.5px]">{item.kind} · {item.detail}</span></span>
+                      <ArrowRight size={13} className="hudby-muted opacity-0 transition-opacity group-hover:opacity-100" />
+                    </button>;
+                  })}
+                </>}
+                {selectableCount === 0 && (
+                  <div className="px-3 py-8 text-center">
+                    <div className="hudby-text text-[12px] font-medium">{query ? "No matching results" : "Search your workspace"}</div>
+                    <div className="hudby-muted mt-1 text-[10.5px]">{query ? "Try a different search." : "Find pages, chats, projects, sources and connectors."}</div>
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between border-t px-4 py-2.5 hudby-border">
                 <span className="hudby-muted text-[10px]">↑ ↓ navigate · ↵ open · esc close</span>
