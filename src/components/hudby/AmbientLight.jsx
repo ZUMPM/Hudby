@@ -45,10 +45,14 @@ void main() {
   aim = normalize(mix(aim, mouseDelta, 0.1));
   float angle = dot(direction, aim);
   float depth = dist / 1.8;
-  float sourceGlow = (exp(-depth * depth * 9.0) * 0.9 + exp(-depth * 3.2) * 0.25) * 1.1;
-  float spread = pow(max(angle, 0.0), 1.0 / 0.38);
-  float lengthFade = clamp(1.0 - dist / (1.8 * 0.7), 0.0, 1.0);
-  float envelope = spread * lengthFade * clamp(1.0 - dist / (1.8 * 1.25), 0.5, 1.0);
+  float glowAmount = mix(1.1, 1.0, uLightMode);
+  float sourceGlow = (exp(-depth * depth * 9.0) * 0.9 + exp(-depth * 3.2) * 0.25) * glowAmount;
+  float spreadPower = mix(1.0 / 0.38, 1.0 / 0.75, uLightMode);
+  float spread = pow(max(angle, 0.0), spreadPower);
+  float rayLength = mix(0.7, 0.5, uLightMode);
+  float fadeDistance = mix(1.25, 0.75, uLightMode);
+  float lengthFade = clamp(1.0 - dist / (1.8 * rayLength), 0.0, 1.0);
+  float envelope = spread * lengthFade * clamp(1.0 - dist / (1.8 * fadeDistance), 0.5, 1.0);
   float phaseA = angle * 36.2214 * 4.0 + uTime * 1.5;
   float phaseB = -angle * 21.11349 * 4.0 + uTime * 1.5;
   float phaseC = angle * 22.3991 * 4.0 + uTime * 1.1;
@@ -61,14 +65,18 @@ void main() {
   );
   float hazeField = 0.65 * noise(vec2(angle * 7.0 + uTime * 0.035, depth * 7.8 - uTime * 0.11))
                   + 0.35 * noise(vec2(angle * 15.4 + uTime * 0.035, depth * 17.9 - uTime * 0.11));
-  rays *= mix(1.0, 0.25 + 1.2 * hazeField, 0.6);
+  float hazeAmount = mix(0.6, 0.35, uLightMode);
+  rays *= mix(1.0, 0.25 + 1.2 * hazeField, hazeAmount);
   float mouseShade = smoothstep(0.97, 1.25, dot(delta, mouseDelta) / max(dot(mouseDelta, mouseDelta), 0.001));
   rays *= 1.0 - mouseShade * 0.0;
   float glow = sourceGlow * smoothstep(-0.2, 0.6, dot(direction, aim));
-  float grain = (hash(gl_FragCoord.xy + uTime * 0.1) - 0.5) * 0.14;
-  float light = (rays + glow) * (1.0 - 0.14 + 0.14 * hash(uv * uResolution * 0.02 + uTime * 0.1));
+  float noiseAmount = mix(0.14, 0.1, uLightMode);
+  float grain = (hash(gl_FragCoord.xy + uTime * 0.1) - 0.5) * noiseAmount;
+  float intensity = mix(1.0, 0.95, uLightMode);
+  float light = (rays + glow) * intensity * (1.0 - noiseAmount + noiseAmount * hash(uv * uResolution * 0.02 + uTime * 0.1));
   float nearSource = clamp(1.2 - dist / 1.8, 0.0, 1.0);
-  vec3 atmosphere = mix(vec3(0.9), vec3(0.1, 0.3, 0.5) + nearSource * vec3(0.8, 0.6, 0.5), 0.5);
+  float atmosphereAmount = 0.5;
+  vec3 atmosphere = mix(vec3(0.9), vec3(0.1, 0.3, 0.5) + nearSource * vec3(0.8, 0.6, 0.5), atmosphereAmount);
   vec3 tint = max(atmosphere, 0.0) * uColor;
   if (uLightMode > 0.5) {
     float energy = max(tint.r, max(tint.g, tint.b)) * light;
@@ -178,7 +186,8 @@ export default function AmbientLight({ intensity = 0 }) {
       gl.uniform2f(uniforms.resolution, canvas.width, canvas.height);
       gl.uniform1f(uniforms.time, elapsed);
       gl.uniform2f(uniforms.mouse, pointer.seen ? pointer.x : 0.5, pointer.seen ? pointer.y : 0.5);
-      gl.uniform3f(uniforms.color, 168 / 255, 85 / 255, 247 / 255);
+      if (dark) gl.uniform3f(uniforms.color, 168 / 255, 85 / 255, 247 / 255);
+      else gl.uniform3f(uniforms.color, 215 / 255, 116 / 255, 1.0);
       gl.uniform1f(uniforms.lightMode, dark ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (visible && pageVisible) frameId = requestAnimationFrame(render);
