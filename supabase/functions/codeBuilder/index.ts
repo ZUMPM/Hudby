@@ -9242,7 +9242,6 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         if (task) await base44.asServiceRole.entities.CodeTask.update(task.id, { status: "deploying", commit_sha: sha });
         return Response.json({ commit_sha: sha });
       }
-      // Read-only: finds the deploy for the published commit on the project's hosting provider.
       // Read the current branch head for an existing-repository deployment. This
       // intentionally does not create a CodeTask or modify the GitHub repository.
       case "repo_head": {
@@ -9263,7 +9262,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         });
         return Response.json({ commit_sha: commitSha });
       }
-
+      // Read-only: finds the deploy for the published commit on the project's hosting provider.
       case "deploy_status": {
         const project = await loadProject();
         if (!project) return fail("Project not found", 404);
