@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Mail, MailCheck, RefreshCw } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { Input } from "@/components/ui/input";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabaseClient";
 import { base44 } from "@/api/base44Client";
@@ -20,6 +19,7 @@ export default function Login() {
   const [verifying, setVerifying] = useState(false);
   const { isAuthenticated, user, checkUserAuth } = useAuth();
   const redirectStarted = useRef(false);
+  const codeInputRefs = useRef([]);
   const returnTo = safeReturnTo();
 
   useEffect(() => {
@@ -159,7 +159,7 @@ export default function Login() {
             <p className="mt-3 text-[13px] leading-[1.65]" style={{ color: "#cbd5e1" }}>
               We sent a one-time sign-in code to{" "}
               <span className="font-semibold break-all" style={{ color: "#ffffff" }}>{email.trim()}</span>.
-              Enter the 6-digit code below to continue.
+              Enter the 8-digit code below to continue.
             </p>
             <div className="mt-3 flex items-start gap-2 border-t pt-3" style={{ borderColor: "rgba(148,163,184,0.15)" }}>
               <span className="mt-px text-xs" style={{ color: "#a78bfa" }}>•</span>
@@ -171,27 +171,50 @@ export default function Login() {
           <form onSubmit={(event) => { event.preventDefault(); verifyCode(); }} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email-otp">One-time code</Label>
-              <InputOTP
-                maxLength={6}
-                pattern="^[0-9]*$"
-                value={code}
-                onChange={setCode}
-                disabled={loading || verifying}
-                autoFocus
-                containerClassName="w-full justify-center"
-                aria-label="Email one-time code"
-              >
-                <InputOTPGroup className="w-auto justify-center gap-1.5 sm:gap-2">
-                  {Array.from({ length: 6 }, (_, index) => (
-                    <InputOTPSlot
-                      key={index}
-                      index={index}
-                      className="h-12 w-9 shrink-0 rounded-xl border text-base font-semibold shadow-none ring-violet-400/70 ring-offset-2 ring-offset-[#171b27] sm:h-[52px] sm:w-10 sm:text-lg"
-                      style={{ background: "rgba(12,17,27,0.92)", borderColor: "rgba(148,163,184,0.32)", color: "#f8fafc" }}
-                    />
-                  ))}
-                </InputOTPGroup>
-              </InputOTP>
+              <div className="grid w-full grid-cols-8 gap-1.5 sm:gap-2" role="group" aria-label="8-digit email one-time code">
+                {Array.from({ length: 8 }, (_, index) => (
+                  <input
+                    key={index}
+                    ref={(element) => { codeInputRefs.current[index] = element; }}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    aria-label={`Code digit ${index + 1}`}
+                    value={code[index] || ""}
+                    maxLength={1}
+                    disabled={loading || verifying}
+                    autoFocus={index === 0}
+                    onChange={(event) => {
+                      const digit = event.target.value.replace(/\\D/g, "").slice(-1);
+                      const next = code.split("");
+                      next[index] = digit;
+                      setCode(next.join("").slice(0, 8));
+                      if (digit && index < 7) codeInputRefs.current[index + 1]?.focus();
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Backspace" && !code[index] && index > 0) {
+                        codeInputRefs.current[index - 1]?.focus();
+                      } else if (event.key === "ArrowLeft" && index > 0) {
+                        event.preventDefault();
+                        codeInputRefs.current[index - 1]?.focus();
+                      } else if (event.key === "ArrowRight" && index < 7) {
+                        event.preventDefault();
+                        codeInputRefs.current[index + 1]?.focus();
+                      }
+                    }}
+                    onPaste={(event) => {
+                      event.preventDefault();
+                      const pasted = event.clipboardData.getData("text").replace(/\\D/g, "").slice(0, 8);
+                      if (!pasted) return;
+                      setCode(pasted);
+                      codeInputRefs.current[Math.min(pasted.length, 7)]?.focus();
+                    }}
+                    className="h-12 min-w-0 w-full rounded-lg border text-center text-lg font-semibold text-white outline-none transition-colors focus:border-violet-400 focus:ring-2 focus:ring-violet-400/25 disabled:opacity-50"
+                    style={{ background: "#111722", borderColor: "rgba(148,163,184,0.35)", color: "#f8fafc" }}
+                  />
+                ))}
+              </div>
             </div>
             <button type="submit" className="hudby-glass-btn h-12 w-full font-medium" disabled={loading || verifying || !code.trim()}>
               {verifying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verifying code...</> : "Verify and continue"}
