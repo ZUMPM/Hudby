@@ -277,13 +277,14 @@ export default function Billing() {
             </div>
 
             {/* Compact billing frequency selector */}
-            <div className="mt-5">
+            <div className="mt-5 w-full sm:w-[55%]">
               <label className="hudby-muted mb-2 block text-[12px] font-medium">{t("billing.billingFrequency")}</label>
-              <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-3 pt-1">
                 {FREQUENCIES.map((f) => (
                   <div key={f.id} className="relative min-w-0">
                     <button
                       onClick={() => setFrequency(f.id)}
+                      style={{ color: "rgb(var(--hudby-text-rgb))" }}
                       className={"flex w-full items-center justify-center gap-1.5 px-3 py-2 text-[12.5px] " + (frequency === f.id ? "hudby-glass-btn" : "hudby-glass-btn-ghost")}
                     >
                       {f.id !== "one_time" && <Calendar size={12} />}
