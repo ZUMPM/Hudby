@@ -278,7 +278,7 @@ export default function Billing() {
             </div>
 
             {/* Compact billing frequency selector */}
-            <div className="mt-5 w-full sm:w-[55%]">
+            <div className="mt-5 w-full">
               <label className="hudby-muted mb-2 block text-[12px] font-medium">{t("billing.billingFrequency")}</label>
               <div className="grid grid-cols-4 gap-1 pt-1">
                 {FREQUENCIES.map((f) => (
