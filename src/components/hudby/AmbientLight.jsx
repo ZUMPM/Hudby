@@ -252,7 +252,7 @@ export default function AmbientLight({ intensity = 0 }) {
   return (
     <div
       className="pointer-events-none absolute inset-0 overflow-hidden"
-      style={{ background: dark ? "#0f0f12" : "#f4f5f8" }}
+      style={{ background: "transparent" }}
       aria-hidden="true"
     >
       <canvas
