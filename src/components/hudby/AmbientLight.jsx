@@ -47,7 +47,7 @@ void main() {
   float depth = dist / 1.8;
   float sourceGlow = (exp(-depth * depth * 9.0) * 0.9 + exp(-depth * 3.2) * 0.25) * 1.1;
   float spread = pow(max(angle, 0.0), 1.0 / 0.38);
-  float lengthFade = clamp(1.0 - dist / (1.8 * 4.0), 0.0, 1.0);
+  float lengthFade = clamp(1.0 - dist / (1.8 * 1.4), 0.0, 1.0);
   float envelope = spread * lengthFade * clamp(1.0 - dist / (1.8 * 1.25), 0.5, 1.0);
   float phaseA = angle * 36.2214 + uTime * 1.5;
   float phaseB = -angle * 21.11349 + uTime * 1.5;
