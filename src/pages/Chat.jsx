@@ -529,7 +529,7 @@ export default function Chat() {
         onDrop={(event) => { event.preventDefault(); setChatDragging(false); if (event.dataTransfer?.files?.length) addAttachments(event.dataTransfer.files); }}>
         {chatDragging && <div className="hudby-drop-overlay pointer-events-none absolute inset-3 z-[80]"><div className="hudby-drop-message">Drop files anywhere in this chat to attach</div></div>}
         <div className="pointer-events-none absolute inset-0 z-0">
-          <AmbientLight intensity={busy ? 2 : input.length > 0 ? 1 : 0} />
+          {!hasChat && <AmbientLight intensity={busy ? 2 : input.length > 0 ? 1 : 0} />}
         </div>
 
         {botContext && (
