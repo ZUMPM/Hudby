@@ -55,12 +55,47 @@ export default function AppShell({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [walletLoaded, setWalletLoaded] = useState(false);
   const commandItems = [...mainNav, ...accountNav, { to: "/settings?section=sources", label: "Sources", icon: FileText }]
     .filter((item) => !item.adminOnly || user?.role === "admin")
     .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()));
 
   useEffect(() => {
     base44.auth.me().then(setUser).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const refreshWallet = async () => {
+      try {
+        const page = await base44.entities.Wallet.filter({}, { limit: 1 });
+        if (!mounted) return;
+        setWalletBalance(Number(page.items?.[0]?.balance || 0));
+        setWalletLoaded(true);
+      } catch {
+        // Avoid showing an unverified out-of-credits state.
+      }
+    };
+    const handleWalletUpdate = (event) => {
+      const nextBalance = Number(event.detail?.balance);
+      if (Number.isFinite(nextBalance)) {
+        setWalletBalance(nextBalance);
+        setWalletLoaded(true);
+      } else {
+        refreshWallet();
+      }
+    };
+    refreshWallet();
+    window.addEventListener("hudby-wallet-updated", handleWalletUpdate);
+    window.addEventListener("focus", refreshWallet);
+    const refreshInterval = window.setInterval(refreshWallet, 60000);
+    return () => {
+      mounted = false;
+      window.removeEventListener("hudby-wallet-updated", handleWalletUpdate);
+      window.removeEventListener("focus", refreshWallet);
+      window.clearInterval(refreshInterval);
+    };
   }, []);
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
@@ -128,7 +163,44 @@ export default function AppShell({ children }) {
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         </div>
-        <div className="hudby-scroll flex-1 overflow-hidden">{children}</div>
+        <AnimatePresence initial={false}>
+          {walletLoaded && walletBalance <= 0 && (
+            <motion.div
+              key="out-of-credits-banner"
+              initial={{ opacity: 0, height: 0, y: -6 }}
+              animate={{ opacity: 1, height: "auto", y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-20 shrink-0 overflow-hidden border-b hudby-border"
+              style={{ background: "linear-gradient(105deg, rgba(var(--hudby-warning-rgb),0.105), rgba(var(--hudby-warning-rgb),0.035) 52%, rgba(var(--hudby-accent-rgb),0.045))" }}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="mx-auto flex max-w-[1440px] flex-col items-stretch gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border"
+                    style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.24)", background: "rgba(var(--hudby-warning-rgb),0.11)" }}>
+                    <Wallet size={17} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
+                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: "rgb(var(--hudby-bg-rgb))", background: "rgb(var(--hudby-warning-rgb))" }} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="hudby-text-bright text-[13px] font-semibold tracking-tight">You're out of credits</div>
+                    <div className="hudby-muted mt-0.5 text-[11.5px] leading-snug">Purchase credits to continue using Hudby AI.</div>
+                  </div>
+                </div>
+                <NavLink
+                  to="/billing"
+                  className="group inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 text-[12px] font-semibold transition-all duration-150 hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                  style={{ background: "rgb(var(--hudby-text-bright-rgb))", color: "rgb(var(--hudby-bg-rgb))" }}
+                >
+                  Buy credits
+                  <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+                </NavLink>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="hudby-scroll min-h-0 flex-1 overflow-hidden">{children}</div>
       </div>
       <AnimatePresence>
         {commandOpen && (

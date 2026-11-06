@@ -74,7 +74,6 @@ export default function Chat() {
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("hudby-flash");
   const [wallet, setWallet] = useState(null);
-  const [showCreditsWarning, setShowCreditsWarning] = useState(false);
   const [pendingApproval, setPendingApproval] = useState(null);
   const [botContext, setBotContext] = useState(null);
   const [activeConnectors, setActiveConnectors] = useState(new Set());
@@ -274,7 +273,7 @@ export default function Chat() {
     const typedContent = (text ?? input).trim();
     if ((!typedContent && !attachmentsToSend.length) || busy) return;
     const content = typedContent || "Please review the attached file(s).";
-    if (!wallet || (wallet.balance || 0) <= 0) { setShowCreditsWarning(true); return; }
+    if (!wallet || (wallet.balance || 0) <= 0) return;
     setInput(""); setQuoteText(""); setBusy(true); stopRef.current = false;
 
     const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
@@ -336,6 +335,7 @@ export default function Chat() {
       const reply = data?.reply || "";
       if (data?.balance_cents !== undefined) {
         setWallet((w) => w ? { ...w, balance: data.balance_cents } : { balance: data.balance_cents });
+        window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(data.balance_cents) } }));
       }
 
       // Polished streaming/typing effect
@@ -366,6 +366,7 @@ export default function Chat() {
     } catch (err) {
       setStreaming("");
       const isInsufficient = err?.response?.status === 402 || err?.response?.data?.error === "insufficient_credits";
+      if (isInsufficient) window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(err?.response?.data?.balance_cents ?? 0) } }));
       const code = isInsufficient ? "insufficient_credits" : err?.response ? "ai_unavailable" : "network";
       const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || "";
       setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
@@ -399,6 +400,7 @@ export default function Chat() {
       }
       if (data?.balance_cents !== undefined) {
         setWallet((w) => w ? { ...w, balance: data.balance_cents } : { balance: data.balance_cents });
+        window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(data.balance_cents) } }));
       }
       const reply = data?.reply || "";
       const words = reply.split(/(\s+)/);
@@ -658,26 +660,6 @@ export default function Chat() {
 
         <div className="relative z-10 px-5 pb-5 pt-2">
           <AnimatePresence>
-            {((input.trim().length > 0 || showCreditsWarning) && (!wallet || (wallet.balance || 0) <= 0)) && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}
-                className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-2xl border p-3.5"
-                style={{ borderColor: "rgba(var(--hudby-warning-rgb),0.25)", background: "linear-gradient(135deg, rgba(var(--hudby-warning-rgb),0.08), rgba(var(--hudby-warning-rgb),0.03))" }}
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-warning-rgb),0.12)" }}>
-                    <Zap size={15} style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
-                  </div>
-                  <span className="text-[13px] font-semibold" style={{ color: "rgb(var(--hudby-warning-rgb))" }}>
-                    {t("chat.outOfCredits")}
-                  </span>
-                </div>
-                <Link to="/billing" className="hudby-glass-btn group px-3.5 py-2 text-[12.5px]">
-                  {t("chat.buyCredits")} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-                </Link>
-              </motion.div>
-            )}
-          </AnimatePresence>
           <ChatComposer
             attachments={pendingAttachments}
             attachmentUploading={attachmentUploading}

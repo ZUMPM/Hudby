@@ -48,6 +48,7 @@ export default function Billing() {
         base44.entities.Transaction.filter({}, { sort: "-created_date", limit: TX_PAGE_SIZE }).catch(() => ({ items: [] })),
       ]);
       setWallet(walletPage.items?.[0] || null);
+      window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(walletPage.items?.[0]?.balance || 0) } }));
       setTransactions(txnsPage.items || []);
       setTxPage(0);
       setTxCursors([null, txnsPage.next_cursor || null]);
