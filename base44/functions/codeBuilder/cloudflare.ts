@@ -203,3 +203,25 @@ export async function listPagesDeployments(serverUrl: string, token: string, acc
   }
   return allDeployments;
 }
+
+// Explicitly starts a Git-integrated Pages build from the selected branch.
+// Cloudflare's project-creation endpoint can link GitHub without queuing the first build.
+export async function createPagesDeployment(
+  serverUrl: string,
+  token: string,
+  accountId: string,
+  projectName: string,
+  branch: string,
+  commitSha: string,
+) {
+  const path = `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments`;
+  const code = 'async () => { const form = new FormData(); ' +
+    'form.append("branch", ' + JSON.stringify(branch) + '); ' +
+    'form.append("commit_hash", ' + JSON.stringify(commitSha) + '); ' +
+    'form.append("commit_dirty", "false"); ' +
+    'form.append("commit_message", "Deploy existing GitHub repository via Hudby"); ' +
+    'const r = await cloudflare.request({ method: "POST", path: ' + JSON.stringify(path) + ', body: form });' +
+    OK +
+    ' }';
+  return await cfExecute(serverUrl, token, code, accountId);
+}

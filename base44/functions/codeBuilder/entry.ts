@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkNetlifyToken, createSite, getSite, createDeployKey, linkRepo, listDeploys, getDeploy } from './netlify.ts';
-import { checkCloudflareToken, getAccountId, createPagesProject, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
+import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
@@ -864,6 +864,52 @@ export default async function(req) {
         return Response.json({ commit_sha: commitSha });
       }
 
+      // Queues the initial Cloudflare Pages build for an imported repository.
+      // Idempotent: if Cloudflare already has a deployment for this exact commit, reuse it.
+      case 'ensure_cloudflare_deployment': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (project.hosting_provider !== 'cloudflare') return fail('This action is only for Cloudflare Pages.');
+        if (!project.site_id || !project.site_name) return fail('Cloudflare project not linked yet.');
+        const sha = String(body.commit_sha || project.last_commit_sha || '');
+        if (!sha) return fail('A GitHub commit SHA is required to start the deployment.');
+        const cfAuth = await cloudflareAuth(base44, user.id);
+        if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, 'cloudflare_reconnect');
+        const branch = String(project.branch || 'main');
+        const deploys = await listPagesDeployments(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name);
+        const existing = (deploys || []).find((deployment: any) => {
+          const metadata = deployment?.deployment_trigger?.metadata || {};
+          return String(metadata.commit_hash || '').toLowerCase() === sha.toLowerCase() &&
+            (!metadata.branch || String(metadata.branch) === branch);
+        });
+        if (existing) {
+          await updateProject(project.id, {
+            last_commit_sha: sha,
+            deploy_id: existing.id || '',
+            status: 'deploying',
+            deploy_status: 'building',
+            error_message: '',
+          });
+          return Response.json({ deployment_id: existing.id || '', already_queued: true });
+        }
+        const deployment = await createPagesDeployment(
+          cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name, branch, sha,
+        );
+        if (!deployment?.id) return fail('Cloudflare accepted the deployment request but did not return a deployment ID.', 502);
+        await updateProject(project.id, {
+          last_commit_sha: sha,
+          deploy_id: deployment.id,
+          status: 'deploying',
+          deploy_status: 'building',
+          error_message: '',
+        });
+        return Response.json({
+          deployment_id: deployment.id,
+          triggered: true,
+          stage: deployment.latest_stage?.status || 'queued',
+        });
+      }
+
       // Read-only: finds the deploy for the published commit on the project's hosting provider.
       case 'deploy_status': {
         const project = await loadProject();
@@ -879,7 +925,7 @@ export default async function(req) {
           const deploys = await listPagesDeployments(cfAuth.conn.provider_url, cfAuth.token, project.site_id, project.site_name);
           const matched = (deploys || []).find((x: any) => {
             const hash = String(x.deployment_trigger?.metadata?.commit_hash || '');
-            return hash && (hash === sha || (hash.length >= 7 && sha.startsWith(hash.slice(0, 7))));
+            return hash && hash.toLowerCase() === String(sha).toLowerCase();
           });
           // Never report success for a deployment that cannot be tied to this exact Git commit.
           const d = matched;
@@ -893,8 +939,10 @@ export default async function(req) {
             }
             return Response.json({ status: 'published', url });
           }
-          if (stage === 'failure') {
-            const msg = 'The Cloudflare build failed. Check the Cloudflare dashboard for build logs, then click Continue.';
+          if (stage === 'failure' || stage === 'canceled' || stage === 'skipped' || d.is_skipped) {
+            const msg = d.is_skipped || stage === 'skipped'
+              ? `Cloudflare skipped this deployment (${d.skip_reason || 'no reason supplied'}). Check the Pages project deployment settings and try again.`
+              : 'The Cloudflare build failed or was canceled. Check the Cloudflare dashboard for build logs, then click Continue.';
             await updateProject(project.id, { status: 'error', deploy_status: 'failed', deploy_id: d.id, error_message: msg });
             if (project.current_task_id) {
               await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: 'error', deploy_status: 'failed', error: msg });

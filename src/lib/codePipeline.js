@@ -132,6 +132,13 @@ export async function deployExistingRepository({ projectId, log = () => {}, stop
     error_message: "",
   });
   onProject(updated);
+  if (project.hosting_provider === "cloudflare") {
+    log("progress", "Starting the first Cloudflare Pages deployment from the selected GitHub branch…", "deploy");
+    await retryWithBackoff(() => codeBuilder("ensure_cloudflare_deployment", {
+      project_id: projectId,
+      commit_sha: commitSha,
+    }));
+  }
   log("progress", `Waiting for ${provider} to publish the existing GitHub commit…`, "deploy");
 
   let consecutiveErrors = 0;
