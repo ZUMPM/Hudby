@@ -106,9 +106,9 @@ function dollarsToCents(dollars) {
 }
 var FREQUENCIES = {
   one_time: { label: "One-time", billing_period: null, discount: 0 },
-  weekly: { label: "Weekly", billing_period: 7, discount: 15 },
+  weekly: { label: "Weekly", billing_period: 7, discount: 5 },
   monthly: { label: "Monthly", billing_period: 30, discount: 10 },
-  annual: { label: "Annual", billing_period: 365, discount: 5 }
+  annual: { label: "Annual", billing_period: 365, discount: 15 }
 };
 
 // shared/rateLimiter.ts
