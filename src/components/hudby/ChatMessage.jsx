@@ -100,7 +100,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
             <ReactMarkdown components={{ pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
-              const language = className.match(/language-([\\w-]+)/)?.[1] || "";
+              const language = className.match(/language-([\w-]+)/)?.[1] || "";
               const raw = String(codeNode?.props?.children ?? "").trim();
               if (language.startsWith("hudby-")) {
                 try {

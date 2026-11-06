@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  ArrowRight, Check, CheckCircle2, Circle, CircleDot, Clock3, ListChecks,
+  ArrowRight, Check, CheckCircle2, Circle, ListChecks,
   ListTodo, AlertCircle, ChevronDown, ExternalLink, ClipboardList, MessageSquareText,
 } from "lucide-react";
 
@@ -144,7 +144,7 @@ function QuestionnaireBlock({ payload, onAction }) {
               {options.map((option, optionIndex) => {
                 const value = text(option.value, text(option.label, String(optionIndex)));
                 const selected = multiple ? (answers[question.id] || []).includes(value) : answers[question.id] === value;
-                return <button key={value} type="button" aria-pressed={selected} onClick={() => setAnswer(question.id, multiple ? selected ? answers[question.id].filter((item) => item !== value) : [...(answers[question.id] || []), value] : value)} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent", color: selected ? "rgb(var(--hudby-text-bright-rgb))" : "rgb(var(--hudby-text-rgb))" }}>
+                return <button key={value} type="button" aria-pressed={selected} onClick={() => setAnswer(question.id, multiple ? selected ? answers[question.id].filter((item) => item !== value) : [...(answers[question.id] || []), value] : value)} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: selected ? "rgb(var(--hudby-accent-bright-rgb))" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .25)" : "transparent" }}>{selected && <Check size={11} />}</span>
                   <span>{text(option.label, value)}</span>
                 </button>;
