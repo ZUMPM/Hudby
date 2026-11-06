@@ -186,8 +186,8 @@ export default function Login() {
                     <InputOTPSlot
                       key={index}
                       index={index}
-                      className="h-14 w-11 flex-1 max-w-11 rounded-xl border text-lg font-semibold shadow-none"
-                      style={{}}
+                      className="h-14 w-11 flex-1 max-w-11 rounded-xl border text-lg font-semibold shadow-none ring-violet-400/70 ring-offset-2 ring-offset-[#171b27]"
+                      style={{ background: "rgba(12,17,27,0.92)", borderColor: "rgba(148,163,184,0.32)", color: "#f8fafc" }}
                     />
                   ))}
                 </InputOTPGroup>
