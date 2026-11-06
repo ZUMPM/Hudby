@@ -1,21 +1,35 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, ChevronDown, Folder, Plus, Rocket, Loader2, AlertCircle, Github } from "lucide-react";
+import { Search, ChevronDown, Folder, Plus, Rocket, Loader2, AlertCircle, Github, MoreHorizontal, Pencil, Trash2, Check, X } from "lucide-react";
 
-// Minimal top-bar dropdown for browsing, searching, and switching projects.
-// Mirrors the Connectors dropdown pattern.
-export default function CodeProjectsDropdown({ projects, activeProject, onSelect, onNew, loading, mode = "builder" }) {
+// Shared project switcher for the separate App Builder and Code workspaces.
+export default function CodeProjectsDropdown({ projects, activeProject, onSelect, onNew, loading, mode = "builder", onRename, onDelete }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [menuId, setMenuId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [workingId, setWorkingId] = useState(null);
+  const [actionError, setActionError] = useState("");
   const ref = useRef(null);
+  const editRef = useRef(null);
 
   useEffect(() => {
     const handler = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target)) {
+        setOpen(false);
+        setMenuId(null);
+        setDeleteConfirmId(null);
+      }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
+
+  useEffect(() => {
+    if (editingId) editRef.current?.focus();
+  }, [editingId]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -24,6 +38,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
     return list.filter((p) =>
       (p.title || "").toLowerCase().includes(q) ||
       (p.repo_name || "").toLowerCase().includes(q) ||
+      (p.repo_full_name || "").toLowerCase().includes(q) ||
       (p.framework || "").toLowerCase().includes(q)
     );
   }, [projects, search]);
@@ -43,10 +58,52 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
     return status || "Idle";
   };
 
+  const beginRename = (project) => {
+    setEditingId(project.id);
+    setEditTitle(project.title || "");
+    setMenuId(null);
+    setDeleteConfirmId(null);
+    setActionError("");
+  };
+
+  const saveRename = async (project) => {
+    const title = editTitle.trim();
+    if (!title || title === (project.title || "")) {
+      setEditingId(null);
+      return;
+    }
+    setWorkingId(project.id);
+    setActionError("");
+    try {
+      await onRename?.(project, title, mode);
+      setEditingId(null);
+    } catch (error) {
+      setActionError(error?.message || "Could not rename this project.");
+    } finally {
+      setWorkingId(null);
+    }
+  };
+
+  const confirmDelete = async (project) => {
+    setWorkingId(project.id);
+    setActionError("");
+    try {
+      await onDelete?.(project, mode);
+      setDeleteConfirmId(null);
+      setMenuId(null);
+    } catch (error) {
+      setActionError(error?.message || "Could not delete this project.");
+    } finally {
+      setWorkingId(null);
+    }
+  };
+
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={() => setOpen(!open)}
+        aria-expanded={open}
         className="hudby-surface-2 hudby-border flex min-h-9 items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold hudby-text shadow-sm transition-all hover:border-[rgba(var(--hudby-accent-rgb),0.45)] hover:bg-[rgba(var(--hudby-accent-rgb),0.07)]"
       >
         <Folder size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
@@ -63,10 +120,9 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.15 }}
-            className="hudby-surface hudby-border absolute left-0 top-full z-50 mt-2 w-[340px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-surface hudby-border absolute left-0 top-full z-50 mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl"
             style={{ boxShadow: "0 12px 40px rgba(0,0,0,0.3)" }}
           >
-            {/* Search */}
             <div className="hudby-border border-b p-2.5">
               <div className="relative">
                 <Search size={14} className="hudby-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -80,63 +136,80 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
               </div>
             </div>
 
-            {/* List */}
             <div className="hudby-scroll max-h-80 overflow-y-auto p-1.5">
               {loading ? (
                 <div className="flex items-center justify-center py-6">
                   <Loader2 size={18} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
                 </div>
               ) : filtered.length === 0 ? (
-                <p className="hudby-muted px-3 py-6 text-center text-[12px]">
-                  {search ? `No projects match "${search}"` : "No projects yet"}
-                </p>
+                <p className="hudby-muted px-3 py-6 text-center text-[12px]">{search ? `No projects match "${search}"` : "No projects yet"}</p>
               ) : (
                 filtered.map((p) => {
                   const isActive = activeProject?.id === p.id;
+                  const isEditing = editingId === p.id;
+                  const isDeleting = deleteConfirmId === p.id;
+                  const isWorking = workingId === p.id;
                   return (
-                    <button
-                      key={p.id}
-                      onClick={() => { onSelect(p); setOpen(false); }}
-                      className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors ${
-                        isActive ? "bg-[rgba(var(--hudby-accent-rgb),0.1)]" : "hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
-                      }`}
-                    >
-                      <div
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-                        style={{ background: "rgba(var(--hudby-accent-rgb),0.08)" }}
-                      >
-                        {p.repo_full_name ? <Github size={14} className="hudby-text" /> : p.status === "deployed" ? (
-                          <Rocket size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-                        ) : p.status === "error" ? (
-                          <AlertCircle size={13} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+                    <div key={p.id} className="relative mb-1">
+                      <div className={`group flex items-center gap-2 rounded-lg border px-2 py-2 text-left transition-all duration-150 ${isActive ? "border-[rgba(var(--hudby-accent-rgb),0.32)] bg-[rgba(var(--hudby-accent-rgb),0.13)] shadow-[inset_0_0_0_1px_rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:border-[rgba(var(--hudby-accent-rgb),0.24)] hover:bg-[rgba(var(--hudby-accent-rgb),0.12)] hover:shadow-sm"}`}>
+                        <button type="button" onClick={() => { if (!isEditing && !isDeleting) { onSelect(p); setOpen(false); } }} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--hudby-accent-rgb),0.5)]">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
+                            {mode === "code" || p.repo_full_name ? <Github size={15} className="hudby-text" /> : p.status === "deployed" ? (
+                              <Rocket size={14} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+                            ) : p.status === "error" ? (
+                              <AlertCircle size={14} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+                            ) : (
+                              <Folder size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            {isEditing ? (
+                              <input ref={editRef} value={editTitle} onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveRename(p); } if (e.key === "Escape") setEditingId(null); }} onClick={(e) => e.stopPropagation()} className="hudby-surface hudby-border hudby-text w-full rounded-md border px-2 py-1 text-[12px] outline-none focus:border-[rgb(var(--hudby-accent-rgb))]" aria-label="Project name" />
+                            ) : (
+                              <>
+                                <div className="hudby-text-bright truncate text-[12.5px] font-medium">{p.title || "Untitled"}</div>
+                                <div className="hudby-muted truncate text-[10.5px]">{mode === "code" ? (p.repo_full_name || "Code project") : p.repo_full_name || `${p.framework || "Static"} · no repository`}</div>
+                              </>
+                            )}
+                          </div>
+                        </button>
+                        {isEditing ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button type="button" onClick={() => saveRename(p)} disabled={!editTitle.trim() || isWorking} title="Save name" className="flex h-7 w-7 items-center justify-center rounded-md text-emerald-400 hover:bg-emerald-400/10 disabled:opacity-40">{isWorking ? <Loader2 size={13} className="animate-spin" /> : <Check size={14} />}</button>
+                            <button type="button" onClick={() => setEditingId(null)} title="Cancel rename" className="hudby-muted flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/[0.07]"><X size={13} /></button>
+                          </div>
                         ) : (
-                          <Folder size={13} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                          <>
+                            <span className="shrink-0 text-[10px] font-semibold" style={{ color: statusColor(p.status) }}>{statusLabel(p.status)}</span>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setMenuId(menuId === p.id ? null : p.id); setDeleteConfirmId(null); setActionError(""); }} aria-label={`Manage ${p.title || "project"}`} title="Project options" className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--hudby-accent-rgb),0.5)] ${menuId === p.id ? "bg-white/[0.12] opacity-100" : "opacity-55 group-hover:opacity-100"}`}><MoreHorizontal size={15} /></button>
+                          </>
                         )}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="hudby-text-bright truncate text-[12.5px] font-medium">{p.title || "Untitled"}</div>
-                        <div className="hudby-muted truncate text-[10.5px]">
-                          {p.repo_full_name ? p.repo_full_name : mode === "code" ? "Code project · not on GitHub" : `${p.framework || "Static"} · no repository`}
+                      <AnimatePresence>
+                        {menuId === p.id && !isEditing && (
+                          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="absolute right-2 top-10 z-20 w-36 rounded-lg border p-1 shadow-xl hudby-border hudby-surface">
+                            <button type="button" onClick={() => beginRename(p)} className="hudby-text flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[11px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.12)]"><Pencil size={12} /> Rename</button>
+                            <button type="button" onClick={() => { setDeleteConfirmId(p.id); setMenuId(null); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[11px] text-red-400 transition-colors hover:bg-red-400/10"><Trash2 size={12} /> Delete</button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                      {isDeleting && (
+                        <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-red-400/20 bg-red-400/[0.06] px-2.5 py-2">
+                          <span className="min-w-0 truncate text-[10.5px] text-red-300">Delete this project?</span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button type="button" onClick={() => setDeleteConfirmId(null)} className="hudby-muted rounded-md px-2 py-1 text-[10px] hover:bg-white/[0.07]">Cancel</button>
+                            <button type="button" onClick={() => confirmDelete(p)} disabled={isWorking} className="inline-flex items-center gap-1 rounded-md bg-red-500/15 px-2 py-1 text-[10px] font-semibold text-red-300 hover:bg-red-500/25 disabled:opacity-50">{isWorking ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />} Delete</button>
+                          </div>
                         </div>
-                      </div>
-                      <span
-                        className="shrink-0 text-[10px] font-semibold"
-                        style={{ color: statusColor(p.status) }}
-                      >
-                        {statusLabel(p.status)}
-                      </span>
-                    </button>
+                      )}
+                    </div>
                   );
                 })
               )}
             </div>
-
-            {/* Footer */}
+            {actionError && <div className="border-t px-3 py-2 text-[10.5px] text-red-400 hudby-border">{actionError}</div>}
             <div className="hudby-border border-t p-2">
-              <button
-                onClick={() => { onNew(); setOpen(false); }}
-                className="hudby-muted hover:hudby-text flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
-              >
+              <button type="button" onClick={() => { onNew(); setOpen(false); }} className="hudby-muted hover:hudby-text flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]">
                 <Plus size={12} /> New project
               </button>
             </div>

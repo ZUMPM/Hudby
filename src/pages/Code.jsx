@@ -184,6 +184,31 @@ export default function Code() {
     finally { setLoadingCodeProjects(false); }
   };
 
+  const renameProject = async (project, title, projectMode) => {
+    if (!project?.id || !title?.trim()) throw new Error("Enter a project name.");
+    await base44.entities.CodeProject.update(project.id, { title: title.trim() });
+    if (projectMode === "code") {
+      setCodeProjects((current) => current.map((item) => item.id === project.id ? { ...item, title: title.trim() } : item));
+      setActiveCodeProject((current) => current?.id === project.id ? { ...current, title: title.trim() } : current);
+    } else {
+      setProjects((current) => current.map((item) => item.id === project.id ? { ...item, title: title.trim() } : item));
+      setActiveProject((current) => current?.id === project.id ? { ...current, title: title.trim() } : current);
+    }
+  };
+
+  const deleteProject = async (project, projectMode) => {
+    if (!project?.id) throw new Error("Project not found.");
+    await base44.entities.CodeProject.delete(project.id);
+    if (projectMode === "code") {
+      setCodeProjects((current) => current.filter((item) => item.id !== project.id));
+      if (activeCodeProject?.id === project.id) newCodeProject();
+    } else {
+      setProjects((current) => current.filter((item) => item.id !== project.id));
+      if (activeProject?.id === project.id) newProject();
+    }
+  };
+
+
   const selectCodeProject = async (proj) => {
     if (activeCodeProject?.id === proj.id) return;
     try {
@@ -969,9 +994,9 @@ export default function Code() {
       {/* Top bar — mode switcher, Supabase backend, project controls */}
       <div className="hudby-border flex min-h-[52px] items-center gap-2 border-b px-3 py-2 sm:px-4">
         {mode === "builder" ? (
-          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" />
+          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" onRename={renameProject} onDelete={deleteProject} />
         ) : (
-          <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" />
+          <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" onRename={renameProject} onDelete={deleteProject} />
         )}
         <div className="hidden h-6 w-px shrink-0 bg-white/10 sm:block" />
         <CodeModeSwitcher mode={mode} onChange={(nextMode) => { setMode(nextMode); window.history.replaceState(null, "", window.location.pathname + window.location.search + (nextMode === "builder" ? "#VIBE" : "")); setSourceSelection(nextMode === "code" ? (activeCodeProject?.source_settings || {}) : (activeProject?.source_settings || {})); setSourceContext(""); setReferenceUrls([]); }} />

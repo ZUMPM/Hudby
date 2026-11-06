@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink, Tag, ChevronLeft, ChevronRight, ArrowLeft } from "lucide-react";
+import { Code2, FileText, Link as LinkIcon, Plus, Search, Trash2, Upload, X, Loader2, ExternalLink, Tag, ChevronLeft, ChevronRight, ArrowLeft, Github } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -110,8 +110,10 @@ export default function SourceLibrary({
       id: "code:" + project.id,
       source_type: "code",
       title: project.title || "Untitled code project",
-      detail: "Code project · " + (project.updated_date ? new Date(project.updated_date).toLocaleDateString() : "Workspace files"),
+      detail: "Code project · " + (project.repo_full_name || (project.updated_date ? new Date(project.updated_date).toLocaleDateString() : "Workspace files")),
       project_id: project.id,
+      repo_full_name: project.repo_full_name || "",
+      created_at: project.updated_date || null,
       virtualCode: true,
       enabled: false,
       tags: [],
@@ -395,11 +397,11 @@ export default function SourceLibrary({
   };
 
   const renderSource = (source) => {
-    const Icon = TYPE_META[source.source_type]?.icon || FileText;
+    const Icon = source.source_type === "code" ? Github : TYPE_META[source.source_type]?.icon || FileText;
     const checked = isEnabled(source);
     const meta = TYPE_META[source.source_type]?.label || "Source";
     return (
-      <div key={source.id} className="border-b px-2.5 py-2.5 last:border-b-0 hudby-border hover:bg-[rgb(var(--hudby-surface-2-rgb))]">
+      <div key={source.id} className="border-b px-2.5 py-2.5 last:border-b-0 hudby-border transition-colors duration-150 hover:bg-[rgba(var(--hudby-accent-rgb),0.1)] hover:shadow-[inset_2px_0_0_rgba(var(--hudby-accent-rgb),0.55)]">
         <div className="group flex min-w-0 items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><Icon size={15} /></span>
           <div className="min-w-0 flex-1">
