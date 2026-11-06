@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Mail, MailCheck, RefreshCw } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabaseClient";
 import { base44 } from "@/api/base44Client";
@@ -136,36 +137,61 @@ export default function Login() {
         </form>
       ) : (
         <div>
-          <div className="mb-5 rounded-xl border border-violet-400/20 bg-violet-400/[0.07] p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <MailCheck className="h-4 w-4 text-violet-300" />
-              Check your email
+          <div
+            className="mb-5 rounded-xl border p-4"
+            style={{
+              background: "linear-gradient(145deg, rgba(30,35,49,0.98), rgba(22,27,39,0.98))",
+              borderColor: "rgba(148,163,184,0.22)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.045), 0 8px 24px -18px rgba(0,0,0,0.7)",
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                style={{ color: "#c4b5fd", borderColor: "rgba(167,139,250,0.25)", background: "rgba(139,92,246,0.13)" }}
+              >
+                <MailCheck className="h-4 w-4" />
+              </span>
+              <span className="text-sm font-semibold tracking-tight" style={{ color: "#f1f5f9" }}>
+                Check your inbox
+              </span>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              We sent a one-time sign-in code to <span className="font-medium text-foreground">{email.trim()}</span>.
+            <p className="mt-3 text-[13px] leading-[1.65]" style={{ color: "#cbd5e1" }}>
+              We sent a one-time sign-in code to{" "}
+              <span className="font-semibold break-all" style={{ color: "#ffffff" }}>{email.trim()}</span>.
               Enter the code below to securely access your Hudby account.
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Can’t find it? Please check your spam or trash folder.
-            </p>
+            <div className="mt-3 flex items-start gap-2 border-t pt-3" style={{ borderColor: "rgba(148,163,184,0.15)" }}>
+              <span className="mt-px text-xs" style={{ color: "#a78bfa" }}>•</span>
+              <p className="text-xs leading-relaxed" style={{ color: "#aeb8c8" }}>
+                Can’t find the email? Check your spam or trash folder.
+              </p>
+            </div>
           </div>
           <form onSubmit={(event) => { event.preventDefault(); verifyCode(); }} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email-otp">One-time code</Label>
-              <Input
-                id="email-otp"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                placeholder="Enter your code"
+              <InputOTP
+                maxLength={6}
+                pattern="^[0-9]*$"
                 value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\s/g, "").slice(0, 8))}
-                className="h-14 text-center text-xl font-semibold tracking-[0.35em]"
-                required
+                onChange={setCode}
                 disabled={loading || verifying}
+                autoFocus
+                containerClassName="w-full justify-center"
                 aria-label="Email one-time code"
-              />
+              >
+                <InputOTPGroup className="w-full justify-center gap-2">
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <InputOTPSlot
+                      key={index}
+                      index={index}
+                      className="h-14 w-11 flex-1 max-w-11 rounded-xl border text-lg font-semibold shadow-none"
+                      style={{}}
+                    />
+                  ))}
+                </InputOTPGroup>
+              </InputOTP>
             </div>
             <button type="submit" className="hudby-glass-btn h-12 w-full font-medium" disabled={loading || verifying || !code.trim()}>
               {verifying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verifying code...</> : "Verify and continue"}
