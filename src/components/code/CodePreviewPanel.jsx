@@ -12,7 +12,7 @@ import { useT } from "@/lib/i18n";
 
 const CodeWorkspacePanel = lazy(() => import("./CodeWorkspacePanel"));
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -121,6 +121,12 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               deployState={editorDeployState}
               onSaveCommitted={handleSaveCommitted}
               onContinueWithLogs={onContinueWithLogs}
+              maxFiles={maxFiles}
+              frozenPaths={frozenPaths}
+              onMaxFilesChange={onMaxFilesChange}
+              onToggleFreeze={onToggleFreeze}
+              onToggleFreezeAll={onToggleFreezeAll}
+              onOnlyThisFile={onOnlyThisFile}
             />
           </Suspense>
         </div>

@@ -226,6 +226,7 @@ export default function Code() {
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
       setActiveProject(full);
+      setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
       const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const selectedSupabase = !!(supabaseId && (full.active_connectors || []).includes(supabaseId));
       setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
@@ -236,6 +237,7 @@ export default function Code() {
       setSelectedHosting(String(full.hosting_provider || "netlify"));
     } catch {
       setActiveProject(proj);
+      setSourceSelection(proj.source_settings && typeof proj.source_settings === "object" ? proj.source_settings : {});
       const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const selectedSupabase = !!(supabaseId && (proj.active_connectors || []).includes(supabaseId));
       setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
@@ -933,6 +935,35 @@ export default function Code() {
     await base44.entities.CodeProject.update(activeCodeProject.id, { source_settings: settings }).catch(() => {});
   };
 
+  const updateBuilderFileSettings = async (patch) => {
+    if (!activeProject?.id) return;
+    const settings = { ...(activeProject.source_settings || {}), ...sourceSelection, ...patch };
+    setSourceSelection(settings);
+    setActiveProject((current) => current?.id === activeProject.id ? { ...current, source_settings: settings } : current);
+    await base44.entities.CodeProject.update(activeProject.id, { source_settings: settings }).catch(() => {});
+  };
+
+  const handleBuilderMaxFilesChange = (value) => updateBuilderFileSettings({ __code_max_files: Math.max(0, Number(value) || 0) });
+
+  const handleBuilderToggleFreezeAll = (paths, lock) => updateBuilderFileSettings({ __frozen_paths: lock ? [...new Set(paths.filter(Boolean))] : [] });
+
+  const toggleBuilderFrozenPath = async (path) => {
+    if (!path || !activeProject?.id) return;
+    const currentPaths = Array.isArray(activeProject.source_settings?.__frozen_paths)
+      ? activeProject.source_settings.__frozen_paths
+      : Array.isArray(sourceSelection.__frozen_paths) ? sourceSelection.__frozen_paths : [];
+    const frozen = new Set(currentPaths);
+    if (frozen.has(path)) frozen.delete(path); else frozen.add(path);
+    await updateBuilderFileSettings({ __frozen_paths: [...frozen] });
+  };
+
+  const handleBuilderOnlyThisFile = async (path, paths = []) => {
+    if (!path) return;
+    await updateBuilderFileSettings({ __frozen_paths: [...new Set(paths.filter((item) => item && item !== path))] });
+    addMessage("assistant", `Editing scope set to ${path}. The next request will only change this file.`);
+    setInput(`Only modify ${path}. Do not create, edit, rename, or delete any other file.\n\n`);
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* Top bar — mode switcher, Supabase backend, project controls */}
@@ -1105,6 +1136,12 @@ export default function Code() {
             codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}
             codeProjectsLoading={loadingCodeProjects}
             onSelectCodeProject={importCodeProject}
+            maxFiles={Number(activeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+            frozenPaths={activeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+            onMaxFilesChange={handleBuilderMaxFilesChange}
+            onToggleFreeze={toggleBuilderFrozenPath}
+            onToggleFreezeAll={handleBuilderToggleFreezeAll}
+            onOnlyThisFile={handleBuilderOnlyThisFile}
           />
         </div>
       </div>
