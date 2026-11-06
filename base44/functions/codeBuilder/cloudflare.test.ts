@@ -46,12 +46,15 @@ Deno.test("Cloudflare Pages deployment logs use the history logs endpoint", () =
   }
 });
 
-
 Deno.test("Cloudflare Pages deployment path encodes account and project names", () => {
   const accountId = "account-123";
   const projectName = "demo site";
-  const path = `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments`;
+  const path = `/accounts/${encodeURIComponent(accountId)}/pages/projects/${
+    encodeURIComponent(projectName)
+  }/deployments`;
   if (path !== "/accounts/account-123/pages/projects/demo%20site/deployments") {
-    throw new Error("Pages deployment trigger must safely encode its resource path.");
+    throw new Error(
+      "Pages deployment trigger must safely encode its resource path.",
+    );
   }
 });
