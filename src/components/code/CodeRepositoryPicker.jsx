@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import Favicon from "@/components/connectors/Favicon";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, Check, ChevronDown, GitBranch, Github, Loader2, Search } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import CodeConnectButton from "./CodeConnectButton";
 
-export default function CodeRepositoryPicker({ connected, currentRepository, onSelect, disabled, excludeRepositories = [] }) {
-  const navigate = useNavigate();
+export default function CodeRepositoryPicker({ connected, currentRepository, onSelect, onConnected, disabled, excludeRepositories = [] }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [repositories, setRepositories] = useState([]);
@@ -49,10 +48,9 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
   }, [repositories, search, excludeRepositories]);
 
   const toggle = () => {
-    if (!connected) { navigate("/settings?section=connectors"); return; }
     const next = !open;
     setOpen(next);
-    if (next) loadRepositories();
+    if (next && connected) loadRepositories();
   };
 
   return (
@@ -77,11 +75,11 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
             </div>
             <div className="hudby-scroll max-h-[380px] overflow-y-auto p-1.5">
               {!connected ? (
-                <div className="px-3 py-6 text-center">
-                  <AlertCircle size={17} className="mx-auto mb-2 hudby-muted" />
-                  <p className="text-[11.5px] hudby-text-bright">GitHub is not connected.</p>
-                  <p className="hudby-muted mt-1 text-[10.5px]">Connect GitHub and grant access to the repositories you want Hudby to use.</p>
-                  <button type="button" onClick={() => navigate("/settings?section=connectors")} className="hudby-glass-btn mt-3 inline-flex h-8 items-center gap-2 px-3 text-[11px]"><Github size={13} /> Open GitHub settings</button>
+                <div className="px-3 py-5 text-center">
+                  <Github size={20} className="mx-auto mb-2 hudby-text-bright" />
+                  <p className="text-[11.5px] hudby-text-bright">Connect GitHub to browse repositories</p>
+                  <p className="hudby-muted mt-1 mb-3 text-[10.5px]">Authorize Hudby through the GitHub connector.</p>
+                  <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub" />
                 </div>
               ) : loading ? (
                 <div className="flex items-center justify-center gap-2 py-8 text-[11px] hudby-muted"><Loader2 size={14} className="animate-spin" /> Loading repositories...</div>

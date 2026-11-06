@@ -76,12 +76,14 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
         {githubConnected && !project?.repo_full_name && setupChoice === "choose" && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setSetupChoice("existing")} className="hudby-surface-2 hudby-border rounded-xl border p-3 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)]">
-                <FolderGit2 size={17} className="mb-2" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-                <span className="block text-[12px] font-semibold hudby-text-bright">Use existing Code project</span>
-                <span className="mt-1 block text-[10px] hudby-muted">Continue from GitHub</span>
-              </button>
-              <button type="button" onClick={() => setSetupChoice("new")} className="hudby-surface-2 hudby-border rounded-xl border p-3 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)]">
+              {codeProjects.length > 0 && (
+                <button type="button" onClick={() => setSetupChoice("existing")} className="hudby-surface-2 hudby-border rounded-xl border p-3 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)]">
+                  <FolderGit2 size={17} className="mb-2" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                  <span className="block text-[12px] font-semibold hudby-text-bright">Use existing Code project</span>
+                  <span className="mt-1 block text-[10px] hudby-muted">Continue from GitHub</span>
+                </button>
+              )}
+              <button type="button" onClick={() => setSetupChoice("new")} className={`hudby-surface-2 hudby-border rounded-xl border p-3 text-left transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.45)] ${codeProjects.length ? "" : "col-span-2"}`}>
                 <Plus size={17} className="mb-2 hudby-muted" />
                 <span className="block text-[12px] font-semibold hudby-text-bright">Start a new project</span>
                 <span className="mt-1 block text-[10px] hudby-muted">Create a new repository</span>

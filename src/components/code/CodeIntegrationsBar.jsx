@@ -13,7 +13,7 @@ export default function DomainButton({ project }) {
         title="Connect a custom domain"
         className="hudby-muted hover:hudby-text flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
       >
-        <Globe size={13} /> <span className="hidden md:inline">Domain</span>
+        <Globe size={13} /> <span className="hidden md:inline">Custom domain</span>
       </button>
       <AnimatePresence>
         {open && <DomainModal project={project} onClose={() => setOpen(false)} />}

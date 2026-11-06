@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import Favicon from "@/components/connectors/Favicon";
 import { codeBuilder } from "@/lib/codePipeline";
+import CodeConnectButton from "./CodeConnectButton";
 
 const PROVIDERS = [
   { id: "netlify", name: "Netlify", domain: "netlify.com" },
@@ -11,7 +12,7 @@ const PROVIDERS = [
 
 // Compact dropdown for switching a project's hosting provider.
 // Shown in the preview panel top bar so users can switch after deployment.
-export default function HostingSwitcher({ project, connections, onSwitched }) {
+export default function HostingSwitcher({ project, connections, onSwitched, onConnected }) {
   const [open, setOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState(null);
@@ -76,16 +77,10 @@ export default function HostingSwitcher({ project, connections, onSwitched }) {
           >
             <div className="hudby-muted px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider">Switch hosting</div>
             {PROVIDERS.map((p) => {
-              const conn = connections?.[p.id];
-              const isConnected = !!conn;
+              const isConnected = !!connections?.[p.id];
               const isCurrent = p.id === current;
               return (
-                <button
-                  key={p.id}
-                  onClick={() => handleSwitch(p.id)}
-                  disabled={isCurrent || switching || !isConnected}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.06)] disabled:opacity-40 disabled:hover:bg-transparent"
-                >
+                <div key={p.id} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]">
                   <Favicon domain={p.domain} size={16} />
                   <div className="min-w-0 flex-1">
                     <div className="hudby-text text-[12.5px] font-medium">{p.name}</div>
@@ -93,8 +88,14 @@ export default function HostingSwitcher({ project, connections, onSwitched }) {
                       {isConnected ? "Connected" : "Not connected"}
                     </div>
                   </div>
-                  {isCurrent && <Check size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
-                </button>
+                  {isConnected ? (
+                    <button type="button" onClick={() => handleSwitch(p.id)} disabled={isCurrent || switching} className="rounded-md px-2 py-1 text-[10.5px] font-medium hudby-text disabled:opacity-40">
+                      {isCurrent ? <Check size={13} /> : "Switch"}
+                    </button>
+                  ) : (
+                    <CodeConnectButton providerId={p.id} connected={false} onConnected={onConnected} label="Connect" />
+                  )}
+                </div>
               );
             })}
             {error && (

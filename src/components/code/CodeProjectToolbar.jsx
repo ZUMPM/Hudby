@@ -5,11 +5,14 @@ import HostingSwitcher from "./HostingSwitcher";
 // Project-level controls that live in the main top bar so they're always
 // accessible — even when the preview iframe hasn't loaded or the build failed.
 // GitHub icon links to the repo; History restores earlier commits; HostingSwitcher changes provider.
-export default function CodeProjectToolbar({ project, connections, onRevert, onRefresh, busy }) {
+export default function CodeProjectToolbar({ project, connections, onRevert, onRefresh, busy, supabaseControl }) {
   if (!project) return null;
 
   return (
     <div className="flex items-center gap-2">
+      <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} onConnected={onRefresh} />
+      {supabaseControl}
+      {project.repo_full_name && <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />}
       {project.repo_full_name && <a
         href={project.repo_url || `https://github.com/${project.repo_full_name}`}
         target="_blank"
@@ -19,8 +22,6 @@ export default function CodeProjectToolbar({ project, connections, onRevert, onR
       >
         <Github size={14} className="hudby-text" />
       </a>}
-      {project.repo_full_name && <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />}
-      <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} />
     </div>
   );
 }

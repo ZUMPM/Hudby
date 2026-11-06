@@ -16,6 +16,7 @@ import { codeBuilder, codeBuilderWithPermission, orchestrate, sanitizeBuildLogs 
 import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
+import HostingSwitcher from "@/components/code/HostingSwitcher";
 import { useT } from "@/lib/i18n";
 
 export default function Code() {
@@ -66,6 +67,8 @@ export default function Code() {
   const runRef = useRef(0);
   const messagesRef = useRef([]);
   const permissionResolver = useRef(null);
+  const pendingImportedBuildRef = useRef(false);
+  const importedBuildStartingRef = useRef(false);
 
   // Called by the orchestration flow when a connector permission is needed.
   // Shows the popup and returns a Promise that resolves when the user decides.
@@ -248,6 +251,7 @@ export default function Code() {
     const existing = projects.find((project) => project.repo_full_name === codeProject.repo_full_name);
     if (existing) {
       await selectProject(existing);
+      pendingImportedBuildRef.current = true;
       return;
     }
     try {
@@ -266,6 +270,7 @@ export default function Code() {
         hosting_connection_id: connections?.[selectedHosting]?.id || "",
       });
       setActiveProject(imported);
+      pendingImportedBuildRef.current = true;
       setSourceSelection({});
       setSourceContext("");
       setReferenceUrls([]);
@@ -280,7 +285,50 @@ export default function Code() {
     }
   };
 
+  const startImportedCodeBuild = async (providerId, connectionsSnapshot = connections) => {
+    if (!pendingImportedBuildRef.current || importedBuildStartingRef.current || busy || !activeProject?.id) return;
+    const hostingConnection = connectionsSnapshot?.[providerId];
+    if (!hostingConnection) return;
+    pendingImportedBuildRef.current = false;
+    importedBuildStartingRef.current = true;
+    setSelectedHosting(providerId);
+    const projectId = activeProject.id;
+    const isCurrent = startRun();
+    const providerName = providerId === "cloudflare" ? "Cloudflare Pages" : "Netlify";
+    try {
+      const hostingUpdate = { hosting_provider: providerId, hosting_connection_id: hostingConnection.id || "", status: "planning", error_message: "" };
+      const updated = await base44.entities.CodeProject.update(projectId, hostingUpdate);
+      setActiveProject((current) => current?.id === projectId ? { ...current, ...updated, ...hostingUpdate } : current);
+      addMessage("progress", `Preparing your existing GitHub project for ${providerName}…`, "plan");
+      await runOrchestration({
+        projectId,
+        message: `Build and deploy this existing application from its connected GitHub repository using ${providerName}. Inspect the repository structure and existing source files, identify its framework and build settings, preserve the existing implementation, configure the selected hosting provider and publish it. Do not create a new GitHub repository or replace the project with a blank starter.`,
+        isNew: false,
+        requestId: globalThis.crypto?.randomUUID?.() || `existing-${Date.now()}`,
+        isCurrent,
+      });
+    } catch (error) {
+      await handleFailure(error, projectId, isCurrent);
+      pendingImportedBuildRef.current = true;
+    } finally {
+      importedBuildStartingRef.current = false;
+      await finishRun(projectId, isCurrent);
+    }
+  };
+
+  const handleSelectHosting = (providerId) => {
+    setSelectedHosting(providerId);
+    if (pendingImportedBuildRef.current && connections?.[providerId]) void startImportedCodeBuild(providerId, connections);
+  };
+
+  const handleBuilderConnected = async () => {
+    const next = await loadConnections();
+    if (pendingImportedBuildRef.current && next?.[selectedHosting]) void startImportedCodeBuild(selectedHosting, next);
+  };
+
   const newProject = () => {
+    pendingImportedBuildRef.current = false;
+    importedBuildStartingRef.current = false;
     runRef.current++;
     setBusy(false);
     setActiveProject(null);
@@ -885,19 +933,6 @@ export default function Code() {
         <div className="hidden h-6 w-px shrink-0 bg-white/10 sm:block" />
         <CodeModeSwitcher mode={mode} onChange={(nextMode) => { setMode(nextMode); window.history.replaceState(null, "", window.location.pathname + window.location.search + (nextMode === "builder" ? "#VIBE" : "")); setSourceSelection(nextMode === "code" ? (activeCodeProject?.source_settings || {}) : (activeProject?.source_settings || {})); setSourceContext(""); setReferenceUrls([]); }} />
         <div className="flex-1" />
-        {mode === "builder" && (
-          <CodeSupabaseButton
-            project={activeProject}
-            connections={connections?.connected_connectors || []}
-            integrationConfig={activeProject?.integration_config || {}}
-            enabled={supabaseRequested}
-            onEnable={() => setSupabaseRequested(true)}
-            onSetup={saveBuilderIntegration}
-            onSaveProduction={saveSupabaseProductionConfig}
-            onConnected={handleSupabaseConnected}
-            disabled={busy}
-          />
-        )}
         {mode === "builder" && activeProject && (
           <CodeProjectToolbar
             project={activeProject}
@@ -905,13 +940,37 @@ export default function Code() {
             onRevert={handleRevert}
             onRefresh={refreshBuilderProject}
             busy={busy}
+            supabaseControl={
+              <CodeSupabaseButton
+                project={activeProject}
+                connections={connections?.connected_connectors || []}
+                integrationConfig={activeProject?.integration_config || {}}
+                enabled={supabaseRequested}
+                onEnable={() => setSupabaseRequested(true)}
+                onSetup={saveBuilderIntegration}
+                onSaveProduction={saveSupabaseProductionConfig}
+                onConnected={handleSupabaseConnected}
+                disabled={busy}
+              />
+            }
+          />
+        )}
+        {mode === "builder" && !activeProject && (
+          <CodeSupabaseButton
+            project={null}
+            connections={connections?.connected_connectors || []}
+            integrationConfig={{}}
+            enabled={supabaseRequested}
+            onEnable={() => setSupabaseRequested(true)}
+            onConnected={handleSupabaseConnected}
+            disabled={busy}
           />
         )}
         <div className="w-2" />
         {mode === "code" && (
           <>
             <CodeLanguagePicker value={codeLanguage} onChange={handleCodeLanguageChange} />
-            <CodeRepositoryPicker connected={Boolean(connections?.github)} currentRepository={activeCodeProject?.repo_full_name} onSelect={handleSelectCodeRepository} disabled={codeBusy || loadingProjects || loadingCodeProjects} excludeRepositories={[]} />
+            <CodeRepositoryPicker connected={Boolean(connections?.github)} currentRepository={activeCodeProject?.repo_full_name} onSelect={handleSelectCodeRepository} onConnected={loadConnections} disabled={codeBusy || loadingProjects || loadingCodeProjects} excludeRepositories={[]} />
             {activeCodeProject && !activeCodeProject.repo_full_name && connections?.github && (
               <CodeGitHubPushButton project={activeCodeProject} files={codeFiles} disabled={codeBusy} onPushed={(updated) => {
                 setActiveCodeProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
@@ -1027,8 +1086,8 @@ export default function Code() {
             onRefresh={refreshBuilderProject}
             connections={connections}
             selectedHosting={selectedHosting}
-            onSelectHosting={setSelectedHosting}
-            onConnected={loadConnections}
+            onSelectHosting={handleSelectHosting}
+            onConnected={handleBuilderConnected}
             onRevert={handleRevert}
             onContinueWithLogs={handleContinueWithLogs}
             codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}

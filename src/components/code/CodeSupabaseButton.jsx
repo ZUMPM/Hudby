@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Database, ExternalLink, Loader2, RotateCw, Settings2 } from "lucide-react";
 import CodeConnectButton from "./CodeConnectButton";
 import Favicon from "@/components/connectors/Favicon";
@@ -36,6 +36,8 @@ export default function CodeSupabaseButton({
   const [productionKey, setProductionKey] = useState("");
   const [savingProduction, setSavingProduction] = useState(false);
   const [productionSaved, setProductionSaved] = useState(false);
+  const [dismissedResult, setDismissedResult] = useState(false);
+  const popupRef = useRef(null);
   const connection = connections.find((item) => item.provider_id === "supabase");
   const config = connection ? integrationConfig?.[connection.id] : null;
   const ready = config?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(config?.resource_id || ""));
@@ -55,6 +57,18 @@ export default function CodeSupabaseButton({
   const productionConfigured = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(config?.production_project_url || "")) && isPublishableKey(config?.production_publishable_key);
 
   useEffect(() => {
+    const handleOutsidePointer = (event) => {
+      if (popupRef.current && !popupRef.current.contains(event.target)) {
+        setResult(null);
+        setDismissedResult(true);
+        setShowProduction(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsidePointer);
+    return () => document.removeEventListener("mousedown", handleOutsidePointer);
+  }, []);
+
+  useEffect(() => {
     setProductionUrl(config?.production_project_url || "");
     setProductionKey(config?.production_publishable_key || "");
     setProductionSaved(/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(config?.production_project_url || "")) && isPublishableKey(config?.production_publishable_key));
@@ -64,6 +78,7 @@ export default function CodeSupabaseButton({
     if (!connection || !project?.id || working || disabled) return;
     setWorking(true);
     setResult(null);
+    setDismissedResult(false);
     try {
       const next = await onSetup?.(connection, {
         mode: "create",
@@ -101,7 +116,8 @@ export default function CodeSupabaseButton({
 
   if (!connection) {
     return (
-      <div className="flex items-center gap-2">
+      <div ref={popupRef} className="flex items-center gap-2">
+        <Favicon domain="supabase.com" size={15} />
         <CodeConnectButton providerId="supabase" connected={false} onConnected={onConnected} label="Integrate Supabase" />
       </div>
     );
@@ -109,7 +125,7 @@ export default function CodeSupabaseButton({
 
   if (!project?.id) {
     return (
-      <div className="flex items-center gap-2">
+      <div ref={popupRef} className="flex items-center gap-2">
         <button
           type="button"
           onClick={onEnable}
@@ -130,7 +146,7 @@ export default function CodeSupabaseButton({
 
   if (ready) {
     return (
-      <div className="relative flex items-center gap-1.5">
+      <div ref={popupRef} className="relative flex items-center gap-1.5">
         <a
           href={dashboardUrl}
           target="_blank"
@@ -208,7 +224,7 @@ export default function CodeSupabaseButton({
 
   const message = result?.message || config?.resource_message || config?.resource_required_input || "Create this app's isolated Supabase development project for Auth, database, storage and Edge Functions. A separate production project is required before using real customer data.";
   return (
-    <div className="relative flex items-center gap-2">
+    <div ref={popupRef} className="relative flex items-center gap-2">
       <button
         type="button"
         onClick={() => setup("")}
@@ -218,7 +234,7 @@ export default function CodeSupabaseButton({
         {working ? <Loader2 size={13} className="animate-spin" /> : <Database size={13} />}
         {working ? "Setting up…" : config?.resource_status === "failed" ? "Retry Supabase Dev" : "Set up Supabase Dev"}
       </button>
-      {(needsInput || result?.status === "failed" || config?.resource_status === "failed") && (
+      {!dismissedResult && (needsInput || result?.status === "failed" || config?.resource_status === "failed") && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,360px)] rounded-xl border p-3 shadow-2xl hudby-surface hudby-border" style={{ boxShadow: "0 18px 50px rgba(0,0,0,0.38)" }}>
           {needsConfirmation ? (
             <>
