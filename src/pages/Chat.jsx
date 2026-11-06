@@ -659,7 +659,6 @@ export default function Chat() {
         </div>
 
         <div className="relative z-10 px-5 pb-5 pt-2">
-          <AnimatePresence>
           <ChatComposer
             attachments={pendingAttachments}
             attachmentUploading={attachmentUploading}
