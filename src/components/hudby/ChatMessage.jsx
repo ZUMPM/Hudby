@@ -1,12 +1,14 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { useState } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
 import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
+
+let activeQuoteOwner = null;
 
 function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -54,18 +56,44 @@ function CodePanel({ children }) {
 export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, onQuote, onAction }) {
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
+  const markdownRef = useRef(null);
+  const quoteOwnerId = useId();
+  useEffect(() => {
+    const clearInactiveSelection = () => {
+      if (activeQuoteOwner !== quoteOwnerId && selectedQuote) {
+        setSelectedQuote("");
+        setQuotePosition(null);
+      }
+    };
+    document.addEventListener("selectionchange", clearInactiveSelection);
+    document.addEventListener("hudby-quote-open", clearInactiveSelection);
+    return () => {
+      document.removeEventListener("selectionchange", clearInactiveSelection);
+      document.removeEventListener("hudby-quote-open", clearInactiveSelection);
+    };
+  }, [quoteOwnerId, selectedQuote]);
   const captureSelection = () => {
     const selection = window.getSelection();
     const value = selection?.toString().trim() || "";
-    if (!value || !selection?.rangeCount) { setSelectedQuote(""); setQuotePosition(null); return; }
+    const anchor = selection?.anchorNode;
+    const focus = selection?.focusNode;
+    if (!value || !selection?.rangeCount || !markdownRef.current?.contains(anchor) || !markdownRef.current?.contains(focus)) {
+      if (activeQuoteOwner === quoteOwnerId) activeQuoteOwner = null;
+      setSelectedQuote("");
+      setQuotePosition(null);
+      return;
+    }
     const rect = selection.getRangeAt(0).getBoundingClientRect();
     if (!rect.width && !rect.height) return;
+    activeQuoteOwner = quoteOwnerId;
+    document.dispatchEvent(new Event("hudby-quote-open"));
     setSelectedQuote(value);
     setQuotePosition({ left: Math.max(12, Math.min(window.innerWidth - 164, rect.left + rect.width / 2 - 82)), top: Math.max(12, rect.top - 46) });
   };
   const applyQuote = () => {
     if (!selectedQuote) return;
     onQuote?.(selectedQuote);
+    activeQuoteOwner = null;
     setSelectedQuote("");
     setQuotePosition(null);
     window.getSelection()?.removeAllRanges();
@@ -113,7 +141,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
           </>
         ) : (
           <>
-          <div className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
+          <div ref={markdownRef} className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
             onMouseUp={captureSelection}>
             <ReactMarkdown components={{ pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;

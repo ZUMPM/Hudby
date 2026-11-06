@@ -118,7 +118,7 @@ function QuestionnaireBlock({ payload, onAction }) {
       return value == null || value === "" || (Array.isArray(value) && !value.length) ? null :
         text(question.label, question.id) + ": " + (Array.isArray(value) ? value.join(", ") : value);
     }).filter(Boolean);
-    if (response.length) onAction?.("Here are my answers:\n" + response.map((item) => "- " + item).join("\n"));
+    onAction?.(response.length ? "Here are my answers:\n" + response.map((item) => "- " + item).join("\n") : "I would like to continue without answering these questions.", { submit: true });
   };
   if (!questions.length) return null;
   return (
@@ -149,7 +149,7 @@ function QuestionnaireBlock({ payload, onAction }) {
         })}
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <button type="button" onClick={() => onAction?.("I'd like to skip these questions and continue.")} className="hudby-muted rounded-lg px-2.5 py-2 text-[11px] hover:hudby-text">Skip</button>
+        <button type="button" onClick={() => onAction?.("I'd like to skip these questions and continue.", { submit: true })} className="hudby-muted rounded-lg px-2.5 py-2 text-[11px] hover:hudby-text">Skip</button>
         <button type="submit" className="hudby-question-submit inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border">Send answers <ArrowRight size={13} /></button>
       </div>
     </form>

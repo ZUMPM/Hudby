@@ -63,6 +63,7 @@ function buildAttachmentContext(messages = []) {
 
 export default function Chat() {
   const [input, setInput] = useState("");
+  const [quoteText, setQuoteText] = useState("");
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
   const [conversations, setConversations] = useState([]);
@@ -250,7 +251,7 @@ export default function Chat() {
   const newChat = () => {
     pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
-    setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput("");
+    setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput(""); setQuoteText("");
     setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
     setBotContext(null);
     if (botParam) window.history.replaceState({}, "", "/chat");
@@ -274,7 +275,7 @@ export default function Chat() {
     if ((!typedContent && !attachmentsToSend.length) || busy) return;
     const content = typedContent || "Please review the attached file(s).";
     if (!wallet || (wallet.balance || 0) <= 0) { setShowCreditsWarning(true); return; }
-    setInput(""); setBusy(true); stopRef.current = false;
+    setInput(""); setQuoteText(""); setBusy(true); stopRef.current = false;
 
     const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
     const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
@@ -637,7 +638,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} onQuote={(quote) => setInput((current) => `${current}${current ? "\n\n" : ""}> ${quote.replace(/\n/g, "\n> ")}\n\n`)} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -648,7 +649,7 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} onAction={(message) => setInput(message)} />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
                 {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} />}
               </motion.div>
             )}
@@ -684,7 +685,9 @@ export default function Chat() {
             onRemoveAttachment={removePendingAttachment}
             value={input}
             onChange={setInput}
-            onSubmit={() => send()}
+            quoteText={quoteText}
+            onClearQuote={() => setQuoteText("")}
+            onSubmit={(composed) => send(composed)}
             onStop={stop}
             busy={busy}
             modelId={modelId}

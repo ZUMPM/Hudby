@@ -53,7 +53,7 @@ const C_LIGHT = {
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
-  attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment,
+  attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -126,6 +126,11 @@ export default function ChatComposer({
     detectMention(val, e.target.selectionStart);
   };
 
+  const submitMessage = () => {
+    const quoted = quoteText ? "> " + quoteText.replace(/\n/g, "\n> ") : "";
+    onSubmit?.([quoted, value.trim()].filter(Boolean).join("\n\n"));
+  };
+
   const handleKey = (e) => {
     if (mention && mentionItems.length > 0) {
       if (e.key === "ArrowDown") { e.preventDefault(); setMention((m) => ({ ...m, index: (m.index + 1) % mentionItems.length })); return; }
@@ -135,7 +140,7 @@ export default function ChatComposer({
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if ((value.trim() || attachments.length > 0) && !busy) onSubmit();
+      if ((value.trim() || quoteText || attachments.length > 0) && !busy) submitMessage();
     }
   };
 
@@ -144,7 +149,7 @@ export default function ChatComposer({
     return total + Object.values(config.items || {}).filter(Boolean).length;
   }, 0);
   const selectedSourceCount = Object.values(sourceSelection?.sources || {}).filter(Boolean).length || (countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length);
-  const canSend = value.trim().length > 0 || attachments.length > 0;
+  const canSend = value.trim().length > 0 || Boolean(quoteText) || attachments.length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon;
 
@@ -167,6 +172,13 @@ export default function ChatComposer({
         }}
       >
         {draggingFiles && <div className="hudby-drop-overlay"><div className="hudby-drop-message"><Paperclip size={16} /> Drop files to attach to this chat</div></div>}
+        {quoteText && (
+          <div className="relative z-10 mx-5 mt-3 flex items-start gap-2 rounded-lg border px-3 py-2" style={{ borderColor: "rgb(var(--hudby-accent-rgb) / .38)", background: "rgb(var(--hudby-accent-rgb) / .09)" }}>
+            <span className="mt-0.5 text-[18px] leading-none" style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }}>“</span>
+            <span className="min-w-0 flex-1 whitespace-pre-wrap border-l-2 pl-2 text-[11.5px] leading-relaxed" style={{ borderColor: "rgb(var(--hudby-accent-bright-rgb) / .65)", color: "rgb(var(--hudby-text-rgb))" }}>{quoteText}</span>
+            <button type="button" onClick={onClearQuote} aria-label="Remove quoted text" className="hudby-muted rounded p-1 hover:hudby-text"><X size={13} /></button>
+          </div>
+        )}
         {/* Input row — sparkle icon + textarea */}
         <div className="relative z-10 flex items-start gap-2.5 px-5 pt-4 pb-1">
           <ConnectorTokenTextarea
@@ -283,7 +295,7 @@ export default function ChatComposer({
             {/* Send / stop — glassmorphism, arrow rotates on hover */}
             <motion.button
               whileTap={{ scale: 0.92 }}
-              onClick={busy ? onStop : onSubmit}
+              onClick={busy ? onStop : submitMessage}
               disabled={!busy && !canSend}
               className="group relative ml-1 flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] transition-all duration-300 disabled:cursor-default"
               style={{
