@@ -18,7 +18,8 @@ const AVATAR_OPTIONS = {
 export function dicebearAvatarUrl(style, seed) {
   const safeStyle = style === "voxel-bot" ? "voxel-bot" : "voxel-art";
   const options = AVATAR_OPTIONS[safeStyle];
-  return `${DICEBEAR_BASE}/${safeStyle}/svg?${options}&seed=${encodeURIComponent(String(seed || "hudby"))}`;
+  const uniqueSeed = seed == null || seed === "" ? randomAvatarSeed() : seed;
+  return `${DICEBEAR_BASE}/${safeStyle}/svg?${options}&seed=${encodeURIComponent(String(uniqueSeed))}`;
 }
 
 export function randomAvatarSeed() {

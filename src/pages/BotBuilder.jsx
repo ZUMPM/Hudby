@@ -23,7 +23,7 @@ const EMPTY_CONFIG = {
 export default function BotBuilder() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [config, setConfig] = useState(EMPTY_CONFIG);
+  const [config, setConfig] = useState(() => ({ ...EMPTY_CONFIG, image_url: id ? "" : dicebearAvatarUrl("voxel-bot", randomAvatarSeed()) }));
   const [loading, setLoading] = useState(!!id);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);

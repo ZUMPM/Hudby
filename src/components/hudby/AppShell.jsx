@@ -69,11 +69,21 @@ export default function AppShell({ children }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([base44.auth.me(), supabase.auth.getUser()]).then(([currentUser, authResult]) => {
+    Promise.all([base44.auth.me(), supabase.auth.getUser()]).then(async ([currentUser, authResult]) => {
       if (!active) return;
       setUser(currentUser);
       const authUser = authResult.data?.user;
-      setProfileAvatarUrl(authUser?.user_metadata?.avatar_url || dicebearAvatarUrl("voxel-art", authUser?.id || currentUser?.id || "hudby-user"));
+      let avatarUrl = authUser?.user_metadata?.avatar_url;
+      if (!avatarUrl) {
+        avatarUrl = dicebearAvatarUrl("voxel-art", randomAvatarSeed());
+        setProfileAvatarUrl(avatarUrl);
+        if (authUser) {
+          const { error } = await supabase.auth.updateUser({ data: { avatar_url: avatarUrl } });
+          if (error) console.error("Could not save default profile avatar:", error);
+        }
+      } else {
+        setProfileAvatarUrl(avatarUrl);
+      }
     }).catch(() => {});
     return () => { active = false; };
   }, []);
