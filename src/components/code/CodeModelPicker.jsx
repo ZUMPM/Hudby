@@ -1,27 +1,85 @@
+import { useState } from "react";
+import { Check, ChevronDown, Search, Zap } from "lucide-react";
+
 const MODELS = [
   { id: "hudby-flash", label: "Flash" },
   { id: "hudby-pro", label: "Pro" },
 ];
+const PROVIDER_DOMAINS = {
+  openai: "openai.com", anthropic: "anthropic.com", google: "google.com",
+  meta: "meta.com", deepseek: "deepseek.com", mistral: "mistral.ai",
+  xai: "x.ai", cohere: "cohere.com", qwen: "qwen.ai", microsoft: "microsoft.com",
+};
+function logoFor(provider) {
+  const key = String(provider || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return `https://www.google.com/s2/favicons?domain=${PROVIDER_DOMAINS[key] || "openrouter.ai"}&sz=64`;
+}
 
-// Small Flash / Pro toggle shown under the chat input.
-export default function CodeModelPicker({ value, onChange, disabled }) {
+// DeepSeek keeps the original compact Flash / Pro control. OpenRouter adds a searchable catalogue.
+export default function CodeModelPicker({ value, onChange, disabled, models }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const options = Array.isArray(models) && models.length ? models : MODELS;
+  const isOpenRouter = options.some((model) => String(model.id || "").includes("/"));
+  const selected = options.find((model) => model.id === value) || options[0];
+
+  if (!isOpenRouter) {
+    return (
+      <div className="hudby-border inline-flex shrink-0 rounded-lg border p-0.5">
+        {MODELS.map((model) => {
+          const active = value === model.id;
+          return (
+            <button key={model.id} type="button" disabled={disabled} onClick={() => onChange(model.id)}
+              className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${active ? "hudby-text-bright" : "hudby-muted"}`}
+              style={active ? { background: "rgba(var(--hudby-accent-rgb),0.15)" } : undefined}>
+              {model.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  const visible = options.filter((model) => {
+    const query = search.trim().toLowerCase();
+    return !query || [model.name, model.id, model.provider, model.description]
+      .some((value) => String(value || "").toLowerCase().includes(query));
+  });
+
   return (
-    <div className="hudby-border inline-flex shrink-0 rounded-lg border p-0.5">
-      {MODELS.map((m) => {
-        const active = value === m.id;
-        return (
-          <button
-            key={m.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange(m.id)}
-            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${active ? "hudby-text-bright" : "hudby-muted"}`}
-            style={active ? { background: "rgba(var(--hudby-accent-rgb),0.15)" } : undefined}
-          >
-            {m.label}
-          </button>
-        );
-      })}
+    <div className="relative shrink-0">
+      <button type="button" disabled={disabled} onClick={() => setOpen((current) => !current)}
+        className="hudby-border hudby-surface-2 flex max-w-[190px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-50">
+        {selected?.featured ? <Zap size={12} className="shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+          : <img src={logoFor(selected?.provider)} alt="" className="h-3.5 w-3.5 shrink-0 rounded-sm" loading="lazy" />}
+        <span className="truncate hudby-text-bright">{selected?.name || selected?.label || value}</span>
+        <ChevronDown size={12} className="shrink-0 hudby-muted" />
+      </button>
+      {open && <>
+        <button type="button" aria-label="Close model picker" onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default" />
+        <div className="hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(65vh,440px)] w-[min(340px,calc(100vw-32px))] flex-col rounded-xl border p-1.5 shadow-2xl hudby-border hudby-surface">
+          <div className="relative mb-1.5">
+            <Search size={13} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search models or providers…"
+              className="hudby-text-bright hudby-surface-2 hudby-border w-full rounded-lg border py-2 pl-8 pr-3 text-[11.5px] outline-none" />
+          </div>
+          <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">
+            {visible.map((model) => (
+              <button key={model.id} type="button" onClick={() => { onChange(model.id); setOpen(false); setSearch(""); }}
+                className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.18)]">
+                {model.featured ? <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md" style={{ background: "rgba(var(--hudby-accent-rgb),0.14)" }}><Zap size={12} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /></span>
+                  : <img src={logoFor(model.provider)} alt="" className="mt-0.5 h-5 w-5 shrink-0 rounded-md" loading="lazy" />}
+                <span className="min-w-0 flex-1">
+                  <span className="hudby-text-bright block truncate text-[12px] font-medium">{model.name || model.id}</span>
+                  <span className="hudby-muted block truncate text-[10px]">{model.featured ? "Recommended · Auto Router" : `${model.provider || "OpenRouter"} · ${(model.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</span>
+                </span>
+                {value === model.id && <Check size={14} className="mt-1 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
+              </button>
+            ))}
+            {!visible.length && <p className="hudby-muted px-3 py-5 text-center text-[11px]">No matching models.</p>}
+          </div>
+        </div>
+      </>}
     </div>
   );
 }

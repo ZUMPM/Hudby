@@ -22,7 +22,9 @@ export function estimateMaxCostCents(model: string, inputChars: number, maxOutpu
   const rates = getRates(model); // peak rates (worst case)
   const estimatedInputTokens = Math.ceil(inputChars / 4);
   const maxProviderCostUsd = (estimatedInputTokens * rates.cache_miss + maxOutputTokens * rates.output) / 1_000_000;
-  return Math.max(1, Math.ceil(maxProviderCostUsd * MULTIPLIER * CENTS_PER_CREDIT));
+  const deepSeekEstimate = Math.max(1, Math.ceil(maxProviderCostUsd * MULTIPLIER * CENTS_PER_CREDIT));
+  // A modest preflight reserve for OpenRouter model IDs; reconcile against exact provider cost.
+  return model.startsWith('deepseek-') ? deepSeekEstimate : Math.max(deepSeekEstimate, 500);
 }
 
 // Atomically reserve credits before an AI call. Returns true if the reservation succeeded.
@@ -73,6 +75,8 @@ export async function chargeUsage(
   const multiplier = await getMultiplier(base44);
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
   const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const provider = usage.provider || 'deepseek';
+  const actualModel = usage.actual_model || model;
 
   // Reconcile the pre-call reservation: the wallet was already debited by reservedCents.
   // Net effect on balance: -reservedCents + (reservedCents - customerChargeCents) = -customerChargeCents.
@@ -92,11 +96,12 @@ export async function chargeUsage(
     amount: -customerChargeCents,
     type: 'usage_deduction',
     status: 'completed',
-    description: opts.description || `DeepSeek ${model} — ${usage.completion_tokens} out tokens`,
-    provider: 'deepseek',
+    description: opts.description || `${provider} ${actualModel} — ${usage.completion_tokens} out tokens`,
+    provider,
     balance_after: newBalance,
     metadata: {
       model,
+      actual_model: actualModel,
       cache_miss_tokens: usage.cache_miss_tokens,
       cache_hit_tokens: usage.cache_hit_tokens,
       completion_tokens: usage.completion_tokens,
@@ -107,7 +112,7 @@ export async function chargeUsage(
     user_id: userId,
     source,
     model,
-    provider: 'deepseek',
+    provider,
     input_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens,
     output_tokens: usage.completion_tokens,
     total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,

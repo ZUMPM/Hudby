@@ -1,7 +1,8 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { deepseekRequest, getAIProviderSettings } from './deepseekRequest.ts';
 import { secrets } from 'base44:runtime';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage,
+  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, getMultiplier,
 } from './billing.ts';
 import { getWallet, chargeUsage, reserveCredits, refundReservation, estimateMaxCostCents } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
@@ -111,7 +112,73 @@ async function updateKeyUsage(base44: any, keyRecord: any, chargeCents: number):
 
 export const API_MODELS = PUBLIC_MODELS;
 
-export async function handleModels(_req: Request): Promise<Response> {
+let openRouterApiModelsCache: { data: any[]; at: number } | null = null;
+
+async function getOpenRouterApiModels(): Promise<any[]> {
+  const cached = openRouterApiModelsCache;
+  if (cached && Date.now() - cached.at < 15 * 60 * 1000) return cached.data;
+  const key = secrets.get('OPENROUTER_API_KEY');
+  if (!key) throw new Error('OpenRouter API key is not configured.');
+  const response = await fetch('https://openrouter.ai/api/v1/models', {
+    headers: { Authorization: `Bearer ${key}`, 'HTTP-Referer': 'https://hudby.io', 'X-Title': 'Hudby' },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    if (cached?.data?.length) return cached.data;
+    throw new Error('OpenRouter model catalogue is temporarily unavailable.');
+  }
+  const payload = await response.json();
+  const models = Array.isArray(payload?.data) ? payload.data.filter((model: any) => {
+    const outputs = model?.architecture?.output_modalities;
+    return !Array.isArray(outputs) || outputs.includes('text');
+  }).map((model: any) => ({
+    id: String(model.id || ''), object: 'model', created: 0,
+    owned_by: String(model.id || '').split('/')[0] || 'openrouter',
+    name: String(model.name || model.id || ''),
+    description: String(model.description || '').slice(0, 300),
+    context_length: Number(model.context_length || 0),
+    pricing: model.pricing || {},
+    supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
+  })).filter((model: any) => model.id) : [];
+  const data = [
+    { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router' },
+    ...models.filter((model: any) => model.id !== 'openrouter/auto'),
+  ];
+  openRouterApiModelsCache = { data, at: Date.now() };
+  return data;
+}
+
+async function estimateOpenRouterReserveCents(modelId: string, inputChars: number, maxOutputTokens: number, base44: any): Promise<number> {
+  // Auto Router has no single fixed price; use a conservative fallback reserve.
+  if (modelId === 'openrouter/auto') return 100;
+  try {
+    const models = await getOpenRouterApiModels();
+    const model = models.find((item: any) => item.id === modelId);
+    const promptRate = Number(model?.pricing?.prompt);
+    const completionRate = Number(model?.pricing?.completion);
+    if (Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0) {
+      const estimatedInputTokens = Math.ceil((inputChars / 4) * 1.25);
+      const providerCostUsd = estimatedInputTokens * promptRate + maxOutputTokens * completionRate;
+      const multiplier = await getMultiplier(base44);
+      return Math.max(1, Math.ceil(providerCostUsd * multiplier * 100 * 1.25));
+    }
+  } catch (error: any) {
+    console.warn('[apiChat] OpenRouter reserve estimate fallback:', error?.message || error);
+  }
+  return 100;
+}
+
+export async function handleModels(req: Request): Promise<Response> {
+  try {
+    const base44 = createClientFromRequest(req);
+    const settings = await getAIProviderSettings(base44);
+    if (settings.provider === 'openrouter') {
+      return Response.json({ object: 'list', data: await getOpenRouterApiModels() });
+    }
+  } catch (error: any) {
+    console.warn('[apiChat] Could not load provider model catalogue:', error?.message || error);
+    return Response.json({ error: 'Could not load the active AI provider model catalogue.' }, { status: 503 });
+  }
   return Response.json({ object: 'list', data: API_MODELS });
 }
 
@@ -176,7 +243,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     }
 
     const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
-    const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
+    const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const publicModel = toPublicModel(modelKey);
     const botId = keyRecord.bot_id || null;
@@ -193,7 +260,12 @@ export async function handleMessages(req: Request): Promise<Response> {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
     const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
-    reservedCents = estimateMaxCostCents(modelKey, inputChars);
+    const aiSettings = await getAIProviderSettings(base44);
+    const reserveModel = aiSettings.provider === 'openrouter' && modelKey.startsWith('deepseek-')
+      ? aiSettings.openrouterDefaultModel : modelKey;
+    reservedCents = aiSettings.provider === 'openrouter'
+      ? await estimateOpenRouterReserveCents(reserveModel, inputChars, 8192, base44)
+      : estimateMaxCostCents(reserveModel, inputChars);
     const reserved = await reserveCredits(base44, userId, reservedCents);
     if (!reserved) {
       reservedCents = 0;
@@ -230,32 +302,18 @@ export async function handleMessages(req: Request): Promise<Response> {
     messages = withSystem(messages, HUDBY_IDENTITY);
 
     // ── Call DeepSeek ──
-    const dsApiKey = secrets.get('DEEPSEEK_API_KEY');
-    if (!dsApiKey) return Response.json({ type: 'error', error: { type: 'api_error', message: 'AI service not configured' } }, { status: 503 });
-
     const startTime = Date.now();
-    const dsRes = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${dsApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: apiModel,
-        messages,
-        max_tokens: 8192,
-        stream: false,
-        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
-
-    if (!dsRes.ok) {
+    const dsResult = await deepseekRequest({
+      model: apiModel, messages, max_tokens: 8192, stream: false,
+      ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+    }, { budgetMs: 120000, base44, userId });
+    if (!dsResult.ok) {
       await refundReservation(base44, userId, reservedCents);
       reservedCents = 0;
-      const errText = await dsRes.text().catch(() => '');
-      console.error('[apiChat] DeepSeek upstream error:', dsRes.status, errText.slice(0, 500));
+      console.error('[apiChat] AI provider error:', dsResult.status, String(dsResult.error || '').slice(0, 500));
       return Response.json({ type: 'error', error: { type: 'api_error', message: 'The AI service returned an error. Please try again.' } }, { status: 502 });
     }
-
-    const dsData = await dsRes.json();
+    const dsData = dsResult.data;
     const choice = dsData.choices?.[0];
     const reply = choice?.message?.content || '';
     const usage = extractUsage(dsData.usage);
@@ -341,7 +399,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
 
     // Key's model takes precedence; body.model is a fallback.
     const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
-    const apiModel = MODEL_API_MAP[modelKey] || MODEL_API_MAP[DEFAULT_MODEL];
+    const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const publicModel = toPublicModel(modelKey);
     const botId = keyRecord.bot_id || null;
@@ -358,7 +416,12 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
     const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
-    reservedCents = estimateMaxCostCents(modelKey, inputChars);
+    const aiSettings = await getAIProviderSettings(base44);
+    const reserveModel = aiSettings.provider === 'openrouter' && modelKey.startsWith('deepseek-')
+      ? aiSettings.openrouterDefaultModel : modelKey;
+    reservedCents = aiSettings.provider === 'openrouter'
+      ? await estimateOpenRouterReserveCents(reserveModel, inputChars, 8192, base44)
+      : estimateMaxCostCents(reserveModel, inputChars);
     const reserved = await reserveCredits(base44, userId, reservedCents);
     if (!reserved) {
       reservedCents = 0;
@@ -395,32 +458,18 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     messages = withSystem(messages, HUDBY_IDENTITY);
 
     // ── Call DeepSeek ──
-    const dsApiKey = secrets.get('DEEPSEEK_API_KEY');
-    if (!dsApiKey) return Response.json({ error: 'AI service not configured' }, { status: 503 });
-
     const startTime = Date.now();
-    const dsRes = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${dsApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: apiModel,
-        messages,
-        max_tokens: 8192,
-        stream: false,
-        ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
-
-    if (!dsRes.ok) {
+    const dsResult = await deepseekRequest({
+      model: apiModel, messages, max_tokens: 8192, stream: false,
+      ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
+    }, { budgetMs: 120000, base44, userId });
+    if (!dsResult.ok) {
       await refundReservation(base44, userId, reservedCents);
       reservedCents = 0;
-      const errText = await dsRes.text().catch(() => '');
-      console.error('[apiChat] DeepSeek upstream error:', dsRes.status, errText.slice(0, 500));
+      console.error('[apiChat] AI provider error:', dsResult.status, String(dsResult.error || '').slice(0, 500));
       return Response.json({ error: 'The AI service returned an error. Please try again.' }, { status: 502 });
     }
-
-    const dsData = await dsRes.json();
+    const dsData = dsResult.data;
     const choice = dsData.choices?.[0];
     const reply = choice?.message?.content || '';
     const usage = extractUsage(dsData.usage);

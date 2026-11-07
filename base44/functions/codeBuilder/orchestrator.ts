@@ -5,7 +5,7 @@ import { taskPlanPrompt, implementFilePrompt, implementAllPrompt } from './promp
 import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
-import type { TokenUsage } from '../../shared/billing.ts';
+import { addUsage, type TokenUsage } from '../../shared/billing.ts';
 import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports } from './generatedFileValidation.ts';
 import {
   buildProjectIntegrationContext,
@@ -109,11 +109,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     if (opts.ghToken && project.repo_full_name) {
       const indexed = await refreshProjectIntelligence(base44, project, userId, opts.ghToken, project.branch || 'main', tree, opts.model);
       planningProject = { ...project, architecture: indexed.architecture, last_inspected_commit: indexed.headSha };
-      if (indexed.usage) usage = {
-        cache_miss_tokens: usage.cache_miss_tokens + indexed.usage.cache_miss_tokens,
-        cache_hit_tokens: usage.cache_hit_tokens + indexed.usage.cache_hit_tokens,
-        completion_tokens: usage.completion_tokens + indexed.usage.completion_tokens,
-      };
+      if (indexed.usage) usage = addUsage(usage, indexed.usage);
     }
     const history = (project.messages || [])
       .filter((m: any) => m.role === 'user' || m.role === 'assistant')
@@ -127,19 +123,11 @@ export async function planTask(base44: any, project: any, userId: string, messag
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join('\n\n');
       const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [] });
       plan = parseJsonContent(r.content);
-      usage = {
-        cache_miss_tokens: usage.cache_miss_tokens + r.usage.cache_miss_tokens,
-        cache_hit_tokens: usage.cache_hit_tokens + r.usage.cache_hit_tokens,
-        completion_tokens: usage.completion_tokens + r.usage.completion_tokens,
-      };
+      usage = addUsage(usage, r.usage);
     } else {
       const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { json: true, model: opts.model, base44, userId });
       plan = r.result;
-      usage = {
-        cache_miss_tokens: usage.cache_miss_tokens + r.usage.cache_miss_tokens,
-        cache_hit_tokens: usage.cache_hit_tokens + r.usage.cache_hit_tokens,
-        completion_tokens: usage.completion_tokens + r.usage.completion_tokens,
-      };
+      usage = addUsage(usage, r.usage);
     }
     plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
   }
@@ -414,11 +402,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
           content = retryContent;
           validation = retryValidation;
           corrected = true;
-          fileUsage = {
-            cache_miss_tokens: (fileUsage?.cache_miss_tokens || 0) + (retry.usage?.cache_miss_tokens || 0),
-            cache_hit_tokens: (fileUsage?.cache_hit_tokens || 0) + (retry.usage?.cache_hit_tokens || 0),
-            completion_tokens: (fileUsage?.completion_tokens || 0) + (retry.usage?.completion_tokens || 0),
-          };
+          fileUsage = addUsage(
+            fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 },
+            retry.usage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 },
+          );
         } else {
           validation = retryValidation;
         }
@@ -440,11 +427,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     generatedByPath.set(target.path, { path: target.path, content });
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     generatedNow.push(target.path);
-    usage = {
-      cache_miss_tokens: usage.cache_miss_tokens + (fileUsage?.cache_miss_tokens || 0),
-      cache_hit_tokens: usage.cache_hit_tokens + (fileUsage?.cache_hit_tokens || 0),
-      completion_tokens: usage.completion_tokens + (fileUsage?.completion_tokens || 0),
-    };
+    usage = addUsage(usage, fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 });
     const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
     changesByPath.set(target.path, { ...(changesByPath.get(target.path) || {}), path: target.path, action: target.action, status: 'generated', summary: target.summary || '' });
     await base44.asServiceRole.entities.CodeTask.update(task.id, {

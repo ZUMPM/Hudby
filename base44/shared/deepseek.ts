@@ -1,5 +1,5 @@
 // Direct DeepSeek API caller for the Code builder — uses our own DEEPSEEK_API_KEY, no Base44 credits.
-import { extractUsage, type TokenUsage } from './billing.ts';
+import { addUsage, extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
 import { toInternalModel } from './modelMapping.ts';
@@ -14,9 +14,9 @@ export async function callDeepSeek(
   opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
-  const model = CODE_MODELS.includes(internalModel) ? internalModel : 'deepseek-flash';
+  const model = CODE_MODELS.includes(internalModel) ? internalModel : (internalModel.startsWith('deepseek-') ? 'deepseek-flash' : internalModel);
   const messages: any[] = [{ role: 'system', content: HUDBY_IDENTITY }, { role: 'user', content: prompt }];
-  const total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = '';
   let choice: any = null;
@@ -41,9 +41,7 @@ export async function callDeepSeek(
     choice = data.choices?.[0];
     const part = String(choice?.message?.content || '');
     const usage = extractUsage(data.usage);
-    total.cache_miss_tokens += usage.cache_miss_tokens;
-    total.cache_hit_tokens += usage.cache_hit_tokens;
-    total.completion_tokens += usage.completion_tokens;
+    total = addUsage(total, usage);
 
     if (choice?.finish_reason === 'length') {
       if (!opts.continueOnLength) {

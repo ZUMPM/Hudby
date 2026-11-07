@@ -5462,21 +5462,31 @@ function extractUsage(usage) {
   const miss = Number(usage?.prompt_cache_miss_tokens ?? 0);
   const hit = Number(usage?.prompt_cache_hit_tokens ?? 0);
   const completion = Number(usage?.completion_tokens ?? 0);
-  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion };
+  const providerCost = Number(usage?.provider_cost_usd ?? usage?.cost ?? usage?.total_cost);
+  const metadata = {
+    ...Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {},
+    ...typeof usage?.provider === "string" ? { provider: usage.provider } : {},
+    ...typeof usage?.actual_model === "string" ? { actual_model: usage.actual_model } : {}
+  };
+  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
   const prompt = Number(usage?.prompt_tokens ?? 0);
-  return { cache_miss_tokens: prompt, cache_hit_tokens: 0, completion_tokens: completion };
+  return { cache_miss_tokens: prompt, cache_hit_tokens: 0, completion_tokens: completion, ...metadata };
 }
 function addUsage(a, b) {
   return {
     cache_miss_tokens: a.cache_miss_tokens + b.cache_miss_tokens,
     cache_hit_tokens: a.cache_hit_tokens + b.cache_hit_tokens,
-    completion_tokens: a.completion_tokens + b.completion_tokens
+    completion_tokens: a.completion_tokens + b.completion_tokens,
+    ...Number.isFinite(a.provider_cost_usd) || Number.isFinite(b.provider_cost_usd) ? { provider_cost_usd: (a.provider_cost_usd || 0) + (b.provider_cost_usd || 0) } : {},
+    ...b.provider || a.provider ? { provider: b.provider || a.provider } : {},
+    ...b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {}
   };
 }
 function hasTokens(u) {
   return u.cache_miss_tokens > 0 || u.cache_hit_tokens > 0 || u.completion_tokens > 0;
 }
 function calcProviderCostUsd(model, usage, date = /* @__PURE__ */ new Date()) {
+  if (Number.isFinite(usage.provider_cost_usd) && usage.provider_cost_usd >= 0) return usage.provider_cost_usd;
   const r = getRates(model, date);
   return (usage.cache_miss_tokens * r.cache_miss + usage.cache_hit_tokens * r.cache_hit + usage.completion_tokens * r.output) / 1e6;
 }
@@ -5611,6 +5621,28 @@ var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
 var toText = (v) => typeof v === "string" ? v : v == null ? "" : JSON.stringify(v);
 var safeName = (n) => String(n || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "tool";
 var safeUserId = (u) => String(u || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "u";
+var providerSettingsCache = null;
+async function getAIProviderSettings(base44) {
+  if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15e3) return providerSettingsCache.value;
+  let value = { provider: "deepseek", openrouterDefaultModel: "openrouter/auto" };
+  if (base44) {
+    try {
+      const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+      const settings = page.items?.[0] || {};
+      value = {
+        provider: settings.ai_provider === "openrouter" ? "openrouter" : "deepseek",
+        openrouterDefaultModel: typeof settings.openrouter_default_model === "string" && settings.openrouter_default_model.trim() ? settings.openrouter_default_model.trim() : "openrouter/auto"
+      };
+    } catch (error) {
+      console.warn("[aiProvider] settings read failed; retaining DeepSeek:", error?.message || error);
+    }
+  }
+  providerSettingsCache = { value, at: Date.now() };
+  return value;
+}
+function isLegacyDeepSeekModel(model) {
+  return ["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"].includes(model);
+}
 function normalizeMessages(messages) {
   const src = Array.isArray(messages) ? messages : [];
   const out = [];
@@ -5656,8 +5688,13 @@ async function deepseekRequest(payload, opts = {}) {
   const base44 = typeof opts === "number" ? void 0 : opts.base44;
   const userId = typeof opts === "number" ? void 0 : opts.userId;
   const run = async () => {
-    const apiKey = secrets.get("DEEPSEEK_API_KEY");
-    if (!apiKey) return { ok: false, status: 0, error: "AI service key not configured" };
+    const providerSettings = await getAIProviderSettings(base44);
+    const useOpenRouter = providerSettings.provider === "openrouter";
+    const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
+    if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
+    const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
+    const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
+    const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API;
     const deadline = Date.now() + budgetMs;
     let last = { ok: false, status: 0, error: "No response" };
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -5665,16 +5702,38 @@ async function deepseekRequest(payload, opts = {}) {
       const remaining = deadline - Date.now();
       if (remaining < 5e3) break;
       try {
-        const body = { ...payload, ...userId ? { user_id: safeUserId(userId) } : {} };
-        const res = await fetch(DEEPSEEK_API, {
+        const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
+        if (useOpenRouter) {
+          delete body.thinking;
+          delete body.user_id;
+          body.usage = { include: true };
+        }
+        const res = await fetch(endpoint, {
           method: "POST",
-          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            ...useOpenRouter ? { "HTTP-Referer": "https://hudby.io", "X-Title": "Hudby" } : {}
+          },
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(remaining)
         });
         if (res.ok) {
           const data = await res.json().catch(() => null);
-          if (data?.choices?.length) return { ok: true, data };
+          if (data?.choices?.length) {
+            if (data.usage && typeof data.usage === "object") {
+              data.usage.provider = useOpenRouter ? "openrouter" : "deepseek";
+              data.usage.actual_model = String(data.model || resolvedModel);
+              const providerCost = Number(data.usage.cost ?? data.usage.total_cost);
+              if (Number.isFinite(providerCost) && providerCost >= 0) data.usage.provider_cost_usd = providerCost;
+              if (useOpenRouter && (!Number.isFinite(providerCost) || providerCost < 0)) {
+                return { ok: false, status: 502, error: "OpenRouter did not return billable usage cost metadata; request was not charged." };
+              }
+            } else if (useOpenRouter) {
+              return { ok: false, status: 502, error: "OpenRouter did not return billable usage metadata; request was not charged." };
+            }
+            return { ok: true, data };
+          }
           last = { ok: false, status: 502, error: "Empty response from AI service" };
           continue;
         }
@@ -5742,16 +5801,18 @@ var PUBLIC_TO_INTERNAL = {
 };
 function toInternalModel(publicId) {
   if (!publicId) return "deepseek-flash";
-  return PUBLIC_TO_INTERNAL[publicId] || "deepseek-flash";
+  if (PUBLIC_TO_INTERNAL[publicId]) return PUBLIC_TO_INTERNAL[publicId];
+  if (/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(publicId)) return publicId;
+  return "deepseek-flash";
 }
 
 // base44/shared/deepseek.ts
 var CODE_MODELS = ["deepseek-flash", "deepseek-v4-pro"];
 async function callDeepSeek(prompt, opts = {}) {
   const internalModel = toInternalModel(opts.model);
-  const model = CODE_MODELS.includes(internalModel) ? internalModel : "deepseek-flash";
+  const model = CODE_MODELS.includes(internalModel) ? internalModel : internalModel.startsWith("deepseek-") ? "deepseek-flash" : internalModel;
   const messages = [{ role: "system", content: HUDBY_IDENTITY }, { role: "user", content: prompt }];
-  const total = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  let total = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
@@ -5774,9 +5835,7 @@ async function callDeepSeek(prompt, opts = {}) {
     choice = data.choices?.[0];
     const part = String(choice?.message?.content || "");
     const usage = extractUsage(data.usage);
-    total.cache_miss_tokens += usage.cache_miss_tokens;
-    total.cache_hit_tokens += usage.cache_hit_tokens;
-    total.completion_tokens += usage.completion_tokens;
+    total = addUsage(total, usage);
     if (choice?.finish_reason === "length") {
       if (!opts.continueOnLength) {
         throw new Error("The AI response was too long and got cut off. Try asking for a smaller piece.");
@@ -7446,11 +7505,7 @@ async function planTask(base44, project, userId, message, opts) {
     if (opts.ghToken && project.repo_full_name) {
       const indexed = await refreshProjectIntelligence(base44, project, userId, opts.ghToken, project.branch || "main", tree, opts.model);
       planningProject = { ...project, architecture: indexed.architecture, last_inspected_commit: indexed.headSha };
-      if (indexed.usage) usage = {
-        cache_miss_tokens: usage.cache_miss_tokens + indexed.usage.cache_miss_tokens,
-        cache_hit_tokens: usage.cache_hit_tokens + indexed.usage.cache_hit_tokens,
-        completion_tokens: usage.completion_tokens + indexed.usage.completion_tokens
-      };
+      if (indexed.usage) usage = addUsage(usage, indexed.usage);
     }
     const history = (project.messages || []).filter((m) => m.role === "user" || m.role === "assistant").slice(-16).map((m) => `${m.role}: ${String(m.text || "").slice(0, 1200)}`).join("\n");
     if (opts.activeConnectors?.length) {
@@ -7460,19 +7515,11 @@ async function planTask(base44, project, userId, message, opts) {
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join("\n\n");
       const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [] });
       plan = parseJsonContent(r.content);
-      usage = {
-        cache_miss_tokens: usage.cache_miss_tokens + r.usage.cache_miss_tokens,
-        cache_hit_tokens: usage.cache_hit_tokens + r.usage.cache_hit_tokens,
-        completion_tokens: usage.completion_tokens + r.usage.completion_tokens
-      };
+      usage = addUsage(usage, r.usage);
     } else {
       const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix), { json: true, model: opts.model, base44, userId });
       plan = r.result;
-      usage = {
-        cache_miss_tokens: usage.cache_miss_tokens + r.usage.cache_miss_tokens,
-        cache_hit_tokens: usage.cache_hit_tokens + r.usage.cache_hit_tokens,
-        completion_tokens: usage.completion_tokens + r.usage.completion_tokens
-      };
+      usage = addUsage(usage, r.usage);
     }
     plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
   }
@@ -7724,11 +7771,10 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           content = retryContent;
           validation = retryValidation;
           corrected = true;
-          fileUsage = {
-            cache_miss_tokens: (fileUsage?.cache_miss_tokens || 0) + (retry.usage?.cache_miss_tokens || 0),
-            cache_hit_tokens: (fileUsage?.cache_hit_tokens || 0) + (retry.usage?.cache_hit_tokens || 0),
-            completion_tokens: (fileUsage?.completion_tokens || 0) + (retry.usage?.completion_tokens || 0)
-          };
+          fileUsage = addUsage(
+            fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 },
+            retry.usage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 }
+          );
         } else {
           validation = retryValidation;
         }
@@ -7749,11 +7795,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     generatedByPath.set(target.path, { path: target.path, content });
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     generatedNow.push(target.path);
-    usage = {
-      cache_miss_tokens: usage.cache_miss_tokens + (fileUsage?.cache_miss_tokens || 0),
-      cache_hit_tokens: usage.cache_hit_tokens + (fileUsage?.cache_hit_tokens || 0),
-      completion_tokens: usage.completion_tokens + (fileUsage?.completion_tokens || 0)
-    };
+    usage = addUsage(usage, fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 });
     const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
     changesByPath2.set(target.path, { ...changesByPath2.get(target.path) || {}, path: target.path, action: target.action, status: "generated", summary: target.summary || "" });
     await base44.asServiceRole.entities.CodeTask.update(task.id, {
@@ -7968,6 +8010,8 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
   const multiplier = await getMultiplier(base44);
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
   const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const provider = usage.provider || "deepseek";
+  const actualModel = usage.actual_model || model;
   await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId },
     { $inc: { balance: reservedCents - customerChargeCents, total_spent: customerChargeCents } }
@@ -7978,11 +8022,12 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
     amount: -customerChargeCents,
     type: "usage_deduction",
     status: "completed",
-    description: opts.description || `DeepSeek ${model} \u2014 ${usage.completion_tokens} out tokens`,
-    provider: "deepseek",
+    description: opts.description || `${provider} ${actualModel} \u2014 ${usage.completion_tokens} out tokens`,
+    provider,
     balance_after: newBalance,
     metadata: {
       model,
+      actual_model: actualModel,
       cache_miss_tokens: usage.cache_miss_tokens,
       cache_hit_tokens: usage.cache_hit_tokens,
       completion_tokens: usage.completion_tokens
@@ -7992,7 +8037,7 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
     user_id: userId,
     source,
     model,
-    provider: "deepseek",
+    provider,
     input_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens,
     output_tokens: usage.completion_tokens,
     total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,

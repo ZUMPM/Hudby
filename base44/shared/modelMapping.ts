@@ -36,12 +36,14 @@ const INTERNAL_TO_PUBLIC: Record<string, string> = {
 // internal provider model ID used for pricing and the actual API call.
 export function toInternalModel(publicId: string | undefined | null): string {
   if (!publicId) return 'deepseek-flash';
-  return PUBLIC_TO_INTERNAL[publicId] || 'deepseek-flash';
+  if (PUBLIC_TO_INTERNAL[publicId]) return PUBLIC_TO_INTERNAL[publicId];
+  if (/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(publicId)) return publicId;
+  return 'deepseek-flash';
 }
 
 // Map an internal provider model ID back to the public Hudby ID for display
 // in API responses and UI. Unknown values fall back to the default.
 export function toPublicModel(internalId: string | undefined | null): string {
   if (!internalId) return DEFAULT_PUBLIC_MODEL;
-  return INTERNAL_TO_PUBLIC[internalId] || DEFAULT_PUBLIC_MODEL;
+  return INTERNAL_TO_PUBLIC[internalId] || (internalId.includes('/') ? internalId : DEFAULT_PUBLIC_MODEL);
 }

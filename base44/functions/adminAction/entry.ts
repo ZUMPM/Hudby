@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from 'base44:runtime';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
@@ -18,6 +19,7 @@ export default async function(req) {
     if (action === 'self_export_data') return await exportUserData(base44, user.id);
     if (action === 'self_check_subscriptions') return await checkSubscriptions(base44, user.id);
     if (action === 'self_delete_data') return await deleteUserData(base44, user.id);
+    if (action === 'get_ai_provider_config') return await getAIProviderConfig(base44);
 
     // ─── Admin-only actions ───
     if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
@@ -203,6 +205,8 @@ async function getSettings(base44) {
     payment_multiplier: settings?.payment_multiplier ?? 10,
     maintenance_mode: settings?.maintenance_mode ?? false,
     maintenance_message: settings?.maintenance_message || '',
+    ai_provider: settings?.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek',
+    openrouter_default_model: settings?.openrouter_default_model || 'openrouter/auto',
     settings_id: settings?.id,
   });
 }
@@ -223,6 +227,17 @@ async function updateSettings(base44, body) {
   if (typeof body.maintenance_message === 'string') {
     updates.maintenance_message = body.maintenance_message.slice(0, 500);
   }
+  if (body.ai_provider !== undefined) {
+    if (!['deepseek', 'openrouter'].includes(body.ai_provider))
+      return Response.json({ error: 'ai_provider must be deepseek or openrouter' }, { status: 400 });
+    updates.ai_provider = body.ai_provider;
+  }
+  if (typeof body.openrouter_default_model === 'string') {
+    const model = body.openrouter_default_model.trim();
+    if (!/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(model))
+      return Response.json({ error: 'Invalid OpenRouter model ID' }, { status: 400 });
+    updates.openrouter_default_model = model.slice(0, 160);
+  }
 
   if (existing) {
     await base44.asServiceRole.entities.PlatformSettings.update(existing.id, updates);
@@ -231,7 +246,61 @@ async function updateSettings(base44, body) {
       payment_multiplier: updates.payment_multiplier ?? 10,
       maintenance_mode: updates.maintenance_mode ?? false,
       maintenance_message: updates.maintenance_message || '',
+      ai_provider: updates.ai_provider || 'deepseek',
+      openrouter_default_model: updates.openrouter_default_model || 'openrouter/auto',
     });
   }
   return Response.json({ success: true, ...updates });
+}
+
+let openRouterCatalogCache: { models: any[]; at: number } | null = null;
+async function getAIProviderConfig(base44: any) {
+  const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+  const settings = page.items?.[0] || {};
+  const provider = settings.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek';
+  const defaultModel = settings.openrouter_default_model || 'openrouter/auto';
+  if (provider !== 'openrouter') {
+    return Response.json({ provider, default_model: 'hudby-flash', models: [
+      { id: 'hudby-flash', name: 'Flash', provider: 'DeepSeek' },
+      { id: 'hudby-pro', name: 'Pro', provider: 'DeepSeek' },
+    ] });
+  }
+  const auto = {
+    id: 'openrouter/auto', name: 'Hudby Auto',
+    description: 'Hudby selects a suitable model through OpenRouter Auto Router.',
+    context_length: 0, pricing: {}, architecture: {},
+    supported_parameters: ['tools', 'response_format'], provider: 'Hudby', featured: true,
+  };
+  const key = secrets.get('OPENROUTER_API_KEY');
+  if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: 'OpenRouter API key is not configured.' }, { status: 503 });
+  if (!openRouterCatalogCache || Date.now() - openRouterCatalogCache.at > 15 * 60 * 1000) {
+    const response = await fetch('https://openrouter.ai/api/v1/models', {
+      headers: { Authorization: `Bearer ${key}`, 'HTTP-Referer': 'https://hudby.io', 'X-Title': 'Hudby' },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => '')).slice(0, 300);
+      const cached = openRouterCatalogCache?.models || [];
+      return Response.json({
+        provider, default_model: defaultModel,
+        models: [auto, ...cached.filter((model) => model.id !== 'openrouter/auto')],
+        error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
+        detail,
+      });
+    }
+    const payload = await response.json();
+    const models = Array.isArray(payload?.data) ? payload.data.filter((model: any) => {
+      const outputs = model?.architecture?.output_modalities;
+      return !Array.isArray(outputs) || outputs.includes('text');
+    }).map((model: any) => ({
+      id: String(model.id || ''), name: String(model.name || model.id || ''),
+      description: String(model.description || '').slice(0, 500),
+      context_length: Number(model.context_length || 0), pricing: model.pricing || {},
+      architecture: model.architecture || {},
+      supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
+      provider: String(model.id || '').split('/')[0] || 'OpenRouter',
+    })).filter((model: any) => model.id) : [];
+    openRouterCatalogCache = { models, at: Date.now() };
+  }
+  return Response.json({ provider, default_model: defaultModel, models: [auto, ...openRouterCatalogCache.models.filter((model) => model.id !== 'openrouter/auto')] });
 }
