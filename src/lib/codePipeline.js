@@ -241,6 +241,7 @@ ${latestLogs || "No provider logs were available."}`;
         message: repairMessage,
         active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors),
         bot_id: botId,
+        model,
         repair_attempts: repairAttempt,
       }, onPermissionRequest));
       if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not create a safe follow-up repair.");
@@ -272,6 +273,7 @@ ${latestLogs || "No provider logs were available."}`;
       use_plan: useSavedInitialPlan,
       active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors),
       bot_id: botId,
+      model,
     }, onPermissionRequest));
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");

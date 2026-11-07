@@ -276,7 +276,7 @@ export default function ChatComposer({
               }}
             >
               {model.featured ? <Zap size={12} style={{ color: C.sparkle }} /> : model.logo_url || (model.provider && !model.icon) ? (
-                <img src={model.logo_url || providerLogo(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={providerLogo(model.provider)} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain" />
+                <img src={model.logo_url || providerLogo(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={providerLogo(model.provider)} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain" style={theme === "dark" ? { filter: "brightness(0) invert(1)" } : undefined} />
               ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
               {model.name}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
@@ -313,7 +313,7 @@ export default function ChatComposer({
                           <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                             className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
                             {m.featured ? <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-md" style={{ background: "rgba(139,92,246,.16)" }}><Zap size={13} style={{ color: C.sparkle }} /></span>
-                              : m.provider && !m.icon ? <img src={m.logo_url || providerLogo(m.provider)} data-fallback={m.logo_fallback_url || ""} data-domain-fallback={providerLogo(m.provider)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />
+                              : m.provider && !m.icon ? <img src={m.logo_url || providerLogo(m.provider)} data-fallback={m.logo_fallback_url || ""} data-domain-fallback={providerLogo(m.provider)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={theme === "dark" ? { filter: "brightness(0) invert(1)" } : undefined} loading="lazy" />
                               : <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />}
                             <div className="min-w-0 flex-1">
                               <div className="hudby-text-bright truncate text-[13px] font-medium">{m.name || m.label || m.id}</div>

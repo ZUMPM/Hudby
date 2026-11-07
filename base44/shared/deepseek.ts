@@ -11,7 +11,7 @@ export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 // Returns parsed JSON when `json` is set, otherwise the raw text.
 export async function callDeepSeek(
   prompt: string,
-  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number } = {},
+  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number; sessionId?: string; source?: string } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
   const model = CODE_MODELS.includes(internalModel) ? internalModel : (internalModel.startsWith('deepseek-') ? 'deepseek-flash' : internalModel);
@@ -34,15 +34,16 @@ export async function callDeepSeek(
       max_tokens: opts.maxTokens || 16384,
       thinking: { type: 'disabled' },
       ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+      ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}),
     };
-    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
+    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code' });
     // Many OpenRouter models support normal text generation but not the optional
     // OpenAI JSON response_format parameter. Keep the JSON-only prompt and retry
     // without that optional parameter instead of rejecting an otherwise capable model.
     if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
       const compatiblePayload = { ...requestPayload };
       delete compatiblePayload.response_format;
-      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
+      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code' });
     }
     if (!r.ok) {
       const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 180);

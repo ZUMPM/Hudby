@@ -53,7 +53,7 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { json: true, model, maxTokens: 6000, base44, userId });
+    const result = await callDeepSeek(prompt, { json: true, model, maxTokens: 6000, base44, userId, sessionId: project.id, source: 'code' });
     const architecture = result.result;
     await base44.entities.CodeProject.update(project.id, {
       architecture, file_index: tree.slice(0, 1500), last_inspected_commit: headSha,
@@ -121,11 +121,11 @@ export async function planTask(base44: any, project: any, userId: string, messag
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join('\n\n');
-      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [] });
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: opts.requestId || project.id, source: 'code' });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { json: true, model: opts.model, base44, userId });
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { json: true, model: opts.model, base44, userId, sessionId: opts.requestId || project.id, source: 'code' });
       plan = r.result;
       usage = addUsage(usage, r.usage);
     }
@@ -201,13 +201,13 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code' });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id },
+      { model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: 'code' },
     );
     raw = res.result;
     usage = res.usage;
@@ -355,10 +355,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [] },
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code' },
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: 'code' });
     };
     let raw: any;
     let fileUsage: TokenUsage;

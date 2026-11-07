@@ -63,6 +63,7 @@ export async function chargeUsage(
   source: string,
   opts: { description?: string; latencyMs?: number; date?: Date; reservedCents?: number } = {},
 ) {
+  if (usage.billing_settled) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
   const reservedCents = opts.reservedCents || 0;
 
   // Nothing to bill (e.g. a reused plan with no AI call) — refund the full reservation.
@@ -105,6 +106,7 @@ export async function chargeUsage(
       cache_miss_tokens: usage.cache_miss_tokens,
       cache_hit_tokens: usage.cache_hit_tokens,
       completion_tokens: usage.completion_tokens,
+      provider_cost_estimated: usage.provider_cost_estimated === true,
     },
   });
 

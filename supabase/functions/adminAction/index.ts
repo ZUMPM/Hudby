@@ -304,10 +304,21 @@ async function getAIProviderConfig(base44) {
     provider: "Hudby",
     featured: true
   };
+  const autoCode = {
+    id: "openrouter/auto-code",
+    name: "Hudby Code",
+    description: "OpenRouter Auto Code router, tuned for multi-file coding and agent workflows.",
+    context_length: 0,
+    pricing: {},
+    architecture: {},
+    supported_parameters: ["tools", "response_format"],
+    provider: "Hudby",
+    featured: true
+  };
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
   if (!openRouterCatalogCache || Date.now() - openRouterCatalogCache.at > 15 * 60 * 1e3) {
-    const response = await fetch("https://openrouter.ai/api/v1/models", {
+    const response = await fetch("https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text", {
       headers: { Authorization: `Bearer ${key}`, "HTTP-Referer": "https://hudby.io", "X-Title": "Hudby" },
       signal: AbortSignal.timeout(2e4)
     });
@@ -317,7 +328,7 @@ async function getAIProviderConfig(base44) {
       return Response.json({
         provider,
         default_model: defaultModel,
-        models: [auto, ...cached.filter((model) => model.id !== "openrouter/auto")],
+        models: [auto, autoCode, ...cached.filter((model) => !["openrouter/auto", "openrouter/auto-code"].includes(model.id))],
         error: `OpenRouter catalogue refresh failed (${response.status}); using the last available list.`,
         detail
       });
@@ -332,12 +343,8 @@ async function getAIProviderConfig(base44) {
         "meta-llama": "meta",
         "mistralai": "mistral",
         "x-ai": "xai",
-        "moonshotai": "moonshot",
-        "bytedance-seed": "bytedance",
         "z-ai": "zhipuai",
-        "01-ai": "01ai",
-        "qwen": "alibaba",
-        "nousresearch": "nous"
+        "qwen": "alibaba"
       };
       const logoSlug = logoAliases[provider2.toLowerCase()] || provider2.toLowerCase();
       return {
@@ -355,7 +362,7 @@ async function getAIProviderConfig(base44) {
     }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
-  return Response.json({ provider, default_model: defaultModel, models: [auto, ...openRouterCatalogCache.models.filter((model) => model.id !== "openrouter/auto")] });
+  return Response.json({ provider, default_model: defaultModel, models: [auto, autoCode, ...openRouterCatalogCache.models.filter((model) => !["openrouter/auto", "openrouter/auto-code"].includes(model.id))] });
 }
 
 // scripts/scripts/adminAction-runtime.ts

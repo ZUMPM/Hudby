@@ -275,7 +275,7 @@ export default async function(req) {
           message,
           botSuffix ? '\n\n' + botSuffix : '',
         ].join('\n');
-        const result = await callDeepSeek(prompt, { model: modelKey, maxTokens: 6000, base44, userId: user.id });
+        const result = await callDeepSeek(prompt, { model: modelKey, maxTokens: 6000, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
         try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: 'App Builder plan chat — ' + message.slice(0, 60) }); }
         catch (e: any) { console.warn('[codeBuilder] plan chat charge failed:', e?.message || e); }
         return Response.json({ reply: String(result.result || '').trim() || 'I can help plan the next step. What would you like to clarify?' });
@@ -302,7 +302,7 @@ export default async function(req) {
         const suffix = botSuffix ? '\n\n' + botSuffix : '';
         const result = await callDeepSeek(
           planPrompt(body.prompt, connectorDocumentation) + suffix,
-          { json: true, model: modelKey, base44, userId: user.id },
+          { json: true, model: modelKey, base44, userId: user.id, sessionId: String(body.request_id || user.id), source: 'code' },
         );
         let plan = result.result;
         const usage = result.usage;
@@ -1054,11 +1054,11 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768 });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768, sessionId: project?.id || user.id, source: 'code' });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id });
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
           res = r.result;
           usage = r.usage;
         }

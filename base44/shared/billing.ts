@@ -105,6 +105,8 @@ export interface TokenUsage {
   provider_cost_usd?: number;
   provider?: string;
   actual_model?: string;
+  provider_cost_estimated?: boolean;
+  billing_settled?: boolean;
 }
 
 // Extract normalized usage from a raw DeepSeek usage object, falling back to
@@ -118,6 +120,8 @@ export function extractUsage(usage: any): TokenUsage {
     ...(Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {}),
     ...(typeof usage?.provider === 'string' ? { provider: usage.provider } : {}),
     ...(typeof usage?.actual_model === 'string' ? { actual_model: usage.actual_model } : {}),
+    ...(usage?.provider_cost_estimated === true ? { provider_cost_estimated: true } : {}),
+    ...(usage?.billing_settled === true ? { billing_settled: true } : {}),
   };
   if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
   const prompt = Number(usage?.prompt_tokens ?? 0);
@@ -133,6 +137,8 @@ export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
       ? { provider_cost_usd: (a.provider_cost_usd || 0) + (b.provider_cost_usd || 0) } : {}),
     ...(b.provider || a.provider ? { provider: b.provider || a.provider } : {}),
     ...(b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {}),
+    ...(a.provider_cost_estimated || b.provider_cost_estimated ? { provider_cost_estimated: true } : {}),
+    ...(a.billing_settled || b.billing_settled ? { billing_settled: true } : {}),
   };
 }
 
@@ -145,6 +151,7 @@ export function hasTokens(u: TokenUsage): boolean {
 // Actual DeepSeek API cost in USD for a request (full precision, no rounding).
 export function calcProviderCostUsd(model: string, usage: TokenUsage, date: Date = new Date()): number {
   if (Number.isFinite(usage.provider_cost_usd) && (usage.provider_cost_usd as number) >= 0) return usage.provider_cost_usd as number;
+  if (usage.provider === 'openrouter') throw new Error('OpenRouter usage is missing provider cost metadata; refusing to apply DeepSeek rates.');
   const r = getRates(model, date);
   return (
     usage.cache_miss_tokens * r.cache_miss +

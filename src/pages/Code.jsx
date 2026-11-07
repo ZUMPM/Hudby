@@ -115,7 +115,7 @@ export default function Code() {
         if (!active) return;
         const config = res.data || {};
         if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
-        if (config.provider === "openrouter") setModel((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
+        if (config.provider === "openrouter") setModel((current) => current === "hudby-flash" || current === "hudby-pro" ? ((config.default_model || "openrouter/auto") === "openrouter/auto" ? "openrouter/auto-code" : (config.default_model || "openrouter/auto")) : current);
         else setModel((current) => current.includes("/") ? "hudby-flash" : current);
       }).catch(() => {});
     return () => { active = false; };
@@ -662,7 +662,7 @@ export default function Code() {
         addMessage("progress", "Planning your application...", "plan");
         const supabaseConnection = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase");
         const initialConnectorIds = supabaseRequested && supabaseConnection ? [supabaseConnection.id] : [];
-        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, model, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
+        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, model, request_id: requestId, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");

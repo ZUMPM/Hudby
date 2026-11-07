@@ -87,28 +87,22 @@ export async function checkRpm(base44: any, userId: string): Promise<void> {
   }
 }
 
-// ── Per-user concurrency wrapper. ──
-// 2 DB calls in the common case: (1) acquire, (2) release.
-// Global model concurrency is NOT enforced — DeepSeek's own limits are far
-// higher than anything a single app would hit, and the DB calls to track it
-// were the cause of the "Rate limit exceeded" errors.
+// Per-user concurrency remains best-effort. OpenRouter additionally uses a shared
+// account-wide semaphore because every Hudby user spends from one provider key.
 export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>): Promise<any> {
-  // Best-effort concurrency tracking — NEVER blocks the request. The old version
-  // threw when the platform's entity API was rate-limited, which surfaced as
-  // "Rate limit exceeded" to the user. Now: if we can't acquire a slot (DB
-  // unavailable or slot full), the request proceeds without concurrency tracking.
-  // The per-user RPM cap (checkRpm) is the real abuse prevention.
-  const uc = `uc:${userId}`;
-  let acquired = false;
-  try { acquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency); } catch { /* best-effort */ }
-  try {
-    return await fn();
-  } finally {
-    if (acquired) {
-      await base44.asServiceRole.entities.RateLimitState.updateMany(
-        { scope: uc }, { $inc: { active: -1 } },
-      ).catch(() => {});
-    }
+  const uc = `uc:${userId}`, isOpenRouterModel = String(model || '').includes('/');
+  const globalScope = 'global:openrouter';
+  let providerAcquired = false;
+  if (isOpenRouterModel) {
+    providerAcquired = await tryAcquire(base44, globalScope, 4);
+    if (!providerAcquired) { const error: any = new Error('OpenRouter is handling its safe shared request limit. Please retry in a few seconds.'); error.status = 429; error.code = 'openrouter_busy'; throw error; }
+  }
+  let userAcquired = false;
+  try { userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency); } catch { /* best-effort */ }
+  try { return await fn(); }
+  finally {
+    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {});
+    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {});
   }
 }
 

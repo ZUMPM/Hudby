@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTheme } from "../hudby/ThemeProvider";
 import { Check, ChevronDown, Search, Zap } from "lucide-react";
 
 const MODELS = [
@@ -32,6 +33,7 @@ function handleLogoError(event) {
 
 // DeepSeek keeps the original compact Flash / Pro control. OpenRouter adds a searchable catalogue.
 export default function CodeModelPicker({ value, onChange, disabled, models }) {
+  const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const options = Array.isArray(models) && models.length ? models : MODELS;
@@ -66,7 +68,7 @@ export default function CodeModelPicker({ value, onChange, disabled, models }) {
       <button type="button" disabled={disabled} onClick={() => setOpen((current) => !current)}
         className="hudby-border hudby-surface-2 flex max-w-[190px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-50">
         {selected?.featured ? <Zap size={12} className="shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-          : <img src={selected?.logo_url || logoFor(selected?.provider)} data-fallback={selected?.logo_fallback_url || ""} data-domain-fallback={logoFor(selected?.provider)} onError={handleLogoError} alt="" className="h-3.5 w-3.5 shrink-0 rounded-sm object-contain" loading="lazy" />}
+          : <img src={selected?.logo_url || logoFor(selected?.provider)} data-fallback={selected?.logo_fallback_url || ""} data-domain-fallback={logoFor(selected?.provider)} onError={handleLogoError} alt="" className="h-3.5 w-3.5 shrink-0 rounded-sm object-contain" style={theme === "dark" ? { filter: "brightness(0) invert(1)" } : undefined} loading="lazy" />}
         <span className="truncate hudby-text-bright">{selected?.name || selected?.label || value}</span>
         <ChevronDown size={12} className="shrink-0 hudby-muted" />
       </button>
@@ -83,10 +85,10 @@ export default function CodeModelPicker({ value, onChange, disabled, models }) {
               <button key={model.id} type="button" onClick={() => { onChange(model.id); setOpen(false); setSearch(""); }}
                 className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.18)]">
                 {model.featured ? <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md" style={{ background: "rgba(var(--hudby-accent-rgb),0.14)" }}><Zap size={12} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /></span>
-                  : <img src={model.logo_url || logoFor(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={logoFor(model.provider)} onError={handleLogoError} alt="" className="mt-0.5 h-5 w-5 shrink-0 rounded-md object-contain" loading="lazy" />}
+                  : <img src={model.logo_url || logoFor(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={logoFor(model.provider)} onError={handleLogoError} alt="" className="mt-0.5 h-5 w-5 shrink-0 rounded-md object-contain" style={theme === "dark" ? { filter: "brightness(0) invert(1)" } : undefined} loading="lazy" />}
                 <span className="min-w-0 flex-1">
                   <span className="hudby-text-bright block truncate text-[12px] font-medium">{model.name || model.id}</span>
-                  <span className="hudby-muted block truncate text-[10px]">{model.featured ? "Recommended · Auto Router" : `${model.provider || "OpenRouter"} · ${(model.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</span>
+                  <span className="hudby-muted block truncate text-[10px]">{model.featured ? (model.id === "openrouter/auto-code" ? "Recommended · Coding router" : "Recommended · Auto Router") : `${model.provider || "OpenRouter"} · ${(model.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</span>
                 </span>
                 {value === model.id && <Check size={14} className="mt-1 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
               </button>
