@@ -392,12 +392,13 @@ export default function Billing() {
               </p>
             )}
 
-            {/* Compact, fixed-height Product Hunt review carousel */}
+            {/* Refined Product Hunt testimonial card */}
             <section
-              className="relative mt-3 h-[138px] overflow-hidden rounded-xl border px-3 py-2.5 sm:px-3.5"
+              className="relative mt-3 h-[154px] overflow-hidden rounded-2xl border px-3.5 py-3 sm:px-4"
               style={{
-                borderColor: "rgba(var(--hudby-border-rgb),0.9)",
-                background: "linear-gradient(110deg, rgba(var(--hudby-accent-rgb),.045), rgba(var(--hudby-surface-2-rgb),.76) 58%, rgba(var(--hudby-accent-rgb),.025))",
+                borderColor: "rgba(var(--hudby-border-rgb),.9)",
+                background: "linear-gradient(135deg, rgba(255,255,255,.055), rgba(var(--hudby-surface-2-rgb),.92) 48%, rgba(var(--hudby-accent-rgb),.075))",
+                boxShadow: "0 10px 28px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.055)",
               }}
               aria-label="Product Hunt customer reviews"
               onMouseEnter={() => setReviewPaused(true)}
@@ -407,40 +408,27 @@ export default function Billing() {
                 if (!event.currentTarget.contains(event.relatedTarget)) setReviewPaused(false);
               }}
             >
-              <div className="flex h-full min-w-0 flex-col">
-                <div className="flex h-6 shrink-0 items-center justify-between gap-2">
-                  <a href="https://www.producthunt.com/products/netjet-io-free-no-code-website-builder/reviews" target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-black text-white" style={{ background: "#DA552F" }}>P</span>
-                    <span className="hudby-text-bright truncate text-[11px] font-semibold">Product Hunt reviews</span>
-                    <ArrowUpRight size={10} className="hudby-muted shrink-0" />
-                  </a>
-                  <div className="flex shrink-0 items-center gap-1.5" aria-label="Rated 5 out of 5 from 46 reviews">
-                    <span className="flex items-center gap-[1px]" aria-hidden="true">
-                      {Array.from({ length: 5 }, (_, index) => (
-                        <Star key={index} size={10} fill="#F5A623" stroke="#F5A623" />
-                      ))}
-                    </span>
-                    <span className="hudby-text-bright hudby-mono text-[11px] font-semibold">5.0</span>
-                    <span className="hudby-muted text-[9px]">· 46</span>
-                  </div>
-                </div>
-
-                <div className="relative mt-1 min-h-0 flex-1 overflow-hidden">
+              <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full opacity-60" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),.14), transparent 70%)" }} />
+              <div className="relative flex h-full min-w-0 flex-col">
+                <div className="min-h-0 flex-1 overflow-hidden">
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={activeReview}
-                      initial={{ opacity: 0, y: 4 }}
+                      initial={{ opacity: 0, y: 5 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -3 }}
-                      transition={{ duration: 0.22, ease: "easeOut" }}
-                      className="absolute inset-0 flex min-w-0 flex-col overflow-hidden"
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.24, ease: "easeOut" }}
+                      className="absolute inset-x-0 top-0 flex min-w-0 flex-col"
                     >
-                      <p className="hudby-text line-clamp-2 overflow-hidden text-[11px] leading-[16px] sm:text-[11.5px]" title={PRODUCT_HUNT_REVIEWS[activeReview].text}>
+                      <p
+                        className="hudby-text line-clamp-3 overflow-hidden text-[12px] leading-[17px] sm:text-[12.5px] sm:leading-[18px]"
+                        title={PRODUCT_HUNT_REVIEWS[activeReview].text}
+                      >
                         “{PRODUCT_HUNT_REVIEWS[activeReview].text}”
                       </p>
-                      <div className="mt-auto flex min-w-0 items-center gap-2 pt-1.5">
-                        <div className="relative h-6 w-6 shrink-0 overflow-hidden rounded-full border" style={{ borderColor: "rgba(var(--hudby-border-rgb),.9)", background: "rgba(var(--hudby-accent-rgb),.12)" }}>
-                          <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>{PRODUCT_HUNT_REVIEWS[activeReview].initials}</span>
+                      <div className="mt-2.5 flex min-w-0 items-center gap-2.5">
+                        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border-2 shadow-sm" style={{ borderColor: "rgba(var(--hudby-accent-rgb),.28)", background: "rgba(var(--hudby-accent-rgb),.12)" }}>
+                          <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold" style={{ color: "rgb(var(--hudby-accent-rgb))" }}>{PRODUCT_HUNT_REVIEWS[activeReview].initials}</span>
                           <img
                             src={PRODUCT_HUNT_REVIEWS[activeReview].avatar}
                             alt=""
@@ -450,11 +438,18 @@ export default function Billing() {
                             onError={(event) => { event.currentTarget.style.display = "none"; }}
                           />
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="hudby-text-bright truncate text-[10px] font-semibold leading-3">{PRODUCT_HUNT_REVIEWS[activeReview].name}</div>
-                          <div className="hudby-muted truncate text-[9px] leading-3">{PRODUCT_HUNT_REVIEWS[activeReview].type} · Product Hunt</div>
+                        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="hudby-text-bright truncate text-[12px] font-semibold leading-4">{PRODUCT_HUNT_REVIEWS[activeReview].name}</span>
+                            <span className="inline-flex shrink-0 items-center gap-[2px]" aria-label="5 out of 5 stars">
+                              {Array.from({ length: 5 }, (_, index) => (
+                                <Star key={index} size={10} fill="#F5A623" stroke="#F5A623" />
+                              ))}
+                            </span>
+                          </div>
+                          <span className="hudby-muted truncate text-[9.5px] leading-3">{PRODUCT_HUNT_REVIEWS[activeReview].type} · Product Hunt</span>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1" aria-label={`Review ${activeReview + 1} of ${PRODUCT_HUNT_REVIEWS.length}`}>
+                        <div className="flex shrink-0 items-center gap-1.5 pl-1" aria-label={`Review ${activeReview + 1} of ${PRODUCT_HUNT_REVIEWS.length}`}>
                           {PRODUCT_HUNT_REVIEWS.map((review, index) => (
                             <button
                               key={review.name}
@@ -462,9 +457,9 @@ export default function Billing() {
                               onClick={() => setActiveReview(index)}
                               aria-label={`Show review by ${review.name}`}
                               aria-current={activeReview === index ? "true" : undefined}
-                              className="h-1 rounded-full transition-all duration-300"
+                              className="h-1.5 rounded-full transition-all duration-300"
                               style={{
-                                width: activeReview === index ? 12 : 4,
+                                width: activeReview === index ? 15 : 5,
                                 background: activeReview === index ? "rgb(var(--hudby-accent-rgb))" : "rgba(var(--hudby-muted-rgb),.38)",
                               }}
                             />
