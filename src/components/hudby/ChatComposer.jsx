@@ -30,7 +30,7 @@ const PROVIDER_DOMAINS = {
   arcee: "arcee.ai", "arcee-ai": "arcee.ai",
   moonshot: "moonshot.ai",
   bytedance: "bytedance.com",
-  01ai: "01.ai",
+  "01ai": "01.ai",
   nous: "nousresearch.com",
   deepseek: "deepseek.com",
   arcee: "arcee.ai",
