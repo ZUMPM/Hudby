@@ -5,7 +5,7 @@
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
-import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
+import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
 import { fetchConnectorDocsPage } from '../functions/codeBuilder/webKnowledge.ts';
 import { isProjectAutoApprovedTool } from './connectorPermissions.ts';
@@ -332,7 +332,7 @@ export async function deepSeekWithTools(
   }
   const model = opts.model || 'deepseek-flash';
   const maxTokens = opts.maxTokens || 32768;
-  const msgs = [{ role: 'system', content: HUDBY_IDENTITY }, ...messages];
+  const msgs = [{ role: 'system', content: hudbyIdentityForModel(model) }, ...messages];
   let toolsOn = dsTools.length > 0;
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   const toolResults: any[] = [];
@@ -348,7 +348,7 @@ export async function deepSeekWithTools(
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
     const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId });
-    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (DeepSeek ${r.status || 'network'} error)`);
+    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${r.error ? `: ${String(r.error).replace(/\\s+/g, ' ').slice(0, 180)}` : ''}`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
     total = addUsage(total, extractUsage(r.data.usage));
