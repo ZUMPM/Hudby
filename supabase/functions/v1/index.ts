@@ -137,10 +137,20 @@ function getRates(model, date = /* @__PURE__ */ new Date()) {
   return isPeakUtc(date) ? p.peak : p.offpeak;
 }
 function extractUsage(usage) {
-  const miss = Number(usage?.prompt_cache_miss_tokens ?? 0), hit = Number(usage?.prompt_cache_hit_tokens ?? 0), completion = Number(usage?.completion_tokens ?? 0), cost = Number(usage?.provider_cost_usd ?? usage?.cost ?? usage?.total_cost);
-  const meta = { ...Number.isFinite(cost) && cost >= 0 ? { provider_cost_usd: cost } : {}, ...typeof usage?.provider === "string" ? { provider: usage.provider } : {}, ...typeof usage?.actual_model === "string" ? { actual_model: usage.actual_model } : {}, ...usage?.provider_cost_estimated === true ? { provider_cost_estimated: true } : {}, ...usage?.billing_settled === true ? { billing_settled: true } : {} };
-  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion, ...meta };
-  return { cache_miss_tokens: Number(usage?.prompt_tokens ?? 0), cache_hit_tokens: 0, completion_tokens: completion, ...meta };
+  const miss = Number(usage?.prompt_cache_miss_tokens ?? 0), hit = Number(usage?.prompt_cache_hit_tokens ?? 0), completion = Number(usage?.completion_tokens ?? 0), prompt = Number(usage?.prompt_tokens ?? 0), cost = Number(usage?.provider_cost_usd ?? usage?.cost ?? usage?.total_cost);
+  const totalMiss = miss || hit ? miss : prompt, settled = usage?.billing_settled === true;
+  const meta = {
+    ...Number.isFinite(cost) && cost >= 0 ? { provider_cost_usd: cost } : {},
+    ...typeof usage?.provider === "string" ? { provider: usage.provider } : {},
+    ...typeof usage?.actual_model === "string" ? { actual_model: usage.actual_model } : {},
+    ...usage?.provider_cost_estimated === true ? { provider_cost_estimated: true } : {},
+    ...settled ? { billing_settled: true } : {},
+    ...settled || Number.isFinite(usage?.settled_cache_miss_tokens) ? { settled_cache_miss_tokens: Number(usage?.settled_cache_miss_tokens ?? totalMiss) } : {},
+    ...settled || Number.isFinite(usage?.settled_cache_hit_tokens) ? { settled_cache_hit_tokens: Number(usage?.settled_cache_hit_tokens ?? hit) } : {},
+    ...settled || Number.isFinite(usage?.settled_completion_tokens) ? { settled_completion_tokens: Number(usage?.settled_completion_tokens ?? completion) } : {},
+    ...settled || Number.isFinite(usage?.settled_provider_cost_usd) ? { settled_provider_cost_usd: Number(usage?.settled_provider_cost_usd ?? cost) } : {}
+  };
+  return { cache_miss_tokens: totalMiss, cache_hit_tokens: hit, completion_tokens: completion, ...meta };
 }
 
 function addUsage(a, b) {
@@ -152,7 +162,13 @@ function addUsage(a, b) {
     ...b.provider || a.provider ? { provider: b.provider || a.provider } : {},
     ...b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {},
     ...a.provider_cost_estimated || b.provider_cost_estimated ? { provider_cost_estimated: true } : {},
-    ...a.billing_settled || b.billing_settled ? { billing_settled: true } : {}
+    ...Number.isFinite(a.settled_cache_miss_tokens) || Number.isFinite(b.settled_cache_miss_tokens) ? { settled_cache_miss_tokens: (a.settled_cache_miss_tokens || 0) + (b.settled_cache_miss_tokens || 0) } : {},
+    ...Number.isFinite(a.settled_cache_hit_tokens) || Number.isFinite(b.settled_cache_hit_tokens) ? { settled_cache_hit_tokens: (a.settled_cache_hit_tokens || 0) + (b.settled_cache_hit_tokens || 0) } : {},
+    ...Number.isFinite(a.settled_completion_tokens) || Number.isFinite(b.settled_completion_tokens) ? { settled_completion_tokens: (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) } : {},
+    ...Number.isFinite(a.settled_provider_cost_usd) || Number.isFinite(b.settled_provider_cost_usd) ? { settled_provider_cost_usd: (a.settled_provider_cost_usd || 0) + (b.settled_provider_cost_usd || 0) } : {},
+    ...((a.settled_cache_miss_tokens || 0) + (b.settled_cache_miss_tokens || 0) >= a.cache_miss_tokens + b.cache_miss_tokens &&
+       (a.settled_cache_hit_tokens || 0) + (b.settled_cache_hit_tokens || 0) >= a.cache_hit_tokens + b.cache_hit_tokens &&
+       (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) >= a.completion_tokens + b.completion_tokens ? { billing_settled: true } : {})
   };
 }
 
@@ -397,11 +413,15 @@ async function deepseekRequest(payload, opts = {}) {
         try {
           await chargeUsage(base44, userId, wallet, resolvedModel, normalized, source, { description: `OpenRouter ${actualModel} — ${normalized.completion_tokens} output tokens` });
           normalized.billing_settled = true;
+          normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
+          normalized.settled_cache_hit_tokens = normalized.cache_hit_tokens;
+          normalized.settled_completion_tokens = normalized.completion_tokens;
+          normalized.settled_provider_cost_usd = providerCost;
         } catch (error) {
           console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, providerCost, error: error?.message || error });
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true } : {}) };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd } : {}) };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
@@ -504,16 +524,24 @@ async function refundReservation(base44, userId, cents) {
   }
 }
 async function chargeUsage(base44, userId, wallet, model, usage, source, opts = {}) {
-  if (usage.billing_settled) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
   const reservedCents = opts.reservedCents || 0;
-  if (!hasTokens(usage)) {
-    if (reservedCents > 0) await refundReservation(base44, userId, reservedCents);
-    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
+  const hasSettlementBreakdown = Number.isFinite(usage.settled_cache_miss_tokens) || Number.isFinite(usage.settled_cache_hit_tokens) || Number.isFinite(usage.settled_completion_tokens);
+  if (usage.billing_settled && !hasSettlementBreakdown) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
+  const billableUsage = hasSettlementBreakdown ? {
+    ...usage,
+    cache_miss_tokens: Math.max(0, usage.cache_miss_tokens - (usage.settled_cache_miss_tokens || 0)),
+    cache_hit_tokens: Math.max(0, usage.cache_hit_tokens - (usage.settled_cache_hit_tokens || 0)),
+    completion_tokens: Math.max(0, usage.completion_tokens - (usage.settled_completion_tokens || 0)),
+    ...Number.isFinite(usage.provider_cost_usd) ? { provider_cost_usd: Math.max(0, (usage.provider_cost_usd || 0) - (usage.settled_provider_cost_usd || 0)) } : {}
+  } : usage;
+  if (!hasTokens(billableUsage)) {
+    if (reservedCents > 0 && !hasSettlementBreakdown) await refundReservation(base44, userId, reservedCents);
+    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: hasSettlementBreakdown };
   }
   const date = opts.date || /* @__PURE__ */ new Date();
   const multiplier = await getMultiplier(base44);
-  const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const providerCostUsd = calcProviderCostUsd(model, billableUsage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, billableUsage, date, multiplier);
   const provider = usage.provider || "deepseek";
   const actualModel = usage.actual_model || model;
   await base44.asServiceRole.entities.Wallet.updateMany(
@@ -532,8 +560,8 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
     metadata: {
       model,
       actual_model: actualModel,
-      cache_miss_tokens: usage.cache_miss_tokens,
-      cache_hit_tokens: usage.cache_hit_tokens,
+      cache_miss_tokens: billableUsage.cache_miss_tokens,
+      cache_hit_tokens: billableUsage.cache_hit_tokens,
       completion_tokens: usage.completion_tokens
     }
   });
@@ -542,9 +570,9 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
     source,
     model,
     provider,
-    input_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens,
-    output_tokens: usage.completion_tokens,
-    total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,
+    input_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens,
+    output_tokens: billableUsage.completion_tokens,
+    total_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens + billableUsage.completion_tokens,
     provider_cost_cents: providerCostUsd * 100,
     customer_charge_cents: customerChargeCents,
     status: "success",

@@ -63,19 +63,27 @@ export async function chargeUsage(
   source: string,
   opts: { description?: string; latencyMs?: number; date?: Date; reservedCents?: number } = {},
 ) {
-  if (usage.billing_settled) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
   const reservedCents = opts.reservedCents || 0;
+  const hasSettlementBreakdown = Number.isFinite(usage.settled_cache_miss_tokens) || Number.isFinite(usage.settled_cache_hit_tokens) || Number.isFinite(usage.settled_completion_tokens);
+  if (usage.billing_settled && !hasSettlementBreakdown) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
+  const billableUsage: TokenUsage = hasSettlementBreakdown ? {
+    ...usage,
+    cache_miss_tokens: Math.max(0, usage.cache_miss_tokens - (usage.settled_cache_miss_tokens || 0)),
+    cache_hit_tokens: Math.max(0, usage.cache_hit_tokens - (usage.settled_cache_hit_tokens || 0)),
+    completion_tokens: Math.max(0, usage.completion_tokens - (usage.settled_completion_tokens || 0)),
+    ...(Number.isFinite(usage.provider_cost_usd) ? { provider_cost_usd: Math.max(0, (usage.provider_cost_usd || 0) - (usage.settled_provider_cost_usd || 0)) } : {}),
+  } : usage;
 
   // Nothing to bill (e.g. a reused plan with no AI call) — refund the full reservation.
-  if (!hasTokens(usage)) {
-    if (reservedCents > 0) await refundReservation(base44, userId, reservedCents);
-    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
+  if (!hasTokens(billableUsage)) {
+    if (reservedCents > 0 && !hasSettlementBreakdown) await refundReservation(base44, userId, reservedCents);
+    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: hasSettlementBreakdown };
   }
 
   const date = opts.date || new Date();
   const multiplier = await getMultiplier(base44);
-  const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const providerCostUsd = calcProviderCostUsd(model, billableUsage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, billableUsage, date, multiplier);
   const provider = usage.provider || 'deepseek';
   const actualModel = usage.actual_model || model;
 
@@ -103,9 +111,9 @@ export async function chargeUsage(
     metadata: {
       model,
       actual_model: actualModel,
-      cache_miss_tokens: usage.cache_miss_tokens,
-      cache_hit_tokens: usage.cache_hit_tokens,
-      completion_tokens: usage.completion_tokens,
+      cache_miss_tokens: billableUsage.cache_miss_tokens,
+      cache_hit_tokens: billableUsage.cache_hit_tokens,
+      completion_tokens: billableUsage.completion_tokens,
       provider_cost_estimated: usage.provider_cost_estimated === true,
     },
   });
@@ -115,9 +123,9 @@ export async function chargeUsage(
     source,
     model,
     provider,
-    input_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens,
-    output_tokens: usage.completion_tokens,
-    total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,
+    input_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens,
+    output_tokens: billableUsage.completion_tokens,
+    total_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens + billableUsage.completion_tokens,
     provider_cost_cents: providerCostUsd * 100,
     customer_charge_cents: customerChargeCents,
     status: 'success',
