@@ -396,9 +396,9 @@ export default function Billing() {
             <section
               className="relative mt-3 h-[154px] overflow-hidden rounded-2xl border px-3.5 py-3 sm:px-4"
               style={{
-                borderColor: "rgba(var(--hudby-border-rgb),.9)",
-                background: "linear-gradient(135deg, rgba(255,255,255,.055), rgba(var(--hudby-surface-2-rgb),.92) 48%, rgba(var(--hudby-accent-rgb),.075))",
-                boxShadow: "0 10px 28px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.055)",
+                borderColor: "rgb(var(--hudby-border-rgb))",
+                background: "linear-gradient(145deg, rgb(var(--hudby-surface-3-rgb)), rgb(var(--hudby-surface-2-rgb)) 58%, rgb(var(--hudby-surface-rgb)))",
+                boxShadow: "0 1px 2px rgba(0,0,0,.12), 0 10px 28px -14px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.055)",
               }}
               aria-label="Product Hunt customer reviews"
               onMouseEnter={() => setReviewPaused(true)}
@@ -408,7 +408,7 @@ export default function Billing() {
                 if (!event.currentTarget.contains(event.relatedTarget)) setReviewPaused(false);
               }}
             >
-              <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full opacity-60" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),.14), transparent 70%)" }} />
+              <div className="pointer-events-none absolute inset-x-5 top-0 h-px opacity-70" style={{ background: "linear-gradient(90deg, transparent, rgba(var(--hudby-accent-rgb),.48), transparent)" }} />\n              <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full opacity-60" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),.12), transparent 70%)" }} />
               <div className="relative flex h-full min-w-0 flex-col">
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <AnimatePresence mode="wait">
