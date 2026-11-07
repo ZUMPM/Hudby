@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   Wallet, ArrowUpRight, Loader2, Check, Calendar,
-  Info, Gift, RefreshCw,
+  Info, Gift, RefreshCw, Star, Quote, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import TransactionHistory from "@/components/billing/TransactionHistory";
@@ -14,6 +14,33 @@ import { useAuth } from "@/lib/AuthContext";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100, 250, 500];
 const TX_PAGE_SIZE = 20;
+
+const PRODUCT_HUNT_REVIEWS = [
+  {
+    name: "Peter Horvath",
+    text: "I mean, no-code website builder, that’s intuitive and easy to use? Jezz, would’ve been handy when I built our mvp. A lot faster you can build your website to validate your idea! Really great product and looking forward to their updates!",
+    type: "Founder review",
+    initials: "PH",
+  },
+  {
+    name: "Vítor Soares",
+    text: "As someone who needs to build websites but lacks coding knowledge, Netjet.io sounds like a dream come true. The ability to translate my website into multiple languages is another exciting feature!",
+    type: "Founder review",
+    initials: "VS",
+  },
+  {
+    name: "Allan Berger",
+    text: "Awesome and helpful tool! There a wide range of templates available and I'm excited about considering Netjet for website creations going forward!",
+    type: "Founder review",
+    initials: "AB",
+  },
+  {
+    name: "Ramakaiev Rustam",
+    text: "Great project. I often use it for my clients to test advertising hypotheses. Saving time and money on website creation. I recommend.",
+    type: "Community review",
+    initials: "RR",
+  },
+];
 
 export default function Billing() {
   const t = useT();
@@ -39,7 +66,17 @@ export default function Billing() {
   const [checkoutSession, setCheckoutSession] = useState(null);
   const [checkoutStatus, setCheckoutStatus] = useState("paying");
   const [checkoutError, setCheckoutError] = useState("");
+  const [activeReview, setActiveReview] = useState(0);
+  const [reviewPaused, setReviewPaused] = useState(false);
   const checkoutCloseTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (reviewPaused) return undefined;
+    const interval = window.setInterval(() => {
+      setActiveReview((current) => (current + 1) % PRODUCT_HUNT_REVIEWS.length);
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [reviewPaused]);
 
   const load = useCallback(async () => {
     try {
@@ -350,6 +387,109 @@ export default function Billing() {
                 {error}
               </p>
             )}
+
+            {/* Product Hunt review carousel */}
+            <section
+              className="relative mt-5 overflow-hidden rounded-xl border p-4 sm:p-5"
+              style={{
+                borderColor: "rgba(var(--hudby-border-rgb),0.9)",
+                background: "linear-gradient(135deg, rgba(var(--hudby-accent-rgb),0.055), rgba(var(--hudby-surface-2-rgb),0.72) 58%, rgba(var(--hudby-accent-rgb),0.025))",
+              }}
+              aria-label="Product Hunt customer reviews"
+              onMouseEnter={() => setReviewPaused(true)}
+              onMouseLeave={() => setReviewPaused(false)}
+              onFocusCapture={() => setReviewPaused(true)}
+              onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setReviewPaused(false);
+              }}
+            >
+              <div className="pointer-events-none absolute -right-12 -top-16 h-36 w-36 rounded-full opacity-40" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),.18), transparent 68%)" }} />
+              <div className="relative">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[13px] font-black text-white shadow-sm" style={{ background: "#DA552F" }}>P</div>
+                    <div className="min-w-0">
+                      <div className="hudby-text-bright text-[12px] font-semibold">Product Hunt reviews</div>
+                      <div className="hudby-muted text-[10px]">Real feedback from the community</div>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Star size={12} fill="#F5A623" stroke="#F5A623" />
+                      <span className="hudby-text-bright hudby-mono text-[14px] font-semibold">5.0</span>
+                    </div>
+                    <div className="hudby-muted text-[9px]">46 reviews</div>
+                  </div>
+                </div>
+
+                <div className="relative min-h-[142px]">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activeReview}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.28, ease: "easeOut" }}
+                      className="absolute inset-0 flex flex-col"
+                    >
+                      <Quote size={17} className="mb-1.5 opacity-45" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+                      <p className="hudby-text text-[12px] leading-[1.65] sm:text-[12.5px]">“{PRODUCT_HUNT_REVIEWS[activeReview].text}”</p>
+                      <div className="mt-auto flex items-center justify-between gap-3 pt-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold" style={{ borderColor: "rgba(var(--hudby-accent-rgb),.25)", background: "rgba(var(--hudby-accent-rgb),.1)", color: "rgb(var(--hudby-accent-rgb))" }}>
+                            {PRODUCT_HUNT_REVIEWS[activeReview].initials}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="hudby-text-bright truncate text-[11px] font-semibold">{PRODUCT_HUNT_REVIEWS[activeReview].name}</div>
+                            <div className="hudby-muted text-[9px]">{PRODUCT_HUNT_REVIEWS[activeReview].type} · Product Hunt</div>
+                          </div>
+                        </div>
+                        <a
+                          href="https://www.producthunt.com/products/netjet-io-free-no-code-website-builder/reviews"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hudby-muted inline-flex shrink-0 items-center gap-1 text-[10px] font-medium transition-colors hover:text-white"
+                        >
+                          Read review <ArrowUpRight size={11} />
+                        </a>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t pt-3" style={{ borderColor: "rgba(var(--hudby-border-rgb),.75)" }}>
+                  <div className="flex items-center gap-1.5" aria-label={`Review ${activeReview + 1} of ${PRODUCT_HUNT_REVIEWS.length}`}>
+                    {PRODUCT_HUNT_REVIEWS.map((review, index) => (
+                      <button
+                        key={review.name}
+                        type="button"
+                        onClick={() => setActiveReview(index)}
+                        aria-label={`Show review ${index + 1}`}
+                        aria-current={activeReview === index ? "true" : undefined}
+                        className="h-1.5 rounded-full transition-all duration-300"
+                        style={{
+                          width: activeReview === index ? 20 : 6,
+                          background: activeReview === index ? "rgb(var(--hudby-accent-rgb))" : "rgba(var(--hudby-muted-rgb),.35)",
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => setActiveReview((activeReview - 1 + PRODUCT_HUNT_REVIEWS.length) % PRODUCT_HUNT_REVIEWS.length)} className="hudby-glass-btn-ghost flex h-7 w-7 items-center justify-center rounded-lg" aria-label="Previous review">
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button type="button" onClick={() => setActiveReview((activeReview + 1) % PRODUCT_HUNT_REVIEWS.length)} className="hudby-glass-btn-ghost flex h-7 w-7 items-center justify-center rounded-lg" aria-label="Next review">
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-2 text-center">
+                  <a href="https://www.producthunt.com/products/netjet-io-free-no-code-website-builder/reviews" target="_blank" rel="noreferrer" className="hudby-muted text-[9.5px] transition-colors hover:text-white">
+                    View all 46 reviews on Product Hunt <ArrowUpRight size={10} className="ml-0.5 inline" />
+                  </a>
+                </div>
+              </div>
+            </section>
           </div>
 
           {/* The purchase panel determines the desktop row height. */}
