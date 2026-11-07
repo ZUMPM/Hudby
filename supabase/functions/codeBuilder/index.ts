@@ -5781,7 +5781,7 @@ async function deepseekRequest(payload, opts = {}) {
             try { record = await settleUsage(data || {}, res); }
             catch (error) {
               console.error("[aiProvider] OpenRouter usage reconciliation failed:", { model: data?.model || resolvedModel, generationId: res.headers.get("x-generation-id") || data?.id || null, error: error?.message || error });
-              last = { ok: false, status: 502, error: "OpenRouter returned a response, but Hudby could not verify its provider usage. Please retry; the response was not delivered." }; continue;
+              return { ok: false, status: 502, error: "OpenRouter returned a response, but Hudby could not verify its provider usage. The generation was not repeated to avoid duplicate provider charges. Please retry only after checking OpenRouter activity." };
             }
             const choice = data?.choices?.[0], content = String(choice?.message?.content || ""), toolCalls = Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [], responseError = data?.error || choice?.error || (choice?.finish_reason === "error" ? "The model ended this generation with an error." : "");
             if (responseError) {
@@ -5792,7 +5792,7 @@ async function deepseekRequest(payload, opts = {}) {
             if (!data?.choices?.length || (!content.trim() && !toolCalls.length)) {
               const detail = safeProviderError(data?.message || "");
               console.warn("[aiProvider] OpenRouter returned no usable completion", { model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail });
-              last = { ok: false, status: 502, error: `OpenRouter returned no usable completion${detail ? `: ${detail}` : ""}. Any reported provider usage has been recorded.` }; continue;
+              return { ok: false, status: 502, error: `OpenRouter returned no usable completion${detail ? `: ${detail}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
             console.info("[aiProvider] OpenRouter completion", { model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };

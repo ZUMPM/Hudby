@@ -344,7 +344,36 @@ async function getAIProviderConfig(base44) {
         "mistralai": "mistral",
         "x-ai": "xai",
         "z-ai": "zhipuai",
-        "qwen": "alibaba"
+        "qwen": "alibaba",
+        "moonshotai": "moonshot",
+        "bytedance-seed": "bytedance",
+        "01-ai": "01ai",
+        "nousresearch": "nous",
+        "deepseek-ai": "deepseek",
+        "arcee-ai": "arcee",
+        "ibm-granite": "ibm",
+        "allenai": "allenai",
+        "stepfun": "stepfun",
+        "tencent": "tencent",
+        "baidu": "baidu",
+        "xiaomi": "xiaomi",
+        "reka": "reka",
+        "upstage": "upstage",
+        "liquid": "liquid",
+        "minimax": "minimax",
+        "nvidia": "nvidia",
+        "amazon": "amazon",
+        "perplexity": "perplexity",
+        "cohere": "cohere",
+        "microsoft": "microsoft",
+        "ai21": "ai21",
+        "groq": "groq",
+        "cerebras": "cerebras",
+        "sambanova": "sambanova",
+        "deepinfra": "deepinfra",
+        "fireworks": "fireworks",
+        "together": "together",
+        "cloudflare": "cloudflare"
       };
       const logoSlug = logoAliases[provider2.toLowerCase()] || provider2.toLowerCase();
       return {
@@ -357,7 +386,8 @@ async function getAIProviderConfig(base44) {
         supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
         provider: provider2,
         logo_url: `https://models.dev/logos/labs/${encodeURIComponent(logoSlug)}.svg`,
-        logo_fallback_url: `https://models.dev/logos/${encodeURIComponent(logoSlug)}.svg`
+        logo_fallback_url: `https://models.dev/logos/${encodeURIComponent(logoSlug)}.svg`,
+        logo_domain: {"moonshot":"moonshot.ai","bytedance":"bytedance.com","01ai":"01.ai","nous":"nousresearch.com","deepseek":"deepseek.com","arcee":"arcee.ai","ibm":"ibm.com","allenai":"allenai.org","stepfun":"stepfun.com","tencent":"tencent.com","baidu":"baidu.com","xiaomi":"mi.com","reka":"reka.ai","upstage":"upstage.ai","liquid":"liquid.ai","minimax":"minimax.io","nvidia":"nvidia.com","amazon":"amazon.com","perplexity":"perplexity.ai","cohere":"cohere.com","microsoft":"microsoft.com","ai21":"ai21.com","groq":"groq.com","cerebras":"cerebras.ai","sambanova":"sambanova.ai","deepinfra":"deepinfra.com","fireworks":"fireworks.ai","together":"together.ai","cloudflare":"cloudflare.com"}[logoSlug] || ""
       };
     }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
