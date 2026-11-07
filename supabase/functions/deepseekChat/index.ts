@@ -141,6 +141,20 @@ function extractUsage(usage) {
 }
 
 function addUsage(a, b) {
+  const zeroUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  const outstanding = (u) => u.unsettled_usage || (u.billing_settled === true ? zeroUsage : u);
+  const ua = outstanding(a), ub = outstanding(b);
+  const unsettled = {
+    cache_miss_tokens: ua.cache_miss_tokens + ub.cache_miss_tokens,
+    cache_hit_tokens: ua.cache_hit_tokens + ub.cache_hit_tokens,
+    completion_tokens: ua.completion_tokens + ub.completion_tokens,
+    ...Number.isFinite(ua.provider_cost_usd) || Number.isFinite(ub.provider_cost_usd) ? { provider_cost_usd: (ua.provider_cost_usd || 0) + (ub.provider_cost_usd || 0) } : {},
+    ...ub.provider || ua.provider ? { provider: ub.provider || ua.provider } : {},
+    ...ub.actual_model || ua.actual_model ? { actual_model: ub.actual_model || ua.actual_model } : {},
+    ...ua.provider_cost_estimated || ub.provider_cost_estimated ? { provider_cost_estimated: true } : {}
+  };
+  const hasUnsettled = unsettled.cache_miss_tokens > 0 || unsettled.cache_hit_tokens > 0 || unsettled.completion_tokens > 0;
+  const hasSettlementState = a.billing_settled !== undefined || b.billing_settled !== undefined || !!a.unsettled_usage || !!b.unsettled_usage;
   return {
     cache_miss_tokens: a.cache_miss_tokens + b.cache_miss_tokens,
     cache_hit_tokens: a.cache_hit_tokens + b.cache_hit_tokens,
@@ -149,7 +163,7 @@ function addUsage(a, b) {
     ...b.provider || a.provider ? { provider: b.provider || a.provider } : {},
     ...b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {},
     ...a.provider_cost_estimated || b.provider_cost_estimated ? { provider_cost_estimated: true } : {},
-    ...a.billing_settled || b.billing_settled ? { billing_settled: true } : {}
+    ...(hasSettlementState ? hasUnsettled ? { billing_settled: false, unsettled_usage: unsettled } : { billing_settled: true } : {})
   };
 }
 
@@ -184,17 +198,18 @@ async function refundReservation(base44, userId, cents) {
 }
 async function chargeUsage(base44, userId, wallet, model, usage, source, opts = {}) {
   if (usage.billing_settled) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
+  const billableUsage = usage.unsettled_usage || usage;
   const reservedCents = opts.reservedCents || 0;
-  if (!hasTokens(usage)) {
+  if (!hasTokens(billableUsage)) {
     if (reservedCents > 0) await refundReservation(base44, userId, reservedCents);
     return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
   }
   const date = opts.date || /* @__PURE__ */ new Date();
   const multiplier = await getMultiplier(base44);
-  const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
-  const provider = usage.provider || "deepseek";
-  const actualModel = usage.actual_model || model;
+  const providerCostUsd = calcProviderCostUsd(model, billableUsage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, billableUsage, date, multiplier);
+  const provider = billableUsage.provider || "deepseek";
+  const actualModel = billableUsage.actual_model || model;
   await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId },
     { $inc: { balance: reservedCents - customerChargeCents, total_spent: customerChargeCents } }
@@ -205,15 +220,15 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
     amount: -customerChargeCents,
     type: "usage_deduction",
     status: "completed",
-    description: opts.description || `${provider} ${actualModel} \u2014 ${usage.completion_tokens} out tokens`,
+    description: opts.description || `${provider} ${actualModel} \u2014 ${billableUsage.completion_tokens} out tokens`,
     provider,
     balance_after: newBalance,
     metadata: {
       model,
       actual_model: actualModel,
-      cache_miss_tokens: usage.cache_miss_tokens,
-      cache_hit_tokens: usage.cache_hit_tokens,
-      completion_tokens: usage.completion_tokens
+      cache_miss_tokens: billableUsage.cache_miss_tokens,
+      cache_hit_tokens: billableUsage.cache_hit_tokens,
+      completion_tokens: billableUsage.completion_tokens
     }
   });
   await base44.asServiceRole.entities.UsageRecord.create({
@@ -221,9 +236,9 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
     source,
     model,
     provider,
-    input_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens,
-    output_tokens: usage.completion_tokens,
-    total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,
+    input_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens,
+    output_tokens: billableUsage.completion_tokens,
+    total_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens + billableUsage.completion_tokens,
     provider_cost_cents: providerCostUsd * 100,
     customer_charge_cents: customerChargeCents,
     status: "success",

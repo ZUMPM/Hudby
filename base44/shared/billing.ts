@@ -107,6 +107,7 @@ export interface TokenUsage {
   actual_model?: string;
   provider_cost_estimated?: boolean;
   billing_settled?: boolean;
+  unsettled_usage?: TokenUsage;
 }
 
 // Extract normalized usage from a raw DeepSeek usage object, falling back to
@@ -129,16 +130,29 @@ export function extractUsage(usage: any): TokenUsage {
 }
 
 export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  const zeroUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  const outstanding = (u: TokenUsage): TokenUsage => u.unsettled_usage || (u.billing_settled === true ? zeroUsage : u);
+  const ua = outstanding(a), ub = outstanding(b);
+  const unsettled: TokenUsage = {
+    cache_miss_tokens: ua.cache_miss_tokens + ub.cache_miss_tokens,
+    cache_hit_tokens: ua.cache_hit_tokens + ub.cache_hit_tokens,
+    completion_tokens: ua.completion_tokens + ub.completion_tokens,
+    ...(Number.isFinite(ua.provider_cost_usd) || Number.isFinite(ub.provider_cost_usd) ? { provider_cost_usd: (ua.provider_cost_usd || 0) + (ub.provider_cost_usd || 0) } : {}),
+    ...(ub.provider || ua.provider ? { provider: ub.provider || ua.provider } : {}),
+    ...(ub.actual_model || ua.actual_model ? { actual_model: ub.actual_model || ua.actual_model } : {}),
+    ...(ua.provider_cost_estimated || ub.provider_cost_estimated ? { provider_cost_estimated: true } : {}),
+  };
+  const hasUnsettled = hasTokens(unsettled);
+  const hasSettlementState = a.billing_settled !== undefined || b.billing_settled !== undefined || !!a.unsettled_usage || !!b.unsettled_usage;
   return {
     cache_miss_tokens: a.cache_miss_tokens + b.cache_miss_tokens,
     cache_hit_tokens: a.cache_hit_tokens + b.cache_hit_tokens,
     completion_tokens: a.completion_tokens + b.completion_tokens,
-    ...(Number.isFinite(a.provider_cost_usd) || Number.isFinite(b.provider_cost_usd)
-      ? { provider_cost_usd: (a.provider_cost_usd || 0) + (b.provider_cost_usd || 0) } : {}),
+    ...(Number.isFinite(a.provider_cost_usd) || Number.isFinite(b.provider_cost_usd) ? { provider_cost_usd: (a.provider_cost_usd || 0) + (b.provider_cost_usd || 0) } : {}),
     ...(b.provider || a.provider ? { provider: b.provider || a.provider } : {}),
     ...(b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {}),
     ...(a.provider_cost_estimated || b.provider_cost_estimated ? { provider_cost_estimated: true } : {}),
-    ...(a.billing_settled || b.billing_settled ? { billing_settled: true } : {}),
+    ...(hasSettlementState ? hasUnsettled ? { billing_settled: false, unsettled_usage: unsettled } : { billing_settled: true } : {}),
   };
 }
 
