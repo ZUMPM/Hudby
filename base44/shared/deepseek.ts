@@ -1,7 +1,7 @@
 // Direct DeepSeek API caller for the Code builder — uses our own DEEPSEEK_API_KEY, no Base44 credits.
 import { addUsage, extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
-import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
+import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { toInternalModel } from './modelMapping.ts';
 
 // Internal provider model IDs — never exposed to users.
@@ -15,7 +15,7 @@ export async function callDeepSeek(
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
   const model = CODE_MODELS.includes(internalModel) ? internalModel : (internalModel.startsWith('deepseek-') ? 'deepseek-flash' : internalModel);
-  const messages: any[] = [{ role: 'system', content: HUDBY_IDENTITY }, { role: 'user', content: prompt }];
+  const messages: any[] = [{ role: 'system', content: hudbyIdentityForModel(model) }, { role: 'user', content: prompt }];
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = '';
@@ -27,15 +27,27 @@ export async function callDeepSeek(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished file.');
     }
-    const r = await deepseekRequest({
+    const requestPayload: any = {
       model,
       messages,
       stream: false,
       max_tokens: opts.maxTokens || 16384,
       thinking: { type: 'disabled' },
       ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
-    }, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
-    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI service ${r.status || 'network'} error)`);
+    };
+    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
+    // Many OpenRouter models support normal text generation but not the optional
+    // OpenAI JSON response_format parameter. Keep the JSON-only prompt and retry
+    // without that optional parameter instead of rejecting an otherwise capable model.
+    if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
+      const compatiblePayload = { ...requestPayload };
+      delete compatiblePayload.response_format;
+      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId });
+    }
+    if (!r.ok) {
+      const detail = String(r.error || '').replace(/\\s+/g, ' ').slice(0, 180);
+      throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${detail ? `: ${detail}` : ''}`);
+    }
 
     const data = r.data;
     choice = data.choices?.[0];
