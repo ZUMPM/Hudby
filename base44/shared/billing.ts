@@ -123,6 +123,7 @@ export function extractUsage(usage: any): TokenUsage {
     ...(typeof usage?.actual_model === 'string' ? { actual_model: usage.actual_model } : {}),
     ...(usage?.provider_cost_estimated === true ? { provider_cost_estimated: true } : {}),
     ...(usage?.billing_settled === true ? { billing_settled: true } : {}),
+    ...(usage?.unsettled_usage && typeof usage.unsettled_usage === 'object' ? { unsettled_usage: usage.unsettled_usage } : {}),
   };
   if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
   const prompt = Number(usage?.prompt_tokens ?? 0);

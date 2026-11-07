@@ -64,20 +64,21 @@ export async function chargeUsage(
   opts: { description?: string; latencyMs?: number; date?: Date; reservedCents?: number } = {},
 ) {
   if (usage.billing_settled) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
+  const billableUsage = usage.unsettled_usage || usage;
   const reservedCents = opts.reservedCents || 0;
 
   // Nothing to bill (e.g. a reused plan with no AI call) — refund the full reservation.
-  if (!hasTokens(usage)) {
+  if (!hasTokens(billableUsage)) {
     if (reservedCents > 0) await refundReservation(base44, userId, reservedCents);
     return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
   }
 
   const date = opts.date || new Date();
   const multiplier = await getMultiplier(base44);
-  const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
-  const provider = usage.provider || 'deepseek';
-  const actualModel = usage.actual_model || model;
+  const providerCostUsd = calcProviderCostUsd(model, billableUsage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, billableUsage, date, multiplier);
+  const provider = billableUsage.provider || 'deepseek';
+  const actualModel = billableUsage.actual_model || model;
 
   // Reconcile the pre-call reservation: the wallet was already debited by reservedCents.
   // Net effect on balance: -reservedCents + (reservedCents - customerChargeCents) = -customerChargeCents.
@@ -97,14 +98,14 @@ export async function chargeUsage(
     amount: -customerChargeCents,
     type: 'usage_deduction',
     status: 'completed',
-    description: opts.description || `${provider} ${actualModel} — ${usage.completion_tokens} out tokens`,
+    description: opts.description || `${provider} ${actualModel} — ${billableUsage.completion_tokens} out tokens`,
     provider,
     balance_after: newBalance,
     metadata: {
       model,
       actual_model: actualModel,
-      cache_miss_tokens: usage.cache_miss_tokens,
-      cache_hit_tokens: usage.cache_hit_tokens,
+      cache_miss_tokens: billableUsage.cache_miss_tokens,
+      cache_hit_tokens: billableUsage.cache_hit_tokens,
       completion_tokens: usage.completion_tokens,
       provider_cost_estimated: usage.provider_cost_estimated === true,
     },
