@@ -190,11 +190,15 @@ export async function deepseekRequest(payload, opts = {}) {
         try {
           await chargeUsage(base44, userId, wallet, resolvedModel, normalized, source, { description: `OpenRouter ${actualModel} — ${normalized.completion_tokens} output tokens` });
           normalized.billing_settled = true;
+          normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
+          normalized.settled_cache_hit_tokens = normalized.cache_hit_tokens;
+          normalized.settled_completion_tokens = normalized.completion_tokens;
+          normalized.settled_provider_cost_usd = providerCost;
         } catch (error) {
           console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, providerCost, error: error?.message || error });
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true } : {}) };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd } : {}) };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };

@@ -107,6 +107,10 @@ export interface TokenUsage {
   actual_model?: string;
   provider_cost_estimated?: boolean;
   billing_settled?: boolean;
+  settled_cache_miss_tokens?: number;
+  settled_cache_hit_tokens?: number;
+  settled_completion_tokens?: number;
+  settled_provider_cost_usd?: number;
 }
 
 // Extract normalized usage from a raw DeepSeek usage object, falling back to
@@ -115,17 +119,22 @@ export function extractUsage(usage: any): TokenUsage {
   const miss = Number(usage?.prompt_cache_miss_tokens ?? 0);
   const hit = Number(usage?.prompt_cache_hit_tokens ?? 0);
   const completion = Number(usage?.completion_tokens ?? 0);
+  const prompt = Number(usage?.prompt_tokens ?? 0);
+  const totalMiss = miss || hit ? miss : prompt;
   const providerCost = Number(usage?.provider_cost_usd ?? usage?.cost ?? usage?.total_cost);
+  const settled = usage?.billing_settled === true;
   const metadata = {
     ...(Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {}),
     ...(typeof usage?.provider === 'string' ? { provider: usage.provider } : {}),
     ...(typeof usage?.actual_model === 'string' ? { actual_model: usage.actual_model } : {}),
     ...(usage?.provider_cost_estimated === true ? { provider_cost_estimated: true } : {}),
-    ...(usage?.billing_settled === true ? { billing_settled: true } : {}),
+    ...(settled ? { billing_settled: true } : {}),
+    ...(settled || Number.isFinite(usage?.settled_cache_miss_tokens) ? { settled_cache_miss_tokens: Number(usage?.settled_cache_miss_tokens ?? totalMiss) } : {}),
+    ...(settled || Number.isFinite(usage?.settled_cache_hit_tokens) ? { settled_cache_hit_tokens: Number(usage?.settled_cache_hit_tokens ?? hit) } : {}),
+    ...(settled || Number.isFinite(usage?.settled_completion_tokens) ? { settled_completion_tokens: Number(usage?.settled_completion_tokens ?? completion) } : {}),
+    ...(settled || Number.isFinite(usage?.settled_provider_cost_usd) ? { settled_provider_cost_usd: Number(usage?.settled_provider_cost_usd ?? providerCost) } : {}),
   };
-  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
-  const prompt = Number(usage?.prompt_tokens ?? 0);
-  return { cache_miss_tokens: prompt, cache_hit_tokens: 0, completion_tokens: completion, ...metadata };
+  return { cache_miss_tokens: totalMiss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
 }
 
 export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
@@ -138,7 +147,13 @@ export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
     ...(b.provider || a.provider ? { provider: b.provider || a.provider } : {}),
     ...(b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {}),
     ...(a.provider_cost_estimated || b.provider_cost_estimated ? { provider_cost_estimated: true } : {}),
-    ...(a.billing_settled || b.billing_settled ? { billing_settled: true } : {}),
+    ...(Number.isFinite(a.settled_cache_miss_tokens) || Number.isFinite(b.settled_cache_miss_tokens) ? { settled_cache_miss_tokens: (a.settled_cache_miss_tokens || 0) + (b.settled_cache_miss_tokens || 0) } : {}),
+    ...(Number.isFinite(a.settled_cache_hit_tokens) || Number.isFinite(b.settled_cache_hit_tokens) ? { settled_cache_hit_tokens: (a.settled_cache_hit_tokens || 0) + (b.settled_cache_hit_tokens || 0) } : {}),
+    ...(Number.isFinite(a.settled_completion_tokens) || Number.isFinite(b.settled_completion_tokens) ? { settled_completion_tokens: (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) } : {}),
+    ...(Number.isFinite(a.settled_provider_cost_usd) || Number.isFinite(b.settled_provider_cost_usd) ? { settled_provider_cost_usd: (a.settled_provider_cost_usd || 0) + (b.settled_provider_cost_usd || 0) } : {}),
+    ...((a.settled_cache_miss_tokens || 0) + (b.settled_cache_miss_tokens || 0) >= a.cache_miss_tokens + b.cache_miss_tokens &&
+       (a.settled_cache_hit_tokens || 0) + (b.settled_cache_hit_tokens || 0) >= a.cache_hit_tokens + b.cache_hit_tokens &&
+       (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) >= a.completion_tokens + b.completion_tokens ? { billing_settled: true } : {}),
   };
 }
 
