@@ -205,37 +205,27 @@ export default function Billing() {
         <div className="grid flex-none grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden lg:items-stretch">
           {/* Purchase credits panel */}
           <div className="billing-purchase-panel hudby-surface hudby-border min-h-[320px] overflow-y-auto rounded-xl border p-4 sm:p-5 lg:min-h-0 lg:p-5">
-        {/* Wallet balance — follows the shared Hudby settings-card treatment */}
-        <section className="settings-card relative mb-4 shrink-0 overflow-hidden rounded-xl p-4 sm:p-5">
-          <div className="pointer-events-none absolute -right-12 -top-20 h-48 w-48 rounded-full opacity-40" style={{ background: "radial-gradient(circle, rgb(var(--hudby-accent-rgb) / .22), transparent 68%)" }} />
-          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <span className="settings-icon-tile"><Wallet size={15} /></span>
-                <span className="hudby-muted text-[10px] font-semibold uppercase tracking-[0.13em]">Hudby wallet</span>
-                <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em]" style={{ color: "rgb(var(--hudby-success-rgb))", borderColor: "rgb(var(--hudby-success-rgb) / .22)", background: "rgb(var(--hudby-success-rgb) / .06)" }}>
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-success-rgb))" }} /> Available
-                </span>
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="hudby-text-bright hudby-mono text-[29px] font-semibold leading-none tracking-[-0.045em] sm:text-[33px]">{balanceCredits.toFixed(2)}</span>
-                <span className="hudby-muted text-[12px] font-medium">Hudby Credits</span>
-                <span className="hudby-muted text-[10px] sm:ml-1">1 credit = $1 USD</span>
-              </div>
+            <div className="mb-4">
+              <h3 className="hudby-text-bright text-[16px] font-semibold">{t("billing.purchaseCredits")}</h3>
+              <p className="hudby-muted mt-1.5 max-w-xl text-[11.5px] leading-[18px]">
+                Every Hudby feature is unlocked. Chats use only a fraction of a credit—usually just a fraction of a cent—so you can use what you need and choose the one-time or recurring billing option that works best for you.
+              </p>
             </div>
-            <div className="relative flex items-center justify-between gap-4 border-t pt-3 sm:justify-end sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0" style={{ borderColor: "rgb(var(--hudby-border-rgb) / .7)" }}>
-              <div className="sm:text-right">
-                <div className="hudby-muted text-[9px] font-semibold uppercase tracking-[0.12em]">Wallet value</div>
-                <div className="hudby-text-bright hudby-mono mt-0.5 text-[18px] font-semibold tracking-tight">${balanceCredits.toFixed(2)} <span className="hudby-muted text-[10px] font-medium">USD</span></div>
-              </div>
-              <button onClick={load} className="hudby-glass-btn-ghost flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" title="Refresh balance" aria-label="Refresh balance">
-                <RefreshCw size={13} />
-              </button>
-            </div>
-          </div>
-        </section>
 
-            <h3 className="hudby-text-bright mt-0 text-[15px] font-semibold">{t("billing.purchaseCredits")}</h3>
+            {/* Compact wallet value with refresh */}
+            <section className="settings-card relative mb-4 shrink-0 overflow-hidden rounded-xl px-4 py-3.5">
+              <div className="pointer-events-none absolute -right-12 -top-20 h-40 w-40 rounded-full opacity-30" style={{ background: "radial-gradient(circle, rgb(var(--hudby-accent-rgb) / .2), transparent 68%)" }} />
+              <div className="relative flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="hudby-muted text-[9px] font-semibold uppercase tracking-[0.12em]">Wallet value</div>
+                  <div className="hudby-text-bright hudby-mono mt-0.5 text-[21px] font-semibold tracking-tight">${balanceCredits.toFixed(2){"}"} <span className="hudby-muted text-[10px] font-medium">USD</span></div>
+                  <div className="hudby-muted mt-0.5 text-[9.5px]">1 credit = $1 USD</div>
+                </div>
+                <button onClick={load} className="hudby-glass-btn-ghost flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" title="Refresh balance" aria-label="Refresh balance">
+                  <RefreshCw size={13} />
+                </button>
+              </div>
+            </section>
 
             {/* Amount input */}
             <div className="mt-4">
