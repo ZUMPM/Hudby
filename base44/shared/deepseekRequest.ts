@@ -294,11 +294,11 @@ export async function chatCompletion(
   if (r.rateLimited) return r;
   // Tool definitions can exceed a model's context or capability limits. Retry without
   // tools so ordinary text generation remains available.
-  if (withTools && String(opts.model || '').includes('/') && (rejected(r) || r.status === 404)) {
+  if (withTools && String(opts.model || '').includes('/') && (rejected(r) || r.status === 404 || r.status === 429)) {
     const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 180);
     return {
       ...r,
-      error: `OpenRouter rejected the tool-enabled request for this model. Choose a model marked Tools supported or use Hudby Code (Auto Code). ${detail}`.trim(),
+      error: `OpenRouter rejected or rate-limited the tool-enabled request for this model. Choose a model marked Tools supported or use Hudby Code (Auto Code). ${detail}`.trim(),
     };
   }
   if (withTools && (rejected(r) || r.status === 429)) {
