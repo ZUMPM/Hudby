@@ -6,7 +6,7 @@ import {
 } from './billing.ts';
 import { getWallet, chargeUsage, reserveCredits, refundReservation, estimateMaxCostCents } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
-import { HUDBY_IDENTITY } from './hudbyIdentity.ts';
+import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { checkRpm } from './rateLimiter.ts';
 import { PUBLIC_MODELS, DEFAULT_PUBLIC_MODEL, toInternalModel, toPublicModel } from './modelMapping.ts';
 
@@ -299,7 +299,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     }
 
     // ── Hudby identity (applied to every AI response) ──
-    messages = withSystem(messages, HUDBY_IDENTITY);
+    messages = withSystem(messages, hudbyIdentityForModel(apiModel));
 
     // ── Call DeepSeek ──
     const startTime = Date.now();
@@ -455,7 +455,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     }
 
     // ── Hudby identity (applied to every AI response) ──
-    messages = withSystem(messages, HUDBY_IDENTITY);
+    messages = withSystem(messages, hudbyIdentityForModel(apiModel));
 
     // ── Call DeepSeek ──
     const startTime = Date.now();
