@@ -20,7 +20,7 @@ export default function CodeChatPanel({
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
   botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
-  builderMode = "build", onBuilderModeChange,
+  builderMode = "build", onBuilderModeChange, modelOptions,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -158,7 +158,7 @@ export default function CodeChatPanel({
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
-              <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+              <CodeModelPicker value={model} onChange={setModel} disabled={busy} models={modelOptions} />
             </div>
           </div>
         </div>

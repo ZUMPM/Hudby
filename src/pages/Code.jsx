@@ -48,6 +48,10 @@ export default function Code() {
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("hudby-flash");
+  const [modelOptions, setModelOptions] = useState([
+    { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
+    { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
+  ]);
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [supabaseRequested, setSupabaseRequested] = useState(false);
@@ -102,6 +106,19 @@ export default function Code() {
     const syncModeFromHash = () => setMode(window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
     window.addEventListener("hashchange", syncModeFromHash);
     return () => window.removeEventListener("hashchange", syncModeFromHash);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    base44.functions.invoke("adminAction", { action: "get_ai_provider_config" })
+      .then((res) => {
+        if (!active) return;
+        const config = res.data || {};
+        if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
+        if (config.provider === "openrouter") setModel((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
+        else setModel((current) => current.includes("/") ? "hudby-flash" : current);
+      }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   // Load connections and projects on mount
@@ -1103,6 +1120,7 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
+            modelOptions={modelOptions}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -1139,6 +1157,7 @@ export default function Code() {
             busy={busy}
             model={model}
             setModel={setModel}
+            modelOptions={modelOptions}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -1222,6 +1241,7 @@ export default function Code() {
                 busy={codeBusy}
                 model={model}
                 setModel={setModel}
+                modelOptions={modelOptions}
                 activeConnectors={activeConnectors}
                 onToggleConnector={toggleConnector}
                 botContext={botContext}

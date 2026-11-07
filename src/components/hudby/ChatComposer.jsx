@@ -15,9 +15,19 @@ import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 const MODELS = [
-  { id: "hudby-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap },
-  { id: "hudby-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain },
+  { id: "hudby-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap, provider: "DeepSeek" },
+  { id: "hudby-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain, provider: "DeepSeek" },
 ];
+const PROVIDER_DOMAINS = {
+  openai: "openai.com", anthropic: "anthropic.com", google: "google.com", gemini: "google.com",
+  meta: "meta.com", deepseek: "deepseek.com", mistral: "mistral.ai", xai: "x.ai",
+  cohere: "cohere.com", qwen: "qwen.ai", microsoft: "microsoft.com", perplexity: "perplexity.ai",
+};
+function providerLogo(provider) {
+  const key = String(provider || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const domain = PROVIDER_DOMAINS[key] || "openrouter.ai";
+  return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
+}
 
 // Reference palettes — dark (default) and light
 const C_DARK = {
@@ -54,11 +64,14 @@ export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
+  modelOptions = MODELS,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
-  const model = MODELS.find((m) => m.id === modelId) || MODELS[0];
+  const availableModels = Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS;
+  const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || MODELS[0];
   const [modelOpen, setModelOpen] = useState(false);
+  const [modelSearch, setModelSearch] = useState("");
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
@@ -151,7 +164,7 @@ export default function ChatComposer({
   const selectedSourceCount = Object.values(sourceSelection?.sources || {}).filter(Boolean).length || (countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length);
   const canSend = value.trim().length > 0 || Boolean(quoteText) || attachments.length > 0;
   const lit = canSend || busy;
-  const ModelIcon = model.icon;
+  const ModelIcon = model.icon || Zap;
 
   return (
     <div className={`relative mx-auto w-full max-w-3xl ${draggingFiles ? "hudby-drop-active" : ""}`}
@@ -263,26 +276,38 @@ export default function ChatComposer({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border p-1.5 shadow-2xl"
+                    className="hudby-popover-panel absolute bottom-full left-0 z-40 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] flex-col rounded-xl border p-1.5 shadow-2xl"
                     style={{ background: C.bg, borderColor: C.border }}
                   >
-                    {MODELS.map((m) => {
-                      const MIcon = m.icon;
-                      return (
-                        <button
-                          key={m.id}
-                          onClick={() => { onModelChange?.(m.id); setModelOpen(false); }}
-                          className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]"
-                        >
-                          <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />
-                          <div className="flex-1">
-                            <div className="hudby-text-bright text-[13px] font-medium">{m.name}</div>
-                            <div className="text-[11.5px]" style={{ color: C.placeholder }}>{t(m.descKey)}</div>
-                          </div>
-                          {model.id === m.id && <Check size={15} className="mt-1" style={{ color: C.sparkle }} />}
-                        </button>
-                      );
-                    })}
+                    <input
+                      type="search"
+                      value={modelSearch}
+                      onChange={(event) => setModelSearch(event.target.value)}
+                      placeholder="Search models or providers…"
+                      className="hudby-text-bright mb-1.5 rounded-lg border px-3 py-2 text-[12px] outline-none"
+                      style={{ background: C.pillBg, borderColor: C.border, color: C.placeholder }}
+                    />
+                    <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">
+                      {availableModels.filter((m) => {
+                        const query = modelSearch.trim().toLowerCase();
+                        return !query || [m.name, m.id, m.provider, m.description].some((v) => String(v || "").toLowerCase().includes(query));
+                      }).map((m) => {
+                        const MIcon = m.icon || Zap;
+                        return (
+                          <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
+                            className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
+                            {m.featured ? <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-md" style={{ background: "rgba(139,92,246,.16)" }}><Zap size={13} style={{ color: C.sparkle }} /></span>
+                              : m.provider && !m.icon ? <img src={providerLogo(m.provider)} alt="" className="mt-0.5 h-5 w-5 rounded-md" loading="lazy" />
+                              : <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />}
+                            <div className="min-w-0 flex-1">
+                              <div className="hudby-text-bright truncate text-[13px] font-medium">{m.name || m.label || m.id}</div>
+                              <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{m.featured ? "Recommended · Auto Router" : `${m.provider || "OpenRouter"} · ${(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</div>
+                            </div>
+                            {model.id === m.id && <Check size={15} className="mt-1 shrink-0" style={{ color: C.sparkle }} />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </motion.div>
                 </>
               )}

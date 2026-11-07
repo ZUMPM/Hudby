@@ -19,7 +19,7 @@ import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, model, setModel, modelOptions, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
@@ -210,7 +210,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
-              <CodeModelPicker value={model} onChange={setModel} disabled={busy} />
+              <CodeModelPicker value={model} onChange={setModel} disabled={busy} models={modelOptions} />
             </div>
           </div>
         </div>

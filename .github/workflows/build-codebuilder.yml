@@ -5,9 +5,18 @@ on:
   push:
     branches:
       - feature/app-builder-reliability
+      - feature/openrouter-provider
       - main
     paths-ignore:
       - supabase/functions/codeBuilder/index.ts
+      - supabase/functions/deepseekChat/index.ts
+      - supabase/functions/adminAction/index.ts
+      - supabase/functions/apiChat/index.ts
+      - supabase/functions/messages/index.ts
+      - supabase/functions/v1/index.ts
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -24,7 +33,7 @@ jobs:
       - name: Check out feature branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -57,6 +66,7 @@ jobs:
           ESBUILD_MODULE: /tmp/hudby-esbuild/node_modules/esbuild/lib/main.js
         run: |
           node scripts/build-codebuilder.mjs
+          node scripts/build-provider-functions.mjs
           cp base44/shared/mcpClient.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts
 
       - name: Validate generated Edge Function syntax and imports
@@ -67,7 +77,15 @@ jobs:
           node --check /tmp/codebuilder-check/index.mjs
           cd /tmp/codebuilder-check
           deno cache index.ts
-          (cd "$GITHUB_WORKSPACE" && deno check supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts)
+          cd "$GITHUB_WORKSPACE"
+          for function in deepseekChat adminAction apiChat messages v1; do
+            mkdir -p "/tmp/provider-check/$function"
+            cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
+            cp "/tmp/provider-check/$function/index.ts" "/tmp/provider-check/$function/index.mjs"
+            node --check "/tmp/provider-check/$function/index.mjs"
+            (cd "/tmp/provider-check/$function" && deno cache index.ts)
+          done
+          deno check supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts
 
       - name: Test App Builder design and prompt safeguards
         run: deno test --import-map=deno.test.json supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
@@ -79,18 +97,21 @@ jobs:
           deno fmt --check base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
 
       - name: Commit generated function to feature branch
+        env:
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+users.noreply.github.com"
           for attempt in 1 2 3; do
             # Another workflow run may have updated the generated bundle while this one built.
             # Reset to the latest source branch and regenerate instead of force-pushing stale output.
-            git fetch origin "${GITHUB_REF_NAME}"
-            git reset --hard "origin/${GITHUB_REF_NAME}"
+            git fetch origin "${TARGET_BRANCH}"
+            git reset --hard "origin/${TARGET_BRANCH}"
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
             cp base44/shared/mcpClient.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts
             deno fmt supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
             ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-codebuilder.mjs
+            ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-provider-functions.mjs
             git diff --check
             cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
             cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
@@ -100,13 +121,13 @@ jobs:
             deno test --import-map=deno.test.json supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
             deno lint base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
             deno fmt --check supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
-            if git diff --quiet -- supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts; then
+            if git diff --quiet -- supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts package-lock.json supabase/functions/codeBuilder/index.ts supabase/functions/deepseekChat/index.ts supabase/functions/adminAction/index.ts supabase/functions/apiChat/index.ts supabase/functions/messages/index.ts supabase/functions/v1/index.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts; then
               echo "Generated function and npm lockfile are already current."
               exit 0
             fi
-            git add supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts package-lock.json supabase/functions/codeBuilder/index.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
+            git add supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts package-lock.json supabase/functions/codeBuilder/index.ts supabase/functions/deepseekChat/index.ts supabase/functions/adminAction/index.ts supabase/functions/apiChat/index.ts supabase/functions/messages/index.ts supabase/functions/v1/index.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
             git commit -m "Validate app build and rebuild Code Builder function"
-            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+            if git push origin "HEAD:${TARGET_BRANCH}"; then
               exit 0
             fi
             echo "Branch moved during push; rebuilding against latest source (attempt $attempt/3)."

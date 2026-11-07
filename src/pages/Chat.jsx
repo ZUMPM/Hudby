@@ -73,6 +73,10 @@ export default function Chat() {
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("hudby-flash");
+  const [modelOptions, setModelOptions] = useState([
+    { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
+    { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
+  ]);
   const [wallet, setWallet] = useState(null);
   const [pendingApproval, setPendingApproval] = useState(null);
   const [botContext, setBotContext] = useState(null);
@@ -109,6 +113,20 @@ export default function Chat() {
   }, [search]);
 
   useEffect(() => { loadConversations(); }, [loadConversations]);
+
+  useEffect(() => {
+    let active = true;
+    base44.functions.invoke("adminAction", { action: "get_ai_provider_config" })
+      .then((res) => {
+        if (!active) return;
+        const config = res.data || {};
+        if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
+        if (config.provider === "openrouter") setModelId((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
+        else setModelId((current) => current.includes("/") ? "hudby-flash" : current);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!activeId || !sourceSettingsReady) return;
     const timer = setTimeout(() => {
@@ -675,6 +693,7 @@ export default function Chat() {
 
         <div className="relative z-10 px-5 pb-5 pt-2">
           <ChatComposer
+            modelOptions={modelOptions}
             attachments={pendingAttachments}
             attachmentUploading={attachmentUploading}
             onAddAttachments={addAttachments}

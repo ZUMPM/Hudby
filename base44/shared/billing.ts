@@ -102,6 +102,9 @@ export interface TokenUsage {
   cache_miss_tokens: number;
   cache_hit_tokens: number;
   completion_tokens: number;
+  provider_cost_usd?: number;
+  provider?: string;
+  actual_model?: string;
 }
 
 // Extract normalized usage from a raw DeepSeek usage object, falling back to
@@ -110,9 +113,15 @@ export function extractUsage(usage: any): TokenUsage {
   const miss = Number(usage?.prompt_cache_miss_tokens ?? 0);
   const hit = Number(usage?.prompt_cache_hit_tokens ?? 0);
   const completion = Number(usage?.completion_tokens ?? 0);
-  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion };
+  const providerCost = Number(usage?.provider_cost_usd ?? usage?.cost ?? usage?.total_cost);
+  const metadata = {
+    ...(Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {}),
+    ...(typeof usage?.provider === 'string' ? { provider: usage.provider } : {}),
+    ...(typeof usage?.actual_model === 'string' ? { actual_model: usage.actual_model } : {}),
+  };
+  if (miss || hit) return { cache_miss_tokens: miss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
   const prompt = Number(usage?.prompt_tokens ?? 0);
-  return { cache_miss_tokens: prompt, cache_hit_tokens: 0, completion_tokens: completion };
+  return { cache_miss_tokens: prompt, cache_hit_tokens: 0, completion_tokens: completion, ...metadata };
 }
 
 export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
@@ -120,6 +129,10 @@ export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
     cache_miss_tokens: a.cache_miss_tokens + b.cache_miss_tokens,
     cache_hit_tokens: a.cache_hit_tokens + b.cache_hit_tokens,
     completion_tokens: a.completion_tokens + b.completion_tokens,
+    ...(Number.isFinite(a.provider_cost_usd) || Number.isFinite(b.provider_cost_usd)
+      ? { provider_cost_usd: (a.provider_cost_usd || 0) + (b.provider_cost_usd || 0) } : {}),
+    ...(b.provider || a.provider ? { provider: b.provider || a.provider } : {}),
+    ...(b.actual_model || a.actual_model ? { actual_model: b.actual_model || a.actual_model } : {}),
   };
 }
 
@@ -131,6 +144,7 @@ export function hasTokens(u: TokenUsage): boolean {
 
 // Actual DeepSeek API cost in USD for a request (full precision, no rounding).
 export function calcProviderCostUsd(model: string, usage: TokenUsage, date: Date = new Date()): number {
+  if (Number.isFinite(usage.provider_cost_usd) && (usage.provider_cost_usd as number) >= 0) return usage.provider_cost_usd as number;
   const r = getRates(model, date);
   return (
     usage.cache_miss_tokens * r.cache_miss +

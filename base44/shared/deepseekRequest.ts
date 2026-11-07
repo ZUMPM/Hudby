@@ -19,6 +19,30 @@ const toText = (v: any) => (typeof v === 'string' ? v : v == null ? '' : JSON.st
 const safeName = (n: any) => String(n || 'tool').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'tool';
 const safeUserId = (u: string) => String(u || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'u';
 
+let providerSettingsCache: { value: { provider: string; openrouterDefaultModel: string }; at: number } | null = null;
+export async function getAIProviderSettings(base44: any): Promise<{ provider: string; openrouterDefaultModel: string }> {
+  if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15000) return providerSettingsCache.value;
+  let value = { provider: 'deepseek', openrouterDefaultModel: 'openrouter/auto' };
+  if (base44) {
+    try {
+      const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+      const settings = page.items?.[0] || {};
+      value = {
+        provider: settings.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek',
+        openrouterDefaultModel: typeof settings.openrouter_default_model === 'string' && settings.openrouter_default_model.trim()
+          ? settings.openrouter_default_model.trim() : 'openrouter/auto',
+      };
+    } catch (error: any) {
+      console.warn('[aiProvider] settings read failed; retaining DeepSeek:', error?.message || error);
+    }
+  }
+  providerSettingsCache = { value, at: Date.now() };
+  return value;
+}
+function isLegacyDeepSeekModel(model: string): boolean {
+  return ['hudby-flash', 'hudby-pro', 'deepseek-flash', 'deepseek-v4-pro'].includes(model);
+}
+
 // Makes any stored chat history acceptable to DeepSeek:
 // every assistant tool call gets exactly one reply, stray tool replies are dropped,
 // null/empty contents are removed, and tool names are made valid.
@@ -85,8 +109,15 @@ export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSR
   const userId = typeof opts === 'number' ? undefined : opts.userId;
 
   const run = async (): Promise<DSResult> => {
-    const apiKey = secrets.get('DEEPSEEK_API_KEY');
-    if (!apiKey) return { ok: false, status: 0, error: 'AI service key not configured' };
+    const providerSettings = await getAIProviderSettings(base44);
+    const useOpenRouter = providerSettings.provider === 'openrouter';
+    const apiKey = secrets.get(useOpenRouter ? 'OPENROUTER_API_KEY' : 'DEEPSEEK_API_KEY');
+    if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? 'OpenRouter API key not configured' : 'AI service key not configured' };
+    const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
+    const resolvedModel = useOpenRouter
+      ? (isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel)
+      : (isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK);
+    const endpoint = useOpenRouter ? 'https://openrouter.ai/api/v1/chat/completions' : DEEPSEEK_API;
     const deadline = Date.now() + budgetMs;
     let last: DSResult = { ok: false, status: 0, error: 'No response' };
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -94,16 +125,38 @@ export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSR
       const remaining = deadline - Date.now();
       if (remaining < 5000) break;
       try {
-        const body = { ...payload, ...(userId ? { user_id: safeUserId(userId) } : {}) };
-        const res = await fetch(DEEPSEEK_API, {
+        const body: any = { ...payload, model: resolvedModel, ...(userId ? { user_id: safeUserId(userId) } : {}) };
+        if (useOpenRouter) {
+          delete body.thinking;
+          delete body.user_id;
+          body.usage = { include: true };
+        }
+        const res = await fetch(endpoint, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            ...(useOpenRouter ? { 'HTTP-Referer': 'https://hudby.io', 'X-Title': 'Hudby' } : {}),
+          },
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(remaining),
         });
         if (res.ok) {
           const data = await res.json().catch(() => null);
-          if (data?.choices?.length) return { ok: true, data };
+          if (data?.choices?.length) {
+            if (data.usage && typeof data.usage === 'object') {
+              data.usage.provider = useOpenRouter ? 'openrouter' : 'deepseek';
+              data.usage.actual_model = String(data.model || resolvedModel);
+              const providerCost = Number(data.usage.cost ?? data.usage.total_cost);
+              if (Number.isFinite(providerCost) && providerCost >= 0) data.usage.provider_cost_usd = providerCost;
+              if (useOpenRouter && (!Number.isFinite(providerCost) || providerCost < 0)) {
+                return { ok: false, status: 502, error: 'OpenRouter did not return billable usage cost metadata; request was not charged.' };
+              }
+            } else if (useOpenRouter) {
+              return { ok: false, status: 502, error: 'OpenRouter did not return billable usage metadata; request was not charged.' };
+            }
+            return { ok: true, data };
+          }
           last = { ok: false, status: 502, error: 'Empty response from AI service' };
           continue;
         }
