@@ -229,10 +229,6 @@ export default function Billing() {
               </button>
             </div>
           </div>
-          <div className="relative mt-3 flex items-start gap-2 border-t pt-2.5" style={{ borderColor: "rgb(var(--hudby-border-rgb) / .65)" }}>
-            <Info size={12} className="mt-0.5 shrink-0" style={{ color: "rgb(var(--hudby-warning-rgb))" }} />
-            <p className="hudby-muted text-[10px] leading-relaxed">Cancel subscriptions you no longer need in <Link to="/settings?section=billing" className="hudby-text font-semibold underline decoration-current/30 underline-offset-2">Settings → Billing</Link> to avoid future charges.</p>
-          </div>
         </section>
         {/* Two columns — purchase + transaction history, aligned height */}
         <div className="grid flex-none grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden lg:items-stretch">
@@ -307,21 +303,25 @@ export default function Billing() {
                   </div>
                 ))}
               </div>
-              {frequency !== "one_time" && (
-                <p className="hudby-muted mt-1.5 flex items-center gap-1 text-[11.5px]">
-                  <Info size={11} />
-                  {t("billing.recurringHint")}
+              <div className="mt-1.5 flex min-h-[34px] items-start gap-1.5" aria-live="polite">
+                <Info size={11} className="mt-[2px] shrink-0" style={{ color: "rgb(var(--hudby-muted-rgb))" }} />
+                <p className="hudby-muted text-[10.5px] leading-[17px]">
+                  {frequency === "one_time" ? (
+                    "Top up your credits one time."
+                  ) : (
+                    <>Cancel subscriptions you no longer need in <Link to="/settings?section=billing" className="hudby-text font-semibold underline decoration-current/30 underline-offset-2">Settings → Billing</Link> to avoid future charges.</>
+                  )}
                 </p>
-              )}
+              </div>
             </div>
 
             {/* Summary — no multiplier shown */}
             <div className="hudby-border mt-4 border-t pt-3">
               <div className="flex items-center justify-between gap-3 py-1">
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="hudby-muted text-[13px]">{t("billing.totalCharge")}</span>
                   {discountPercent > 0 && (
-                    <span className="mt-0.5 block text-[10px] font-medium" style={{ color: "rgb(var(--hudby-success-rgb))" }}>
+                    <span className="text-[10px] font-medium whitespace-nowrap" style={{ color: "rgb(var(--hudby-success-rgb))" }}>
                       {discountPercent}% discount applied every billing cycle
                     </span>
                   )}
