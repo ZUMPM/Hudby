@@ -78,8 +78,6 @@ export async function chargeUsage(
   if (!hasTokens(billableUsage)) {
     if (reservedCents > 0 && !hasSettlementBreakdown) await refundReservation(base44, userId, reservedCents);
     return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: hasSettlementBreakdown };
-    if (reservedCents > 0) await refundReservation(base44, userId, reservedCents);
-    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false };
   }
 
   const date = opts.date || new Date();
