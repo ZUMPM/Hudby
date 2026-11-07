@@ -245,7 +245,7 @@ export default function Billing() {
         {/* Two columns — purchase + transaction history, aligned height */}
         <div className="grid flex-none grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden lg:items-stretch">
           {/* Purchase credits panel */}
-          <div className="billing-purchase-panel hudby-surface hudby-border min-h-[320px] overflow-y-auto rounded-xl border p-4 sm:p-5 lg:min-h-0 lg:p-5">
+          <div className="billing-purchase-panel hudby-surface hudby-border min-h-[320px] overflow-y-auto rounded-xl border p-4 pb-6 sm:p-5 sm:pb-6 lg:min-h-0 lg:p-5 lg:pb-6">
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
                 <h3 className="hudby-text-bright text-[16px] font-semibold">{t("billing.purchaseCredits")}</h3>
@@ -394,7 +394,7 @@ export default function Billing() {
 
             {/* Refined Product Hunt testimonial card */}
             <section
-              className="relative mt-3 h-[154px] overflow-hidden rounded-2xl border px-3.5 py-3 sm:px-4"
+              className="relative mt-3 mb-1 h-[154px] shrink-0 overflow-hidden rounded-2xl border px-3.5 py-3 sm:px-4"
               style={{
                 borderColor: "rgb(var(--hudby-border-rgb))",
                 background: "linear-gradient(145deg, rgb(var(--hudby-surface-3-rgb)), rgb(var(--hudby-surface-2-rgb)) 58%, rgb(var(--hudby-surface-rgb)))",
