@@ -326,16 +326,23 @@ async function getAIProviderConfig(base44) {
     const models = Array.isArray(payload?.data) ? payload.data.filter((model) => {
       const outputs = model?.architecture?.output_modalities;
       return !Array.isArray(outputs) || outputs.includes("text");
-    }).map((model) => ({
-      id: String(model.id || ""),
-      name: String(model.name || model.id || ""),
-      description: String(model.description || "").slice(0, 500),
-      context_length: Number(model.context_length || 0),
-      pricing: model.pricing || {},
-      architecture: model.architecture || {},
-      supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
-      provider: String(model.id || "").split("/")[0] || "OpenRouter"
-    })).filter((model) => model.id) : [];
+    }).map((model) => {
+      const provider = String(model.id || "").split("/")[0] || "OpenRouter";
+      const logoAliases = { "meta-llama": "meta", "mistralai": "mistral", "x-ai": "xai", "moonshotai": "moonshot", "bytedance-seed": "bytedance", "z-ai": "zhipuai", "01-ai": "01ai", "qwen": "alibaba", "nousresearch": "nous" };
+      const logoSlug = logoAliases[provider.toLowerCase()] || provider.toLowerCase();
+      return {
+        id: String(model.id || ""),
+        name: String(model.name || model.id || ""),
+        description: String(model.description || "").slice(0, 500),
+        context_length: Number(model.context_length || 0),
+        pricing: model.pricing || {},
+        architecture: model.architecture || {},
+        supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
+        provider,
+        logo_url: `https://models.dev/logos/labs/${encodeURIComponent(logoSlug)}.svg`,
+        logo_fallback_url: `https://models.dev/logos/${encodeURIComponent(logoSlug)}.svg`
+      };
+    }).filter((model) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
   }
   return Response.json({ provider, default_model: defaultModel, models: [auto, ...openRouterCatalogCache.models.filter((model) => model.id !== "openrouter/auto")] });

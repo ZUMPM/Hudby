@@ -18,6 +18,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const toText = (v: any) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v));
 const safeName = (n: any) => String(n || 'tool').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'tool';
 const safeUserId = (u: string) => String(u || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'u';
+const safeProviderError = (value: any) => String(value || '')
+  .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, 'Bearer [REDACTED]')
+  .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, '$1[REDACTED]')
+  .replace(/\s+/g, ' ').slice(0, 300);
 
 let providerSettingsCache: { value: { provider: string; openrouterDefaultModel: string }; at: number } | null = null;
 export async function getAIProviderSettings(base44: any): Promise<{ provider: string; openrouterDefaultModel: string }> {
@@ -111,6 +115,7 @@ export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSR
   const run = async (): Promise<DSResult> => {
     const providerSettings = await getAIProviderSettings(base44);
     const useOpenRouter = providerSettings.provider === 'openrouter';
+    const providerName = useOpenRouter ? 'OpenRouter' : 'DeepSeek';
     const apiKey = secrets.get(useOpenRouter ? 'OPENROUTER_API_KEY' : 'DEEPSEEK_API_KEY');
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? 'OpenRouter API key not configured' : 'AI service key not configured' };
     const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
@@ -161,12 +166,14 @@ export async function deepseekRequest(payload: any, opts: any = {}): Promise<DSR
           continue;
         }
         const retryAfter = res.headers.get('retry-after');
+        const detail = safeProviderError(await res.text().catch(() => ''));
         last = {
           ok: false,
           status: res.status,
-          error: (await res.text().catch(() => '')).slice(0, 300),
+          error: detail || `${providerName} returned HTTP ${res.status}`,
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1000 : undefined,
         };
+        console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, detail });
         if (!TRANSIENT.has(res.status)) return last;
       } catch (e: any) {
         last = { ok: false, status: 0, error: e?.message || 'Network error' };
@@ -206,18 +213,29 @@ export async function chatCompletion(
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
-  // DeepSeek 429 with tools: the tool definitions add thousands of input tokens that can
-  // blow past the TPM limit. Retry without tools so the user still gets a text answer.
+  // Tool definitions can exceed a model's context or capability limits. Retry without
+  // tools so ordinary text generation remains available.
   if (withTools && (rejected(r) || r.status === 429)) {
-    console.warn('[deepseek] tools rejected or rate-limited, retrying without tools:', r.error);
+    console.warn('[aiProvider] tools rejected or rate-limited; retrying without tools:', r.error);
     r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
     if (r.ok) return { ...r, toolsUsed: false };
     if (r.rateLimited) return r;
   }
+  // OpenRouter models differ in support for structured-output parameters. JSON-only
+  // instructions remain in the caller's prompt, so retry without response_format.
+  if (rejected(r) && opts.json) {
+    console.warn('[aiProvider] structured JSON response_format unsupported; retrying in prompt-only JSON mode:', r.error);
+    r = await deepseekRequest({ ...base, messages: msgs }, reqOpts);
+    if (r.ok) return { ...r, toolsUsed: false };
+    if (r.rateLimited) return r;
+  }
   if (rejected(r)) {
-    console.warn('[deepseek] history rejected, retrying with the latest message only:', r.error);
+    console.warn('[aiProvider] request history rejected; retrying with the latest message only:', r.error);
     const minimal = [...msgs.filter((m) => m.role === 'system').slice(0, 1), ...msgs.filter((m) => m.role === 'user').slice(-1)];
     r = await deepseekRequest({ ...base, messages: minimal, ...jsonFmt }, reqOpts);
+    if (!r.ok && rejected(r) && opts.json) {
+      r = await deepseekRequest({ ...base, messages: minimal }, reqOpts);
+    }
     if (r.ok) return { ...r, toolsUsed: false };
   }
   return { ...r, toolsUsed: false };
