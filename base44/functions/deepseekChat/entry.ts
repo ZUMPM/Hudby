@@ -7,7 +7,7 @@ import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } fro
 import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
-import { HUDBY_IDENTITY } from '../../shared/hudbyIdentity.ts';
+import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
 import { safeFetch } from '../../shared/mcpClient.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 
@@ -167,7 +167,7 @@ export default async function(req) {
     }
 
     // --- Hudby identity (applied to every AI response) ---
-    messages = withSystem(messages, HUDBY_IDENTITY);
+    messages = withSystem(messages, hudbyIdentityForModel(modelKey));
 
     // --- Per-user rate limit (prevents credit abuse via rapid-fire requests) ---
     // Best-effort: a platform entity API error here must never block the chat
