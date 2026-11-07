@@ -218,7 +218,7 @@ export default function Billing() {
               <div className="relative flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <div className="hudby-muted text-[9px] font-semibold uppercase tracking-[0.12em]">Wallet value</div>
-                  <div className="hudby-text-bright hudby-mono mt-0.5 text-[21px] font-semibold tracking-tight">${balanceCredits.toFixed(2){"}"} <span className="hudby-muted text-[10px] font-medium">USD</span></div>
+                  <div className="hudby-text-bright hudby-mono mt-0.5 text-[21px] font-semibold tracking-tight">${balanceCredits.toFixed(2)} <span className="hudby-muted text-[10px] font-medium">USD</span></div>
                   <div className="hudby-muted mt-0.5 text-[9.5px]">1 credit = $1 USD</div>
                 </div>
                 <button onClick={load} className="hudby-glass-btn-ghost flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" title="Refresh balance" aria-label="Refresh balance">
