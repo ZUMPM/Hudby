@@ -819,8 +819,20 @@ async function deepseekRequest(payload, opts = {}) {
         const friendly = res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Hudby will retry automatically; choose another model if it continues." : detail || `${providerName} returned HTTP ${res.status}`;
         last = { ok: false, status: res.status, error: friendly, retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
-        if (!TRANSIENT.has(res.status)) return last;
-      } catch (error) { last = { ok: false, status: 0, error: error?.message || "Network error" }; }
+        // OpenRouter documents 429 and Retry-After-backed 503/in-flight 402 as pre-generation retry cases.
+        // Do not replay 408/5xx or other errors: provider acceptance/billing may be ambiguous.
+        const openRouterRetryable = res.status === 429 ||
+          (res.status === 503 && !!retryAfter) ||
+          (res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
+        if (useOpenRouter ? !openRouterRetryable : !TRANSIENT.has(res.status)) return last;
+      } catch (error) {
+        if (useOpenRouter) {
+          const detail = safeProviderError(error?.message || "Network error");
+          console.warn("[aiProvider] OpenRouter request outcome is uncertain; automatic retry suppressed:", { model: resolvedModel, detail });
+          return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
+        }
+        last = { ok: false, status: 0, error: error?.message || "Network error" };
+      }
     }
     return last;
   };
