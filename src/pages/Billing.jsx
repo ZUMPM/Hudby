@@ -408,7 +408,8 @@ export default function Billing() {
                 if (!event.currentTarget.contains(event.relatedTarget)) setReviewPaused(false);
               }}
             >
-              <div className="pointer-events-none absolute inset-x-5 top-0 h-px opacity-70" style={{ background: "linear-gradient(90deg, transparent, rgba(var(--hudby-accent-rgb),.48), transparent)" }} />\n              <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full opacity-60" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),.12), transparent 70%)" }} />
+              <div className="pointer-events-none absolute inset-x-5 top-0 h-px opacity-70" style={{ background: "linear-gradient(90deg, transparent, rgba(var(--hudby-accent-rgb),.48), transparent)" }} />
+              <div className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full opacity-60" style={{ background: "radial-gradient(circle, rgba(var(--hudby-accent-rgb),.12), transparent 70%)" }} />
               <div className="relative flex h-full min-w-0 flex-col">
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <AnimatePresence mode="wait">
