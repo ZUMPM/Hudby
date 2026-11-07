@@ -348,7 +348,7 @@ export async function deepSeekWithTools(
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
     const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId });
-    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${r.error ? `: ${String(r.error).replace(/\s+/g, ' ').slice(0, 180)}` : ''}`);
+    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${r.error ? `: ${String(r.error).replace(/\\s+/g, ' ').slice(0, 180)}` : ''}`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
     total = addUsage(total, extractUsage(r.data.usage));
