@@ -295,7 +295,7 @@ export async function chatCompletion(
   // Tool definitions can exceed a model's context or capability limits. Retry without
   // tools so ordinary text generation remains available.
   if (withTools && String(opts.model || '').includes('/') && (rejected(r) || r.status === 404)) {
-    const detail = String(r.error || '').replace(/\\s+/g, ' ').slice(0, 180);
+    const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 180);
     return {
       ...r,
       error: `OpenRouter rejected the tool-enabled request for this model. Choose a model marked Tools supported or use Hudby Code (Auto Code). ${detail}`.trim(),
