@@ -10,8 +10,8 @@
 // rateLimiter.ts (atomic counters in the RateLimitState entity — no in-memory state).
 import { secrets } from 'base44:runtime';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
-import { getWallet, extractUsage, hasTokens } from './billing.ts';
-import { chargeUsage } from './usageBilling.ts';
+import { extractUsage, hasTokens } from './billing.ts';
+import { getWallet, chargeUsage } from './usageBilling.ts';
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 const TRANSIENT = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
