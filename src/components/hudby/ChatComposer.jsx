@@ -20,13 +20,27 @@ const MODELS = [
 ];
 const PROVIDER_DOMAINS = {
   openai: "openai.com", anthropic: "anthropic.com", google: "google.com", gemini: "google.com",
-  meta: "meta.com", deepseek: "deepseek.com", mistral: "mistral.ai", xai: "x.ai",
-  cohere: "cohere.com", qwen: "qwen.ai", microsoft: "microsoft.com", perplexity: "perplexity.ai",
+  meta: "meta.com", "meta-llama": "meta.com", deepseek: "deepseek.com", mistral: "mistral.ai", mistralai: "mistral.ai",
+  xai: "x.ai", "x-ai": "x.ai", cohere: "cohere.com", qwen: "qwen.ai", microsoft: "microsoft.com",
+  perplexity: "perplexity.ai", moonshotai: "moonshot.ai", minimax: "minimax.io", nvidia: "nvidia.com",
+  amazon: "amazon.com", alibaba: "alibabacloud.com", bytedance: "bytedance.com", "bytedance-seed": "bytedance.com",
+  "01-ai": "01.ai", "z-ai": "z.ai", nousresearch: "nousresearch.com", deepinfra: "deepinfra.com",
+  fireworks: "fireworks.ai", together: "together.ai", groq: "groq.com", cerebras: "cerebras.ai",
+  sambanova: "sambanova.ai", cloudflare: "cloudflare.com", ai21: "ai21.com", ibm: "ibm.com",
+  arcee: "arcee.ai", "arcee-ai": "arcee.ai",
 };
 function providerLogo(provider) {
-  const key = String(provider || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const domain = PROVIDER_DOMAINS[key] || "openrouter.ai";
+  const key = String(provider || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
+  const domain = PROVIDER_DOMAINS[key] || `${key || "ai"}.com`;
   return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
+}
+function handleModelLogoError(event) {
+  const image = event.currentTarget;
+  const fallback = image.dataset.fallback;
+  const domainFallback = image.dataset.domainFallback;
+  if (fallback && image.src !== fallback) { image.src = fallback; return; }
+  if (domainFallback && image.src !== domainFallback) { image.src = domainFallback; return; }
+  image.style.visibility = "hidden";
 }
 
 // Reference palettes — dark (default) and light
@@ -261,7 +275,9 @@ export default function ChatComposer({
                 color: "rgb(var(--hudby-text-rgb))",
               }}
             >
-              <ModelIcon size={12} style={{ color: C.sparkle }} />
+              {model.featured ? <Zap size={12} style={{ color: C.sparkle }} /> : model.logo_url || (model.provider && !model.icon) ? (
+                <img src={model.logo_url || providerLogo(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={providerLogo(model.provider)} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain" />
+              ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
               {model.name}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
                 <ChevronDown size={13} />
@@ -297,7 +313,7 @@ export default function ChatComposer({
                           <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                             className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
                             {m.featured ? <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-md" style={{ background: "rgba(139,92,246,.16)" }}><Zap size={13} style={{ color: C.sparkle }} /></span>
-                              : m.provider && !m.icon ? <img src={providerLogo(m.provider)} alt="" className="mt-0.5 h-5 w-5 rounded-md" loading="lazy" />
+                              : m.provider && !m.icon ? <img src={m.logo_url || providerLogo(m.provider)} data-fallback={m.logo_fallback_url || ""} data-domain-fallback={providerLogo(m.provider)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />
                               : <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />}
                             <div className="min-w-0 flex-1">
                               <div className="hudby-text-bright truncate text-[13px] font-medium">{m.name || m.label || m.id}</div>
