@@ -327,9 +327,19 @@ async function getAIProviderConfig(base44) {
       const outputs = model?.architecture?.output_modalities;
       return !Array.isArray(outputs) || outputs.includes("text");
     }).map((model) => {
-      const provider = String(model.id || "").split("/")[0] || "OpenRouter";
-      const logoAliases = { "meta-llama": "meta", "mistralai": "mistral", "x-ai": "xai", "moonshotai": "moonshot", "bytedance-seed": "bytedance", "z-ai": "zhipuai", "01-ai": "01ai", "qwen": "alibaba", "nousresearch": "nous" };
-      const logoSlug = logoAliases[provider.toLowerCase()] || provider.toLowerCase();
+      const provider2 = String(model.id || "").split("/")[0] || "OpenRouter";
+      const logoAliases = {
+        "meta-llama": "meta",
+        "mistralai": "mistral",
+        "x-ai": "xai",
+        "moonshotai": "moonshot",
+        "bytedance-seed": "bytedance",
+        "z-ai": "zhipuai",
+        "01-ai": "01ai",
+        "qwen": "alibaba",
+        "nousresearch": "nous"
+      };
+      const logoSlug = logoAliases[provider2.toLowerCase()] || provider2.toLowerCase();
       return {
         id: String(model.id || ""),
         name: String(model.name || model.id || ""),
@@ -338,7 +348,7 @@ async function getAIProviderConfig(base44) {
         pricing: model.pricing || {},
         architecture: model.architecture || {},
         supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
-        provider,
+        provider: provider2,
         logo_url: `https://models.dev/logos/labs/${encodeURIComponent(logoSlug)}.svg`,
         logo_fallback_url: `https://models.dev/logos/${encodeURIComponent(logoSlug)}.svg`
       };
