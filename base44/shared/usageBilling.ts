@@ -65,7 +65,6 @@ export async function chargeUsage(
 ) {
   if (usage.billing_settled) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
   const billableUsage = usage.unsettled_usage || usage;
-  const billableUsage = usage.unsettled_usage || usage;
   const reservedCents = opts.reservedCents || 0;
 
   // Nothing to bill (e.g. a reused plan with no AI call) — refund the full reservation.
