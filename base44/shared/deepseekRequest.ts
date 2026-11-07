@@ -19,9 +19,9 @@ const toText = (v: any) => (typeof v === 'string' ? v : v == null ? '' : JSON.st
 const safeName = (n: any) => String(n || 'tool').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'tool';
 const safeUserId = (u: string) => String(u || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'u';
 const safeProviderError = (value: any) => String(value || '')
-  .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+/gi, 'Bearer [REDACTED]')
-  .replace(/((?:api[_-]?key|secret|token|password|authorization)\\s*[:=]\\s*)[^\\s"',;]+/gi, '$1[REDACTED]')
-  .replace(/\\s+/g, ' ').slice(0, 300);
+  .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, 'Bearer [REDACTED]')
+  .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, '$1[REDACTED]')
+  .replace(/\s+/g, ' ').slice(0, 300);
 
 let providerSettingsCache: { value: { provider: string; openrouterDefaultModel: string }; at: number } | null = null;
 export async function getAIProviderSettings(base44: any): Promise<{ provider: string; openrouterDefaultModel: string }> {
