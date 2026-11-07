@@ -205,18 +205,15 @@ export default function Billing() {
         <div className="grid flex-none grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden lg:items-stretch">
           {/* Purchase credits panel */}
           <div className="billing-purchase-panel hudby-surface hudby-border min-h-[320px] overflow-y-auto rounded-xl border p-4 sm:p-5 lg:min-h-0 lg:p-5">
-            <div className="mb-4">
-              <h3 className="hudby-text-bright text-[16px] font-semibold">{t("billing.purchaseCredits")}</h3>
-              <p className="hudby-muted mt-1.5 max-w-xl text-[11.5px] leading-[18px]">
-                Every Hudby feature is unlocked. Chats use only a fraction of a credit—usually just a fraction of a cent—so you can use what you need and choose the one-time or recurring billing option that works best for you.
-              </p>
-            </div>
-
-            {/* Compact wallet value with refresh */}
-            <section className="settings-card relative mb-4 shrink-0 overflow-hidden rounded-xl px-4 py-3.5">
-              <div className="pointer-events-none absolute -right-12 -top-20 h-40 w-40 rounded-full opacity-30" style={{ background: "radial-gradient(circle, rgb(var(--hudby-accent-rgb) / .2), transparent 68%)" }} />
-              <div className="relative flex items-center justify-between gap-4">
-                <div className="min-w-0">
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <h3 className="hudby-text-bright text-[16px] font-semibold">{t("billing.purchaseCredits")}</h3>
+                <p className="hudby-muted mt-1.5 max-w-xl text-[11.5px] leading-[18px]">
+                  Every Hudby feature is unlocked. Chats use only a fraction of a credit—usually just a fraction of a cent—so you can use what you need and choose the one-time or recurring billing option that works best for you.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-4">
+                <div className="text-right">
                   <div className="hudby-muted text-[9px] font-semibold uppercase tracking-[0.12em]">Wallet value</div>
                   <div className="hudby-text-bright hudby-mono mt-0.5 text-[21px] font-semibold tracking-tight">${balanceCredits.toFixed(2)} <span className="hudby-muted text-[10px] font-medium">USD</span></div>
                   <div className="hudby-muted mt-0.5 text-[9.5px]">1 credit = $1 USD</div>
@@ -225,7 +222,7 @@ export default function Billing() {
                   <RefreshCw size={13} />
                 </button>
               </div>
-            </section>
+            </div>
 
             {/* Amount input */}
             <div className="mt-4">
