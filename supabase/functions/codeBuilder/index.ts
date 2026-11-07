@@ -5826,6 +5826,10 @@ async function deepseekRequest(payload, opts = {}) {
         wallet = await getWallet(base44, userId);
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
         modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
+        const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
+        if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
+          return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
+        }
         const inputChars = JSON.stringify(payload?.messages || []).length + JSON.stringify(payload?.tools || []).length;
         const requestedOutput = Number(payload?.max_tokens) || 8192, contextLength = Number(modelInfo?.context_length || 0), providerMaxOutput = Number(modelInfo?.top_provider?.max_completion_tokens || 0);
         if (contextLength > 0) {
@@ -5977,6 +5981,13 @@ async function chatCompletion(messages, opts) {
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
+  if (withTools && String(opts.model || "").includes("/") && (rejected(r) || r.status === 404 || r.status === 429)) {
+    const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 180);
+    return {
+      ...r,
+      error: `OpenRouter rejected or rate-limited the tool-enabled request for this model. Choose a model marked Tools supported or use Hudby Code (Auto Code). ${detail}`.trim()
+    };
+  }
   if (withTools && (rejected(r) || r.status === 429)) {
     console.warn("[aiProvider] tools rejected or rate-limited; retrying without tools:", r.error);
     r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
