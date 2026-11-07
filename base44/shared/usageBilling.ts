@@ -107,7 +107,7 @@ export async function chargeUsage(
       cache_miss_tokens: billableUsage.cache_miss_tokens,
       cache_hit_tokens: billableUsage.cache_hit_tokens,
       completion_tokens: billableUsage.completion_tokens,
-      provider_cost_estimated: usage.provider_cost_estimated === true,
+      provider_cost_estimated: billableUsage.provider_cost_estimated === true,
     },
   });
 
@@ -117,8 +117,8 @@ export async function chargeUsage(
     model,
     provider,
     input_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens,
-    output_tokens: usage.completion_tokens,
-    total_tokens: usage.cache_miss_tokens + usage.cache_hit_tokens + usage.completion_tokens,
+    output_tokens: billableUsage.completion_tokens,
+    total_tokens: billableUsage.cache_miss_tokens + billableUsage.cache_hit_tokens + billableUsage.completion_tokens,
     provider_cost_cents: providerCostUsd * 100,
     customer_charge_cents: customerChargeCents,
     status: 'success',
