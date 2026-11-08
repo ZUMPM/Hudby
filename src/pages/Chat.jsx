@@ -100,7 +100,8 @@ export default function Chat() {
   const stopRef = useRef(false);
 
   const selectedModel = modelOptions.find((model) => model.id === modelId) || modelOptions[0];
-  const modelImage = selectedModel?.logo_url || selectedModel?.icon_url || selectedModel?.favicon_url || (selectedModel?.provider ? providerLogo(selectedModel.provider) : "");
+  const isHudbyModel = String(selectedModel?.id || "").startsWith("hudby-") || String(selectedModel?.provider || "").toLowerCase() === "hudby";
+  const modelImage = isHudbyModel ? "/hudby-logo.webp" : (selectedModel?.logo_url || selectedModel?.icon_url || selectedModel?.favicon_url || (selectedModel?.provider ? providerLogo(selectedModel.provider) : ""));
   const hasChat = activeMessages.length > 0 || streaming;
 
   const loadConversations = useCallback(async () => {
