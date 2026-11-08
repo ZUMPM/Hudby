@@ -155,5 +155,101 @@ export async function chargeUsage(
   return { balance_cents: newBalance, customer_charge_cents: customerChargeCents, provider_cost_usd: providerCostUsd, charged: true };
 }
 
+
+// OpenRouter-only atomic settlement. DeepSeek continues to use chargeUsage above.
+export async function invokeOpenRouterSettlementRpc(
+  payload: Record<string, unknown>,
+  runtime: { supabaseUrl?: string; serviceRoleKey?: string; fetchImpl?: typeof fetch } = {},
+): Promise<any> {
+  const deno = (globalThis as any).Deno;
+  const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Supabase server credentials are unavailable for OpenRouter settlement.");
+  }
+  const response = await (runtime.fetchImpl || fetch)(
+    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/settle_openrouter_usage`,
+    {
+      method: "POST",
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      `OpenRouter settlement RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected settlement").slice(0, 240)}`,
+    );
+  }
+  if (!result || typeof result !== "object") {
+    throw new Error("OpenRouter settlement RPC returned an invalid response.");
+  }
+  return result;
+}
+
+export async function settleOpenRouterUsage(
+  base44: any,
+  userId: string,
+  model: string,
+  usage: TokenUsage,
+  source: string,
+  opts: {
+    requestId: string;
+    generationId?: string;
+    description?: string;
+    latencyMs?: number;
+    date?: Date;
+    reservedCents: number;
+  },
+) {
+  const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
+  if (!opts.requestId?.trim() || reservedCents <= 0) {
+    throw new Error("OpenRouter settlement requires a request ID and an active credit reservation.");
+  }
+  if (usage.provider !== "openrouter" || !hasTokens(usage)) {
+    throw new Error("OpenRouter settlement received invalid provider usage.");
+  }
+  const date = opts.date || new Date();
+  const multiplier = await getMultiplier(base44);
+  const providerCostUsd = calcProviderCostUsd(model, usage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const actualModel = usage.actual_model || model;
+  const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
+  const outputTokens = usage.completion_tokens;
+  const result = await invokeOpenRouterSettlementRpc({
+    p_user_id: userId,
+    p_request_id: opts.requestId,
+    p_reserved_cents: reservedCents,
+    p_customer_charge_cents: customerChargeCents,
+    p_provider_cost_cents: providerCostUsd * 100,
+    p_source: source,
+    p_model: model,
+    p_actual_model: actualModel,
+    p_input_tokens: inputTokens,
+    p_output_tokens: outputTokens,
+    p_total_tokens: inputTokens + outputTokens,
+    p_latency_ms: opts.latencyMs ?? null,
+    p_generation_id: opts.generationId || null,
+    p_provider_cost_estimated: usage.provider_cost_estimated === true,
+    p_description: opts.description || `OpenRouter ${actualModel} — ${outputTokens} output tokens`,
+    p_cache_miss_tokens: usage.cache_miss_tokens,
+    p_cache_hit_tokens: usage.cache_hit_tokens,
+    p_completion_tokens: usage.completion_tokens,
+  });
+  return {
+    balance_cents: Number(result.balance_cents),
+    customer_charge_cents: Number(result.customer_charge_cents),
+    provider_cost_usd: Number(result.provider_cost_cents) / 100,
+    charged: result.already_settled !== true,
+    already_settled: result.already_settled === true,
+    usage_record_id: result.usage_record_id,
+  };
+}
+
 // Re-export for callers that build usage from a raw DeepSeek response.
 export { extractUsage };

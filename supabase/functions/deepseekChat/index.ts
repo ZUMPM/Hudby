@@ -284,6 +284,81 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
   });
   return { balance_cents: newBalance, customer_charge_cents: customerChargeCents, provider_cost_usd: providerCostUsd, charged: true };
 }
+async function invokeOpenRouterSettlementRpc(payload, runtime = {}) {
+  const deno = globalThis.Deno;
+  const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Supabase server credentials are unavailable for OpenRouter settlement.");
+  }
+  const response = await (runtime.fetchImpl || fetch)(
+    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/settle_openrouter_usage`,
+    {
+      method: "POST",
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify(payload)
+    }
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      `OpenRouter settlement RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected settlement").slice(0, 240)}`
+    );
+  }
+  if (!result || typeof result !== "object") {
+    throw new Error("OpenRouter settlement RPC returned an invalid response.");
+  }
+  return result;
+}
+async function settleOpenRouterUsage(base44, userId, model, usage, source, opts) {
+  const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
+  if (!opts.requestId?.trim() || reservedCents <= 0) {
+    throw new Error("OpenRouter settlement requires a request ID and an active credit reservation.");
+  }
+  if (usage.provider !== "openrouter" || !hasTokens(usage)) {
+    throw new Error("OpenRouter settlement received invalid provider usage.");
+  }
+  const date = opts.date || /* @__PURE__ */ new Date();
+  const multiplier = await getMultiplier(base44);
+  const providerCostUsd = calcProviderCostUsd(model, usage, date);
+  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const actualModel = usage.actual_model || model;
+  const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
+  const outputTokens = usage.completion_tokens;
+  const result = await invokeOpenRouterSettlementRpc({
+    p_user_id: userId,
+    p_request_id: opts.requestId,
+    p_reserved_cents: reservedCents,
+    p_customer_charge_cents: customerChargeCents,
+    p_provider_cost_cents: providerCostUsd * 100,
+    p_source: source,
+    p_model: model,
+    p_actual_model: actualModel,
+    p_input_tokens: inputTokens,
+    p_output_tokens: outputTokens,
+    p_total_tokens: inputTokens + outputTokens,
+    p_latency_ms: opts.latencyMs ?? null,
+    p_generation_id: opts.generationId || null,
+    p_provider_cost_estimated: usage.provider_cost_estimated === true,
+    p_description: opts.description || `OpenRouter ${actualModel} \u2014 ${outputTokens} output tokens`,
+    p_cache_miss_tokens: usage.cache_miss_tokens,
+    p_cache_hit_tokens: usage.cache_hit_tokens,
+    p_completion_tokens: usage.completion_tokens
+  });
+  return {
+    balance_cents: Number(result.balance_cents),
+    customer_charge_cents: Number(result.customer_charge_cents),
+    provider_cost_usd: Number(result.provider_cost_cents) / 100,
+    charged: result.already_settled !== true,
+    already_settled: result.already_settled === true,
+    usage_record_id: result.usage_record_id
+  };
+}
 
 // base44/shared/mcpClient.ts
 var MCP_PROTOCOL_VERSION = "2025-06-18";
@@ -902,6 +977,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
       }
     }
+    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
@@ -930,9 +1006,11 @@ async function deepseekRequest(payload, opts = {}) {
       normalized.provider_cost_usd = providerCost;
       if (base44 && userId && wallet && hasTokens(normalized)) {
         try {
-          await chargeUsage(base44, userId, wallet, resolvedModel, normalized, source, {
+          await settleOpenRouterUsage(base44, userId, resolvedModel, normalized, source, {
             description: `OpenRouter ${actualModel} \u2014 ${normalized.completion_tokens} output tokens`,
-            reservedCents
+            reservedCents,
+            requestId: settlementRequestId,
+            generationId
           });
           reservedCents = 0;
           normalized.billing_settled = true;
@@ -941,9 +1019,9 @@ async function deepseekRequest(payload, opts = {}) {
           normalized.settled_completion_tokens = normalized.completion_tokens;
           normalized.settled_provider_cost_usd = providerCost;
         } catch (error) {
-          console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, providerCost, reservedCents, error: error?.message || error });
+          console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, settlementRequestId, providerCost, reservedCents, error: error?.message || error });
           normalized.billing_settlement_pending = true;
-          throw new Error("OpenRouter returned usage, but Hudby could not safely settle the reserved credits. The reservation has been retained and the paid generation will not be repeated.");
+          throw new Error("OpenRouter returned usage, but Hudby could not confirm the atomic credit settlement. The paid generation was not repeated; check wallet activity before retrying.");
         }
       } else if (base44 && userId && wallet && reservedCents > 0) {
         const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"].some((key) => rawUsage[key] != null);

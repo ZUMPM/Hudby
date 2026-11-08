@@ -1,4 +1,4 @@
-import { chargeUsage, refundReservation, reserveCredits } from "./usageBilling.ts";
+import { chargeUsage, invokeOpenRouterSettlementRpc, refundReservation, reserveCredits } from "./usageBilling.ts";
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -92,4 +92,48 @@ Deno.test("OpenRouter settlement cannot drive the wallet negative when actual us
   assert(failed, "Settlement above reserved funds must be rejected");
   assert(wallet.balance === 0 && wallet.reserved === 100, "Insufficient settlement must retain hold and never create negative balance");
   assert(base44.transactions.length === 0 && base44.usageRecords.length === 0, "Failed settlement must not write completed ledger rows");
+});
+
+
+Deno.test("OpenRouter settlement RPC sends server credentials and the stable request ID", async () => {
+  let calledUrl = "";
+  let calledInit: RequestInit | undefined;
+  const result = await invokeOpenRouterSettlementRpc(
+    { p_user_id: "user-1", p_request_id: "request-123" },
+    {
+      supabaseUrl: "https://example.supabase.co/",
+      serviceRoleKey: "server-only-key",
+      fetchImpl: (input, init) => {
+        calledUrl = String(input);
+        calledInit = init;
+        return Promise.resolve(new Response(JSON.stringify({ balance_cents: 900, already_settled: false }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }));
+      },
+    },
+  );
+  assert(calledUrl === "https://example.supabase.co/rest/v1/rpc/settle_openrouter_usage", "RPC should target the settlement operation");
+  const headers = new Headers(calledInit?.headers);
+  assert(headers.get("apikey") === "server-only-key", "Service-role key should authenticate the server-side RPC");
+  assert(headers.get("Authorization") === "Bearer server-only-key", "Service-role key should remain in a server request header");
+  assert(JSON.parse(String(calledInit?.body)).p_request_id === "request-123", "Stable request ID should reach the database");
+  assert(result.balance_cents === 900, "RPC response should be returned");
+});
+
+Deno.test("OpenRouter settlement RPC fails closed when the database rejects settlement", async () => {
+  let failed = false;
+  try {
+    await invokeOpenRouterSettlementRpc(
+      { p_user_id: "user-1", p_request_id: "request-123" },
+      {
+        supabaseUrl: "https://example.supabase.co",
+        serviceRoleKey: "server-only-key",
+        fetchImpl: () => Promise.resolve(new Response(JSON.stringify({ message: "reservation mismatch" }), { status: 409 })),
+      },
+    );
+  } catch (error) {
+    failed = String(error).includes("reservation mismatch");
+  }
+  assert(failed, "A failed settlement must propagate and never be reported as successful");
 });

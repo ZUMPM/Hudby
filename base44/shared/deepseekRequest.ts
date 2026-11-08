@@ -11,7 +11,7 @@
 import { secrets } from 'base44:runtime';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, getMultiplier } from './billing.ts';
-import { getWallet, chargeUsage, reserveCredits, refundReservation } from './usageBilling.ts';
+import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
@@ -195,6 +195,7 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
       }
     }
+    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
@@ -220,9 +221,11 @@ export async function deepseekRequest(payload, opts = {}) {
       normalized.provider_cost_usd = providerCost;
       if (base44 && userId && wallet && hasTokens(normalized)) {
         try {
-          await chargeUsage(base44, userId, wallet, resolvedModel, normalized, source, {
+          await settleOpenRouterUsage(base44, userId, resolvedModel, normalized, source, {
             description: `OpenRouter ${actualModel} — ${normalized.completion_tokens} output tokens`,
             reservedCents,
+            requestId: settlementRequestId,
+            generationId,
           });
           reservedCents = 0;
           normalized.billing_settled = true;
@@ -231,9 +234,9 @@ export async function deepseekRequest(payload, opts = {}) {
           normalized.settled_completion_tokens = normalized.completion_tokens;
           normalized.settled_provider_cost_usd = providerCost;
         } catch (error) {
-          console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, providerCost, reservedCents, error: error?.message || error });
+          console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, settlementRequestId, providerCost, reservedCents, error: error?.message || error });
           (normalized as any).billing_settlement_pending = true;
-          throw new Error("OpenRouter returned usage, but Hudby could not safely settle the reserved credits. The reservation has been retained and the paid generation will not be repeated.");
+          throw new Error("OpenRouter returned usage, but Hudby could not confirm the atomic credit settlement. The paid generation was not repeated; check wallet activity before retrying.");
         }
       } else if (base44 && userId && wallet && reservedCents > 0) {
         const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"]
