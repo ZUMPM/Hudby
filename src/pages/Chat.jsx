@@ -73,6 +73,7 @@ export default function Chat() {
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("hudby-flash");
+  const [costTier, setCostTier] = useState("low");
   const [modelOptions, setModelOptions] = useState([
     { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
     { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
@@ -343,7 +344,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
+      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -409,7 +410,7 @@ export default function Chat() {
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
+      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
@@ -707,6 +708,8 @@ export default function Chat() {
             busy={busy}
             modelId={modelId}
             onModelChange={setModelId}
+            costTier={costTier}
+            onCostTierChange={setCostTier}
             placeholder={hasChat ? t("chat.placeholderReply") : t("chat.placeholderNew")}
             activeConnectors={activeConnectors}
             onToggleConnector={toggleConnector}

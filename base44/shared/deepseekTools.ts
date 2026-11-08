@@ -322,7 +322,7 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
 ): Promise<{ content: string; usage: TokenUsage; tool_results: any[] }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
@@ -347,7 +347,7 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat' });
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${r.error ? `: ${String(r.error).replace(/\s+/g, ' ').slice(0, 180)}` : ''}`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
