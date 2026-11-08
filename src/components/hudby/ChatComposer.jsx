@@ -60,7 +60,7 @@ const PROVIDER_DOMAINS = {
   together: "together.ai",
   cloudflare: "cloudflare.com",
 };
-function providerLogo(provider) {
+export function providerLogo(provider) {
   const key = String(provider || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
   const domain = PROVIDER_DOMAINS[key] || `${key || "ai"}.com`;
   return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
