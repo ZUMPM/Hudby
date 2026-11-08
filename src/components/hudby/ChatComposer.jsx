@@ -383,8 +383,8 @@ export default function ChatComposer({
                 color: "rgb(var(--hudby-text-rgb))",
               }}
             >
-              {model.featured ? <Zap size={12} style={{ color: C.sparkle }} /> : model.logo_url || (model.provider && !model.icon) ? (
-                <img src={providerLogo(getProviderKey(model))} data-fallback={model.logo_url || model.logo_fallback_url || ""} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain"  />
+              {getProviderKey(model) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="h-4 w-4 rounded-sm object-contain" /> : model.logo_url || (model.provider && !model.icon) ? (
+                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={model.logo_url || model.logo_fallback_url || ""} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain" />
               ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
               {getDisplayModelName(model)}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
