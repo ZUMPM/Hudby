@@ -5575,8 +5575,8 @@ async function checkRpm(base44, userId) {
     );
   }
 }
-const FREE_MODEL_SLOT_INTERVAL_MS = 3100;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var FREE_MODEL_SLOT_INTERVAL_MS = 3100;
+var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function withConcurrency(base44, userId, model, fn, options = {}) {
   const uc = `uc:${userId}`, isOpenRouterModel = String(model || "").includes("/");
   const isFreeModel = String(model || "") === "openrouter/free";
@@ -5589,7 +5589,7 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
       do {
         providerAcquired = await tryAcquire(base44, globalScope, 4);
         if (providerAcquired || Date.now() >= queueDeadline) break;
-        await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+        await sleep2(Math.min(500, 200 + Math.floor(Math.random() * 200)));
       } while (Date.now() < queueDeadline);
       if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
     } else {
@@ -5598,32 +5598,37 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
     }
   }
   let userAcquired = false;
-  try { userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency); } catch {}
+  try {
+    userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
+  } catch {
+  }
   try {
     if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
     return await fn();
   } finally {
-    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {});
-    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {});
+    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {
+    });
+    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {
+    });
   }
 }
 async function reserveOpenRouterFreeSlot(base44, scope, deadline) {
   while (Date.now() < deadline) {
-    const now = new Date().toISOString();
+    const now = (/* @__PURE__ */ new Date()).toISOString();
     const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
     const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
     if (claim.updated > 0) return;
     const page = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1, fields: ["window_start"] }).catch(() => ({ items: [] }));
     const scheduled = new Date(page.items?.[0]?.window_start || 0).getTime();
     if (!page.items?.length) {
-      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {});
+      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {
+      });
       continue;
     }
-    await sleep(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250);
+    await sleep2(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250);
   }
   throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
 }
-
 async function tryAcquire(base44, scope, limit) {
   const result = await base44.asServiceRole.entities.RateLimitState.updateMany(
     { scope, active: { $lt: limit } },
@@ -5993,12 +5998,17 @@ async function getOpenRouterModelInfo(apiKey, modelId) {
 }
 async function getOpenRouterFreeDailyRemaining(apiKey) {
   try {
-    const response = await fetch("https://openrouter.ai/api/v1/key", { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(5e3) });
+    const response = await fetch("https://openrouter.ai/api/v1/key", {
+      headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" },
+      signal: AbortSignal.timeout(5e3)
+    });
     if (!response.ok) return null;
     const payload = await response.json();
     const remaining = Number(payload?.data?.free_model_daily_requests?.remaining);
     return Number.isFinite(remaining) ? remaining : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 async function getOpenRouterGeneration(apiKey, generationId) {
   if (!generationId) return null;
@@ -6024,15 +6034,16 @@ async function deepseekRequest(payload, opts = {}) {
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
     const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
     const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
-    const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
-    let wallet = null, modelInfo = null, reservedCents = 0;
     const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
     const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
+    const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
+    let wallet = null, modelInfo = null, reservedCents = 0;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
     if (isFreeRouter) {
       const dailyRemaining = await getOpenRouterFreeDailyRemaining(apiKey);
       if (dailyRemaining === 0) {
-        const reset = new Date(); reset.setUTCHours(24, 0, 0, 0);
+        const reset = /* @__PURE__ */ new Date();
+        reset.setUTCHours(24, 0, 0, 0);
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
@@ -6208,7 +6219,7 @@ async function deepseekRequest(payload, opts = {}) {
         }
         const detail = safeProviderError(errorPayload?.error?.message || errorPayload?.error || rawBody), lower = detail.toLowerCase();
         const friendly = isFreeRouter && res.status === 429 ? "Hudby Free is temporarily rate-limited by OpenRouter. The request was not retried to protect the shared free allowance. Please wait a moment and try again." : res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Please wait a moment and try again." : detail || `${providerName} returned HTTP ${res.status}`;
-        last = { ok: false, status: res.status, error: friendly, ...(isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {}), retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
+        last = { ok: false, status: res.status, error: friendly, ...isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {}, retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
         const openRouterRetryable = !isFreeRouter && (res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
@@ -9983,8 +9994,11 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
           usage = r.usage;
         }
         if (!isFreeModel) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); }
-          catch (e) { console.warn("[codeBuilder] charge failed:", e.message); }
+          try {
+            await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code chat \u2014 ${String(body.prompt).slice(0, 60)}` });
+          } catch (e) {
+            console.warn("[codeBuilder] charge failed:", e.message);
+          }
         }
         const frozenOwner = (path) => frozenPaths.find((item) => path === item || path.startsWith(item + "/"));
         const allOut = (res.files || []).map((f) => ({ path: cleanPath(f?.path), content: String(f?.content ?? "") })).filter((f) => f.path && f.content.trim() && !/(^|\/)(node_modules|\.git|dist|build|\.next|secrets?)(\/|$)/i.test(f.path) && !/(^|\/)\.env(?:\.[^/]*)?$/i.test(f.path) && !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
