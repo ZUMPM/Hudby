@@ -36,6 +36,14 @@ const PROVIDER_LOGO_SLUGS = {
   allenai: "allenai", stepfun: "stepfun", tencent: "tencent", baidu: "baidu",
   xiaomi: "xiaomi", reka: "reka", upstage: "upstage", liquid: "liquid",
 };
+function getDisplayModelName(model) {
+  const name = String(model?.name || model?.label || model?.id || "");
+  const provider = String(model?.provider || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const prefix = name.match(/^([^:]{2,32}):\s*/);
+  return prefix && prefix[1].toLowerCase().replace(/[^a-z0-9]/g, "") === provider
+    ? name.slice(prefix[0].length)
+    : name;
+}
 export function providerLogo(provider) {
   const key = String(provider || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
   const slug = PROVIDER_LOGO_SLUGS[key] || key;
@@ -285,7 +293,7 @@ export default function ChatComposer({
               {model.featured ? <Zap size={12} style={{ color: C.sparkle }} /> : model.logo_url || (model.provider && !model.icon) ? (
                 <img src={model.logo_url || providerLogo(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={providerLogo(model.provider)} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain"  />
               ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
-              {model.name}
+              {getDisplayModelName(model)}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
                 <ChevronDown size={13} />
               </motion.span>
@@ -316,12 +324,6 @@ export default function ChatComposer({
                         return !query || [m.name, m.id, m.provider, m.description].some((v) => String(v || "").toLowerCase().includes(query));
                       }).map((m) => {
                         const MIcon = m.icon || Zap;
-                        const rawModelName = String(m.name || m.label || m.id);
-                        const providerKey = String(m.provider || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-                        const modelPrefix = rawModelName.match(/^([^:]{2,32}):\s*/);
-                        const displayModelName = modelPrefix && modelPrefix[1].toLowerCase().replace(/[^a-z0-9]/g, "") === providerKey
-                          ? rawModelName.slice(modelPrefix[0].length)
-                          : rawModelName;
                         return (
                           <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                             className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
@@ -329,7 +331,7 @@ export default function ChatComposer({
                               : m.provider && !m.icon ? <img src={m.logo_url || providerLogo(m.provider)} data-fallback={m.logo_fallback_url || ""} data-domain-fallback={providerLogo(m.provider)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain"  loading="lazy" />
                               : <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />}
                             <div className="min-w-0 flex-1">
-                              <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{displayModelName}</div><ModelPriceBadge model={m} models={availableModels} /></div>
+                              <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                               <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{m.featured ? "Recommended · Auto Router" : `${m.provider || "OpenRouter"} · ${(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</div>
                             </div>
                             {model.id === m.id && <Check size={15} className="mt-1 shrink-0" style={{ color: C.sparkle }} />}
