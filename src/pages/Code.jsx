@@ -1242,6 +1242,8 @@ export default function Code() {
                 model={model}
                 setModel={setModel}
                 modelOptions={modelOptions}
+                costTier={costTier}
+                onCostTierChange={setCostTier}
                 activeConnectors={activeConnectors}
                 onToggleConnector={toggleConnector}
                 botContext={botContext}

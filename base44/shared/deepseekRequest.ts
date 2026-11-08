@@ -137,6 +137,7 @@ export async function deepseekRequest(payload, opts = {}) {
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
+  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -255,7 +256,16 @@ export async function deepseekRequest(payload, opts = {}) {
       const remaining = deadline - Date.now(); if (remaining < 5e3) break;
       try {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
-        if (useOpenRouter) { delete body.thinking; delete body.user_id; body.usage = { include: true }; if (fallbackModels.length) body.models = fallbackModels; }
+        if (useOpenRouter) {
+          delete body.thinking; delete body.user_id;
+          body.usage = { include: true };
+          if (fallbackModels.length) body.models = fallbackModels;
+          const routerPlugin = resolvedModel === "openrouter/auto-code" ? "jev-router" : resolvedModel === "openrouter/auto" ? "auto-router" : null;
+          if (routerPlugin && costTier) {
+            const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
+            body.plugins = [...existingPlugins, { id: routerPlugin, cost_tier: costTier }];
+          }
+        }
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...useOpenRouter ? { "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
           const data = await res.json().catch(() => null);
@@ -340,14 +350,14 @@ export { checkRpm };
 // repaired history → (if rejected) without tools → (if rejected) system prompt + latest user message.
 export async function chatCompletion(
   messages: any[],
-  opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string },
+  opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string; costTier?: string },
 ): Promise<DSResult> {
   const msgs = normalizeMessages(messages);
   const base: any = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
   const jsonFmt = opts.json ? { response_format: { type: 'json_object' } } : {};
   const rejected = (r: DSResult) => !r.ok && (r.status === 400 || r.status === 422);
   const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat' };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };

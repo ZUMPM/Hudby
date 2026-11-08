@@ -343,7 +343,7 @@ export default function Chat() {
           return { role: m.role, content: m.text };
         }),
       ];
-      const chatBody = { messages: apiMessages, model: modelId, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
+      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;

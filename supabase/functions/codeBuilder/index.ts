@@ -5985,6 +5985,7 @@ async function deepseekRequest(payload, opts = {}) {
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
+  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -6101,6 +6102,11 @@ async function deepseekRequest(payload, opts = {}) {
           delete body.user_id;
           body.usage = { include: true };
           if (fallbackModels.length) body.models = fallbackModels;
+          const routerPlugin = resolvedModel === "openrouter/auto-code" ? "jev-router" : resolvedModel === "openrouter/auto" ? "auto-router" : null;
+          if (routerPlugin && costTier) {
+            const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
+            body.plugins = [...existingPlugins, { id: routerPlugin, cost_tier: costTier }];
+          }
         }
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...useOpenRouter ? { "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
@@ -6195,7 +6201,7 @@ async function chatCompletion(messages, opts) {
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
   const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat" };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier };
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
@@ -6315,11 +6321,11 @@ async function callDeepSeek(prompt, opts = {}) {
       ...opts.json ? { response_format: { type: "json_object" } } : {},
       ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}
     };
-    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code" });
+    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
     if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
       const compatiblePayload = { ...requestPayload };
       delete compatiblePayload.response_format;
-      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code" });
+      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
     }
     if (!r.ok) {
       const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 180);
@@ -7431,7 +7437,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (remainingBudgetMs < 5e3) {
       throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.");
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat" });
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier });
     if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || "network"} error)${r.error ? `: ${String(r.error).replace(/\s+/g, " ").slice(0, 180)}` : ""}`);
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
@@ -9911,13 +9917,13 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768, sessionId: project?.id || user.id, source: "code" });
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768, sessionId: project?.id || user.id, source: "code", costTier: body.cost_tier });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: "code" });
+${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: "code", costTier: body.cost_tier });
           res = r.result;
           usage = r.usage;
         }

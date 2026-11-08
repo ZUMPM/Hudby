@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTheme } from "../hudby/ThemeProvider";
 import { Check, ChevronDown, Search, Zap } from "lucide-react";
+import ModelPriceBadge from "@/components/hudby/ModelPriceBadge";
 
 const MODELS = [
   { id: "hudby-flash", label: "Flash" },
@@ -116,7 +117,7 @@ export default function CodeModelPicker({ value, onChange, disabled, models }) {
                 {model.featured ? <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md" style={{ background: "rgba(var(--hudby-accent-rgb),0.14)" }}><Zap size={12} style={{ color: "rgb(var(--hudby-accent-rgb))" }} /></span>
                   : <img src={model.logo_url || logoFor(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={logoFor(model.provider)} onError={handleLogoError} alt="" className="mt-0.5 h-5 w-5 shrink-0 rounded-md object-contain" style={theme === "dark" ? { filter: "brightness(0) invert(1)" } : undefined} loading="lazy" />}
                 <span className="min-w-0 flex-1">
-                  <span className="hudby-text-bright block truncate text-[12px] font-medium">{model.name || model.id}</span>
+                  <span className="flex min-w-0 items-center gap-2"><span className="hudby-text-bright min-w-0 flex-1 truncate text-[12px] font-medium">{model.name || model.id}</span><ModelPriceBadge model={model} models={options} /></span>
                   <span className="hudby-muted block truncate text-[10px]">{model.featured ? (model.id === "openrouter/auto-code" ? "Recommended · Coding router" : "Recommended · Auto Router") : `${model.provider || "OpenRouter"} · ${(model.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</span>
                 </span>
                 {value === model.id && <Check size={14} className="mt-1 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}

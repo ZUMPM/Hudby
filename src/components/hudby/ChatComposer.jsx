@@ -11,6 +11,8 @@ import LinkPicker from "./LinkPicker";
 import ConnectorTokenTextarea from "./ConnectorTokenTextarea";
 import VoiceButton from "./VoiceButton";
 import { useTheme } from "./ThemeProvider";
+import RoutingTierControl from "./RoutingTierControl";
+import ModelPriceBadge from "./ModelPriceBadge";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
@@ -107,7 +109,7 @@ export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
-  modelOptions = MODELS,
+  modelOptions = MODELS, costTier = "low", onCostTierChange,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -345,7 +347,7 @@ export default function ChatComposer({
                               : m.provider && !m.icon ? <img src={m.logo_url || providerLogo(m.provider)} data-fallback={m.logo_fallback_url || ""} data-domain-fallback={providerLogo(m.provider)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={theme === "dark" ? { filter: "brightness(0) invert(1)" } : undefined} loading="lazy" />
                               : <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />}
                             <div className="min-w-0 flex-1">
-                              <div className="hudby-text-bright truncate text-[13px] font-medium">{m.name || m.label || m.id}</div>
+                              <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{m.name || m.label || m.id}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                               <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{m.featured ? "Recommended · Auto Router" : `${m.provider || "OpenRouter"} · ${(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</div>
                             </div>
                             {model.id === m.id && <Check size={15} className="mt-1 shrink-0" style={{ color: C.sparkle }} />}
@@ -358,6 +360,7 @@ export default function ChatComposer({
               )}
             </AnimatePresence>
           </div>
+          <RoutingTierControl modelId={modelId} value={costTier} onChange={onCostTierChange} disabled={busy} />
 
           <div className="ml-auto flex items-center gap-1.5">
             <VoiceButton value={value} onChange={onChange} />

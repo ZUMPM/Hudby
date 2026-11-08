@@ -181,7 +181,7 @@ export default async function(req) {
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
-      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id });
+      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, costTier: body.cost_tier });
     let toolsOn = dsTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
