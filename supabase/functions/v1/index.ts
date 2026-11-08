@@ -614,6 +614,7 @@ async function deepseekRequest(payload, opts = {}) {
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
+  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -730,6 +731,11 @@ async function deepseekRequest(payload, opts = {}) {
           delete body.user_id;
           body.usage = { include: true };
           if (fallbackModels.length) body.models = fallbackModels;
+          const routerPlugin = resolvedModel === "openrouter/auto-code" ? "jev-router" : resolvedModel === "openrouter/auto" ? "auto-router" : null;
+          if (routerPlugin && costTier) {
+            const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
+            body.plugins = [...existingPlugins, { id: routerPlugin, cost_tier: costTier }];
+          }
         }
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...useOpenRouter ? { "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {

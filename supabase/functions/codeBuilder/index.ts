@@ -6325,7 +6325,7 @@ async function callDeepSeek(prompt, opts = {}) {
     if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
       const compatiblePayload = { ...requestPayload };
       delete compatiblePayload.response_format;
-      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
+      r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code" });
     }
     if (!r.ok) {
       const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 180);
