@@ -168,7 +168,7 @@ export async function invokeOpenRouterSettlementRpc(
     throw new Error("Supabase server credentials are unavailable for OpenRouter settlement.");
   }
   const response = await (runtime.fetchImpl || fetch)(
-    `${String(supabaseUrl).replace(/\\/+$/, "")}/rest/v1/rpc/settle_openrouter_usage`,
+    `${String(supabaseUrl).replace(/\/+$/, "")/rest/v1/rpc/settle_openrouter_usage`,
     {
       method: "POST",
       headers: {
