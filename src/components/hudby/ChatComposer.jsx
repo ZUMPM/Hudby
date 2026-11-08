@@ -432,7 +432,7 @@ export default function ChatComposer({
                         return (
                           <section key={group.key} className="py-1">
                             <div className="flex items-center gap-2 px-2.5 pb-1 pt-2">
-                              <img src={group.key === "hudby" ? "/hudby-logo.webp" : providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" loading="lazy" onError={handleModelLogoError} />
+                              <img src={group.key === "hudby" ? "/hudby-logo.webp" : providerLogo(group.key)} data-fallback={group.key === "hudby" ? "" : providerLogoFallback(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" loading="lazy" onError={handleModelLogoError} />
                               <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.placeholder }}>{group.info.name}</span>
                               <span className="text-[10px] tabular-nums" style={{ color: C.placeholder }}>{group.items.length}</span>
                               {group.items.length > 3 && (
