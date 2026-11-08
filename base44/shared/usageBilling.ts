@@ -156,7 +156,7 @@ export async function chargeUsage(
 }
 
 
- // OpenRouter-only atomic settlement. DeepSeek continues to use chargeUsage above.
+// OpenRouter-only atomic settlement. DeepSeek continues to use chargeUsage above.
 export async function invokeOpenRouterSettlementRpc(
   payload: Record<string, unknown>,
   runtime: { supabaseUrl?: string; serviceRoleKey?: string; fetchImpl?: typeof fetch } = {},
