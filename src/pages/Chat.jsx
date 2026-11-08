@@ -6,7 +6,7 @@ import BotAvatar from "@/components/bots/BotAvatar";
 import { base44 } from "@/api/base44Client";
 import AmbientLight from "@/components/hudby/AmbientLight";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
-import ChatComposer from "@/components/hudby/ChatComposer";
+import ChatComposer, { providerLogo } from "@/components/hudby/ChatComposer";
 import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
@@ -74,6 +74,7 @@ export default function Chat() {
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("hudby-flash");
   const [costTier, setCostTier] = useState("low");
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState("");
   const [modelOptions, setModelOptions] = useState([
     { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
     { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
@@ -97,6 +98,8 @@ export default function Chat() {
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
 
+  const selectedModel = modelOptions.find((model) => model.id === modelId) || modelOptions[0];
+  const modelImage = selectedModel?.logo_url || selectedModel?.icon_url || selectedModel?.favicon_url || (selectedModel?.provider ? providerLogo(selectedModel.provider) : "");
   const hasChat = activeMessages.length > 0 || streaming;
 
   const loadConversations = useCallback(async () => {
@@ -114,6 +117,18 @@ export default function Chat() {
   }, [search]);
 
   useEffect(() => { loadConversations(); }, [loadConversations]);
+
+  // Read the same Supabase profile image used by the account sidebar for chat avatars.
+  useEffect(() => {
+    let active = true;
+    const syncAvatar = (authUser) => {
+      if (!active) return;
+      setProfileAvatarUrl(authUser?.user_metadata?.avatar_url || authUser?.user_metadata?.picture || "");
+    };
+    supabase.auth.getUser().then(({ data }) => syncAvatar(data?.user)).catch(() => {});
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => syncAvatar(session?.user));
+    return () => { active = false; data?.subscription?.unsubscribe(); };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -674,7 +689,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -685,8 +700,8 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
-                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
+                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} />}
               </motion.div>
             )}
           </AnimatePresence>
