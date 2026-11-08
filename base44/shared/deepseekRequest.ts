@@ -12,7 +12,6 @@ import { secrets } from 'base44:runtime';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens } from './billing.ts';
 import { getWallet, chargeUsage } from './usageBilling.ts';
-import { getOpenRouterOutputBudget } from './openRouterContext.ts';
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 const TRANSIENT = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
@@ -156,11 +155,13 @@ export async function deepseekRequest(payload, opts = {}) {
         if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
         }
-        const outputBudget = getOpenRouterOutputBudget(payload, modelInfo);
-        if (!outputBudget.ok) {
-          return { ok: false, status: 413, error: `${outputBudget.reason || "This prompt exceeds the selected model's safe context window."} Reduce the source material or choose a model with a larger context window. No AI request was sent.` };
+        const inputChars = JSON.stringify(payload?.messages || []).length + JSON.stringify(payload?.tools || []).length;
+        const requestedOutput = Number(payload?.max_tokens) || 8192, contextLength = Number(modelInfo?.context_length || 0), providerMaxOutput = Number(modelInfo?.top_provider?.max_completion_tokens || 0);
+        if (contextLength > 0) {
+          const estimatedInputTokens = Math.ceil(inputChars / 3.2), availableOutput = Math.min(contextLength - estimatedInputTokens - 512, providerMaxOutput > 0 ? providerMaxOutput : requestedOutput);
+          if (availableOutput < 256) return { ok: false, status: 413, error: "This prompt and its selected sources exceed the selected model's safe context window. Reduce the source material or choose a model with a larger context window. No AI request was sent." };
+          payload = { ...payload, max_tokens: Math.min(requestedOutput, availableOutput) };
         }
-        payload = { ...payload, max_tokens: outputBudget.maxTokens };
       } catch (error) {
         console.error("[aiProvider] OpenRouter preflight failed:", error?.message || error);
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
