@@ -5,8 +5,11 @@ const PRICE_TIERS = [
 ];
 
 function weightedPrice(model) {
-  const input = Number(model?.pricing?.prompt);
-  const output = Number(model?.pricing?.completion);
+  const rawInput = model?.pricing?.prompt;
+  const rawOutput = model?.pricing?.completion;
+  if ((typeof rawInput !== "string" && typeof rawInput !== "number") || (typeof rawOutput !== "string" && typeof rawOutput !== "number")) return null;
+  const input = Number(rawInput);
+  const output = Number(rawOutput);
   if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) return null;
   return input * 0.35 + output * 0.65;
 }

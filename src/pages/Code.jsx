@@ -48,6 +48,7 @@ export default function Code() {
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("hudby-flash");
+  const [costTier, setCostTier] = useState("low");
   const [modelOptions, setModelOptions] = useState([
     { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
     { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
@@ -849,6 +850,7 @@ export default function Code() {
         source_context: sourceContext,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
+        cost_tier: costTier,
         active_connectors: [...activeConnectors],
         bot_id: botContext?.id,
       });

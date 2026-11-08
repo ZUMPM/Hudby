@@ -73,6 +73,7 @@ export default function Chat() {
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
   const [modelId, setModelId] = useState("hudby-flash");
+  const [costTier, setCostTier] = useState("low");
   const [modelOptions, setModelOptions] = useState([
     { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
     { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
@@ -707,6 +708,8 @@ export default function Chat() {
             busy={busy}
             modelId={modelId}
             onModelChange={setModelId}
+            costTier={costTier}
+            onCostTierChange={setCostTier}
             placeholder={hasChat ? t("chat.placeholderReply") : t("chat.placeholderNew")}
             activeConnectors={activeConnectors}
             onToggleConnector={toggleConnector}
