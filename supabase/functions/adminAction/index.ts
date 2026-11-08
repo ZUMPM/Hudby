@@ -315,13 +315,18 @@ async function getAIProviderConfig(base44) {
     provider: "Hudby",
     featured: true
   };
+  const key = secrets.get("OPENROUTER_API_KEY");
+  if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
   const orderedModels = (catalog) => {
     const freeRouter = catalog.find((model) => model.id === "openrouter/free") || { id: "openrouter/free", name: "Hudby Free", description: "OpenRouter Free model router.", context_length: 0, pricing: { prompt: "0", completion: "0" }, architecture: {}, supported_parameters: ["tools", "response_format"], provider: "Hudby", featured: true };
     const rest = catalog.filter((model) => !["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(model.id));
-    return [{ ...freeRouter, name: "Hudby Free", description: "OpenRouter Free model router. Requests use the existing shared queue.", featured: true, provider: "Hudby" }, auto, autoCode, ...rest];
+    return [
+      ...freeRouter ? [{ ...freeRouter, name: "Hudby Free", description: "OpenRouter Free model router. Requests use the existing shared queue.", featured: true, provider: "Hudby" }] : [],
+      auto,
+      autoCode,
+      ...rest
+    ];
   };
-  const key = secrets.get("OPENROUTER_API_KEY");
-  if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
   if (!openRouterCatalogCache || Date.now() - openRouterCatalogCache.at > 15 * 60 * 1e3) {
     const response = await fetch("https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text", {
       headers: { Authorization: `Bearer ${key}`, "HTTP-Referer": "https://hudby.io", "X-Title": "Hudby" },
