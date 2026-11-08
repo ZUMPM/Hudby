@@ -653,6 +653,78 @@ async function tryAcquire(base44, scope, limit) {
   return last.updated > 0;
 }
 
+// base44/shared/openRouterContext.ts
+var UNKNOWN_CONTEXT_INPUT_LIMIT = 12e4;
+var UNKNOWN_CONTEXT_OUTPUT_LIMIT = 16384;
+function estimateOpenRouterInputTokens(payload) {
+  const messages = Array.isArray(payload?.messages) ? payload.messages : [];
+  const tools = Array.isArray(payload?.tools) ? payload.tools : [];
+  let serialized = "";
+  try {
+    serialized = JSON.stringify({ messages, tools });
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.ceil(serialized.length / 2.2) + messages.length * 8 + tools.length * 24;
+}
+function getOpenRouterOutputBudget(payload, modelInfo) {
+  const requested = Number(payload?.max_tokens);
+  const requestedOutput = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 8192;
+  const estimatedInputTokens = estimateOpenRouterInputTokens(payload);
+  const contextLengthValue = Number(modelInfo?.context_length || 0);
+  const contextLength = Number.isFinite(contextLengthValue) && contextLengthValue > 0 ? Math.floor(contextLengthValue) : 0;
+  if (!Number.isFinite(estimatedInputTokens)) {
+    return {
+      ok: false,
+      maxTokens: 0,
+      estimatedInputTokens,
+      contextLength,
+      reason: "The prompt could not be safely measured."
+    };
+  }
+  if (!contextLength) {
+    if (estimatedInputTokens > UNKNOWN_CONTEXT_INPUT_LIMIT) {
+      return {
+        ok: false,
+        maxTokens: 0,
+        estimatedInputTokens,
+        contextLength,
+        reason: "The prompt exceeds Hudby's safe limit for models without published context metadata."
+      };
+    }
+    return {
+      ok: true,
+      maxTokens: Math.min(requestedOutput, UNKNOWN_CONTEXT_OUTPUT_LIMIT),
+      estimatedInputTokens,
+      contextLength
+    };
+  }
+  const reserve = Math.max(1024, Math.ceil(contextLength * 0.08));
+  const providerMaxValue = Number(
+    modelInfo?.top_provider?.max_completion_tokens || 0
+  );
+  const providerMax = Number.isFinite(providerMaxValue) && providerMaxValue > 0 ? Math.floor(providerMaxValue) : contextLength;
+  const availableOutput = Math.min(
+    contextLength - estimatedInputTokens - reserve,
+    providerMax
+  );
+  if (availableOutput < 256) {
+    return {
+      ok: false,
+      maxTokens: 0,
+      estimatedInputTokens,
+      contextLength,
+      reason: "The prompt and selected sources leave too little safe output capacity for this model."
+    };
+  }
+  return {
+    ok: true,
+    maxTokens: Math.min(requestedOutput, availableOutput),
+    estimatedInputTokens,
+    contextLength
+  };
+}
+
 // base44/shared/deepseekRequest.ts
 var DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
 var TRANSIENT = /* @__PURE__ */ new Set([408, 409, 425, 429, 500, 502, 503, 504]);
@@ -774,13 +846,15 @@ async function deepseekRequest(payload, opts = {}) {
         if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
         }
-        const inputChars = JSON.stringify(payload?.messages || []).length + JSON.stringify(payload?.tools || []).length;
-        const requestedOutput = Number(payload?.max_tokens) || 8192, contextLength = Number(modelInfo?.context_length || 0), providerMaxOutput = Number(modelInfo?.top_provider?.max_completion_tokens || 0);
-        if (contextLength > 0) {
-          const estimatedInputTokens = Math.ceil(inputChars / 3.2), availableOutput = Math.min(contextLength - estimatedInputTokens - 512, providerMaxOutput > 0 ? providerMaxOutput : requestedOutput);
-          if (availableOutput < 256) return { ok: false, status: 413, error: "This prompt and its selected sources exceed the selected model's safe context window. Reduce the source material or choose a model with a larger context window. No AI request was sent." };
-          payload = { ...payload, max_tokens: Math.min(requestedOutput, availableOutput) };
+        const budget = getOpenRouterOutputBudget(payload, modelInfo);
+        if (!budget.ok) {
+          return {
+            ok: false,
+            status: 413,
+            error: `${budget.reason || "This prompt exceeds the selected model's safe context window."} Reduce the source material or choose a model with a larger context window. No AI request was sent.`
+          };
         }
+        payload = { ...payload, max_tokens: budget.maxTokens };
       } catch (error) {
         console.error("[aiProvider] OpenRouter preflight failed:", error?.message || error);
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
