@@ -4,7 +4,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
-import { chatCompletion, AI_BUSY_MESSAGE } from '../../shared/deepseekRequest.ts';
+import { chatCompletion, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
@@ -54,6 +54,7 @@ export default async function(req) {
     const body = await req.json();
     let messages = body.messages;
     const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+    const isFreeModel = modelKey === 'openrouter/free' && (await getAIProviderSettings(base44)).provider === 'openrouter';
     const botId = body.bot_id || null;
     const botConfig = body.bot_config || null;
     const isPreview = !!body.is_preview;
@@ -67,8 +68,8 @@ export default async function(req) {
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet ---
-    const wallet = await getWallet(base44, user.id);
-    if (!wallet || wallet.balance <= 0) {
+    const wallet = isFreeModel ? null : await getWallet(base44, user.id);
+    if (!isFreeModel && (!wallet || wallet.balance <= 0)) {
       return Response.json({
         error: 'insufficient_credits',
         message: 'You need credits to chat. Visit the billing page to add credits.',
@@ -188,7 +189,11 @@ export default async function(req) {
 
     for (let depth = 0; depth <= 3; depth++) {
       const r = await ask(messages, toolsOn && depth < 3 ? dsTools : []);
-      if (!r.ok) return Response.json({ error: AI_BUSY_MESSAGE, details: r.error }, { status: 502 });
+      if (!r.ok) {
+        const providerError = String(r.error || '').replace(/\s+/g, ' ').slice(0, 500);
+        const status = r.status === 400 ? 400 : r.status === 429 ? 429 : 502;
+        return Response.json({ error: status === 502 ? AI_BUSY_MESSAGE : (providerError || AI_BUSY_MESSAGE), details: providerError || undefined, code: r.code || (r.rateLimited ? 'openrouter_queue' : 'ai_provider_error') }, { status });
+      }
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
       choice = r.data.choices?.[0];
@@ -208,7 +213,7 @@ export default async function(req) {
           provider_name: info.provider_name,
           favicon_url: info.favicon_url,
           assistant_message: { ...choice.message, tool_calls: [pending] },
-          balance_cents: wallet.balance,
+          ...(wallet ? { balance_cents: wallet.balance } : {}),
         });
       }
 
@@ -255,21 +260,19 @@ export default async function(req) {
     // Best-effort: a platform entity API error here must never block the response
     // or surface as "Rate limit exceeded" to the user. The charge is skipped on
     // failure (the user gets a free request, which is better than a crashed one).
-    let newBalance = wallet.balance;
+    let newBalance = wallet?.balance ?? null;
     let deductAmount = 0;
     let providerCostUsd = 0;
-    try {
-      const charged = await chargeUsage(
-        base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat',
-        { latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}` },
-      );
-      newBalance = charged.balance_cents;
-      deductAmount = charged.customer_charge_cents;
-      providerCostUsd = charged.provider_cost_usd;
-    } catch (e) {
-      console.warn('[deepseekChat] chargeUsage skipped:', e?.message);
+    if (!isFreeModel) {
+      try {
+        const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
+          latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
+        });
+        newBalance = charged.balance_cents;
+        deductAmount = charged.customer_charge_cents;
+        providerCostUsd = charged.provider_cost_usd;
+      } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
     }
-
     return Response.json({
       reply,
       usage: {
@@ -283,13 +286,13 @@ export default async function(req) {
         customer_charge_cents: deductAmount,
         credits: deductAmount / 100,
       },
-      balance_cents: newBalance,
+      ...(newBalance !== null ? { balance_cents: newBalance } : {}),
     });
   } catch (error) {
     // A platform entity API rate limit ("Rate limit exceeded") must never surface
     // as a raw 500 to the user — return the same AI-busy message as a DeepSeek failure.
     if (error?.message === 'Rate limit exceeded' || error?.status === 429) {
-      return Response.json({ error: AI_BUSY_MESSAGE, details: error.message }, { status: 502 });
+      return Response.json({ error: error.message || AI_BUSY_MESSAGE, code: error.code || 'rate_limit' }, { status: 429 });
     }
     return Response.json({ error: error.message }, { status: 500 });
   }

@@ -348,7 +348,11 @@ export async function deepSeekWithTools(
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
     const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier });
-    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${r.error ? `: ${String(r.error).replace(/\s+/g, ' ').slice(0, 180)}` : ''}`);
+    if (!r.ok) {
+      const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 300);
+      if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'Hudby Free could not complete this request. Please try again shortly.');
+      throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || 'network'} error)${detail ? `: ${detail}` : ''}`);
+    }
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
     total = addUsage(total, extractUsage(r.data.usage));
