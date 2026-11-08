@@ -322,6 +322,8 @@ export default function Chat() {
     const typedContent = (text ?? input).trim();
     if ((!typedContent && !attachmentsToSend.length) || busy) return;
     const content = typedContent || "Please review the attached file(s).";
+    const responseModelId = modelId;
+    const responseModelImage = modelImage;
     if (!wallet || (wallet.balance || 0) <= 0) return;
     setInput(""); setQuoteText(""); setBusy(true); stopRef.current = false;
 
@@ -371,7 +373,7 @@ export default function Chat() {
           role: "assistant", text: "",
           tool_calls: [{ id: data.tool_call.id, name: data.tool_call.name, arguments: data.tool_call.arguments }],
           connector_id: data.connection_id, connector_name: data.provider_name,
-          approval_status: "pending", created_at: new Date().toISOString(),
+          approval_status: "pending", model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString(),
         };
         setActiveMessages((prev) => [...prev.map((m) => m.approval_status === "pending" ? { ...m, approval_status: "expired" } : m), toolCallMsg]);
         setPendingApproval({
@@ -397,7 +399,7 @@ export default function Chat() {
         await new Promise((r) => setTimeout(r, 12));
       }
       const finalText = stopRef.current ? acc + " ⏹" : acc;
-      const assistantMsg = { role: "assistant", text: finalText, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
       setStreaming("");
@@ -689,7 +691,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -700,7 +702,7 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} modelImage={responseModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
                 {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} />}
               </motion.div>
             )}
