@@ -39,6 +39,12 @@ function modelPopularity(model) {
   return rank<0?POPULAR_MODEL_HINTS.length+1:rank;
 }
 function modelLogo(model) { if(model?.featured||String(model?.id||"").startsWith("hudby-"))return "/hudby-logo.webp"; return model?.logo_url||model?.logo_fallback_url||""; }
+const PROVIDER_LOGO_SLUGS = {"meta-llama":"meta","mistralai":"mistral","x-ai":"xai","z-ai":"zhipu","qwen":"alibaba","moonshotai":"moonshot","bytedance-seed":"bytedance","01-ai":"01ai","deepseek-ai":"deepseek","arcee-ai":"arcee","ibm-granite":"ibm"};
+export function providerLogo(provider) {
+  const key=String(provider||"").toLowerCase().trim();
+  const slug=PROVIDER_LOGO_SLUGS[key]||key;
+  return "https://models.dev/logos/labs/"+encodeURIComponent(slug)+".svg";
+}
 function handleModelLogoError(event) {
   const image = event.currentTarget;
   const fallback = image.dataset.fallback;
