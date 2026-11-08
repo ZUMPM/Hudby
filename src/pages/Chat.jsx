@@ -66,6 +66,7 @@ export default function Chat() {
   const [quoteText, setQuoteText] = useState("");
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
+  const [streamingModelImage, setStreamingModelImage] = useState("");
   const [conversations, setConversations] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
   const [activeId, setActiveId] = useState(null);
@@ -324,6 +325,7 @@ export default function Chat() {
     const content = typedContent || "Please review the attached file(s).";
     const responseModelId = modelId;
     const responseModelImage = modelImage;
+    setStreamingModelImage(responseModelImage);
     if (!wallet || (wallet.balance || 0) <= 0) return;
     setInput(""); setQuoteText(""); setBusy(true); stopRef.current = false;
 
@@ -702,7 +704,7 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} modelImage={responseModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
                 {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={modelImage} />}
               </motion.div>
             )}
