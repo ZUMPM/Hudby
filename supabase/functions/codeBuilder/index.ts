@@ -5575,17 +5575,26 @@ async function checkRpm(base44, userId) {
     );
   }
 }
-async function withConcurrency(base44, userId, model, fn) {
+var FREE_MODEL_SLOT_INTERVAL_MS = 3100;
+var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function withConcurrency(base44, userId, model, fn, options = {}) {
   const uc = `uc:${userId}`, isOpenRouterModel = String(model || "").includes("/");
+  const isFreeModel = String(model || "") === "openrouter/free";
   const globalScope = "global:openrouter";
+  const queueWaitMs = Math.max(0, Math.min(6e4, Number(options.queueWaitMs ?? 6e4)));
+  const queueDeadline = Date.now() + queueWaitMs;
   let providerAcquired = false;
   if (isOpenRouterModel) {
-    providerAcquired = await tryAcquire(base44, globalScope, 4);
-    if (!providerAcquired) {
-      const error = new Error("OpenRouter is handling its safe shared request limit. Please retry in a few seconds.");
-      error.status = 429;
-      error.code = "openrouter_busy";
-      throw error;
+    if (isFreeModel) {
+      do {
+        providerAcquired = await tryAcquire(base44, globalScope, 4);
+        if (providerAcquired || Date.now() >= queueDeadline) break;
+        await sleep2(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+      } while (Date.now() < queueDeadline);
+      if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
+    } else {
+      providerAcquired = await tryAcquire(base44, globalScope, 4);
+      if (!providerAcquired) throw new RateLimitError("openrouter_busy", "OpenRouter is handling its safe shared request limit. Please retry in a few seconds.");
     }
   }
   let userAcquired = false;
@@ -5594,6 +5603,7 @@ async function withConcurrency(base44, userId, model, fn) {
   } catch {
   }
   try {
+    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
     return await fn();
   } finally {
     if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {
@@ -5601,6 +5611,23 @@ async function withConcurrency(base44, userId, model, fn) {
     if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {
     });
   }
+}
+async function reserveOpenRouterFreeSlot(base44, scope, deadline) {
+  while (Date.now() < deadline) {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
+    const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
+    if (claim.updated > 0) return;
+    const page = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1, fields: ["window_start"] }).catch(() => ({ items: [] }));
+    const scheduled = new Date(page.items?.[0]?.window_start || 0).getTime();
+    if (!page.items?.length) {
+      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {
+      });
+      continue;
+    }
+    await sleep2(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250);
+  }
+  throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
 }
 async function tryAcquire(base44, scope, limit) {
   const result = await base44.asServiceRole.entities.RateLimitState.updateMany(
@@ -5969,6 +5996,20 @@ async function getOpenRouterModelInfo(apiKey, modelId) {
     return null;
   }
 }
+async function getOpenRouterFreeDailyRemaining(apiKey) {
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/key", {
+      headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" },
+      signal: AbortSignal.timeout(5e3)
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    const remaining = Number(payload?.data?.free_model_daily_requests?.remaining);
+    return Number.isFinite(remaining) ? remaining : null;
+  } catch {
+    return null;
+  }
+}
 async function getOpenRouterGeneration(apiKey, generationId) {
   if (!generationId) return null;
   try {
@@ -5993,10 +6034,20 @@ async function deepseekRequest(payload, opts = {}) {
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
     const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
     const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
+    const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
+    const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
     const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0;
-    const fallbackModels = useOpenRouter && source === "code" && resolvedModel !== "openrouter/auto-code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
-    if (useOpenRouter && base44 && userId) {
+    const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
+    if (isFreeRouter) {
+      const dailyRemaining = await getOpenRouterFreeDailyRemaining(apiKey);
+      if (dailyRemaining === 0) {
+        const reset = /* @__PURE__ */ new Date();
+        reset.setUTCHours(24, 0, 0, 0);
+        return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
+      }
+    }
+    if (useOpenRouter && base44 && userId && !isFreeRouter) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
@@ -6101,7 +6152,10 @@ async function deepseekRequest(payload, opts = {}) {
           delete body.thinking;
           delete body.user_id;
           body.usage = { include: true };
-          if (fallbackModels.length) body.models = fallbackModels;
+          if (isRouterModel) {
+            delete body.models;
+            if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
+          } else if (fallbackModels.length) body.models = fallbackModels;
           const routerPlugin = resolvedModel === "openrouter/auto-code" ? "jev-router" : resolvedModel === "openrouter/auto" ? "auto-router" : null;
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
@@ -6112,6 +6166,11 @@ async function deepseekRequest(payload, opts = {}) {
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (useOpenRouter) {
+            if (isFreeRouter) {
+              const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
+              data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
+              return { ok: true, data };
+            }
             let record;
             try {
               record = await settleUsage(data || {}, res);
@@ -6150,7 +6209,7 @@ async function deepseekRequest(payload, opts = {}) {
         } catch {
         }
         let failedRecord = null;
-        if (useOpenRouter) {
+        if (useOpenRouter && !isFreeRouter) {
           try {
             failedRecord = await settleUsage(errorPayload || {}, res);
           } catch (error) {
@@ -6159,10 +6218,10 @@ async function deepseekRequest(payload, opts = {}) {
           }
         }
         const detail = safeProviderError(errorPayload?.error?.message || errorPayload?.error || rawBody), lower = detail.toLowerCase();
-        const friendly = res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Hudby will retry automatically; choose another model if it continues." : detail || `${providerName} returned HTTP ${res.status}`;
-        last = { ok: false, status: res.status, error: friendly, retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
+        const friendly = isFreeRouter && res.status === 429 ? "Hudby Free is temporarily rate-limited by OpenRouter. The request was not retried to protect the shared free allowance. Please wait a moment and try again." : res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Please wait a moment and try again." : detail || `${providerName} returned HTTP ${res.status}`;
+        last = { ok: false, status: res.status, error: friendly, ...isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {}, retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
-        const openRouterRetryable = res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget";
+        const openRouterRetryable = !isFreeRouter && (res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
         if (useOpenRouter && confirmedNoGeneration && !hasTokens(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try {
@@ -6187,9 +6246,10 @@ async function deepseekRequest(payload, opts = {}) {
   };
   if (base44 && userId) {
     try {
-      return await withConcurrency(base44, userId, payload?.model || DEFAULT_MODEL_FALLBACK, run);
+      const queueWaitMs = Math.min(6e4, Math.max(0, budgetMs - 5e3));
+      return await withConcurrency(base44, userId, payload?.model || DEFAULT_MODEL_FALLBACK, run, { queueWaitMs });
     } catch (error) {
-      return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true };
+      return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }
   }
   return run();
@@ -6328,7 +6388,8 @@ async function callDeepSeek(prompt, opts = {}) {
       r = await deepseekRequest(compatiblePayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code" });
     }
     if (!r.ok) {
-      const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 180);
+      const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 300);
+      if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || "Hudby Free could not complete this Code request. Please try again shortly.");
       throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || "network"} error)${detail ? `: ${detail}` : ""}`);
     }
     const data = r.data;
@@ -7438,7 +7499,11 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
       throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.");
     }
     const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier });
-    if (!r.ok) throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || "network"} error)${r.error ? `: ${String(r.error).replace(/\s+/g, " ").slice(0, 180)}` : ""}`);
+    if (!r.ok) {
+      const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 300);
+      if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || "Hudby Free could not complete this request. Please try again shortly.");
+      throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || "network"} error)${detail ? `: ${detail}` : ""}`);
+    }
     if (!r.toolsUsed) toolsOn = false;
     choice = r.data.choices?.[0];
     total = addUsage(total, extractUsage(r.data.usage));
@@ -9860,8 +9925,10 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
       // ─── Code mode (pure code, no deploy) ───
       case "code_chat": {
         if (!body.prompt) return fail("Type a message first");
-        const wallet = await getWallet(base44, user.id);
-        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const isFreeModel = modelKey === "openrouter/free" && (await getAIProviderSettings(base44)).provider === "openrouter";
+        const wallet = isFreeModel ? null : await getWallet(base44, user.id);
+        if (!isFreeModel && (!wallet || wallet.balance <= 0)) return insufficient(wallet?.balance || 0);
         try {
           await checkRpm(base44, user.id);
         } catch (e) {
@@ -9871,7 +9938,6 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const project = body.project_id ? await loadProject() : null;
         if (body.project_id && (!project || project.mode !== "code")) return fail("Code workspace not found.", 404);
         const files = Array.isArray(body.files) ? body.files : [];
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const language = String(body.language || project?.source_settings?.__code_language || "auto").slice(0, 80);
         const frozenPaths = Array.isArray(body.frozen_paths) ? body.frozen_paths.map((path) => cleanPath(String(path || ""))).filter(Boolean).slice(0, 300) : Array.isArray(project?.source_settings?.__frozen_paths) ? project.source_settings.__frozen_paths.map((path) => cleanPath(String(path || ""))).filter(Boolean).slice(0, 300) : [];
@@ -9927,10 +9993,12 @@ ${botSuffix}` : ""), { json: true, model: modelKey, maxTokens: 32768, base44, us
           res = r.result;
           usage = r.usage;
         }
-        try {
-          await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code chat \u2014 ${String(body.prompt).slice(0, 60)}` });
-        } catch (e) {
-          console.warn("[codeBuilder] charge failed:", e.message);
+        if (!isFreeModel) {
+          try {
+            await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code chat \u2014 ${String(body.prompt).slice(0, 60)}` });
+          } catch (e) {
+            console.warn("[codeBuilder] charge failed:", e.message);
+          }
         }
         const frozenOwner = (path) => frozenPaths.find((item) => path === item || path.startsWith(item + "/"));
         const allOut = (res.files || []).map((f) => ({ path: cleanPath(f?.path), content: String(f?.content ?? "") })).filter((f) => f.path && f.content.trim() && !/(^|\/)(node_modules|\.git|dist|build|\.next|secrets?)(\/|$)/i.test(f.path) && !/(^|\/)\.env(?:\.[^/]*)?$/i.test(f.path) && !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));

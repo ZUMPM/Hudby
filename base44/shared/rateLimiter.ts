@@ -89,23 +89,56 @@ export async function checkRpm(base44: any, userId: string): Promise<void> {
 
 // Per-user concurrency remains best-effort. OpenRouter additionally uses a shared
 // account-wide semaphore because every Hudby user spends from one provider key.
-export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>): Promise<any> {
+const FREE_MODEL_SLOT_INTERVAL_MS = 3100;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>, options: { queueWaitMs?: number } = {}): Promise<any> {
   const uc = `uc:${userId}`, isOpenRouterModel = String(model || '').includes('/');
+  const isFreeModel = String(model || '') === 'openrouter/free';
   const globalScope = 'global:openrouter';
+  const queueWaitMs = Math.max(0, Math.min(60000, Number(options.queueWaitMs ?? 60000)));
+  const queueDeadline = Date.now() + queueWaitMs;
   let providerAcquired = false;
   if (isOpenRouterModel) {
-    providerAcquired = await tryAcquire(base44, globalScope, 4);
-    if (!providerAcquired) { const error: any = new Error('OpenRouter is handling its safe shared request limit. Please retry in a few seconds.'); error.status = 429; error.code = 'openrouter_busy'; throw error; }
+    if (isFreeModel) {
+      do {
+        providerAcquired = await tryAcquire(base44, globalScope, 4);
+        if (providerAcquired || Date.now() >= queueDeadline) break;
+        await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+      } while (Date.now() < queueDeadline);
+      if (!providerAcquired) throw new RateLimitError('openrouter_free_queue_timeout', 'Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.');
+    } else {
+      providerAcquired = await tryAcquire(base44, globalScope, 4);
+      if (!providerAcquired) throw new RateLimitError('openrouter_busy', 'OpenRouter is handling its safe shared request limit. Please retry in a few seconds.');
+    }
   }
   let userAcquired = false;
   try { userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency); } catch { /* best-effort */ }
-  try { return await fn(); }
+  try {
+    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
+    return await fn();
+  }
   finally {
     if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {});
     if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {});
   }
 }
 
+async function reserveOpenRouterFreeSlot(base44: any, scope: string, deadline: number): Promise<void> {
+  while (Date.now() < deadline) {
+    const now = new Date().toISOString();
+    const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
+    const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
+    if (claim.updated > 0) return;
+    const page = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1, fields: ['window_start'] }).catch(() => ({ items: [] }));
+    const scheduled = new Date(page.items?.[0]?.window_start || 0).getTime();
+    if (!page.items?.length) {
+      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {});
+      continue;
+    }
+    await sleep(Number.isFinite(scheduled) ? Math.max(100, Math.min(1000, scheduled - Date.now())) : 250);
+  }
+  throw new RateLimitError('openrouter_free_queue_timeout', 'Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.');
+}
 // Atomic conditional acquire: 1 DB call in the common case (slot available).
 // Only if the first attempt fails (slot full or document missing) do we
 // reclaim stale slots (1 call) and retry (1 call) — 3 total in the rare case.

@@ -7,6 +7,7 @@ import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
+import { getAIProviderSettings } from '../../shared/deepseekRequest.ts';
 import { deepSeekWithTools, parseJsonContent, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
@@ -983,8 +984,10 @@ export default async function(req) {
       // ─── Code mode (pure code, no deploy) ───
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
-        const wallet = await getWallet(base44, user.id);
-        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const isFreeModel = modelKey === 'openrouter/free' && (await getAIProviderSettings(base44)).provider === 'openrouter';
+        const wallet = isFreeModel ? null : await getWallet(base44, user.id);
+        if (!isFreeModel && (!wallet || wallet.balance <= 0)) return insufficient(wallet?.balance || 0);
         try { await checkRpm(base44, user.id); } catch (e: any) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
@@ -992,7 +995,6 @@ export default async function(req) {
         const project = body.project_id ? await loadProject() : null;
         if (body.project_id && (!project || project.mode !== 'code')) return fail('Code workspace not found.', 404);
         const files = Array.isArray(body.files) ? body.files : [];
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const language = String(body.language || project?.source_settings?.__code_language || 'auto').slice(0, 80);
         const frozenPaths = Array.isArray(body.frozen_paths)
@@ -1062,7 +1064,10 @@ export default async function(req) {
           res = r.result;
           usage = r.usage;
         }
-        try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        if (!isFreeModel) {
+          try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); }
+          catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        }
         const frozenOwner = (path: string) => frozenPaths.find((item: string) => path === item || path.startsWith(item + '/'));
         const allOut = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
