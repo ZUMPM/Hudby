@@ -269,7 +269,7 @@ export default function ChatComposer({
     });
   })();
   const filteredModels = modelQuery
-    ? availableModels.filter((item) => [item.name, item.id, item.provider, item.description].some((value) => String(value || "").toLowerCase().includes(modelQuery)))
+    ? availableModels.filter((item) => [item.name, item.id, item.provider, getProviderInfo(getProviderKey(item)).name, item.description].some((value) => String(value || "").toLowerCase().includes(modelQuery)))
     : [];
 
   return (
@@ -368,7 +368,7 @@ export default function ChatComposer({
               }}
             >
               {model.featured ? <Zap size={12} style={{ color: C.sparkle }} /> : model.logo_url || (model.provider && !model.icon) ? (
-                <img src={model.logo_url || providerLogo(model.provider)} data-fallback={model.logo_fallback_url || ""} data-domain-fallback={providerLogo(model.provider)} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain"  />
+                <img src={providerLogo(getProviderKey(model))} data-fallback={model.logo_url || model.logo_fallback_url || ""} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain"  />
               ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
               {getDisplayModelName(model)}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
