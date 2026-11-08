@@ -34,7 +34,7 @@ export async function reserveCredits(base44: any, userId: string, reserveAmountC
   if (reserveAmountCents <= 0) return true;
   const result = await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId, balance: { $gte: reserveAmountCents } },
-    { $inc: { balance: -reserveAmountCents } },
+    { $inc: { balance: -reserveAmountCents, reserved: reserveAmountCents } },
   );
   return result.updated > 0;
 }
@@ -43,11 +43,15 @@ export async function reserveCredits(base44: any, userId: string, reserveAmountC
 export async function refundReservation(base44: any, userId: string, cents: number): Promise<void> {
   if (cents <= 0) return;
   try {
-    await base44.asServiceRole.entities.Wallet.updateMany(
-      { user_id: userId },
-      { $inc: { balance: cents } },
+    const result = await base44.asServiceRole.entities.Wallet.updateMany(
+      { user_id: userId, reserved: { $gte: cents } },
+      { $inc: { balance: cents, reserved: -cents } },
     );
-  } catch { /* non-critical — balance may be slightly over, reconciled on next request */ }
+    if (!result.updated) throw new Error("OpenRouter reservation could not be released safely.");
+  } catch (error: any) {
+    console.error("[billing] reservation release failed:", error?.message || error);
+    throw error;
+  }
 }
 
 // Deducts credits for one billable request and records the transaction + usage.
@@ -63,7 +67,10 @@ export async function chargeUsage(
   source: string,
   opts: { description?: string; latencyMs?: number; date?: Date; reservedCents?: number } = {},
 ) {
-  const reservedCents = opts.reservedCents || 0;
+  const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
+  if ((usage as any).billing_settlement_pending) {
+    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, settlement_pending: true };
+  }
   const hasSettlementBreakdown = Number.isFinite(usage.settled_cache_miss_tokens) || Number.isFinite(usage.settled_cache_hit_tokens) || Number.isFinite(usage.settled_completion_tokens);
   if (usage.billing_settled && !hasSettlementBreakdown) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
   const billableUsage: TokenUsage = hasSettlementBreakdown ? {
@@ -90,10 +97,23 @@ export async function chargeUsage(
   // Reconcile the pre-call reservation: the wallet was already debited by reservedCents.
   // Net effect on balance: -reservedCents + (reservedCents - customerChargeCents) = -customerChargeCents.
   // $inc is document-level atomic, so concurrent reconciliations accumulate correctly.
-  await base44.asServiceRole.entities.Wallet.updateMany(
-    { user_id: userId },
-    { $inc: { balance: reservedCents - customerChargeCents, total_spent: customerChargeCents } },
+  const walletUpdate = await base44.asServiceRole.entities.Wallet.updateMany(
+    {
+      user_id: userId,
+      ...(reservedCents > 0 ? {
+        reserved: { $gte: reservedCents },
+        balance: { $gte: Math.max(0, customerChargeCents - reservedCents) },
+      } : {}),
+    },
+    { $inc: {
+      balance: reservedCents - customerChargeCents,
+      ...(reservedCents > 0 ? { reserved: -reservedCents } : {}),
+      total_spent: customerChargeCents,
+    } },
   );
+  if (reservedCents > 0 && !walletUpdate.updated) {
+    throw new Error("OpenRouter usage exceeded the safely reserved wallet amount; reservation retained for reconciliation.");
+  }
 
   // Compute from the pre-call wallet read (deterministic). We don't re-read
   // after the write because the read can hit a stale replica and return a

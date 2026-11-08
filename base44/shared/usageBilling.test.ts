@@ -1,0 +1,95 @@
+import { chargeUsage, refundReservation, reserveCredits } from "./usageBilling.ts";
+
+function assert(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
+
+type WalletQuery = {
+  user_id?: string;
+  balance?: { $gte: number };
+  reserved?: { $gte: number };
+};
+type WalletUpdate = { $inc: Record<string, number> };
+
+function makeWalletBase44(wallet: Record<string, number>) {
+  const transactions: Record<string, unknown>[] = [];
+  const usageRecords: Record<string, unknown>[] = [];
+  return {
+    transactions,
+    usageRecords,
+    asServiceRole: {
+      entities: {
+        Wallet: {
+          updateMany(filter: WalletQuery, update: WalletUpdate) {
+            if (filter.user_id !== "user-1") return { updated: 0 };
+            if (filter.balance?.$gte != null && wallet.balance < filter.balance.$gte) return { updated: 0 };
+            if (filter.reserved?.$gte != null && Number(wallet.reserved || 0) < filter.reserved.$gte) return { updated: 0 };
+            for (const [key, value] of Object.entries(update.$inc || {})) {
+              wallet[key] = Number(wallet[key] || 0) + Number(value);
+            }
+            return { updated: 1 };
+          },
+        },
+        PlatformSettings: { filter() { return { items: [] }; } },
+        Transaction: { create(value: Record<string, unknown>) { transactions.push(value); return value; } },
+        UsageRecord: { create(value: Record<string, unknown>) { usageRecords.push(value); return value; } },
+      },
+    },
+  };
+}
+
+Deno.test("OpenRouter reservation atomically reduces spendable balance and tracks held credits", async () => {
+  const wallet = { balance: 1_000, reserved: 0, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  const reserved = await reserveCredits(base44, "user-1", 300);
+  assert(reserved, "Sufficient balance should reserve successfully");
+  assert(wallet.balance === 700, "Reserved credits must leave the spendable balance");
+  assert(wallet.reserved === 300, "Held credits must be tracked separately");
+});
+
+Deno.test("OpenRouter reservation rejects concurrent overspend attempts", async () => {
+  const wallet = { balance: 100, reserved: 0, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  const reserved = await reserveCredits(base44, "user-1", 200);
+  assert(!reserved, "Reservation larger than balance must fail");
+  assert(wallet.balance === 100 && wallet.reserved === 0, "Failed reservation must not mutate wallet");
+});
+
+Deno.test("OpenRouter reservation release restores available balance", async () => {
+  const wallet = { balance: 700, reserved: 300, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  await refundReservation(base44, "user-1", 300);
+  assert(wallet.balance === 1_000, "Released reservation must return to available balance");
+  assert(wallet.reserved === 0, "Released reservation must clear held amount");
+});
+
+Deno.test("OpenRouter settlement consumes the hold and charges only actual usage", async () => {
+  const wallet = { balance: 700, reserved: 300, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  const result = await chargeUsage(
+    base44, "user-1", { balance: 1_000 }, "openai/gpt-test",
+    { cache_miss_tokens: 100, cache_hit_tokens: 0, completion_tokens: 100, provider: "openrouter", actual_model: "openai/gpt-test", provider_cost_usd: 0.1 },
+    "chat", { reservedCents: 300 },
+  );
+  assert(result.charged, "Usage must settle");
+  assert(wallet.balance === 900, "Only the actual 100-cent customer charge should remain deducted");
+  assert(wallet.reserved === 0, "Settlement must release the hold");
+  assert(wallet.total_spent === 100, "Lifetime spend must include the actual charge");
+  assert(base44.transactions.length === 1 && base44.usageRecords.length === 1, "Ledger records should be created");
+});
+
+Deno.test("OpenRouter settlement cannot drive the wallet negative when actual usage exceeds the hold", async () => {
+  const wallet = { balance: 0, reserved: 100, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  let failed = false;
+  try {
+    await chargeUsage(
+      base44, "user-1", { balance: 100 }, "openai/gpt-test",
+      { cache_miss_tokens: 100, cache_hit_tokens: 0, completion_tokens: 100, provider: "openrouter", actual_model: "openai/gpt-test", provider_cost_usd: 0.5 },
+      "chat", { reservedCents: 100 },
+    );
+  } catch { failed = true; }
+  assert(failed, "Settlement above reserved funds must be rejected");
+  assert(wallet.balance === 0 && wallet.reserved === 100, "Insufficient settlement must retain hold and never create negative balance");
+  assert(base44.transactions.length === 0 && base44.usageRecords.length === 0, "Failed settlement must not write completed ledger rows");
+});
