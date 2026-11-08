@@ -20,34 +20,81 @@ const MODELS = [
   { id: "hudby-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap, provider: "DeepSeek" },
   { id: "hudby-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain, provider: "DeepSeek" },
 ];
-const PROVIDER_LOGO_SLUGS = {
-  openai: "openai", anthropic: "anthropic", google: "google", gemini: "google",
-  meta: "meta", "meta-llama": "meta", deepseek: "deepseek", "deepseek-ai": "deepseek",
-  mistral: "mistral", mistralai: "mistral", xai: "xai", "x-ai": "xai",
-  cohere: "cohere", qwen: "alibaba", alibaba: "alibaba",
-  microsoft: "microsoft", perplexity: "perplexity", moonshotai: "moonshot",
-  moonshot: "moonshot", minimax: "minimax", nvidia: "nvidia",
-  amazon: "amazon", bytedance: "bytedance", "bytedance-seed": "bytedance",
-  "01-ai": "01ai", "01ai": "01ai", "z-ai": "zhipu", zhipuai: "zhipu",
-  nousresearch: "nousresearch", nous: "nousresearch", deepinfra: "deepinfra",
-  fireworks: "fireworks", together: "together", groq: "groq", cerebras: "cerebras",
-  sambanova: "sambanova", cloudflare: "cloudflare", ai21: "ai21", ibm: "ibm",
-  "ibm-granite": "ibm", arcee: "arcee", "arcee-ai": "arcee",
-  allenai: "allenai", stepfun: "stepfun", tencent: "tencent", baidu: "baidu",
-  xiaomi: "xiaomi", reka: "reka", upstage: "upstage", liquid: "liquid",
+const PROVIDER_BRANDS = {
+  openai: { name: "OpenAI", logo: "openai", aliases: ["openai"] },
+  anthropic: { name: "Anthropic", logo: "anthropic", aliases: ["anthropic"] },
+  google: { name: "Google", logo: "google", aliases: ["google", "gemini", "google-ai"] },
+  "meta-llama": { name: "Meta", logo: "meta", aliases: ["meta", "meta-llama"] },
+  deepseek: { name: "DeepSeek", logo: "deepseek", aliases: ["deepseek", "deepseek-ai"] },
+  mistral: { name: "Mistral", logo: "mistral", aliases: ["mistral", "mistralai"] },
+  xai: { name: "xAI", logo: "xai", aliases: ["xai", "x-ai"] },
+  cohere: { name: "Cohere", logo: "cohere", aliases: ["cohere"] },
+  qwen: { name: "Qwen", logo: "qwen", aliases: ["qwen", "alibaba"] },
+  microsoft: { name: "Microsoft", logo: "microsoft", aliases: ["microsoft"] },
+  perplexity: { name: "Perplexity", logo: "perplexity", aliases: ["perplexity"] },
+  moonshotai: { name: "Moonshot AI", logo: "moonshot", aliases: ["moonshotai", "moonshot"] },
+  minimax: { name: "MiniMax", logo: "minimax", aliases: ["minimax"] },
+  nvidia: { name: "NVIDIA", logo: "nvidia", aliases: ["nvidia"] },
+  amazon: { name: "Amazon", logo: "amazon", aliases: ["amazon"] },
+  bytedance: { name: "ByteDance", logo: "bytedance", aliases: ["bytedance", "bytedance-seed"] },
+  "01-ai": { name: "01.AI", logo: "01ai", aliases: ["01-ai", "01ai"] },
+  "z-ai": { name: "Z.ai", logo: "zhipu", aliases: ["z-ai", "zhipu", "zhipuai"] },
+  nousresearch: { name: "Nous Research", logo: "nousresearch", aliases: ["nousresearch", "nous"] },
+  deepinfra: { name: "DeepInfra", logo: "deepinfra", aliases: ["deepinfra"] },
+  fireworks: { name: "Fireworks AI", logo: "fireworks", aliases: ["fireworks"] },
+  together: { name: "Together AI", logo: "together", aliases: ["together"] },
+  groq: { name: "Groq", logo: "groq", aliases: ["groq"] },
+  cerebras: { name: "Cerebras", logo: "cerebras", aliases: ["cerebras"] },
+  sambanova: { name: "SambaNova", logo: "sambanova", aliases: ["sambanova"] },
+  cloudflare: { name: "Cloudflare", logo: "cloudflare", aliases: ["cloudflare"] },
+  ai21: { name: "AI21", logo: "ai21", aliases: ["ai21"] },
+  ibm: { name: "IBM", logo: "ibm", aliases: ["ibm", "ibm-granite"] },
+  arcee: { name: "Arcee", logo: "arcee", aliases: ["arcee", "arcee-ai"] },
+  allenai: { name: "Allen AI", logo: "allenai", aliases: ["allenai"] },
+  stepfun: { name: "StepFun", logo: "stepfun", aliases: ["stepfun"] },
+  tencent: { name: "Tencent", logo: "tencent", aliases: ["tencent"] },
+  baidu: { name: "Baidu", logo: "baidu", aliases: ["baidu"] },
+  xiaomi: { name: "Xiaomi", logo: "xiaomi", aliases: ["xiaomi"] },
+  reka: { name: "Reka", logo: "reka", aliases: ["reka"] },
+  upstage: { name: "Upstage", logo: "upstage", aliases: ["upstage"] },
+  liquid: { name: "Liquid AI", logo: "liquid", aliases: ["liquid"] },
 };
+const PROVIDER_PRIORITY = ["openai", "anthropic", "google", "deepseek", "meta-llama", "mistral", "xai", "qwen", "perplexity", "cohere"];
+const POPULAR_MODEL_HINTS = [
+  /gpt-4o(?!-mini)/i, /claude-3\.7-sonnet|claude-sonnet-4/i, /gemini-2\.5-pro/i,
+  /deepseek-r1/i, /gpt-4\.1/i, /claude-3\.5-sonnet/i, /gemini-2\.5-flash/i,
+  /llama-4/i, /mistral-large/i, /grok-3/i, /qwen3/i, /command-r\+/i,
+];
+function normalizeProvider(value) {
+  return String(value || "").toLowerCase().trim().replace(/[^a-z0-9-]/g, "");
+}
+function getProviderKey(model) {
+  const raw = normalizeProvider(model?.provider || String(model?.id || "").split("/")[0]);
+  return Object.keys(PROVIDER_BRANDS).find((key) => key === raw || PROVIDER_BRANDS[key].aliases.includes(raw)) || raw || "other";
+}
+function getProviderInfo(providerKey) {
+  const info = PROVIDER_BRANDS[providerKey];
+  if (info) return info;
+  const label = providerKey.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return { name: label || "Other", logo: providerKey };
+}
 function getDisplayModelName(model) {
-  const name = String(model?.name || model?.label || model?.id || "");
-  const provider = String(model?.provider || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const prefix = name.match(/^([^:]{2,32}):\s*/);
-  return prefix && prefix[1].toLowerCase().replace(/[^a-z0-9]/g, "") === provider
-    ? name.slice(prefix[0].length)
-    : name;
+  let name = String(model?.name || model?.label || model?.id || "");
+  const provider = normalizeProvider(model?.provider || "");
+  const prefix = name.match(/^([^:]{2,40}):\s*/);
+  if (prefix) {
+    const prefixKey = normalizeProvider(prefix[1]);
+    const matchesProvider = prefixKey === provider ||
+      Object.values(PROVIDER_BRANDS).some((brand) => brand.aliases.includes(prefixKey) && brand.aliases.includes(provider));
+    if (matchesProvider) name = name.slice(prefix[0].length);
+  }
+  return name;
 }
 export function providerLogo(provider) {
-  const key = String(provider || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
-  const slug = PROVIDER_LOGO_SLUGS[key] || key;
-  return `https://cdn.simpleicons.org/${encodeURIComponent(slug)}`;
+  const key = normalizeProvider(provider);
+  const info = PROVIDER_BRANDS[key] || Object.values(PROVIDER_BRANDS).find((brand) => brand.aliases.includes(key));
+  const slug = info?.logo || key;
+  return `https://models.dev/logos/labs/${encodeURIComponent(slug)}.svg`;
 }
 function handleModelLogoError(event) {
   const image = event.currentTarget;
@@ -101,6 +148,7 @@ export default function ChatComposer({
   const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || MODELS[0];
   const [modelOpen, setModelOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
+  const [expandedProviders, setExpandedProviders] = useState(() => new Set());
   const [connectors, setConnectors] = useState([]);
   const [mention, setMention] = useState(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
@@ -194,6 +242,35 @@ export default function ChatComposer({
   const canSend = value.trim().length > 0 || Boolean(quoteText) || attachments.length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon || Zap;
+  const modelQuery = modelSearch.trim().toLowerCase();
+  const providerGroups = (() => {
+    const groups = new Map();
+    availableModels.forEach((item) => {
+      const key = getProviderKey(item);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    });
+    const rank = (item) => {
+      if (item.featured) return -100;
+      const searchable = `${item.id || ""} ${item.name || ""}`.toLowerCase();
+      const matchIndex = POPULAR_MODEL_HINTS.findIndex((pattern) => pattern.test(searchable));
+      return matchIndex < 0 ? 100 : matchIndex;
+    };
+    return [...groups.entries()].map(([key, items]) => ({
+      key, info: getProviderInfo(key),
+      items: [...items].sort((a, b) => rank(a) - rank(b) ||
+        Number(b.created || 0) - Number(a.created || 0) ||
+        Number(b.context_length || 0) - Number(a.context_length || 0) ||
+        String(a.name || a.id).localeCompare(String(b.name || b.id))),
+    })).sort((a, b) => {
+      const ai = PROVIDER_PRIORITY.indexOf(a.key), bi = PROVIDER_PRIORITY.indexOf(b.key);
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+      return a.info.name.localeCompare(b.info.name);
+    });
+  })();
+  const filteredModels = modelQuery
+    ? availableModels.filter((item) => [item.name, item.id, item.provider, item.description].some((value) => String(value || "").toLowerCase().includes(modelQuery)))
+    : [];
 
   return (
     <div className={`relative mx-auto w-full max-w-3xl ${draggingFiles ? "hudby-drop-active" : ""}`}
@@ -319,23 +396,53 @@ export default function ChatComposer({
                       style={{ background: C.pillBg, borderColor: C.border, color: C.placeholder }}
                     />
                     <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">
-                      {availableModels.filter((m) => {
-                        const query = modelSearch.trim().toLowerCase();
-                        return !query || [m.name, m.id, m.provider, m.description].some((v) => String(v || "").toLowerCase().includes(query));
-                      }).map((m) => {
-                        const MIcon = m.icon || Zap;
+                      {modelQuery ? (
+                        filteredModels.length ? filteredModels.map((m) => {
+                          return (
+                            <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
+                              className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
+                              {m.featured ? <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-md" style={{ background: "rgba(139,92,246,.16)" }}><Zap size={13} style={{ color: C.sparkle }} /></span>
+                                : <img src={providerLogo(getProviderKey(m))} data-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
+                                <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{getProviderInfo(getProviderKey(m)).name} · {(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
+                              </div>
+                              {model.id === m.id && <Check size={15} className="mt-1 shrink-0" style={{ color: C.sparkle }} />}
+                            </button>
+                          );
+                        }) : <div className="px-3 py-8 text-center text-xs" style={{ color: C.placeholder }}>No models match “{modelSearch}”.</div>
+                      ) : providerGroups.map((group) => {
+                        const expanded = expandedProviders.has(group.key);
+                        const visibleModels = expanded ? group.items : group.items.slice(0, 3);
                         return (
-                          <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
-                            className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                            {m.featured ? <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-md" style={{ background: "rgba(139,92,246,.16)" }}><Zap size={13} style={{ color: C.sparkle }} /></span>
-                              : m.provider && !m.icon ? <img src={m.logo_url || providerLogo(m.provider)} data-fallback={m.logo_fallback_url || ""} data-domain-fallback={providerLogo(m.provider)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain"  loading="lazy" />
-                              : <MIcon size={15} className="mt-0.5" style={{ color: C.sparkle }} />}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
-                              <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{m.featured ? "Recommended · Auto Router" : `${m.provider || "OpenRouter"} · ${(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}`}</div>
+                          <section key={group.key} className="py-1">
+                            <div className="flex items-center gap-2 px-2.5 pb-1 pt-2">
+                              <img src={providerLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" loading="lazy" onError={handleModelLogoError} />
+                              <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.placeholder }}>{group.info.name}</span>
+                              <span className="text-[10px] tabular-nums" style={{ color: C.placeholder }}>{group.items.length}</span>
+                              {group.items.length > 3 && (
+                                <button type="button" onClick={() => setExpandedProviders((current) => {
+                                  const next = new Set(current);
+                                  if (next.has(group.key)) next.delete(group.key); else next.add(group.key);
+                                  return next;
+                                })} className="rounded-md px-1.5 py-1 text-[10px] font-medium transition-colors hover:bg-[rgba(74,56,117,0.25)]" style={{ color: C.sparkle }}>
+                                  {expanded ? "Show less" : "View all"}
+                                </button>
+                              )}
                             </div>
-                            {model.id === m.id && <Check size={15} className="mt-1 shrink-0" style={{ color: C.sparkle }} />}
-                          </button>
+                            {visibleModels.map((m) => (
+                              <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
+                                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
+                                {m.featured ? <span className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-md" style={{ background: "rgba(139,92,246,.16)" }}><Zap size={13} style={{ color: C.sparkle }} /></span>
+                                  : <img src={providerLogo(group.key)} data-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
+                                  <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
+                                </div>
+                                {model.id === m.id && <Check size={15} className="mt-1 shrink-0" style={{ color: C.sparkle }} />}
+                              </button>
+                            ))}
+                          </section>
                         );
                       })}
                     </div>
