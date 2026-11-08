@@ -312,36 +312,11 @@ async function getAIProviderConfig(base44: any) {
       const provider = String(model.id || '').split('/')[0] || 'OpenRouter';
       const logoAliases: Record<string, string> = {
         'meta-llama': 'meta', 'mistralai': 'mistral', 'x-ai': 'xai',
-        'z-ai': 'zhipuai', 'qwen': 'alibaba',
-        'moonshotai': 'moonshot',
-        'bytedance-seed': 'bytedance',
-        '01-ai': '01ai',
-        'nousresearch': 'nous',
-        'deepseek-ai': 'deepseek', 'meta-llama': 'meta', 'qwen': 'alibaba', 'alibaba': 'alibaba',
-        'arcee-ai': 'arcee',
+        'z-ai': 'zhipu', 'qwen': 'alibaba', 'alibaba': 'alibaba',
+        'moonshotai': 'moonshot', 'bytedance-seed': 'bytedance',
+        '01-ai': '01ai', 'nousresearch': 'nousresearch',
+        'deepseek-ai': 'deepseek', 'arcee-ai': 'arcee',
         'ibm-granite': 'ibm',
-        'allenai': 'allenai',
-        'stepfun': 'stepfun',
-        'tencent': 'tencent',
-        'baidu': 'baidu',
-        'xiaomi': 'xiaomi',
-        'reka': 'reka',
-        'upstage': 'upstage',
-        'liquid': 'liquid',
-        'minimax': 'minimax',
-        'nvidia': 'nvidia',
-        'amazon': 'amazon',
-        'perplexity': 'perplexity',
-        'cohere': 'cohere',
-        'microsoft': 'microsoft',
-        'ai21': 'ai21',
-        'groq': 'groq',
-        'cerebras': 'cerebras',
-        'sambanova': 'sambanova',
-        'deepinfra': 'deepinfra',
-        'fireworks': 'fireworks',
-        'together': 'together',
-        'cloudflare': 'cloudflare',
       };
       const logoSlug = logoAliases[provider.toLowerCase()] || provider.toLowerCase();
       return {
@@ -351,9 +326,9 @@ async function getAIProviderConfig(base44: any) {
         architecture: model.architecture || {},
         supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
         provider,
-        logo_url: `https://cdn.simpleicons.org/${encodeURIComponent(({ xai: "xai", alibaba: "alibaba", zhipuai: "zhipu", "01ai": "01ai", nous: "nousresearch" } as Record<string, string>)[logoSlug] || logoSlug)}`,
-        logo_fallback_url: `https://models.dev/logos/labs/${encodeURIComponent(logoSlug)}.svg`,
-        logo_domain: {"moonshot":"moonshot.ai","bytedance":"bytedance.com","01ai":"01.ai","nous":"nousresearch.com","deepseek":"deepseek.com","arcee":"arcee.ai","ibm":"ibm.com","allenai":"allenai.org","stepfun":"stepfun.com","tencent":"tencent.com","baidu":"baidu.com","xiaomi":"mi.com","reka":"reka.ai","upstage":"upstage.ai","liquid":"liquid.ai","minimax":"minimax.io","nvidia":"nvidia.com","amazon":"amazon.com","perplexity":"perplexity.ai","cohere":"cohere.com","microsoft":"microsoft.com","ai21":"ai21.com","groq":"groq.com","cerebras":"cerebras.ai","sambanova":"sambanova.ai","deepinfra":"deepinfra.com","fireworks":"fireworks.ai","together":"together.ai","cloudflare":"cloudflare.com"}[logoSlug] || '',
+        provider_id: provider.toLowerCase(),
+        logo_url: \`https://models.dev/logos/labs/\${encodeURIComponent(logoSlug)}.svg\`,
+        logo_fallback_url: \`https://models.dev/logos/\${encodeURIComponent(logoSlug)}.svg\`,
       };
     }).filter((model: any) => model.id) : [];
     openRouterCatalogCache = { models, at: Date.now() };
