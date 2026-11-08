@@ -310,22 +310,28 @@ async function reserveCredits(base44, userId, reserveAmountCents) {
   if (reserveAmountCents <= 0) return true;
   const result = await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId, balance: { $gte: reserveAmountCents } },
-    { $inc: { balance: -reserveAmountCents } }
+    { $inc: { balance: -reserveAmountCents, reserved: reserveAmountCents } }
   );
   return result.updated > 0;
 }
 async function refundReservation(base44, userId, cents) {
   if (cents <= 0) return;
   try {
-    await base44.asServiceRole.entities.Wallet.updateMany(
-      { user_id: userId },
-      { $inc: { balance: cents } }
+    const result = await base44.asServiceRole.entities.Wallet.updateMany(
+      { user_id: userId, reserved: { $gte: cents } },
+      { $inc: { balance: cents, reserved: -cents } }
     );
-  } catch {
+    if (!result.updated) throw new Error("OpenRouter reservation could not be released safely.");
+  } catch (error) {
+    console.error("[billing] reservation release failed:", error?.message || error);
+    throw error;
   }
 }
 async function chargeUsage(base44, userId, wallet, model, usage, source, opts = {}) {
-  const reservedCents = opts.reservedCents || 0;
+  const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
+  if (usage.billing_settlement_pending) {
+    return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, settlement_pending: true };
+  }
   const hasSettlementBreakdown = Number.isFinite(usage.settled_cache_miss_tokens) || Number.isFinite(usage.settled_cache_hit_tokens) || Number.isFinite(usage.settled_completion_tokens);
   if (usage.billing_settled && !hasSettlementBreakdown) return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: true };
   const billableUsage = hasSettlementBreakdown ? {
@@ -345,10 +351,23 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
   const customerChargeCents = calcCustomerChargeCents(model, billableUsage, date, multiplier);
   const provider = usage.provider || "deepseek";
   const actualModel = usage.actual_model || model;
-  await base44.asServiceRole.entities.Wallet.updateMany(
-    { user_id: userId },
-    { $inc: { balance: reservedCents - customerChargeCents, total_spent: customerChargeCents } }
+  const walletUpdate = await base44.asServiceRole.entities.Wallet.updateMany(
+    {
+      user_id: userId,
+      ...reservedCents > 0 ? {
+        reserved: { $gte: reservedCents },
+        balance: { $gte: Math.max(0, customerChargeCents - reservedCents) }
+      } : {}
+    },
+    { $inc: {
+      balance: reservedCents - customerChargeCents,
+      ...reservedCents > 0 ? { reserved: -reservedCents } : {},
+      total_spent: customerChargeCents
+    } }
   );
+  if (reservedCents > 0 && !walletUpdate.updated) {
+    throw new Error("OpenRouter usage exceeded the safely reserved wallet amount; reservation retained for reconciliation.");
+  }
   const newBalance = wallet.balance - customerChargeCents;
   await base44.asServiceRole.entities.Transaction.create({
     user_id: userId,
@@ -528,7 +547,7 @@ async function deepseekRequest(payload, opts = {}) {
     const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
     const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
     const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
-    let wallet = null, modelInfo = null;
+    let wallet = null, modelInfo = null, reservedCents = 0;
     const fallbackModels = useOpenRouter && source === "code" && resolvedModel !== "openrouter/auto-code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
     if (useOpenRouter && base44 && userId) {
       try {
@@ -548,6 +567,21 @@ async function deepseekRequest(payload, opts = {}) {
           };
         }
         payload = { ...payload, max_tokens: budget.maxTokens };
+        const pricing = modelInfo?.pricing || null;
+        const promptRate = Number(pricing?.prompt);
+        const completionRate = Number(pricing?.completion);
+        const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
+        const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
+        const serializedInput = JSON.stringify({ messages: payload?.messages || [], tools: payload?.tools || [] });
+        const estimatedInputTokens = Math.ceil(serializedInput.length / 3);
+        const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
+        const multiplier = await getMultiplier(base44);
+        reservedCents = hasVerifiedPricing ? Math.max(1, Math.ceil(estimatedProviderCostUsd * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
+        const reserved = await reserveCredits(base44, userId, reservedCents);
+        if (!reserved) {
+          reservedCents = 0;
+          return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to safely reserve this OpenRouter request. Add credits or choose a lower-cost model. No OpenRouter request was sent." };
+        }
       } catch (error) {
         console.error("[aiProvider] OpenRouter preflight failed:", error?.message || error);
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
@@ -581,17 +615,29 @@ async function deepseekRequest(payload, opts = {}) {
       normalized.provider_cost_usd = providerCost;
       if (base44 && userId && wallet && hasTokens(normalized)) {
         try {
-          await chargeUsage(base44, userId, wallet, resolvedModel, normalized, source, { description: `OpenRouter ${actualModel} \u2014 ${normalized.completion_tokens} output tokens` });
+          await chargeUsage(base44, userId, wallet, resolvedModel, normalized, source, {
+            description: `OpenRouter ${actualModel} \u2014 ${normalized.completion_tokens} output tokens`,
+            reservedCents
+          });
+          reservedCents = 0;
           normalized.billing_settled = true;
           normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
           normalized.settled_cache_hit_tokens = normalized.cache_hit_tokens;
           normalized.settled_completion_tokens = normalized.completion_tokens;
           normalized.settled_provider_cost_usd = providerCost;
         } catch (error) {
-          console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, providerCost, error: error?.message || error });
+          console.error("[aiProvider] OpenRouter usage billing failed:", { model: actualModel, generationId, providerCost, reservedCents, error: error?.message || error });
+          normalized.billing_settlement_pending = true;
+          throw new Error("OpenRouter returned usage, but Hudby could not safely settle the reserved credits. The reservation has been retained and the paid generation will not be repeated.");
+        }
+      } else if (base44 && userId && wallet && reservedCents > 0) {
+        const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"].some((key) => rawUsage[key] != null);
+        if (response.ok && explicitZeroUsage && providerCost === 0) {
+          await refundReservation(base44, userId, reservedCents);
+          reservedCents = 0;
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd } : {} };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd } : {}, ...normalized.billing_settlement_pending ? { billing_settlement_pending: true } : {} };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
@@ -648,11 +694,13 @@ async function deepseekRequest(payload, opts = {}) {
           errorPayload = JSON.parse(rawBody);
         } catch {
         }
+        let failedRecord = null;
         if (useOpenRouter) {
           try {
-            await settleUsage(errorPayload || {}, res);
+            failedRecord = await settleUsage(errorPayload || {}, res);
           } catch (error) {
             console.error("[aiProvider] OpenRouter failed-response usage reconciliation failed:", error?.message || error);
+            return { ok: false, status: 502, error: "OpenRouter returned an error response, but Hudby could not safely reconcile its usage. The credit reservation has been retained and no automatic repeat was attempted." };
           }
         }
         const detail = safeProviderError(errorPayload?.error?.message || errorPayload?.error || rawBody), lower = detail.toLowerCase();
@@ -660,7 +708,17 @@ async function deepseekRequest(payload, opts = {}) {
         last = { ok: false, status: res.status, error: friendly, retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
         const openRouterRetryable = res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget";
-        if (useOpenRouter ? !openRouterRetryable : !TRANSIENT.has(res.status)) return last;
+        const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
+        if (useOpenRouter && confirmedNoGeneration && !hasTokens(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
+          try {
+            await refundReservation(base44, userId, reservedCents);
+            reservedCents = 0;
+          } catch (error) {
+            console.error("[aiProvider] OpenRouter rejected request but reservation release failed:", error?.message || error);
+            return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
+          }
+        }
+        if (useOpenRouter ? !openRouterRetryable || hasTokens(failedRecord?.usage) : !TRANSIENT.has(res.status)) return last;
       } catch (error) {
         if (useOpenRouter) {
           const detail = safeProviderError(error?.message || "Network error");
