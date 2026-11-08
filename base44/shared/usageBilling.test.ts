@@ -103,13 +103,13 @@ Deno.test("OpenRouter settlement RPC sends server credentials and the stable req
     {
       supabaseUrl: "https://example.supabase.co/",
       serviceRoleKey: "server-only-key",
-      fetchImpl: async (input, init) => {
+      fetchImpl: (input, init) => {
         calledUrl = String(input);
         calledInit = init;
-        return new Response(JSON.stringify({ balance_cents: 900, already_settled: false }), {
+        return Promise.resolve(new Response(JSON.stringify({ balance_cents: 900, already_settled: false }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       },
     },
   );
@@ -129,7 +129,7 @@ Deno.test("OpenRouter settlement RPC fails closed when the database rejects sett
       {
         supabaseUrl: "https://example.supabase.co",
         serviceRoleKey: "server-only-key",
-        fetchImpl: async () => new Response(JSON.stringify({ message: "reservation mismatch" }), { status: 409 }),
+        fetchImpl: () => Promise.resolve(new Response(JSON.stringify({ message: "reservation mismatch" }), { status: 409 })),
       },
     );
   } catch (error) {
