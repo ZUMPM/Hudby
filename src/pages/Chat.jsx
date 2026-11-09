@@ -442,7 +442,7 @@ export default function Chat() {
           role: "assistant", text: "",
           tool_calls: [{ id: data.tool_call.id, name: data.tool_call.name, arguments: data.tool_call.arguments }],
           connector_id: data.connection_id, connector_name: data.provider_name,
-          approval_status: "pending", created_at: new Date().toISOString(),
+          approval_status: "pending", model_id: [...currentMessages].reverse().find((message) => message.model_id)?.model_id || modelId, model_image: [...currentMessages].reverse().find((message) => message.model_image)?.model_image || modelImage, created_at: new Date().toISOString(),
         };
         setActiveMessages((prev) => [...prev.map((m) => m.approval_status === "pending" ? { ...m, approval_status: "expired" } : m), toolCallMsg]);
         setPendingApproval({
@@ -466,7 +466,8 @@ export default function Chat() {
         await new Promise((r) => setTimeout(r, 12));
       }
       const finalText = stopRef.current ? acc + " ⏹" : acc;
-      const assistantMsg = { role: "assistant", text: finalText, created_at: new Date().toISOString() };
+      const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
+      const assistantMsg = { role: "assistant", text: finalText, model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
       setActiveMessages(allMessages);
       setStreaming("");

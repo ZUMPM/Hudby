@@ -59,6 +59,32 @@ const PROVIDER_BRANDS = {
   reka: { name: "Reka", logo: "reka", aliases: ["reka"] },
   upstage: { name: "Upstage", logo: "upstage", aliases: ["upstage"] },
   liquid: { name: "Liquid AI", logo: "liquid", aliases: ["liquid"] },
+  "aion-labs": { name: "Aion Labs", logo: "aion-labs", aliases: ["aion-labs", "aionlabs"] },
+  "anthracite-org": { name: "Anthracite", logo: "anthracite-org", aliases: ["anthracite-org", "anthracite"] },
+  cognitivecomputations: { name: "Cognitive Computations", logo: "cognitivecomputations", aliases: ["cognitivecomputations", "cognitive-computations"] },
+  "dots-studio": { name: "Dots Studio", logo: "dots-studio", aliases: ["dots-studio", "dotsstudio"] },
+  elorian: { name: "Elorian", logo: "elorian", aliases: ["elorian"] },
+  gryphe: { name: "Gryphe", logo: "gryphe", aliases: ["gryphe"] },
+  inclusionai: { name: "InclusionAI", logo: "inclusionai", aliases: ["inclusionai", "inclusion-ai"] },
+  "inference-net": { name: "Inference.net", logo: "inference-net", aliases: ["inference-net", "inference", "inference-net-ai"] },
+  mancer: { name: "Mancer", logo: "mancer", aliases: ["mancer"] },
+  meituan: { name: "Meituan", logo: "meituan", aliases: ["meituan"] },
+  moondream: { name: "Moondream", logo: "moondream", aliases: ["moondream"] },
+  "nex-agi": { name: "NEX AGI", logo: "nex-agi", aliases: ["nex-agi", "nexagi"] },
+  "particle-ai": { name: "Particle AI", logo: "particle-ai", aliases: ["particle-ai", "particleai"] },
+  recursive: { name: "Recursive", logo: "recursive", aliases: ["recursive"] },
+  rekaai: { name: "Reka AI", logo: "reka", aliases: ["rekaai", "reka-ai"] },
+  ricursiveai: { name: "Ricursive AI", logo: "ricursiveai", aliases: ["ricursiveai", "ricursive-ai"] },
+  sao10k: { name: "Sao10K", logo: "sao10k", aliases: ["sao10k"] },
+  scaledown: { name: "ScaleDown", logo: "scaledown", aliases: ["scaledown", "scale-down"] },
+  stealth: { name: "Stealth", logo: "stealth", aliases: ["stealth"] },
+  thedrummer: { name: "TheDrummer", logo: "thedrummer", aliases: ["thedrummer", "the-drummer"] },
+  thinkingmachines: { name: "Thinking Machines", logo: "thinkingmachines", aliases: ["thinkingmachines", "thinking-machines"] },
+  typesafe: { name: "TypeSafe", logo: "typesafe", aliases: ["typesafe", "type-safe"] },
+  unbiased: { name: "Unbiased", logo: "unbiased", aliases: ["unbiased"] },
+  undi95: { name: "Undi95", logo: "undi95", aliases: ["undi95"] },
+  writer: { name: "Writer", logo: "writer", aliases: ["writer"] },
+  "xingchen-agi": { name: "Xingchen AGI", logo: "xingchen-agi", aliases: ["xingchen-agi", "xingchenagi"] },
 };
 const PROVIDER_PRIORITY = ["hudby", "openai", "anthropic", "google", "deepseek", "meta-llama", "mistral", "xai", "qwen", "perplexity", "cohere"];
 const POPULAR_MODEL_HINTS = [
@@ -96,6 +122,9 @@ function getDisplayModelName(model) {
 export function providerLogo(provider) {
   const key = normalizeProvider(provider);
   const info = PROVIDER_BRANDS[key] || Object.values(PROVIDER_BRANDS).find((brand) => brand.aliases.includes(key));
+  const canonicalKey = info ? Object.keys(PROVIDER_BRANDS).find((entry) => PROVIDER_BRANDS[entry] === info) : key;
+  const domain = PROVIDER_DOMAINS[canonicalKey] || PROVIDER_DOMAINS[key];
+  if (domain) return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
   const slug = info?.logo || key;
   return `https://unpkg.com/@lobehub/icons-static-svg@latest/icons/${encodeURIComponent(slug)}.svg`;
 }
@@ -109,6 +138,9 @@ const PROVIDER_DOMAINS = {
   ai21: "ai21.com", ibm: "ibm.com", arcee: "arcee.ai", allenai: "allenai.org", stepfun: "stepfun.com",
   tencent: "tencent.com", baidu: "baidu.com", xiaomi: "mi.com", reka: "reka.ai", upstage: "upstage.ai",
   liquid: "liquid.ai",
+  inclusionai: "inclusion-ai.org", "inference-net": "inference.net",
+  meituan: "meituan.com", moondream: "moondream.ai", "particle-ai": "particle.ai",
+  rekaai: "reka.ai", thinkingmachines: "thinkingmachines.ai", writer: "writer.com",
 };
 function providerLogoFallback(provider) {
   const key = normalizeProvider(provider);
@@ -118,7 +150,9 @@ function providerLogoFallback(provider) {
 }
 function providerDomainLogo(provider) {
   const key = normalizeProvider(provider);
-  const domain = PROVIDER_DOMAINS[key];
+  const info = PROVIDER_BRANDS[key] || Object.values(PROVIDER_BRANDS).find((brand) => brand.aliases.includes(key));
+  const canonicalKey = info ? Object.keys(PROVIDER_BRANDS).find((entry) => PROVIDER_BRANDS[entry] === info) : key;
+  const domain = PROVIDER_DOMAINS[canonicalKey] || PROVIDER_DOMAINS[key];
   return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128` : "";
 }
 function handleModelLogoError(event) {
@@ -435,7 +469,7 @@ export default function ChatComposer({
                           return (
                             <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                               className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                              {getProviderKey(m) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} data-last-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
+                              {getProviderKey(m) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} data-last-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
                               <div className="min-w-0 flex-1">
                                 <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                 <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{getProviderInfo(getProviderKey(m)).name} · {(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
@@ -466,7 +500,7 @@ export default function ChatComposer({
                             {visibleModels.map((m) => (
                               <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                                 className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                                {group.key === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} data-domain-fallback={providerDomainLogo(group.key)} data-last-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
+                                {group.key === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} data-domain-fallback={providerDomainLogo(group.key)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                   <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
