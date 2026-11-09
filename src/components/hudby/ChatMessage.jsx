@@ -180,9 +180,10 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
 }
 
 export function ThinkingIndicator({ botImage, botName, modelImage }) {
+  const { theme } = useTheme();
   return (
     <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 py-2">
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full ${modelImage && !botImage ? "bg-white" : "hudby-surface"} hudby-hairline`}>{botImage ? <BotAvatar image_url={botImage} name={botName} size={32} /> : modelImage ? <img src={modelImage} alt={botName || "Selected AI model"} className="h-6 w-6 rounded-full object-contain" /> : <HudbyLogo size={18} />}</span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">{botImage ? <BotAvatar image_url={botImage} name={botName} size={32} /> : modelImage ? <img src={modelImage} alt={botName || "Selected AI model"} className="h-6 w-6 rounded-full object-contain" style={{ filter: theme !== "light" && (String(modelImage || "").toLowerCase().includes(".svg") || String(modelImage || "").toLowerCase().includes("@lobehub/") || String(modelImage || "").toLowerCase().includes("npmmirror.com")) ? "brightness(0) invert(1)" : undefined }} /> : <HudbyLogo size={18} />}</span>
       <span className="hudby-thinking-shimmer text-[13px] font-medium">Thinking</span>
       <span className="flex items-center gap-1" aria-hidden="true">
         <span className="hudby-thinking-dot" /><span className="hudby-thinking-dot" /><span className="hudby-thinking-dot" />
