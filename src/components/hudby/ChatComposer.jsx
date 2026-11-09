@@ -127,10 +127,20 @@ function getDisplayModelName(model) {
   }
   return name;
 }
+const PROVIDER_LOGO_OVERRIDES = {
+  "anthracite-org": "https://cdn-avatars.huggingface.co/v1/production/uploads/6423d0906e61cda1b3a40049/SObDt80dzw1zcTTAjQ0Ol.jpeg",
+  "dots-studio": "https://cdn-avatars.huggingface.co/v1/production/uploads/654a930b718c1ebb7ccf06a8/tSo6HS_889FhXorfYY3vF.jpeg",
+  gryphe: "https://cdn-avatars.huggingface.co/v1/production/uploads/64ae4107ad6218d51a2a7d0c/3dcor68aYBKEcTlOUHJpK.png",
+  "nex-agi": "https://cdn-avatars.huggingface.co/v1/production/uploads/no-auth/mImRVvcStkIqJmi25V10t.png",
+  sao10k: "https://cdn-avatars.huggingface.co/v1/production/uploads/64be6a5376a6e2efccc638c1/gvRRLHsicTCxpURJeQDv3.jpeg",
+  thedrummer: "https://cdn-avatars.huggingface.co/v1/production/uploads/65f2fd1c25b848bd061b5c2e/9KR0rcumxWqnaXq3hPNKb.webp",
+  "xingchen-agi": "https://cdn-avatars.huggingface.co/v1/production/uploads/69b222a20b5d613944b5ebd3/D88K96Cy6oKEMaCzNjPFq.png",
+};
 export function providerLogo(provider) {
   const key = normalizeProvider(provider);
   const info = PROVIDER_BRANDS[key] || Object.values(PROVIDER_BRANDS).find((brand) => brand.aliases.includes(key));
   const canonicalKey = info ? Object.keys(PROVIDER_BRANDS).find((entry) => PROVIDER_BRANDS[entry] === info) : key;
+  if (PROVIDER_LOGO_OVERRIDES[canonicalKey] || PROVIDER_LOGO_OVERRIDES[key]) return PROVIDER_LOGO_OVERRIDES[canonicalKey] || PROVIDER_LOGO_OVERRIDES[key];
   const domain = PROVIDER_DOMAINS[canonicalKey] || PROVIDER_DOMAINS[key];
   if (domain) return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
   const slug = info?.logo || key;
@@ -146,7 +156,7 @@ const PROVIDER_DOMAINS = {
   ai21: "ai21.com", ibm: "ibm.com", arcee: "arcee.ai", allenai: "allenai.org", stepfun: "stepfun.com",
   tencent: "tencent.com", baidu: "baidu.com", xiaomi: "mi.com", reka: "reka.ai", upstage: "upstage.ai",
   liquid: "liquid.ai",
-  "aion-labs": "aionlabs.com", inclusionai: "inclusion-ai.org", "inference-net": "inference.net",
+  "aion-labs": "aionlabs.com", inclusionai: "inclusion-ai.org", "inference-net": "inference.net", "dots-studio": "studio.dots.ai", cognitivecomputations: "erichartford.com",
   elorian: "elorian.ai", mancer: "mancer.tech", meituan: "meituan.com", moondream: "moondream.ai",
   "particle-ai": "particle.ai", recursive: "recursive.com", rekaai: "reka.ai", ricursiveai: "ricursive.com",
   scaledown: "scaledown.ai", thinkingmachines: "thinkingmachines.ai", typesafe: "typesafe.ai",
@@ -162,6 +172,7 @@ function providerDomainLogo(provider) {
   const key = normalizeProvider(provider);
   const info = PROVIDER_BRANDS[key] || Object.values(PROVIDER_BRANDS).find((brand) => brand.aliases.includes(key));
   const canonicalKey = info ? Object.keys(PROVIDER_BRANDS).find((entry) => PROVIDER_BRANDS[entry] === info) : key;
+  if (PROVIDER_LOGO_OVERRIDES[canonicalKey] || PROVIDER_LOGO_OVERRIDES[key]) return PROVIDER_LOGO_OVERRIDES[canonicalKey] || PROVIDER_LOGO_OVERRIDES[key];
   const domain = PROVIDER_DOMAINS[canonicalKey] || PROVIDER_DOMAINS[key];
   return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128` : "";
 }
