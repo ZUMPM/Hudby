@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import { useState, useRef, useEffect, useId } from "react";
+import { useTheme } from "./ThemeProvider";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
 import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon } from "lucide-react";
@@ -54,6 +55,7 @@ function CodePanel({ children }) {
 }
 
 export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, modelImage, userImage, onQuote, onAction }) {
+  const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
   const markdownRef = useRef(null);
@@ -112,7 +114,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
         ) : botImage ? (
           <BotAvatar image_url={botImage} name={botName} size={32} />
         ) : modelImage ? (
-          <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-white p-1 hudby-hairline"><img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full rounded-full object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} /></div>
+          <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline"><img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full rounded-full object-contain" style={{ filter: theme !== "light" && (String(modelImage || "").toLowerCase().includes(".svg") || String(modelImage || "").toLowerCase().includes("@lobehub/") || String(modelImage || "").toLowerCase().includes("npmmirror.com")) ? "brightness(0) invert(1)" : undefined }} onError={(event) => { event.currentTarget.style.display = "none"; }} /></div>
         ) : (
           <div className="flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline"><HudbyLogo size={18} /></div>
         )}

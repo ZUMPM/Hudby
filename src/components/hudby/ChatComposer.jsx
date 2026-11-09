@@ -93,7 +93,15 @@ const POPULAR_MODEL_HINTS = [
   /llama-4/i, /mistral-large/i, /grok-3/i, /qwen3/i, /command-r\+/i,
 ];
 function normalizeProvider(value) {
-  return String(value || "").toLowerCase().trim().replace(/[^a-z0-9-]/g, "");
+  return String(value || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function isMonochromeLogo(src) {
+  const value = String(src || "").toLowerCase();
+  return value.includes(".svg") || value.includes("@lobehub/") || value.includes("npmmirror.com");
+}
+function applyLogoTone(image, theme) {
+  image.style.filter = theme !== "light" && isMonochromeLogo(image.currentSrc || image.src)
+    ? "brightness(0) invert(1)" : "";
 }
 function getProviderKey(model) {
   const id = String(model?.id || "").toLowerCase();
@@ -138,9 +146,11 @@ const PROVIDER_DOMAINS = {
   ai21: "ai21.com", ibm: "ibm.com", arcee: "arcee.ai", allenai: "allenai.org", stepfun: "stepfun.com",
   tencent: "tencent.com", baidu: "baidu.com", xiaomi: "mi.com", reka: "reka.ai", upstage: "upstage.ai",
   liquid: "liquid.ai",
-  inclusionai: "inclusion-ai.org", "inference-net": "inference.net",
-  meituan: "meituan.com", moondream: "moondream.ai", "particle-ai": "particle.ai",
-  rekaai: "reka.ai", thinkingmachines: "thinkingmachines.ai", writer: "writer.com",
+  "aion-labs": "aionlabs.com", inclusionai: "inclusion-ai.org", "inference-net": "inference.net",
+  elorian: "elorian.ai", mancer: "mancer.tech", meituan: "meituan.com", moondream: "moondream.ai",
+  "particle-ai": "particle.ai", recursive: "recursive.com", rekaai: "reka.ai", ricursiveai: "ricursive.com",
+  scaledown: "scaledown.ai", thinkingmachines: "thinkingmachines.ai", typesafe: "typesafe.ai",
+  unbiased: "unbiased.ai", writer: "writer.com",
 };
 function providerLogoFallback(provider) {
   const key = normalizeProvider(provider);
@@ -155,14 +165,14 @@ function providerDomainLogo(provider) {
   const domain = PROVIDER_DOMAINS[canonicalKey] || PROVIDER_DOMAINS[key];
   return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128` : "";
 }
-function handleModelLogoError(event) {
+function handleModelLogoError(event, theme) {
   const image = event.currentTarget;
   const fallback = image.dataset.fallback;
   const domainFallback = image.dataset.domainFallback;
   const lastFallback = image.dataset.lastFallback;
-  if (fallback && image.src !== fallback) { image.src = fallback; return; }
-  if (domainFallback && image.src !== domainFallback) { image.src = domainFallback; return; }
-  if (lastFallback && image.src !== lastFallback) { image.src = lastFallback; return; }
+  if (fallback && image.src !== fallback) { image.src = fallback; applyLogoTone(image, theme); return; }
+  if (domainFallback && image.src !== domainFallback) { image.src = domainFallback; applyLogoTone(image, theme); return; }
+  if (lastFallback && image.src !== lastFallback) { image.src = lastFallback; applyLogoTone(image, theme); return; }
   image.style.visibility = "hidden";
 }
 
@@ -435,8 +445,8 @@ export default function ChatComposer({
                 color: "rgb(var(--hudby-text-rgb))",
               }}
             >
-              {getProviderKey(model) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="h-4 w-4 rounded-sm object-contain" /> : model.logo_url || (model.provider && !model.icon) ? (
-                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={providerDomainLogo(getProviderKey(model))} data-last-fallback={model.logo_url || model.logo_fallback_url || ""} onError={handleModelLogoError} alt="" className="h-4 w-4 rounded-sm object-contain" />
+              {getProviderKey(model) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(model))) ? "brightness(0) invert(1)" : undefined }} /> : model.logo_url || (model.provider && !model.icon) ? (
+                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={providerDomainLogo(getProviderKey(model))} data-last-fallback={model.logo_url || model.logo_fallback_url || ""} onError={(event) => handleModelLogoError(event, theme)} alt="" className="h-4 w-4 rounded-sm object-contain" />
               ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
               {getDisplayModelName(model)}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
@@ -469,7 +479,7 @@ export default function ChatComposer({
                           return (
                             <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                               className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                              {getProviderKey(m) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} data-last-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
+                              {getProviderKey(m) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} data-last-fallback={m.logo_url || ""} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(m.logo_url || m.icon_url || m.favicon_url || providerLogo(getProviderKey(m))) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
                               <div className="min-w-0 flex-1">
                                 <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                 <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{getProviderInfo(getProviderKey(m)).name} · {(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
@@ -484,7 +494,7 @@ export default function ChatComposer({
                         return (
                           <section key={group.key} className="py-1">
                             <div className="flex items-center gap-2 px-2.5 pb-1 pt-2">
-                              <img src={group.key === "hudby" ? "/hudby-logo.webp" : providerLogo(group.key)} data-fallback={group.key === "hudby" ? "" : providerLogoFallback(group.key)} data-domain-fallback={group.key === "hudby" ? "" : providerDomainLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" loading="lazy" onError={handleModelLogoError} />
+                              <img src={group.key === "hudby" ? "/hudby-logo.webp" : providerLogo(group.key)} data-fallback={group.key === "hudby" ? "" : providerLogoFallback(group.key)} data-domain-fallback={group.key === "hudby" ? "" : providerDomainLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(group.key)) ? "brightness(0) invert(1)" : undefined }} loading="lazy" onError={handleModelLogoError} />
                               <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.placeholder }}>{group.info.name}</span>
                               <span className="text-[10px] tabular-nums" style={{ color: C.placeholder }}>{group.items.length}</span>
                               {group.items.length > 3 && (
@@ -500,7 +510,7 @@ export default function ChatComposer({
                             {visibleModels.map((m) => (
                               <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                                 className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                                {group.key === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} data-domain-fallback={providerDomainLogo(group.key)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" loading="lazy" />}
+                                {group.key === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} data-domain-fallback={providerDomainLogo(group.key)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(m.logo_url || m.icon_url || m.favicon_url || providerLogo(group.key)) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                   <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
