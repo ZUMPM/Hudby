@@ -108,7 +108,7 @@ for (const name of functions) {
           if (args.path === sdkVirtual) return {
             loader: "js",
             contents: `
-              import { createClient as createSupabase } from "https://esm.sh/@supabase/supabase-js@2";
+              import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
               import { createClient as createShim } from "npm:@staticbot/base44-supabase-shim";
               const config = ${JSON.stringify({ schemaPrefix: "public", entityMap, integrations })};
               export function createClientFromRequest(req) {
