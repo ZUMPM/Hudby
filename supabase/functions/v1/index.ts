@@ -727,14 +727,12 @@ async function deepseekRequest(payload, opts = {}) {
         const completionRate = Number(pricing?.completion);
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
         const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
-        const serializedInput = JSON.stringify({ messages: payload?.messages || [], tools: payload?.tools || [] });
-        const estimatedInputTokens = Math.ceil(serializedInput.length / 3);
+        const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
-        const hasImageGeneration = requestedServerToolTypes.has("openrouter:image_generation");
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = hasImageGeneration ? Math.max(1, Number(wallet.balance || 0)) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;

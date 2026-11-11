@@ -988,6 +988,110 @@ async function getOpenRouterGeneration(apiKey, generationId) {
     return null;
   }
 }
+async function generateOpenRouterImage(prompt, opts) {
+  const { base44, userId } = opts;
+  const source = opts.source || "chat";
+  if (!base44 || !userId) throw new Error("Image generation requires an authenticated Hudby account.");
+  const providerSettings = await getAIProviderSettings(base44);
+  if (providerSettings.provider !== "openrouter") throw new Error("Image generation requires the OpenRouter provider.");
+  const apiKey = secrets.get("OPENROUTER_API_KEY");
+  if (!apiKey) throw new Error("OpenRouter API key is not configured.");
+  const wallet = await getWallet(base44, userId);
+  const reservedCents = Math.max(1, Number(wallet?.balance || 0));
+  if (!wallet || reservedCents <= 0) throw new Error("You need Hudby credits to generate an image.");
+  const reserved = await reserveCredits(base44, userId, reservedCents);
+  if (!reserved) throw new Error("Your available Hudby balance is too low to reserve an image-generation request.");
+  const model = "openai/gpt-image-2.6-flare";
+  let response;
+  try {
+    response = await fetch("https://openrouter.ai/api/v1/images", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://hudby.io",
+        "X-OpenRouter-Title": "Hudby"
+      },
+      body: JSON.stringify({
+        model,
+        prompt: String(prompt || "").slice(0, 4e3),
+        quality: "low",
+        aspect_ratio: "1:1",
+        output_format: "webp",
+        n: 1
+      }),
+      signal: AbortSignal.timeout(12e4)
+    });
+  } catch (error) {
+    throw new Error(`Image generation timed out before Hudby could verify the provider charge. Your credits remain reserved for reconciliation. ${error?.message || ""}`.trim());
+  }
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const errorPayload = await response.json();
+      detail = String(errorPayload?.error?.message || errorPayload?.error || "").replace(/\s+/g, " ").slice(0, 400);
+    } catch {
+    }
+    await refundReservation(base44, userId, reservedCents);
+    throw new Error(detail || `OpenRouter image generation failed (HTTP ${response.status}). No image was generated.`);
+  }
+  let imagePayload;
+  try {
+    imagePayload = await response.json();
+  } catch {
+    throw new Error("OpenRouter accepted the image request but returned unreadable usage data. Your credits remain reserved for reconciliation.");
+  }
+  const generationId = String(imagePayload?.id || imagePayload?.generation_id || "");
+  let providerCost = Number(imagePayload?.usage?.cost ?? imagePayload?.usage?.total_cost);
+  if (!Number.isFinite(providerCost) && generationId) {
+    const generation = await getOpenRouterGeneration(apiKey, generationId);
+    providerCost = Number(generation?.total_cost ?? generation?.usage?.cost);
+  }
+  const imageBase64 = imagePayload?.data?.[0]?.b64_json || imagePayload?.data?.[0]?.b64Json;
+  const mediaType = String(imagePayload?.data?.[0]?.media_type || "image/webp");
+  if (!Number.isFinite(providerCost) || providerCost < 0) {
+    throw new Error("OpenRouter generated the image but did not return a verifiable cost. Your credits remain reserved for reconciliation.");
+  }
+  const actualModel = String(imagePayload?.model || model);
+  let settlement = null;
+  if (providerCost > 0) {
+    const usage = {
+      cache_miss_tokens: 0,
+      cache_hit_tokens: 0,
+      completion_tokens: 0,
+      provider: "openrouter",
+      actual_model: actualModel,
+      provider_cost_usd: providerCost
+    };
+    settlement = await settleOpenRouterUsage(base44, userId, model, usage, source, {
+      requestId: crypto.randomUUID(),
+      generationId: generationId || void 0,
+      description: `Image generation \u2014 ${actualModel}`,
+      reservedCents
+    });
+  } else {
+    await refundReservation(base44, userId, reservedCents);
+  }
+  const latestWallet = settlement ? null : await getWallet(base44, userId);
+  const balanceCents = settlement?.balance_cents ?? latestWallet?.balance ?? wallet.balance;
+  const customerChargeCents = settlement?.customer_charge_cents ?? 0;
+  const settledProviderCostUsd = settlement?.provider_cost_usd ?? 0;
+  if (!imageBase64) {
+    return {
+      image: null,
+      error: providerCost > 0 ? "OpenRouter charged for the image request but returned no image data. The actual provider charge has been settled." : "OpenRouter returned no generated image data.",
+      balance_cents: balanceCents,
+      customer_charge_cents: customerChargeCents,
+      provider_cost_usd: settledProviderCostUsd
+    };
+  }
+  return {
+    image: `data:${mediaType};base64,${imageBase64}`,
+    balance_cents: balanceCents,
+    customer_charge_cents: customerChargeCents,
+    provider_cost_usd: settledProviderCostUsd
+  };
+}
 async function deepseekRequest(payload, opts = {}) {
   const requestedBudgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
@@ -1043,14 +1147,12 @@ async function deepseekRequest(payload, opts = {}) {
         const completionRate = Number(pricing?.completion);
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
         const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
-        const serializedInput = JSON.stringify({ messages: payload?.messages || [], tools: payload?.tools || [] });
-        const estimatedInputTokens = Math.ceil(serializedInput.length / 3);
+        const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
-        const hasImageGeneration = requestedServerToolTypes.has("openrouter:image_generation");
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = hasImageGeneration ? Math.max(1, Number(wallet.balance || 0)) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;
@@ -2648,6 +2750,18 @@ function withSystem(messages, extra) {
 ${extra}` }, ...messages.slice(1)];
   return [{ role: "system", content: extra }, ...messages];
 }
+function latestUserText(messages = []) {
+  const lastUser = [...messages].reverse().find((message) => message?.role === "user");
+  if (typeof lastUser?.content === "string") return lastUser.content;
+  if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === "text").map((part) => String(part.text || "")).join("\n");
+  return String(lastUser?.text || "");
+}
+function isImageGenerationRequest(value = "") {
+  const text = String(value).slice(0, 4e3);
+  const action = "(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)";
+  const subject = "(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper)";
+  return new RegExp(`\\b${action}\\b.{0,100}\\b${subject}\\b`, "i").test(text) || new RegExp(`\\b${subject}\\b.{0,100}\\b${action}\\b`, "i").test(text) || /^\s*(?:an?\s+)?(?:image|picture|photo|illustration|artwork)\s+of\b/i.test(text);
+}
 var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 async function entry_default(req) {
   try {
@@ -2753,12 +2867,12 @@ ${valid.join("\n\n")}`
         { type: "openrouter:web_fetch", parameters: { engine: "openrouter", max_uses: 3, max_content_tokens: 1e4 } }
       );
     }
-    if (isOpenRouter && body.image_generation_enabled === true) {
-      serverTools.push({ type: "openrouter:image_generation", parameters: { model: "openai/gpt-image-2.6-flare", quality: "low", aspect_ratio: "1:1", output_format: "webp" } });
-    }
     const language = body.language || effectiveBot?.language || "";
     if (language && language !== "Auto") {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
+    }
+    if (body.image_generation_enabled === true) {
+      messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
     messages = withSystem(messages, hudbyIdentityForModel(modelKey));
     try {
@@ -2856,6 +2970,26 @@ ${valid.join("\n\n")}`
         providerCostUsd = charged.provider_cost_usd;
       } catch (e) {
         console.warn("[deepseekChat] chargeUsage skipped:", e?.message);
+      }
+    }
+    if (body.image_generation_enabled === true && isImageGenerationRequest(latestUserText(messages))) {
+      if (!isOpenRouter) {
+        reply += "\n\nImage generation requires the OpenRouter provider.";
+      } else {
+        try {
+          const generated = await generateOpenRouterImage(latestUserText(messages), { base44, userId: user.id, source: botId ? "bot" : "chat" });
+          if (generated.image) generatedImages.push(generated.image);
+          if (generated.error) reply += `
+
+${generated.error}`;
+          newBalance = generated.balance_cents;
+          deductAmount += generated.customer_charge_cents;
+          providerCostUsd += generated.provider_cost_usd;
+        } catch (error) {
+          reply += `
+
+Image generation could not be completed: ${String(error?.message || "unknown error")}`;
+        }
       }
     }
     return Response.json({
