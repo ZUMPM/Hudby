@@ -34,7 +34,10 @@ Deno.test("OpenRouter input estimate includes messages and tool schemas", () => 
 
 
 Deno.test("OpenRouter input estimate excludes base64 PDF payloads and budgets parsed content", () => {
-  const payload = {
+  const payload: {
+    messages: Array<{ role: string; content: unknown; annotations?: unknown[] }>;
+    tools: unknown[];
+  } = {
     messages: [{
       role: "user",
       content: [
