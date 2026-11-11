@@ -138,8 +138,16 @@ export default function Chat() {
       .then((res) => {
         if (!active) return;
         const config = res.data || {};
-        if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
-        if (config.provider === "openrouter") setModelId((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
+        const availableModels = Array.isArray(config.models) ? config.models.filter((item) => {
+          const identity = `${item?.id || ""} ${item?.name || ""} ${item?.description || ""}`.toLowerCase().replace(/[_-]+/g, " ");
+          return !identity.includes("body builder beta") && !identity.includes("auto router beta");
+        }) : [];
+        if (availableModels.length) setModelOptions(availableModels);
+        if (config.provider === "openrouter") setModelId((current) => {
+          if (availableModels.some((item) => item.id === current)) return current;
+          const preferred = availableModels.find((item) => item.id === config.default_model);
+          return preferred?.id || availableModels.find((item) => item.id === "openrouter/auto")?.id || availableModels[0]?.id || current;
+        });
         else setModelId((current) => current.includes("/") ? "hudby-flash" : current);
       })
       .catch(() => {});

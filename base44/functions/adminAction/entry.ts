@@ -279,9 +279,13 @@ async function getAIProviderConfig(base44: any) {
   };
   const key = secrets.get('OPENROUTER_API_KEY');
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: 'OpenRouter API key is not configured.' }, { status: 503 });
+  const isRemovedHudbyBetaModel = (model: any) => {
+    const identity = `${model?.id || ''} ${model?.name || ''} ${model?.description || ''}`.toLowerCase().replace(/[_-]+/g, ' ');
+    return identity.includes("body builder beta") || identity.includes("auto router beta");
+  };
   const orderedModels = (catalog: any[]) => {
     const freeRouter = catalog.find((model) => model.id === 'openrouter/free') || { id: 'openrouter/free', name: 'Hudby Free', description: 'OpenRouter Free model router.', context_length: 0, pricing: { prompt: '0', completion: '0' }, architecture: {}, supported_parameters: ['tools', 'response_format'], provider: 'Hudby', featured: true };
-    const rest = catalog.filter((model) => !['openrouter/free', 'openrouter/auto', 'openrouter/auto-code'].includes(model.id));
+    const rest = catalog.filter((model) => !['openrouter/free', 'openrouter/auto', 'openrouter/auto-code'].includes(model.id) && !isRemovedHudbyBetaModel(model));
     return [
       ...(freeRouter ? [{ ...freeRouter, name: 'Hudby Free', description: 'OpenRouter Free model router. Requests use the existing shared queue.' , featured: true, provider: 'Hudby' }] : []),
       auto,
