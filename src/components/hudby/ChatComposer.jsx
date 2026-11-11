@@ -125,6 +125,11 @@ function getDisplayModelName(model) {
       Object.values(PROVIDER_BRANDS).some((brand) => brand.aliases.includes(prefixKey) && brand.aliases.includes(provider));
     if (matchesProvider) name = name.slice(prefix[0].length);
   }
+  if (getProviderKey(model) === "hudby") {
+    const normalizedName = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (normalizedName === "fusion" || normalizedName.startsWith("fusion ")) return "Hudby Fusion";
+    if (/^(?:partero|pareto) code(?: |$)/.test(normalizedName)) return "Hudby Pareto Code";
+  }
   return name;
 }
 const PROVIDER_LOGO_OVERRIDES = {
