@@ -226,7 +226,13 @@ export default function ChatComposer({
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
-  const availableModels = Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS;
+  const availableModels = (Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS).filter((item) => {
+    if (getProviderKey(item) !== "hudby") return true;
+    const hiddenHudbyNames = new Set(["auto router beta", "body builder beta"]);
+    const names = [item?.name, item?.label, getDisplayModelName(item)]
+      .map((value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
+    return !names.some((name) => hiddenHudbyNames.has(name));
+  });
   const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || MODELS[0];
   const [modelOpen, setModelOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
