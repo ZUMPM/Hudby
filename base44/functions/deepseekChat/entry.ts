@@ -53,10 +53,10 @@ function latestUserText(messages = []) {
 function isImageGenerationRequest(value = '') {
   const text = String(value).slice(0, 4000);
   const action = '(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)';
-  const subject = '(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper)';
+  const subject = '(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)';
   return new RegExp(`\\b${action}\\b.{0,100}\\b${subject}\\b`, 'i').test(text)
     || new RegExp(`\\b${subject}\\b.{0,100}\\b${action}\\b`, 'i').test(text)
-    || /^\s*(?:an?\s+)?(?:image|picture|photo|illustration|artwork)\s+of\b/i.test(text);
+    || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
 }
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
@@ -268,6 +268,18 @@ export default async function(req) {
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
     if (embeddedImageMatches.length) reply = reply.replace(/!\[[^\]]*\]\(data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\)/g, '').trim();
+    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
+      .map((annotation) => annotation?.url_citation || annotation)
+      .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
+      .slice(0, 10);
+    if (urlCitations.length) {
+      const sourceLines = urlCitations.map((citation) => {
+        const url = String(citation.url);
+        const title = String(citation.title || url);
+        return `- [${title}](${url})`;
+      });
+      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
+    }
     const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
       .map((annotation) => annotation?.url_citation || annotation)
       .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))

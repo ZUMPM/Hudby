@@ -292,9 +292,12 @@ export default function Chat() {
         const extension = blob.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
         const path = `${userId}/${crypto.randomUUID()}-generated.${extension}`;
         const { error } = await supabase.storage.from('chat-attachments').upload(path, blob, { contentType: blob.type, upsert: false });
-        if (error) continue;
+        if (error) {
+          saved.push({ id: `generated-preview-${saved.length + 1}`, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, preview_url: url });
+          continue;
+        }
         const { data: signed } = await supabase.storage.from('chat-attachments').createSignedUrl(path, 3600);
-        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || '' });
+        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || url });
       } catch (error) { console.warn('[chat] generated image persistence failed:', error?.message || error); }
     }
     return saved;
