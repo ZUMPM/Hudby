@@ -244,9 +244,9 @@ export default async function(req) {
     // An empty answer (e.g. all tokens spent on reasoning) gets one plain retry.
     let reply = typeof choice?.message?.content === 'string' ? choice.message.content : '';
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
-    const embeddedImageMatches = [...reply.matchAll(/!\\[[^\\]]*\\]\\((data:image\\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\\)/g)];
+    const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
-    if (embeddedImageMatches.length) reply = reply.replace(/!\\[[^\\]]*\\]\\(data:image\\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\\)/g, '').trim();
+    if (embeddedImageMatches.length) reply = reply.replace(/!\[[^\]]*\]\(data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\)/g, '').trim();
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
