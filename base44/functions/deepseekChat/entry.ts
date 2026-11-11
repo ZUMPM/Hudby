@@ -280,42 +280,6 @@ export default async function(req) {
       });
       reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
     }
-    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
-      .map((annotation) => annotation?.url_citation || annotation)
-      .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
-      .slice(0, 10);
-    if (urlCitations.length) {
-      const sourceLines = urlCitations.map((citation) => {
-        const url = String(citation.url);
-        const title = String(citation.title || url);
-        return `- [${title}](${url})`;
-      });
-      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
-    }
-    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
-      .map((annotation) => annotation?.url_citation || annotation)
-      .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
-      .slice(0, 10);
-    if (urlCitations.length) {
-      const sourceLines = urlCitations.map((citation) => {
-        const url = String(citation.url);
-        const title = String(citation.title || url);
-        return `- [${title}](${url})`;
-      });
-      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
-    }
-    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
-      .map((annotation) => annotation?.url_citation || annotation)
-      .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
-      .slice(0, 10);
-    if (urlCitations.length) {
-      const sourceLines = urlCitations.map((citation) => {
-        const url = String(citation.url);
-        const title = String(citation.title || url);
-        return `- [${title}](${url})`;
-      });
-      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
-    }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
