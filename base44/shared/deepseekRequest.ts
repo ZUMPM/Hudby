@@ -177,6 +177,11 @@ export async function deepseekRequest(payload, opts = {}) {
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
         modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
+        const hasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'image_url'));
+        const inputModalities = modelInfo?.architecture?.input_modalities;
+        if (!isFreeRouter && hasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
+          return { ok: false, status: 422, error: "This OpenRouter model does not accept image inputs. Choose a model with image input/vision support; no provider generation was sent." };
+        }
         if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
         }
@@ -233,6 +238,19 @@ export async function deepseekRequest(payload, opts = {}) {
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
+      const costDetails = rawUsage.cost_details || {};
+      const upstreamCost = Number(costDetails.upstream_inference_cost);
+      const promptCost = Number(costDetails.upstream_inference_prompt_cost);
+      const completionCost = Number(costDetails.upstream_inference_completions_cost);
+      const serverToolCost = Number(costDetails.server_tool_cost);
+      const modelCostFromDetails = Number.isFinite(upstreamCost) && upstreamCost >= 0
+        ? upstreamCost
+        : Number.isFinite(promptCost) && promptCost >= 0 && Number.isFinite(completionCost) && completionCost >= 0
+          ? promptCost + completionCost : null;
+      if (modelCostFromDetails !== null && Number.isFinite(serverToolCost) && serverToolCost >= 0) {
+        const detailedTotal = modelCostFromDetails + serverToolCost;
+        if (!Number.isFinite(providerCost) || providerCost < detailedTotal) providerCost = detailedTotal;
+      }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
         generation = await getOpenRouterGeneration(apiKey, generationId);
         if (generation) {
@@ -299,7 +317,7 @@ export async function deepseekRequest(payload, opts = {}) {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
         if (useOpenRouter) {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || '').startsWith('openrouter:'));
-          if (hasServerTools) body.max_tool_calls = Math.min(7, Math.max(1, Number(body.max_tool_calls || 7)));
+          if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 7 }];
           const hasPdfInput = (Array.isArray(body.messages) ? body.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'file'));
           if (hasPdfInput) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== 'file-parser') : [];
