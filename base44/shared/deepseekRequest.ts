@@ -228,6 +228,7 @@ export async function deepseekRequest(payload, opts = {}) {
       }
     }
     const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
+    const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
@@ -240,20 +241,22 @@ export async function deepseekRequest(payload, opts = {}) {
           providerCost = Number(generation.total_cost ?? generation.usage?.cost);
         }
       }
+      const serverToolUsage = rawUsage.server_tool_use_details || rawUsage.server_tool_use || {};
+      const serverToolsExecuted = Object.entries(serverToolUsage).some(([key, value]) => /requests|executed/i.test(key) && Number(value) > 0);
+      // Never substitute a token-only estimate when server tools were requested or executed:
+      // that would silently omit search/fetch/image charges from the customer's bill.
+      if ((requestedServerToolTypes.size > 0 || serverToolsExecuted) && (!Number.isFinite(providerCost) || providerCost < 0)) {
+        throw new Error(`OpenRouter server-tool cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
+      }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
         const info = actualModel === resolvedModel ? modelInfo : await getOpenRouterModelInfo(apiKey, actualModel);
         const inputRate = Number(info?.pricing?.prompt), outputRate = Number(info?.pricing?.completion), inputTokens = Number(rawUsage.prompt_tokens ?? 0), outputTokens = Number(rawUsage.completion_tokens ?? 0);
         if (Number.isFinite(inputRate) && Number.isFinite(outputRate) && (inputTokens > 0 || outputTokens > 0 || (inputRate === 0 && outputRate === 0))) { providerCost = inputTokens * inputRate + outputTokens * outputRate; estimated = true; }
       }
-      const serverToolUsage = rawUsage.server_tool_use_details || rawUsage.server_tool_use || {};
-      const serverToolsExecuted = Object.entries(serverToolUsage).some(([key, value]) => /requests|executed/i.test(key) && Number(value) > 0);
       const normalized = extractUsage({ ...rawUsage, provider: "openrouter", actual_model: actualModel, ...Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {}, ...estimated ? { provider_cost_estimated: true } : {} });
       if (!Number.isFinite(providerCost) || providerCost < 0) {
         if (!hasBillableUsage(normalized) && !serverToolsExecuted) providerCost = 0;
         else throw new Error(`OpenRouter usage cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
-      }
-      if (serverToolsExecuted && (!Number.isFinite(providerCost) || providerCost < 0)) {
-        throw new Error(`OpenRouter server-tool cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
       }
       normalized.provider_cost_usd = providerCost;
       if (base44 && userId && wallet && hasBillableUsage(normalized)) {
