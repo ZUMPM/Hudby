@@ -1,4 +1,4 @@
-import { Info, SlidersHorizontal } from "lucide-react";
+import { Info } from "lucide-react";
 
 const TIERS = [
   {
@@ -18,9 +18,9 @@ const TIERS = [
   {
     value: "high",
     label: "High",
-    color: "#A78BFA",
-    tint: "rgba(167, 139, 250, .14)",
-    border: "rgba(167, 139, 250, .36)",
+    color: "#F87171",
+    tint: "rgba(248, 113, 113, .14)",
+    border: "rgba(248, 113, 113, .38)",
   },
 ];
 
@@ -31,27 +31,6 @@ export default function RoutingTierControl({ modelId, value = "low", onChange, d
 
   return (
     <div className="flex shrink-0 items-center" style={{ gap: 7, minHeight: 28 }}>
-      <span
-        className="inline-flex select-none items-center"
-        style={{
-          gap: 4,
-          height: 22,
-          padding: "0 7px",
-          borderRadius: 6,
-          border: "1px solid var(--hudby-border, rgba(148,163,184,.16))",
-          background: "rgba(148, 163, 184, .055)",
-          color: "var(--hudby-muted, #a1a1aa)",
-          fontSize: 9,
-          fontWeight: 650,
-          letterSpacing: ".055em",
-          lineHeight: 1,
-          textTransform: "uppercase",
-        }}
-      >
-        <SlidersHorizontal size={10} strokeWidth={2} />
-        Cost
-      </span>
-
       <div
         role="group"
         aria-label="Model cost preference"
