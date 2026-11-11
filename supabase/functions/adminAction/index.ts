@@ -318,7 +318,7 @@ async function getAIProviderConfig(base44) {
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
   const isRemovedHudbyBetaModel = (model) => {
-    const identity = `${model?.id || ""} ${model?.name || ""} ${model?.description || ""}`.toLowerCase().replace(/[_-]+/g, " ");
+    const identity = `${model?.id || ""} ${model?.name || ""} ${model?.description || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ");
     return identity.includes("body builder beta") || identity.includes("auto router beta");
   };
   const orderedModels = (catalog) => {

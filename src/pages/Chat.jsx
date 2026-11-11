@@ -139,7 +139,7 @@ export default function Chat() {
         if (!active) return;
         const config = res.data || {};
         const availableModels = Array.isArray(config.models) ? config.models.filter((item) => {
-          const identity = `${item?.id || ""} ${item?.name || ""} ${item?.description || ""}`.toLowerCase().replace(/[_-]+/g, " ");
+          const identity = `${item?.id || ""} ${item?.name || ""} ${item?.description || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, " ");
           return !identity.includes("body builder beta") && !identity.includes("auto router beta");
         }) : [];
         if (availableModels.length) setModelOptions(availableModels);
