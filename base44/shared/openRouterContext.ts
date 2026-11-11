@@ -14,21 +14,64 @@ type OpenRouterModelInfo = {
   top_provider?: { max_completion_tokens?: number | string };
 };
 
+type BudgetMessage = { [key: string]: unknown; content?: unknown };
+type BudgetContentPart = {
+  [key: string]: unknown;
+  type?: string;
+  image_url?: unknown;
+  file?: { filename?: string; file_data?: unknown };
+};
+
 export function estimateOpenRouterInputTokens(
   payload: OpenRouterPayload,
 ): number {
-  const messages = Array.isArray(payload?.messages) ? payload.messages : [];
+  const messages = (Array.isArray(payload?.messages) ? payload.messages : []) as BudgetMessage[];
   const tools = Array.isArray(payload?.tools) ? payload.tools : [];
+  let imageCount = 0;
+  let pdfCount = 0;
+  const budgetMessages = messages.map((message) => {
+    const content = Array.isArray(message.content)
+      ? (message.content as BudgetContentPart[]).map((part) => {
+        if (part?.type === "image_url") {
+          imageCount += 1;
+          return { ...part, image_url: { url: "[image attachment]" } };
+        }
+        if (part?.type === "file") {
+          pdfCount += 1;
+          return { ...part, file: { filename: part.file?.filename || "document.pdf", file_data: "[PDF attachment]" } };
+        }
+        return part;
+      })
+      : message.content;
+    const annotations = Array.isArray(message.annotations)
+      ? (message.annotations as Array<Record<string, unknown>>).map((annotation) => {
+        const file = annotation?.file as { content?: BudgetContentPart[]; [key: string]: unknown } | undefined;
+        if (annotation?.type !== "file" || !Array.isArray(file?.content)) return annotation;
+        const parsedContent = file.content.map((part) => {
+          if (part?.type === "image_url") {
+            imageCount += 1;
+            return { ...part, image_url: { url: "[parsed PDF image]" } };
+          }
+          if (part?.type === "text") return { ...part, text: "[parsed PDF text]" };
+          return part;
+        });
+        return { ...annotation, file: { ...file, content: parsedContent } };
+      })
+      : message.annotations;
+    return { ...message, content, annotations };
+  });
   let serialized = "";
   try {
-    serialized = JSON.stringify({ messages, tools });
+    serialized = JSON.stringify({ messages: budgetMessages, tools });
   } catch {
     return Number.POSITIVE_INFINITY;
   }
+  // Never count base64 file/image payload bytes as tokens. Add conservative
+  // per-attachment allowances for vision patches and parsed PDF text instead.
+  const attachmentTokens = imageCount * 2_048 + pdfCount * 24_576;
   // Code, JSON, and multilingual prompts can tokenize more densely than prose.
-  // 2.2 characters/token plus per-message/tool framing is deliberately conservative.
   return Math.ceil(serialized.length / 2.2) + messages.length * 8 +
-    tools.length * 24;
+    tools.length * 24 + attachmentTokens;
 }
 
 export function getOpenRouterOutputBudget(

@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Zap, Brain, Paperclip, FileText, X, Loader2,
+  ArrowUp, Square, Check, ChevronDown, Zap, Brain, Paperclip, FileText, X, Loader2, Globe, ImagePlus,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
@@ -232,6 +232,7 @@ export default function ChatComposer({
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
   modelOptions = MODELS, costTier = "low", onCostTierChange,
+  webToolsEnabled = false, onWebToolsEnabledChange, imageGenerationEnabled = false, onImageGenerationEnabledChange,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -455,6 +456,8 @@ export default function ChatComposer({
         <div className="relative z-10 flex items-center gap-1 px-3 pb-3 pt-1.5">
           <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(event) => { if (event.target.files?.length) onAddAttachments?.(event.target.files); event.target.value = ""; }} />
           <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach files" aria-label="Attach files" className="hudby-composer-tool"><Paperclip size={15} /></button>
+          <button type="button" onClick={() => onWebToolsEnabledChange?.(!webToolsEnabled)} title={webToolsEnabled ? "Turn off web search and page reading" : "Enable web search and page reading (usage-based charges)"} aria-label="Toggle web search" aria-pressed={webToolsEnabled} className="hudby-composer-tool" style={webToolsEnabled ? { color: C.sparkle, background: "rgba(139,92,246,0.13)", borderColor: "rgba(139,92,246,0.35)" } : undefined}><Globe size={15} /></button>
+          <button type="button" onClick={() => onImageGenerationEnabledChange?.(!imageGenerationEnabled)} title={imageGenerationEnabled ? "Turn off image generation" : "Enable paid image generation"} aria-label="Toggle image generation" aria-pressed={imageGenerationEnabled} className="hudby-composer-tool" style={imageGenerationEnabled ? { color: C.sparkle, background: "rgba(139,92,246,0.13)", borderColor: "rgba(139,92,246,0.35)" } : undefined}><ImagePlus size={15} /></button>
           <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
           <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
           <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} onSelectedSourcesChange={onSelectedSourcesChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />

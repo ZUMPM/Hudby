@@ -4,7 +4,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
-import { chatCompletion, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
+import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
@@ -43,6 +43,22 @@ function withSystem(messages, extra) {
   return [{ role: 'system', content: extra }, ...messages];
 }
 
+function latestUserText(messages = []) {
+  const lastUser = [...messages].reverse().find((message) => message?.role === 'user');
+  if (typeof lastUser?.content === 'string') return lastUser.content;
+  if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === 'text').map((part) => String(part.text || '')).join('\n');
+  return String(lastUser?.text || '');
+}
+
+function isImageGenerationRequest(value = '') {
+  const text = String(value).slice(0, 4000);
+  const action = '(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)';
+  const subject = '(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)';
+  return new RegExp(`\\b${action}\\b.{0,100}\\b${subject}\\b`, 'i').test(text)
+    || new RegExp(`\\b${subject}\\b.{0,100}\\b${action}\\b`, 'i').test(text)
+    || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
+}
+
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 
 export default async function(req) {
@@ -54,7 +70,9 @@ export default async function(req) {
     const body = await req.json();
     let messages = body.messages;
     const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
-    const isFreeModel = modelKey === 'openrouter/free' && (await getAIProviderSettings(base44)).provider === 'openrouter';
+    const providerSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = providerSettings.provider === 'openrouter';
+    const isFreeModel = modelKey === 'openrouter/free' && isOpenRouter;
     const botId = body.bot_id || null;
     const botConfig = body.bot_config || null;
     const isPreview = !!body.is_preview;
@@ -68,7 +86,7 @@ export default async function(req) {
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet ---
-    const wallet = isFreeModel ? null : await getWallet(base44, user.id);
+    const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
     if (!isFreeModel && (!wallet || wallet.balance <= 0)) {
       return Response.json({
         error: 'insufficient_credits',
@@ -160,11 +178,25 @@ export default async function(req) {
       messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
 
+    // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
+    const serverTools = [];
+    if (isOpenRouter && body.web_tools_enabled === true) {
+      serverTools.push(
+        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: 3 } },
+        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 3, max_content_tokens: 10000 } },
+      );
+    }
+
+
     // --- Language preference: hard-override the reply language ---
     // Body language takes priority, then the bot's configured language.
     const language = body.language || effectiveBot?.language || '';
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
+    }
+
+    if (body.image_generation_enabled === true) {
+      messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
 
     // --- Hudby identity (applied to every AI response) ---
@@ -183,12 +215,16 @@ export default async function(req) {
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
       chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, costTier: body.cost_tier });
-    let toolsOn = dsTools.length > 0;
+    const requestTools = [...dsTools, ...serverTools];
+    let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
 
     for (let depth = 0; depth <= 3; depth++) {
-      const r = await ask(messages, toolsOn && depth < 3 ? dsTools : []);
+      // Paid OpenRouter server tools run only on the initial model turn. MCP
+      // connector calls can still continue through the existing approval loop.
+      const availableTools = depth === 0 ? requestTools : dsTools;
+      const r = await ask(messages, toolsOn && depth < 3 ? availableTools : []);
       if (!r.ok) {
         const providerError = String(r.error || '').replace(/\s+/g, ' ').slice(0, 500);
         const status = r.status === 400 ? 400 : r.status === 429 ? 429 : 502;
@@ -227,7 +263,23 @@ export default async function(req) {
     }
 
     // An empty answer (e.g. all tokens spent on reasoning) gets one plain retry.
-    let reply = choice?.message?.content || '';
+    let reply = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+    const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
+    const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
+    for (const match of embeddedImageMatches) generatedImages.push(match[1]);
+    if (embeddedImageMatches.length) reply = reply.replace(/!\[[^\]]*\]\(data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\)/g, '').trim();
+    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
+      .map((annotation) => annotation?.url_citation || annotation)
+      .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
+      .slice(0, 10);
+    if (urlCitations.length) {
+      const sourceLines = urlCitations.map((citation) => {
+        const url = String(citation.url);
+        const title = String(citation.title || url);
+        return `- [${title}](${url})`;
+      });
+      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
+    }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
@@ -260,21 +312,46 @@ export default async function(req) {
     // Best-effort: a platform entity API error here must never block the response
     // or surface as "Rate limit exceeded" to the user. The charge is skipped on
     // failure (the user gets a free request, which is better than a crashed one).
-    let newBalance = wallet?.balance ?? null;
-    let deductAmount = 0;
-    let providerCostUsd = 0;
+    let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : (wallet?.balance ?? null);
+    let deductAmount = Number(totalUsage.settled_customer_charge_cents || 0);
+    let providerCostUsd = Number(totalUsage.settled_provider_cost_usd || 0);
     if (!isFreeModel) {
       try {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
           latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
         });
-        newBalance = charged.balance_cents;
-        deductAmount = charged.customer_charge_cents;
-        providerCostUsd = charged.provider_cost_usd;
+        newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
+        deductAmount += charged.customer_charge_cents;
+        providerCostUsd += charged.provider_cost_usd;
       } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
     }
+
+    // Image generation is a separate OpenRouter Images API request with its own
+    // full-wallet reservation and exact usage.cost settlement (same HUDBY multiplier).
+    if (body.image_generation_enabled === true && isImageGenerationRequest(latestUserText(messages))) {
+      if (!isOpenRouter) {
+        reply += "\n\nImage generation requires the OpenRouter provider.";
+      } else {
+        try {
+          const generated = await generateOpenRouterImage(latestUserText(messages), { base44, userId: user.id, source: botId ? 'bot' : 'chat' });
+          if (generated.image) generatedImages.push(generated.image);
+          if (generated.error) reply += `\n\n${generated.error}`;
+          newBalance = generated.balance_cents;
+          deductAmount += generated.customer_charge_cents;
+          providerCostUsd += generated.provider_cost_usd;
+        } catch (error) {
+          try {
+            const updatedWallet = await getWallet(base44, user.id);
+            if (updatedWallet) newBalance = updatedWallet.balance;
+          } catch {}
+          reply += `\n\nImage generation could not be completed: ${String(error?.message || 'unknown error')}`;
+        }
+      }
+    }
+
     return Response.json({
       reply,
+      images: generatedImages,
       usage: {
         model: toPublicModel(modelKey),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,

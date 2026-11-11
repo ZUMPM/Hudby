@@ -286,7 +286,11 @@ export const buildConnectorTools = buildConnectorContext;
 export async function resolveMentionedConnectors(base44: any, userId: string, messages: any[]): Promise<string[]> {
   const lastUserMsg = [...messages].reverse().find((m: any) => m.role === 'user');
   if (!lastUserMsg) return [];
-  const text = typeof lastUserMsg.content === 'string' ? lastUserMsg.content : (lastUserMsg.text || '');
+  const text = typeof lastUserMsg.content === 'string'
+    ? lastUserMsg.content
+    : Array.isArray(lastUserMsg.content)
+      ? lastUserMsg.content.filter((part: any) => part?.type === 'text').map((part: any) => String(part.text || '')).join('\n')
+      : (lastUserMsg.text || '');
   const mentions = (text.match(/@([A-Za-z][\w.-]+)/g) || [])
     .map((m: string) => m.slice(1).toLowerCase())
     .filter((n: string) => n.length >= 2);

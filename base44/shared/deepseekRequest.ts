@@ -10,7 +10,7 @@
 // rateLimiter.ts (atomic counters in the RateLimitState entity — no in-memory state).
 import { secrets } from 'base44:runtime';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
-import { extractUsage, hasTokens, getMultiplier } from './billing.ts';
+import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 
@@ -61,7 +61,10 @@ export function normalizeMessages(messages: any[]): any[] {
     const m = src[i];
     if (!m || !['system', 'user', 'assistant'].includes(m.role)) continue;
     const content = Array.isArray(m.content) ? m.content : toText(m.content ?? m.text);
-    const extra = m.role === 'assistant' && m.reasoning_content ? { reasoning_content: m.reasoning_content } : {};
+    const extra = {
+      ...(m.role === 'assistant' && m.reasoning_content ? { reasoning_content: m.reasoning_content } : {}),
+      ...(m.role === 'assistant' && Array.isArray(m.annotations) ? { annotations: m.annotations.filter((annotation: any) => annotation?.type === 'file' && annotation?.file?.hash) } : {}),
+    };
     const calls = m.role === 'assistant' && Array.isArray(m.tool_calls)
       ? m.tool_calls.filter((tc: any) => tc?.id).map((tc: any) => ({
           id: tc.id,
@@ -145,12 +148,124 @@ async function getOpenRouterGeneration(apiKey, generationId) {
     return payload?.data || null;
   } catch { return null; }
 }
+export async function generateOpenRouterImage(prompt: string, opts: { base44: any; userId: string; source?: string }) {
+  const { base44, userId } = opts;
+  const source = opts.source || "chat";
+  if (!base44 || !userId) throw new Error("Image generation requires an authenticated Hudby account.");
+  const providerSettings = await getAIProviderSettings(base44);
+  if (providerSettings.provider !== "openrouter") throw new Error("Image generation requires the OpenRouter provider.");
+  const apiKey = secrets.get("OPENROUTER_API_KEY");
+  if (!apiKey) throw new Error("OpenRouter API key is not configured.");
+  const wallet = await getWallet(base44, userId);
+  const reservedCents = Math.max(1, Number(wallet?.balance || 0));
+  if (!wallet || reservedCents <= 0) throw new Error("You need Hudby credits to generate an image.");
+  const reserved = await reserveCredits(base44, userId, reservedCents);
+  if (!reserved) throw new Error("Your available Hudby balance is too low to reserve an image-generation request.");
+
+  const model = "openai/gpt-image-2.6-flare";
+  let response: Response;
+  try {
+    response = await fetch("https://openrouter.ai/api/v1/images", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://hudby.io",
+        "X-OpenRouter-Title": "Hudby",
+      },
+      body: JSON.stringify({
+        model,
+        prompt: String(prompt || "").slice(0, 4_000),
+        quality: "low",
+        aspect_ratio: "1:1",
+        output_format: "webp",
+        n: 1,
+      }),
+      signal: AbortSignal.timeout(120_000),
+    });
+  } catch (error) {
+    // A network timeout may occur after the provider accepted the request.
+    // Keep the hold rather than risk releasing credits for an unobserved charge.
+    throw new Error(`Image generation timed out before Hudby could verify the provider charge. Your credits remain reserved for reconciliation. ${error?.message || ""}`.trim());
+  }
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const errorPayload = await response.json();
+      detail = String(errorPayload?.error?.message || errorPayload?.error || "").replace(/\s+/g, " ").slice(0, 400);
+    } catch {}
+    await refundReservation(base44, userId, reservedCents);
+    throw new Error(detail || `OpenRouter image generation failed (HTTP ${response.status}). No image was generated.`);
+  }
+
+  let imagePayload: any;
+  try { imagePayload = await response.json(); } catch {
+    throw new Error("OpenRouter accepted the image request but returned unreadable usage data. Your credits remain reserved for reconciliation.");
+  }
+  const generationId = String(imagePayload?.id || imagePayload?.generation_id || "");
+  let providerCost = Number(imagePayload?.usage?.cost ?? imagePayload?.usage?.total_cost);
+  if (!Number.isFinite(providerCost) && generationId) {
+    const generation = await getOpenRouterGeneration(apiKey, generationId);
+    providerCost = Number(generation?.total_cost ?? generation?.usage?.cost);
+  }
+  const imageBase64 = imagePayload?.data?.[0]?.b64_json || imagePayload?.data?.[0]?.b64Json;
+  const mediaType = String(imagePayload?.data?.[0]?.media_type || "image/webp");
+  if (!Number.isFinite(providerCost) || providerCost < 0) {
+    throw new Error("OpenRouter generated the image but did not return a verifiable cost. Your credits remain reserved for reconciliation.");
+  }
+
+  const actualModel = String(imagePayload?.model || model);
+  let settlement = null;
+  if (providerCost > 0) {
+    const usage: TokenUsage = {
+      cache_miss_tokens: 0,
+      cache_hit_tokens: 0,
+      completion_tokens: 0,
+      provider: "openrouter",
+      actual_model: actualModel,
+      provider_cost_usd: providerCost,
+    };
+    settlement = await settleOpenRouterUsage(base44, userId, model, usage, source, {
+      requestId: crypto.randomUUID(),
+      generationId: generationId || undefined,
+      description: `Image generation — ${actualModel}`,
+      reservedCents,
+    });
+  } else {
+    await refundReservation(base44, userId, reservedCents);
+  }
+
+  const latestWallet = settlement ? null : await getWallet(base44, userId);
+  const balanceCents = settlement?.balance_cents ?? latestWallet?.balance ?? wallet.balance;
+  const customerChargeCents = settlement?.customer_charge_cents ?? 0;
+  const settledProviderCostUsd = settlement?.provider_cost_usd ?? 0;
+  if (!imageBase64) {
+    return {
+      image: null,
+      error: providerCost > 0
+        ? "OpenRouter charged for the image request but returned no image data. The actual provider charge has been settled."
+        : "OpenRouter returned no generated image data.",
+      balance_cents: balanceCents,
+      customer_charge_cents: customerChargeCents,
+      provider_cost_usd: settledProviderCostUsd,
+    };
+  }
+  return {
+    image: `data:${mediaType};base64,${imageBase64}`,
+    balance_cents: balanceCents,
+    customer_charge_cents: customerChargeCents,
+    provider_cost_usd: settledProviderCostUsd,
+  };
+}
+
 export async function deepseekRequest(payload, opts = {}) {
   const requestedBudgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
+  const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
+  const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'file'));
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -170,16 +285,21 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    if (useOpenRouter && base44 && userId && !isFreeRouter) {
+    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
-        modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
+        modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
-        if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
+        const hasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'image_url'));
+        const inputModalities = modelInfo?.architecture?.input_modalities;
+        if (!isFreeRouter && hasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
+          return { ok: false, status: 422, error: "This OpenRouter model does not accept image inputs. Choose a model with image input/vision support; no provider generation was sent." };
+        }
+        if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
         }
-        const budget = getOpenRouterOutputBudget(payload, modelInfo);
+        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
           return {
             ok: false,
@@ -199,15 +319,21 @@ export async function deepseekRequest(payload, opts = {}) {
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
         const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 &&
           Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
-        const serializedInput = JSON.stringify({ messages: payload?.messages || [], tools: payload?.tools || [] });
-        const estimatedInputTokens = Math.ceil(serializedInput.length / 3);
+        const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
           : 0;
+        const hasWebSearch = requestedServerToolTypes.has('openrouter:web_search');
+        // Search is pinned to Parallel Turbo (3 × $0.001); direct OpenRouter fetch is free.
+        const serverToolReserveUsd = hasWebSearch ? 0.003 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = hasVerifiedPricing
-          ? Math.max(1, Math.ceil(estimatedProviderCostUsd * multiplier * 100 * 1.5))
-          : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = requestHasPdfInput
+          ? Math.max(1, Number(wallet.balance || 0))
+          : isFreeRouter
+            ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
+            : hasVerifiedPricing
+              ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
+              : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;
@@ -222,6 +348,20 @@ export async function deepseekRequest(payload, opts = {}) {
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
+      const costDetails = rawUsage.cost_details || {};
+      const readCost = (value: unknown) => value == null ? Number.NaN : Number(value);
+      const upstreamCost = readCost(costDetails.upstream_inference_cost);
+      const promptCost = readCost(costDetails.upstream_inference_prompt_cost);
+      const completionCost = readCost(costDetails.upstream_inference_completions_cost);
+      const serverToolCost = readCost(costDetails.server_tool_cost);
+      const modelCostFromDetails = Number.isFinite(upstreamCost) && upstreamCost >= 0
+        ? upstreamCost
+        : Number.isFinite(promptCost) && promptCost >= 0 && Number.isFinite(completionCost) && completionCost >= 0
+          ? promptCost + completionCost : null;
+      if (modelCostFromDetails !== null && Number.isFinite(serverToolCost) && serverToolCost >= 0) {
+        const detailedTotal = modelCostFromDetails + serverToolCost;
+        if (!Number.isFinite(providerCost) || providerCost < detailedTotal) providerCost = detailedTotal;
+      }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
         generation = await getOpenRouterGeneration(apiKey, generationId);
         if (generation) {
@@ -231,6 +371,28 @@ export async function deepseekRequest(payload, opts = {}) {
           providerCost = Number(generation.total_cost ?? generation.usage?.cost);
         }
       }
+      const serverToolUsage = rawUsage.server_tool_use_details || rawUsage.server_tool_use || {};
+      const serverToolsExecuted = Object.entries(serverToolUsage).some(([key, value]) => /requests|executed/i.test(key) && Number(value) > 0);
+      const webSearchRequests = Math.max(0, Number(serverToolUsage.web_search_requests || 0));
+      // Parallel Turbo is $0.001 per search (up to 10 results, capped above).
+      // If the response exposes inference cost details but omits the separate tool fee,
+      // apply the known search tariff without double-counting a fee already in usage.cost.
+      if (webSearchRequests > 0) {
+        const baseCost = modelCostFromDetails !== null
+          ? modelCostFromDetails
+          : Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : null;
+        if (baseCost !== null) {
+          // Search fees are additional to model inference. Parallel Turbo is
+          // $0.001/search; use the greater of its known tariff or a reported tool fee.
+          const searchToolCost = Math.max(Number.isFinite(serverToolCost) ? serverToolCost : 0, webSearchRequests * 0.001);
+          providerCost = Math.max(Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : 0, baseCost + searchToolCost);
+        }
+      }
+      // Never substitute a token-only estimate when server tools were requested or executed:
+      // that would silently omit search/fetch/image charges from the customer's bill.
+      if ((requestedServerToolTypes.size > 0 || serverToolsExecuted || requestHasPdfInput) && (!Number.isFinite(providerCost) || providerCost < 0)) {
+        throw new Error(`OpenRouter server-tool cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
+      }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
         const info = actualModel === resolvedModel ? modelInfo : await getOpenRouterModelInfo(apiKey, actualModel);
         const inputRate = Number(info?.pricing?.prompt), outputRate = Number(info?.pricing?.completion), inputTokens = Number(rawUsage.prompt_tokens ?? 0), outputTokens = Number(rawUsage.completion_tokens ?? 0);
@@ -238,18 +400,20 @@ export async function deepseekRequest(payload, opts = {}) {
       }
       const normalized = extractUsage({ ...rawUsage, provider: "openrouter", actual_model: actualModel, ...Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {}, ...estimated ? { provider_cost_estimated: true } : {} });
       if (!Number.isFinite(providerCost) || providerCost < 0) {
-        if (!hasTokens(normalized)) providerCost = 0;
+        if (!hasBillableUsage(normalized) && !serverToolsExecuted) providerCost = 0;
         else throw new Error(`OpenRouter usage cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
       }
       normalized.provider_cost_usd = providerCost;
-      if (base44 && userId && wallet && hasTokens(normalized)) {
+      if (base44 && userId && wallet && hasBillableUsage(normalized)) {
         try {
-          await settleOpenRouterUsage(base44, userId, resolvedModel, normalized, source, {
+          const settlement = await settleOpenRouterUsage(base44, userId, resolvedModel, normalized, source, {
             description: `OpenRouter ${actualModel} — ${normalized.completion_tokens} output tokens`,
             reservedCents,
             requestId: settlementRequestId,
             generationId,
           });
+          normalized.settled_balance_cents = settlement.balance_cents;
+          normalized.settled_customer_charge_cents = settlement.customer_charge_cents;
           reservedCents = 0;
           normalized.billing_settled = true;
           normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
@@ -269,7 +433,7 @@ export async function deepseekRequest(payload, opts = {}) {
           reservedCents = 0;
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd } : {}), ...((normalized as any).billing_settlement_pending ? { billing_settlement_pending: true } : {}) };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents, settled_customer_charge_cents: normalized.settled_customer_charge_cents } : {}), ...((normalized as any).billing_settlement_pending ? { billing_settlement_pending: true } : {}) };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
@@ -279,6 +443,11 @@ export async function deepseekRequest(payload, opts = {}) {
       try {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
         if (useOpenRouter) {
+          const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || '').startsWith('openrouter:'));
+          if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 7 }];
+          // Let OpenRouter select native PDF input when supported, otherwise its
+          // default Mistral OCR parser. The page fee is included in usage.cost and
+          // the full wallet is reserved above to cover unknown document page counts.
           delete body.thinking; delete body.user_id;
           body.usage = { include: true };
           if (isRouterModel) {
@@ -295,7 +464,7 @@ export async function deepseekRequest(payload, opts = {}) {
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (useOpenRouter) {
-            if (isFreeRouter) {
+            if (isFreeRouter && requestedServerToolTypes.size === 0) {
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
               data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
               return { ok: true, data };
@@ -347,14 +516,14 @@ export async function deepseekRequest(payload, opts = {}) {
           (res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget"));
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) ||
           res.status === 429 || (res.status === 503 && !!retryAfter);
-        if (useOpenRouter && confirmedNoGeneration && !hasTokens(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
+        if (useOpenRouter && confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try { await refundReservation(base44, userId, reservedCents); reservedCents = 0; }
           catch (error) {
             console.error("[aiProvider] OpenRouter rejected request but reservation release failed:", error?.message || error);
             return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
           }
         }
-        if (useOpenRouter ? (!openRouterRetryable || hasTokens(failedRecord?.usage)) : !TRANSIENT.has(res.status)) return last;
+        if (useOpenRouter ? (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) : !TRANSIENT.has(res.status)) return last;
       } catch (error) {
         if (useOpenRouter) {
           const detail = safeProviderError(error?.message || "Network error");

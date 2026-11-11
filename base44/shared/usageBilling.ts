@@ -4,7 +4,7 @@
 import {
   calcProviderCostUsd, calcCustomerChargeCents, extractUsage, getMultiplier,
   getRates, MULTIPLIER, CENTS_PER_CREDIT,
-  type TokenUsage, hasTokens,
+  type TokenUsage, hasTokens, hasBillableUsage,
 } from './billing.ts';
 
 // Returns the user's wallet, or null.
@@ -82,7 +82,7 @@ export async function chargeUsage(
   } : usage;
 
   // Nothing to bill (e.g. a reused plan with no AI call) — refund the full reservation.
-  if (!hasTokens(billableUsage)) {
+  if (!hasBillableUsage(billableUsage)) {
     if (reservedCents > 0 && !hasSettlementBreakdown) await refundReservation(base44, userId, reservedCents);
     return { balance_cents: wallet.balance, customer_charge_cents: 0, provider_cost_usd: 0, charged: false, already_settled: hasSettlementBreakdown };
   }
@@ -211,7 +211,7 @@ export async function settleOpenRouterUsage(
   if (!opts.requestId?.trim() || reservedCents <= 0) {
     throw new Error("OpenRouter settlement requires a request ID and an active credit reservation.");
   }
-  if (usage.provider !== "openrouter" || !hasTokens(usage)) {
+  if (usage.provider !== "openrouter" || !hasBillableUsage(usage)) {
     throw new Error("OpenRouter settlement received invalid provider usage.");
   }
   const date = opts.date || new Date();
