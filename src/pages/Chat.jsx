@@ -101,7 +101,7 @@ export default function Chat() {
 
   const selectedModel = modelOptions.find((model) => model.id === modelId) || modelOptions[0];
   const isHudbyModel = String(selectedModel?.id || "").startsWith("hudby-") || String(selectedModel?.provider || "").toLowerCase() === "hudby";
-  const modelImage = isHudbyModel ? "/hudby-logo.webp" : (selectedModel?.logo_url || selectedModel?.icon_url || selectedModel?.favicon_url || (selectedModel?.provider ? providerLogo(selectedModel.provider) : ""));
+  const modelImage = isHudbyModel ? "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" : providerLogo(selectedModel?.provider || String(selectedModel?.id || "").split("/")[0]);
   const hasChat = activeMessages.length > 0 || streaming;
 
   const loadConversations = useCallback(async () => {
