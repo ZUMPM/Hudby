@@ -14,16 +14,24 @@ type OpenRouterModelInfo = {
   top_provider?: { max_completion_tokens?: number | string };
 };
 
+type BudgetMessage = { [key: string]: unknown; content?: unknown };
+type BudgetContentPart = {
+  [key: string]: unknown;
+  type?: string;
+  image_url?: unknown;
+  file?: { filename?: string; file_data?: unknown };
+};
+
 export function estimateOpenRouterInputTokens(
   payload: OpenRouterPayload,
 ): number {
-  const messages = Array.isArray(payload?.messages) ? payload.messages : [];
+  const messages = (Array.isArray(payload?.messages) ? payload.messages : []) as BudgetMessage[];
   const tools = Array.isArray(payload?.tools) ? payload.tools : [];
   let imageCount = 0;
   let pdfCount = 0;
-  const budgetMessages = messages.map((message: any) => {
-    if (!Array.isArray(message?.content)) return message;
-    const content = message.content.map((part: any) => {
+  const budgetMessages = messages.map((message) => {
+    if (!Array.isArray(message.content)) return message;
+    const content = (message.content as BudgetContentPart[]).map((part) => {
       if (part?.type === "image_url") {
         imageCount += 1;
         return { ...part, image_url: { url: "[image attachment]" } };
