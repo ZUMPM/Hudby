@@ -467,9 +467,9 @@ export default function ChatComposer({
                 color: "rgb(var(--hudby-text-rgb))",
               }}
             >
-              {getProviderKey(model) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="h-4 w-4 rounded-sm object-contain" /> : model.logo_url || (model.provider && !model.icon) ? (
-                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={providerDomainLogo(getProviderKey(model))} data-last-fallback={model.logo_url || model.logo_fallback_url || ""} onError={(event) => handleModelLogoError(event, theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(model))) ? "brightness(0) invert(1)" : undefined }} />
-              ) : <ModelIcon size={12} style={{ color: C.sparkle }} />}
+              {getProviderKey(model) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="h-4 w-4 rounded-sm object-contain" /> : (
+                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={providerDomainLogo(getProviderKey(model))} onError={(event) => handleModelLogoError(event, theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(model))) ? "brightness(0) invert(1)" : undefined }} />
+              )}
               {getDisplayModelName(model)}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
                 <ChevronDown size={13} />
@@ -501,7 +501,7 @@ export default function ChatComposer({
                           return (
                             <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                               className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                              {getProviderKey(m) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} data-last-fallback={m.logo_url || ""} onError={(event) => handleModelLogoError(event, theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(m.logo_url || m.icon_url || m.favicon_url || providerLogo(getProviderKey(m))) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
+                              {getProviderKey(m) === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} onError={(event) => handleModelLogoError(event, theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(m))) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
                               <div className="min-w-0 flex-1">
                                 <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                 <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{getProviderInfo(getProviderKey(m)).name} · {(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
@@ -532,7 +532,7 @@ export default function ChatComposer({
                             {visibleModels.map((m) => (
                               <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                                 className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                                {group.key === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={m.logo_url || m.icon_url || m.favicon_url || providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} data-domain-fallback={providerDomainLogo(group.key)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(m.logo_url || m.icon_url || m.favicon_url || providerLogo(group.key)) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
+                                {group.key === "hudby" ? <img src="/hudby-logo.webp" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={providerLogo(group.key)} data-fallback={providerLogoFallback(group.key)} data-domain-fallback={providerDomainLogo(group.key)} onError={handleModelLogoError} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(group.key)) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                   <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
