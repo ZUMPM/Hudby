@@ -145,6 +145,106 @@ async function getOpenRouterGeneration(apiKey, generationId) {
     return payload?.data || null;
   } catch { return null; }
 }
+export async function generateOpenRouterImage(prompt: string, opts: { base44: any; userId: string; source?: string }) {
+  const { base44, userId } = opts;
+  const source = opts.source || "chat";
+  if (!base44 || !userId) throw new Error("Image generation requires an authenticated Hudby account.");
+  const providerSettings = await getAIProviderSettings(base44);
+  if (providerSettings.provider !== "openrouter") throw new Error("Image generation requires the OpenRouter provider.");
+  const apiKey = secrets.get("OPENROUTER_API_KEY");
+  if (!apiKey) throw new Error("OpenRouter API key is not configured.");
+  const wallet = await getWallet(base44, userId);
+  const reservedCents = Math.max(1, Number(wallet?.balance || 0));
+  if (!wallet || reservedCents <= 0) throw new Error("You need Hudby credits to generate an image.");
+  const reserved = await reserveCredits(base44, userId, reservedCents);
+  if (!reserved) throw new Error("Your available Hudby balance is too low to reserve an image-generation request.");
+
+  const model = "openai/gpt-image-2.6-flare";
+  let response: Response;
+  try {
+    response = await fetch("https://openrouter.ai/api/v1/images", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://hudby.io",
+        "X-OpenRouter-Title": "Hudby",
+      },
+      body: JSON.stringify({
+        model,
+        prompt: String(prompt || "").slice(0, 4_000),
+        quality: "low",
+        aspect_ratio: "1:1",
+        output_format: "webp",
+        n: 1,
+      }),
+      signal: AbortSignal.timeout(120_000),
+    });
+  } catch (error) {
+    // A network timeout may occur after the provider accepted the request.
+    // Keep the hold rather than risk releasing credits for an unobserved charge.
+    throw new Error(`Image generation timed out before Hudby could verify the provider charge. Your credits remain reserved for reconciliation. ${error?.message || ""}`.trim());
+  }
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const errorPayload = await response.json();
+      detail = String(errorPayload?.error?.message || errorPayload?.error || "").replace(/\s+/g, " ").slice(0, 400);
+    } catch {}
+    await refundReservation(base44, userId, reservedCents);
+    throw new Error(detail || `OpenRouter image generation failed (HTTP ${response.status}). No image was generated.`);
+  }
+
+  let imagePayload: any;
+  try { imagePayload = await response.json(); } catch {
+    throw new Error("OpenRouter accepted the image request but returned unreadable usage data. Your credits remain reserved for reconciliation.");
+  }
+  const generationId = String(imagePayload?.id || imagePayload?.generation_id || "");
+  let providerCost = Number(imagePayload?.usage?.cost ?? imagePayload?.usage?.total_cost);
+  if (!Number.isFinite(providerCost) && generationId) {
+    const generation = await getOpenRouterGeneration(apiKey, generationId);
+    providerCost = Number(generation?.total_cost ?? generation?.usage?.cost);
+  }
+  const imageBase64 = imagePayload?.data?.[0]?.b64_json || imagePayload?.data?.[0]?.b64Json;
+  if (!Number.isFinite(providerCost) || providerCost < 0) {
+    throw new Error("OpenRouter generated the image but did not return a verifiable cost. Your credits remain reserved for reconciliation.");
+  }
+
+  const actualModel = String(imagePayload?.model || model);
+  let settlement = null;
+  if (providerCost > 0) {
+    const usage: TokenUsage = {
+      cache_miss_tokens: 0,
+      cache_hit_tokens: 0,
+      completion_tokens: 0,
+      provider: "openrouter",
+      actual_model: actualModel,
+      provider_cost_usd: providerCost,
+    };
+    settlement = await settleOpenRouterUsage(base44, userId, model, usage, source, {
+      requestId: crypto.randomUUID(),
+      generationId: generationId || undefined,
+      description: `Image generation — ${actualModel}`,
+      reservedCents,
+    });
+  } else {
+    await refundReservation(base44, userId, reservedCents);
+  }
+
+  if (!imageBase64) {
+    throw new Error(providerCost > 0
+      ? "OpenRouter charged for the image request but returned no image data. The actual provider charge has been settled."
+      : "OpenRouter returned no generated image data.");
+  }
+  const latestWallet = settlement ? null : await getWallet(base44, userId);
+  return {
+    image: `data:image/webp;base64,${imageBase64}`,
+    balance_cents: settlement?.balance_cents ?? latestWallet?.balance ?? wallet.balance,
+    customer_charge_cents: settlement?.customer_charge_cents ?? 0,
+    provider_cost_usd: settlement?.provider_cost_usd ?? 0,
+  };
+}
+
 export async function deepseekRequest(payload, opts = {}) {
   const requestedBudgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
@@ -205,25 +305,19 @@ export async function deepseekRequest(payload, opts = {}) {
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
         const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 &&
           Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
-        const serializedInput = JSON.stringify({ messages: payload?.messages || [], tools: payload?.tools || [] });
-        const estimatedInputTokens = Math.ceil(serializedInput.length / 3);
+        const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
           : 0;
-        const hasImageGeneration = requestedServerToolTypes.has('openrouter:image_generation');
         const hasWebSearch = requestedServerToolTypes.has('openrouter:web_search');
         // Search is pinned to Parallel Turbo (3 × $0.001); direct OpenRouter fetch is free.
-        // Image generation has model/quality-dependent pricing, so reserve the full wallet
-        // until OpenRouter reports the actual combined request cost.
         const serverToolReserveUsd = hasWebSearch ? 0.003 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = hasImageGeneration
-          ? Math.max(1, Number(wallet.balance || 0))
-          : isFreeRouter
-            ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
-            : hasVerifiedPricing
-              ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
-              : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = isFreeRouter
+          ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
+          : hasVerifiedPricing
+            ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
+            : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;
