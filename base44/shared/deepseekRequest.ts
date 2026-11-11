@@ -151,6 +151,7 @@ export async function deepseekRequest(payload, opts = {}) {
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
+  const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -170,16 +171,16 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    if (useOpenRouter && base44 && userId && !isFreeRouter) {
+    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0)) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
-        modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
+        modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
-        if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
+        if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
         }
-        const budget = getOpenRouterOutputBudget(payload, modelInfo);
+        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
           return {
             ok: false,
@@ -204,9 +205,8 @@ export async function deepseekRequest(payload, opts = {}) {
         const estimatedProviderCostUsd = hasVerifiedPricing
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
           : 0;
-        const requestedServerTools = (Array.isArray(payload?.tools) ? payload.tools : []).filter((tool) => String(tool?.type || '').startsWith('openrouter:'));
-        const hasImageGeneration = requestedServerTools.some((tool) => tool.type === 'openrouter:image_generation');
-        const hasWebSearch = requestedServerTools.some((tool) => tool.type === 'openrouter:web_search');
+        const hasImageGeneration = requestedServerToolTypes.has('openrouter:image_generation');
+        const hasWebSearch = requestedServerToolTypes.has('openrouter:web_search');
         // Search is pinned to Parallel Turbo (3 × $0.001); direct OpenRouter fetch is free.
         // Image generation has model/quality-dependent pricing, so reserve the full wallet
         // until OpenRouter reports the actual combined request cost.
@@ -214,9 +214,11 @@ export async function deepseekRequest(payload, opts = {}) {
         const multiplier = await getMultiplier(base44);
         reservedCents = hasImageGeneration
           ? Math.max(1, Number(wallet.balance || 0))
-          : hasVerifiedPricing
-            ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
-            : Math.max(1, Number(wallet.balance || 0));
+          : isFreeRouter
+            ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
+            : hasVerifiedPricing
+              ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
+              : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;
@@ -228,7 +230,6 @@ export async function deepseekRequest(payload, opts = {}) {
       }
     }
     const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
-    const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
@@ -261,12 +262,13 @@ export async function deepseekRequest(payload, opts = {}) {
       normalized.provider_cost_usd = providerCost;
       if (base44 && userId && wallet && hasBillableUsage(normalized)) {
         try {
-          await settleOpenRouterUsage(base44, userId, resolvedModel, normalized, source, {
+          const settlement = await settleOpenRouterUsage(base44, userId, resolvedModel, normalized, source, {
             description: `OpenRouter ${actualModel} — ${normalized.completion_tokens} output tokens`,
             reservedCents,
             requestId: settlementRequestId,
             generationId,
           });
+          normalized.settled_balance_cents = settlement.balance_cents;
           reservedCents = 0;
           normalized.billing_settled = true;
           normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
@@ -286,7 +288,7 @@ export async function deepseekRequest(payload, opts = {}) {
           reservedCents = 0;
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd } : {}), ...((normalized as any).billing_settlement_pending ? { billing_settlement_pending: true } : {}) };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...(normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents } : {}), ...((normalized as any).billing_settlement_pending ? { billing_settlement_pending: true } : {}) };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
@@ -319,7 +321,7 @@ export async function deepseekRequest(payload, opts = {}) {
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (useOpenRouter) {
-            if (isFreeRouter) {
+            if (isFreeRouter && requestedServerToolTypes.size === 0) {
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
               data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
               return { ok: true, data };

@@ -70,7 +70,7 @@ export default async function(req) {
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet ---
-    const wallet = isFreeModel ? null : await getWallet(base44, user.id);
+    const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
     if (!isFreeModel && (!wallet || wallet.balance <= 0)) {
       return Response.json({
         error: 'insufficient_credits',
@@ -275,7 +275,7 @@ export default async function(req) {
     // Best-effort: a platform entity API error here must never block the response
     // or surface as "Rate limit exceeded" to the user. The charge is skipped on
     // failure (the user gets a free request, which is better than a crashed one).
-    let newBalance = wallet?.balance ?? null;
+    let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : (wallet?.balance ?? null);
     let deductAmount = 0;
     let providerCostUsd = 0;
     if (!isFreeModel) {
@@ -283,7 +283,7 @@ export default async function(req) {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
           latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
         });
-        newBalance = charged.balance_cents;
+        newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
         deductAmount = charged.customer_charge_cents;
         providerCostUsd = charged.provider_cost_usd;
       } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
