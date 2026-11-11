@@ -47,6 +47,15 @@ Deno.test("OpenRouter input estimate excludes base64 PDF payloads and budgets pa
   const estimate = estimateOpenRouterInputTokens(payload);
   assert(estimate < 30_000, "Base64 bytes must not be mistaken for model tokens");
   assert(estimate > 24_000, "Parsed PDF content should receive a conservative token allowance");
+  payload.messages[0].annotations = [{
+    type: "file",
+    file: { hash: "pdf-hash", content: [
+      { type: "text", text: "parsed text".repeat(100_000) },
+      { type: "image_url", image_url: { url: "data:image/png;base64," + "B".repeat(1_000_000) } },
+    ] },
+  }];
+  const withParsedAnnotation = estimateOpenRouterInputTokens(payload);
+  assert(withParsedAnnotation < 35_000, "Parsed PDF annotation payloads must not count base64 bytes as tokens");
 });
 
 Deno.test("OpenRouter input estimate budgets image attachments without serializing signed URLs", () => {

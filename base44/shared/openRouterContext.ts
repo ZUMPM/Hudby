@@ -30,19 +30,35 @@ export function estimateOpenRouterInputTokens(
   let imageCount = 0;
   let pdfCount = 0;
   const budgetMessages = messages.map((message) => {
-    if (!Array.isArray(message.content)) return message;
-    const content = (message.content as BudgetContentPart[]).map((part) => {
-      if (part?.type === "image_url") {
-        imageCount += 1;
-        return { ...part, image_url: { url: "[image attachment]" } };
-      }
-      if (part?.type === "file") {
-        pdfCount += 1;
-        return { ...part, file: { filename: part.file?.filename || "document.pdf", file_data: "[PDF attachment]" } };
-      }
-      return part;
-    });
-    return { ...message, content };
+    const content = Array.isArray(message.content)
+      ? (message.content as BudgetContentPart[]).map((part) => {
+        if (part?.type === "image_url") {
+          imageCount += 1;
+          return { ...part, image_url: { url: "[image attachment]" } };
+        }
+        if (part?.type === "file") {
+          pdfCount += 1;
+          return { ...part, file: { filename: part.file?.filename || "document.pdf", file_data: "[PDF attachment]" } };
+        }
+        return part;
+      })
+      : message.content;
+    const annotations = Array.isArray(message.annotations)
+      ? (message.annotations as Array<Record<string, unknown>>).map((annotation) => {
+        const file = annotation?.file as { content?: BudgetContentPart[]; [key: string]: unknown } | undefined;
+        if (annotation?.type !== "file" || !Array.isArray(file?.content)) return annotation;
+        const parsedContent = file.content.map((part) => {
+          if (part?.type === "image_url") {
+            imageCount += 1;
+            return { ...part, image_url: { url: "[parsed PDF image]" } };
+          }
+          if (part?.type === "text") return { ...part, text: "[parsed PDF text]" };
+          return part;
+        });
+        return { ...annotation, file: { ...file, content: parsedContent } };
+      })
+      : message.annotations;
+    return { ...message, content, annotations };
   });
   let serialized = "";
   try {
