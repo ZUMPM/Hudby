@@ -112,6 +112,7 @@ export interface TokenUsage {
   settled_completion_tokens?: number;
   settled_provider_cost_usd?: number;
   settled_balance_cents?: number;
+  settled_customer_charge_cents?: number;
 }
 
 // Extract normalized usage from a raw DeepSeek usage object, falling back to
@@ -135,6 +136,7 @@ export function extractUsage(usage: any): TokenUsage {
     ...(settled || Number.isFinite(usage?.settled_completion_tokens) ? { settled_completion_tokens: Number(usage?.settled_completion_tokens ?? completion) } : {}),
     ...(settled || Number.isFinite(usage?.settled_provider_cost_usd) ? { settled_provider_cost_usd: Number(usage?.settled_provider_cost_usd ?? providerCost) } : {}),
     ...(Number.isFinite(usage?.settled_balance_cents) ? { settled_balance_cents: Number(usage.settled_balance_cents) } : {}),
+    ...(Number.isFinite(usage?.settled_customer_charge_cents) ? { settled_customer_charge_cents: Number(usage.settled_customer_charge_cents) } : {}),
   };
   return { cache_miss_tokens: totalMiss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
 }
@@ -154,6 +156,7 @@ export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
     ...(Number.isFinite(a.settled_completion_tokens) || Number.isFinite(b.settled_completion_tokens) ? { settled_completion_tokens: (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) } : {}),
     ...(Number.isFinite(a.settled_provider_cost_usd) || Number.isFinite(b.settled_provider_cost_usd) ? { settled_provider_cost_usd: (a.settled_provider_cost_usd || 0) + (b.settled_provider_cost_usd || 0) } : {}),
     ...(Number.isFinite(b.settled_balance_cents) || Number.isFinite(a.settled_balance_cents) ? { settled_balance_cents: Number.isFinite(b.settled_balance_cents) ? b.settled_balance_cents : a.settled_balance_cents } : {}),
+    ...(Number.isFinite(a.settled_customer_charge_cents) || Number.isFinite(b.settled_customer_charge_cents) ? { settled_customer_charge_cents: (a.settled_customer_charge_cents || 0) + (b.settled_customer_charge_cents || 0) } : {}),
     ...((a.settled_cache_miss_tokens || 0) + (b.settled_cache_miss_tokens || 0) >= a.cache_miss_tokens + b.cache_miss_tokens &&
        (a.settled_cache_hit_tokens || 0) + (b.settled_cache_hit_tokens || 0) >= a.cache_hit_tokens + b.cache_hit_tokens &&
        (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) >= a.completion_tokens + b.completion_tokens ? { billing_settled: true } : {}),

@@ -268,6 +268,18 @@ export default async function(req) {
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
     if (embeddedImageMatches.length) reply = reply.replace(/!\[[^\]]*\]\(data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\)/g, '').trim();
+    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [])
+      .map((annotation) => annotation?.url_citation || annotation)
+      .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
+      .slice(0, 10);
+    if (urlCitations.length) {
+      const sourceLines = urlCitations.map((citation) => {
+        const url = String(citation.url);
+        const title = String(citation.title || url);
+        return `- [${title}](${url})`;
+      });
+      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
+    }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
@@ -301,16 +313,16 @@ export default async function(req) {
     // or surface as "Rate limit exceeded" to the user. The charge is skipped on
     // failure (the user gets a free request, which is better than a crashed one).
     let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : (wallet?.balance ?? null);
-    let deductAmount = 0;
-    let providerCostUsd = 0;
+    let deductAmount = Number(totalUsage.settled_customer_charge_cents || 0);
+    let providerCostUsd = Number(totalUsage.settled_provider_cost_usd || 0);
     if (!isFreeModel) {
       try {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
           latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
         });
         newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
-        deductAmount = charged.customer_charge_cents;
-        providerCostUsd = charged.provider_cost_usd;
+        deductAmount += charged.customer_charge_cents;
+        providerCostUsd += charged.provider_cost_usd;
       } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
     }
 
@@ -328,6 +340,10 @@ export default async function(req) {
           deductAmount += generated.customer_charge_cents;
           providerCostUsd += generated.provider_cost_usd;
         } catch (error) {
+          try {
+            const updatedWallet = await getWallet(base44, user.id);
+            if (updatedWallet) newBalance = updatedWallet.balance;
+          } catch {}
           reply += `\n\nImage generation could not be completed: ${String(error?.message || 'unknown error')}`;
         }
       }
