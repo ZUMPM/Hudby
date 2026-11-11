@@ -262,6 +262,13 @@ export async function deepseekRequest(payload, opts = {}) {
       }
       const serverToolUsage = rawUsage.server_tool_use_details || rawUsage.server_tool_use || {};
       const serverToolsExecuted = Object.entries(serverToolUsage).some(([key, value]) => /requests|executed/i.test(key) && Number(value) > 0);
+      const webSearchRequests = Math.max(0, Number(serverToolUsage.web_search_requests || 0));
+      // Parallel Turbo is $0.001 per search (up to 10 results, capped above).
+      // If the response exposes inference cost details but omits the separate tool fee,
+      // apply the known search tariff without double-counting a fee already in usage.cost.
+      if (webSearchRequests > 0 && modelCostFromDetails !== null && !Number.isFinite(serverToolCost)) {
+        providerCost = Math.max(Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : 0, modelCostFromDetails + webSearchRequests * 0.001);
+      }
       // Never substitute a token-only estimate when server tools were requested or executed:
       // that would silently omit search/fetch/image charges from the customer's bill.
       if ((requestedServerToolTypes.size > 0 || serverToolsExecuted) && (!Number.isFinite(providerCost) || providerCost < 0)) {
