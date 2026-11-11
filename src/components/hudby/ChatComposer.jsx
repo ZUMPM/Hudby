@@ -73,8 +73,10 @@ const PROVIDER_BRANDS = {
   "nex-agi": { name: "NEX AGI", logo: "nex-agi", aliases: ["nex-agi", "nexagi"] },
   "particle-ai": { name: "Particle AI", logo: "particle-ai", aliases: ["particle-ai", "particleai"] },
   recursive: { name: "Recursive", logo: "recursive", aliases: ["recursive"] },
+  motiftech: { name: "MotifTech", logo: "motiftech", aliases: ["motiftech", "motif-technologies", "motif"] },
+  prismml: { name: "PrismML", logo: "prismml", aliases: ["prismml", "prism-ml"] },
   rekaai: { name: "Reka AI", logo: "reka", aliases: ["rekaai", "reka-ai"] },
-  ricursiveai: { name: "Ricursive AI", logo: "ricursiveai", aliases: ["ricursiveai", "ricursive-ai"] },
+  ricursiveai: { name: "Ricursive AI", logo: "ricursiveai", aliases: ["ricursiveai", "ricursive-ai", "ricursive"] },
   sao10k: { name: "Sao10K", logo: "sao10k", aliases: ["sao10k"] },
   scaledown: { name: "ScaleDown", logo: "scaledown", aliases: ["scaledown", "scale-down"] },
   stealth: { name: "Stealth", logo: "stealth", aliases: ["stealth"] },
@@ -164,12 +166,14 @@ const PROVIDER_DOMAINS = {
   "aion-labs": "aionlabs.com", inclusionai: "inclusion-ai.org", "inference-net": "inference.net", "dots-studio": "studio.dots.ai", cognitivecomputations: "erichartford.com",
   elorian: "elorian.ai", mancer: "mancer.tech", meituan: "meituan.com", moondream: "moondream.ai",
   "particle-ai": "particle.ai", recursive: "recursive.com", rekaai: "reka.ai", ricursiveai: "ricursive.com",
+  motiftech: "motiftech.io", prismml: "prismml.com", ricursive: "ricursive.com",
   scaledown: "scaledown.ai", thinkingmachines: "thinkingmachines.ai", typesafe: "typesafe.ai",
   unbiased: "unbiased.ai", writer: "writer.com",
 };
 function providerLogoFallback(provider) {
   const key = normalizeProvider(provider);
   const info = PROVIDER_BRANDS[key] || Object.values(PROVIDER_BRANDS).find((brand) => brand.aliases.includes(key));
+  if (["motiftech", "prismml", "ricursive", "ricursiveai"].includes(key)) return "https://huggingface.co/favicon.ico";
   const slug = info?.logo || key;
   return `https://registry.npmmirror.com/@lobehub/icons-static-svg/latest/files/icons/${encodeURIComponent(slug)}.svg`;
 }
