@@ -203,7 +203,10 @@ export default async function(req) {
     let choice = null;
 
     for (let depth = 0; depth <= 3; depth++) {
-      const r = await ask(messages, toolsOn && depth < 3 ? requestTools : []);
+      // Paid OpenRouter server tools run only on the initial model turn. MCP
+      // connector calls can still continue through the existing approval loop.
+      const availableTools = depth === 0 ? requestTools : dsTools;
+      const r = await ask(messages, toolsOn && depth < 3 ? availableTools : []);
       if (!r.ok) {
         const providerError = String(r.error || '').replace(/\s+/g, ' ').slice(0, 500);
         const status = r.status === 400 ? 400 : r.status === 429 ? 429 : 502;

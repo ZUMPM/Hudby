@@ -282,7 +282,7 @@ export default function Chat() {
     if (!userId) return [];
     const saved = [];
     for (const image of images.slice(0, 4)) {
-      const url = typeof image === 'string' ? image : image?.image_url?.url || image?.imageUrl || image?.url;
+      const url = typeof image === 'string' ? image : image?.image_url?.url || (typeof image?.image_url === 'string' ? image.image_url : '') || image?.imageUrl || image?.url || (image?.b64_json ? `data:image/png;base64,${image.b64_json}` : '');
       if (typeof url !== 'string' || !url.startsWith('data:image/')) continue;
       try {
         const response = await fetch(url);
