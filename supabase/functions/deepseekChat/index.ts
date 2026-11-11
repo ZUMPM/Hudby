@@ -151,7 +151,8 @@ function extractUsage(usage) {
     ...settled || Number.isFinite(usage?.settled_cache_hit_tokens) ? { settled_cache_hit_tokens: Number(usage?.settled_cache_hit_tokens ?? hit) } : {},
     ...settled || Number.isFinite(usage?.settled_completion_tokens) ? { settled_completion_tokens: Number(usage?.settled_completion_tokens ?? completion) } : {},
     ...settled || Number.isFinite(usage?.settled_provider_cost_usd) ? { settled_provider_cost_usd: Number(usage?.settled_provider_cost_usd ?? providerCost) } : {},
-    ...Number.isFinite(usage?.settled_balance_cents) ? { settled_balance_cents: Number(usage.settled_balance_cents) } : {}
+    ...Number.isFinite(usage?.settled_balance_cents) ? { settled_balance_cents: Number(usage.settled_balance_cents) } : {},
+    ...Number.isFinite(usage?.settled_customer_charge_cents) ? { settled_customer_charge_cents: Number(usage.settled_customer_charge_cents) } : {}
   };
   return { cache_miss_tokens: totalMiss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
 }
@@ -169,6 +170,7 @@ function addUsage(a, b) {
     ...Number.isFinite(a.settled_completion_tokens) || Number.isFinite(b.settled_completion_tokens) ? { settled_completion_tokens: (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) } : {},
     ...Number.isFinite(a.settled_provider_cost_usd) || Number.isFinite(b.settled_provider_cost_usd) ? { settled_provider_cost_usd: (a.settled_provider_cost_usd || 0) + (b.settled_provider_cost_usd || 0) } : {},
     ...Number.isFinite(b.settled_balance_cents) || Number.isFinite(a.settled_balance_cents) ? { settled_balance_cents: Number.isFinite(b.settled_balance_cents) ? b.settled_balance_cents : a.settled_balance_cents } : {},
+    ...Number.isFinite(a.settled_customer_charge_cents) || Number.isFinite(b.settled_customer_charge_cents) ? { settled_customer_charge_cents: (a.settled_customer_charge_cents || 0) + (b.settled_customer_charge_cents || 0) } : {},
     ...(a.settled_cache_miss_tokens || 0) + (b.settled_cache_miss_tokens || 0) >= a.cache_miss_tokens + b.cache_miss_tokens && (a.settled_cache_hit_tokens || 0) + (b.settled_cache_hit_tokens || 0) >= a.cache_hit_tokens + b.cache_hit_tokens && (a.settled_completion_tokens || 0) + (b.settled_completion_tokens || 0) >= a.completion_tokens + b.completion_tokens ? { billing_settled: true } : {}
   };
 }
@@ -1219,6 +1221,7 @@ async function deepseekRequest(payload, opts = {}) {
             generationId
           });
           normalized.settled_balance_cents = settlement.balance_cents;
+          normalized.settled_customer_charge_cents = settlement.customer_charge_cents;
           reservedCents = 0;
           normalized.billing_settled = true;
           normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
@@ -1237,7 +1240,7 @@ async function deepseekRequest(payload, opts = {}) {
           reservedCents = 0;
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents } : {}, ...normalized.billing_settlement_pending ? { billing_settlement_pending: true } : {} };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents, settled_customer_charge_cents: normalized.settled_customer_charge_cents } : {}, ...normalized.billing_settlement_pending ? { billing_settlement_pending: true } : {} };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
@@ -2930,6 +2933,18 @@ ${valid.join("\n\n")}`
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
     if (embeddedImageMatches.length) reply = reply.replace(/!\[[^\]]*\]\(data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\)/g, "").trim();
+    const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : []).map((annotation) => annotation?.url_citation || annotation).filter((citation) => /^https?:\/\//i.test(String(citation?.url || ""))).slice(0, 10);
+    if (urlCitations.length) {
+      const sourceLines = urlCitations.map((citation) => {
+        const url = String(citation.url);
+        const title = String(citation.title || url);
+        return `- [${title}](${url})`;
+      });
+      reply += `
+
+**Sources**
+${sourceLines.join("\n")}`;
+    }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: "disabled" });
       if (r.ok) {
@@ -2957,8 +2972,8 @@ ${valid.join("\n\n")}`
       }
     }
     let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : wallet?.balance ?? null;
-    let deductAmount = 0;
-    let providerCostUsd = 0;
+    let deductAmount = Number(totalUsage.settled_customer_charge_cents || 0);
+    let providerCostUsd = Number(totalUsage.settled_provider_cost_usd || 0);
     if (!isFreeModel) {
       try {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? "bot" : "chat", {
@@ -2966,8 +2981,8 @@ ${valid.join("\n\n")}`
           description: `${botId ? "Bot" : "Chat"} \u2014 ${toPublicModel(modelKey)}`
         });
         newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
-        deductAmount = charged.customer_charge_cents;
-        providerCostUsd = charged.provider_cost_usd;
+        deductAmount += charged.customer_charge_cents;
+        providerCostUsd += charged.provider_cost_usd;
       } catch (e) {
         console.warn("[deepseekChat] chargeUsage skipped:", e?.message);
       }
@@ -2986,6 +3001,11 @@ ${generated.error}`;
           deductAmount += generated.customer_charge_cents;
           providerCostUsd += generated.provider_cost_usd;
         } catch (error) {
+          try {
+            const updatedWallet = await getWallet(base44, user.id);
+            if (updatedWallet) newBalance = updatedWallet.balance;
+          } catch {
+          }
           reply += `
 
 Image generation could not be completed: ${String(error?.message || "unknown error")}`;

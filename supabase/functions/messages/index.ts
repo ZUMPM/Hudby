@@ -154,7 +154,8 @@ function extractUsage(usage) {
     ...settled || Number.isFinite(usage?.settled_cache_hit_tokens) ? { settled_cache_hit_tokens: Number(usage?.settled_cache_hit_tokens ?? hit) } : {},
     ...settled || Number.isFinite(usage?.settled_completion_tokens) ? { settled_completion_tokens: Number(usage?.settled_completion_tokens ?? completion) } : {},
     ...settled || Number.isFinite(usage?.settled_provider_cost_usd) ? { settled_provider_cost_usd: Number(usage?.settled_provider_cost_usd ?? providerCost) } : {},
-    ...Number.isFinite(usage?.settled_balance_cents) ? { settled_balance_cents: Number(usage.settled_balance_cents) } : {}
+    ...Number.isFinite(usage?.settled_balance_cents) ? { settled_balance_cents: Number(usage.settled_balance_cents) } : {},
+    ...Number.isFinite(usage?.settled_customer_charge_cents) ? { settled_customer_charge_cents: Number(usage.settled_customer_charge_cents) } : {}
   };
   return { cache_miss_tokens: totalMiss, cache_hit_tokens: hit, completion_tokens: completion, ...metadata };
 }
@@ -799,6 +800,7 @@ async function deepseekRequest(payload, opts = {}) {
             generationId
           });
           normalized.settled_balance_cents = settlement.balance_cents;
+          normalized.settled_customer_charge_cents = settlement.customer_charge_cents;
           reservedCents = 0;
           normalized.billing_settled = true;
           normalized.settled_cache_miss_tokens = normalized.cache_miss_tokens;
@@ -817,7 +819,7 @@ async function deepseekRequest(payload, opts = {}) {
           reservedCents = 0;
         }
       }
-      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents } : {}, ...normalized.billing_settlement_pending ? { billing_settlement_pending: true } : {} };
+      data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents, settled_customer_charge_cents: normalized.settled_customer_charge_cents } : {}, ...normalized.billing_settlement_pending ? { billing_settlement_pending: true } : {} };
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
