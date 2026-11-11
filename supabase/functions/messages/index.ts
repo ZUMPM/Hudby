@@ -518,8 +518,7 @@ function estimateOpenRouterInputTokens(payload) {
   let imageCount = 0;
   let pdfCount = 0;
   const budgetMessages = messages.map((message) => {
-    if (!Array.isArray(message.content)) return message;
-    const content = message.content.map((part) => {
+    const content = Array.isArray(message.content) ? message.content.map((part) => {
       if (part?.type === "image_url") {
         imageCount += 1;
         return { ...part, image_url: { url: "[image attachment]" } };
@@ -529,8 +528,21 @@ function estimateOpenRouterInputTokens(payload) {
         return { ...part, file: { filename: part.file?.filename || "document.pdf", file_data: "[PDF attachment]" } };
       }
       return part;
-    });
-    return { ...message, content };
+    }) : message.content;
+    const annotations = Array.isArray(message.annotations) ? message.annotations.map((annotation) => {
+      const file = annotation?.file;
+      if (annotation?.type !== "file" || !Array.isArray(file?.content)) return annotation;
+      const parsedContent = file.content.map((part) => {
+        if (part?.type === "image_url") {
+          imageCount += 1;
+          return { ...part, image_url: { url: "[parsed PDF image]" } };
+        }
+        if (part?.type === "text") return { ...part, text: "[parsed PDF text]" };
+        return part;
+      });
+      return { ...annotation, file: { ...file, content: parsedContent } };
+    }) : message.annotations;
+    return { ...message, content, annotations };
   });
   let serialized = "";
   try {
@@ -680,6 +692,7 @@ async function deepseekRequest(payload, opts = {}) {
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
+  const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -700,7 +713,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0)) {
+    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
@@ -733,7 +746,7 @@ async function deepseekRequest(payload, opts = {}) {
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = requestHasPdfInput ? Math.max(1, Number(wallet.balance || 0)) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;
@@ -771,10 +784,14 @@ async function deepseekRequest(payload, opts = {}) {
       const serverToolUsage = rawUsage.server_tool_use_details || rawUsage.server_tool_use || {};
       const serverToolsExecuted = Object.entries(serverToolUsage).some(([key, value]) => /requests|executed/i.test(key) && Number(value) > 0);
       const webSearchRequests = Math.max(0, Number(serverToolUsage.web_search_requests || 0));
-      if (webSearchRequests > 0 && modelCostFromDetails !== null && !Number.isFinite(serverToolCost)) {
-        providerCost = Math.max(Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : 0, modelCostFromDetails + webSearchRequests * 1e-3);
+      if (webSearchRequests > 0) {
+        const baseCost = modelCostFromDetails !== null ? modelCostFromDetails : Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : null;
+        if (baseCost !== null) {
+          const searchToolCost = Math.max(Number.isFinite(serverToolCost) ? serverToolCost : 0, webSearchRequests * 1e-3);
+          providerCost = Math.max(Number.isFinite(providerCost) && providerCost >= 0 ? providerCost : 0, baseCost + searchToolCost);
+        }
       }
-      if ((requestedServerToolTypes.size > 0 || serverToolsExecuted) && (!Number.isFinite(providerCost) || providerCost < 0)) {
+      if ((requestedServerToolTypes.size > 0 || serverToolsExecuted || requestHasPdfInput) && (!Number.isFinite(providerCost) || providerCost < 0)) {
         throw new Error(`OpenRouter server-tool cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
       }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
@@ -832,11 +849,6 @@ async function deepseekRequest(payload, opts = {}) {
         if (useOpenRouter) {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || "").startsWith("openrouter:"));
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
-          const hasPdfInput = (Array.isArray(body.messages) ? body.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
-          if (hasPdfInput) {
-            const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== "file-parser") : [];
-            body.plugins = [...existingPlugins, { id: "file-parser", pdf: { engine: "cloudflare-ai" } }];
-          }
           delete body.thinking;
           delete body.user_id;
           body.usage = { include: true };
