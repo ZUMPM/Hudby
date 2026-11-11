@@ -61,7 +61,10 @@ export function normalizeMessages(messages: any[]): any[] {
     const m = src[i];
     if (!m || !['system', 'user', 'assistant'].includes(m.role)) continue;
     const content = Array.isArray(m.content) ? m.content : toText(m.content ?? m.text);
-    const extra = m.role === 'assistant' && m.reasoning_content ? { reasoning_content: m.reasoning_content } : {};
+    const extra = {
+      ...(m.role === 'assistant' && m.reasoning_content ? { reasoning_content: m.reasoning_content } : {}),
+      ...(m.role === 'assistant' && Array.isArray(m.annotations) ? { annotations: m.annotations.filter((annotation: any) => annotation?.type === 'file' && annotation?.file?.hash) } : {}),
+    };
     const calls = m.role === 'assistant' && Array.isArray(m.tool_calls)
       ? m.tool_calls.filter((tc: any) => tc?.id).map((tc: any) => ({
           id: tc.id,
@@ -262,6 +265,7 @@ export async function deepseekRequest(payload, opts = {}) {
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
+  const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'file'));
   const run = async () => {
     const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
     const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
@@ -281,7 +285,7 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0)) {
+    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
@@ -323,11 +327,13 @@ export async function deepseekRequest(payload, opts = {}) {
         // Search is pinned to Parallel Turbo (3 × $0.001); direct OpenRouter fetch is free.
         const serverToolReserveUsd = hasWebSearch ? 0.003 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = isFreeRouter
-          ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
-          : hasVerifiedPricing
-            ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
-            : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = requestHasPdfInput
+          ? Math.max(1, Number(wallet.balance || 0))
+          : isFreeRouter
+            ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
+            : hasVerifiedPricing
+              ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
+              : Math.max(1, Number(wallet.balance || 0));
         const reserved = await reserveCredits(base44, userId, reservedCents);
         if (!reserved) {
           reservedCents = 0;
@@ -384,7 +390,7 @@ export async function deepseekRequest(payload, opts = {}) {
       }
       // Never substitute a token-only estimate when server tools were requested or executed:
       // that would silently omit search/fetch/image charges from the customer's bill.
-      if ((requestedServerToolTypes.size > 0 || serverToolsExecuted) && (!Number.isFinite(providerCost) || providerCost < 0)) {
+      if ((requestedServerToolTypes.size > 0 || serverToolsExecuted || requestHasPdfInput) && (!Number.isFinite(providerCost) || providerCost < 0)) {
         throw new Error(`OpenRouter server-tool cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
       }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
@@ -439,11 +445,9 @@ export async function deepseekRequest(payload, opts = {}) {
         if (useOpenRouter) {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || '').startsWith('openrouter:'));
           if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 7 }];
-          const hasPdfInput = (Array.isArray(body.messages) ? body.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'file'));
-          if (hasPdfInput) {
-            const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== 'file-parser') : [];
-            body.plugins = [...existingPlugins, { id: 'file-parser', pdf: { engine: 'cloudflare-ai' } }];
-          }
+          // Let OpenRouter select native PDF input when supported, otherwise its
+          // default Mistral OCR parser. The page fee is included in usage.cost and
+          // the full wallet is reserved above to cover unknown document page counts.
           delete body.thinking; delete body.user_id;
           body.usage = { include: true };
           if (isRouterModel) {
