@@ -1,9 +1,27 @@
-import { Info } from "lucide-react";
+import { Info, SlidersHorizontal } from "lucide-react";
 
 const TIERS = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Med" },
-  { value: "high", label: "High" },
+  {
+    value: "low",
+    label: "Low",
+    color: "#34D399",
+    tint: "rgba(52, 211, 153, .13)",
+    border: "rgba(52, 211, 153, .34)",
+  },
+  {
+    value: "medium",
+    label: "Med",
+    color: "#FBBF24",
+    tint: "rgba(251, 191, 36, .13)",
+    border: "rgba(251, 191, 36, .34)",
+  },
+  {
+    value: "high",
+    label: "High",
+    color: "#A78BFA",
+    tint: "rgba(167, 139, 250, .14)",
+    border: "rgba(167, 139, 250, .36)",
+  },
 ];
 
 export default function RoutingTierControl({ modelId, value = "low", onChange, disabled = false }) {
@@ -12,20 +30,25 @@ export default function RoutingTierControl({ modelId, value = "low", onChange, d
   const active = TIERS.find((tier) => tier.value === value) || TIERS[0];
 
   return (
-    <div
-      className="flex shrink-0 items-center"
-      style={{ gap: 7, minHeight: 28 }}
-    >
+    <div className="flex shrink-0 items-center" style={{ gap: 7, minHeight: 28 }}>
       <span
-        className="select-none"
+        className="inline-flex select-none items-center"
         style={{
-          color: "var(--hudby-muted, #9292a0)",
-          fontSize: 10,
-          fontWeight: 600,
-          letterSpacing: "0.035em",
+          gap: 4,
+          height: 22,
+          padding: "0 7px",
+          borderRadius: 6,
+          border: "1px solid var(--hudby-border, rgba(148,163,184,.16))",
+          background: "rgba(148, 163, 184, .055)",
+          color: "var(--hudby-muted, #a1a1aa)",
+          fontSize: 9,
+          fontWeight: 650,
+          letterSpacing: ".055em",
           lineHeight: 1,
+          textTransform: "uppercase",
         }}
       >
+        <SlidersHorizontal size={10} strokeWidth={2} />
         Cost
       </span>
 
@@ -37,8 +60,8 @@ export default function RoutingTierControl({ modelId, value = "low", onChange, d
           gap: 2,
           padding: 3,
           borderRadius: 9,
-          background: "rgba(148, 163, 184, 0.075)",
-          border: "1px solid var(--hudby-border, rgba(148,163,184,.13))",
+          background: "rgba(148, 163, 184, 0.065)",
+          border: "1px solid var(--hudby-border, rgba(148,163,184,.14))",
         }}
       >
         {TIERS.map((tier) => {
@@ -50,21 +73,25 @@ export default function RoutingTierControl({ modelId, value = "low", onChange, d
               disabled={disabled}
               onClick={() => onChange?.(tier.value)}
               aria-pressed={selected}
-              className="rounded-md transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50"
+              title={tier.label === "Low" ? "Favor lower-cost models" : tier.label === "Med" ? "Balance cost and capability" : "Favor more capable models"}
+              className="rounded-md transition-all duration-150 hover:!border-[var(--tier-border)] hover:!bg-[var(--tier-tint)] hover:!text-[var(--tier-color)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tier-color)] disabled:cursor-not-allowed disabled:opacity-45"
               style={{
-                minWidth: 34,
-                height: 22,
-                padding: "0 7px",
-                border: "1px solid transparent",
+                "--tier-color": tier.color,
+                "--tier-tint": tier.tint,
+                "--tier-border": tier.border,
+                minWidth: 35,
+                height: 23,
+                padding: "0 8px",
+                border: selected ? `1px solid ${tier.border}` : "1px solid transparent",
                 borderRadius: 6,
-                background: selected ? "var(--hudby-surface, rgba(255,255,255,.1))" : "transparent",
-                color: selected ? "var(--hudby-text, #f4f4f5)" : "var(--hudby-muted, #9292a0)",
-                boxShadow: selected ? "0 1px 2px rgba(0,0,0,.16), inset 0 0 0 1px var(--hudby-border, rgba(148,163,184,.12))" : "none",
+                background: selected ? tier.tint : "transparent",
+                color: selected ? tier.color : "var(--hudby-muted, #9292a0)",
+                boxShadow: selected ? "0 1px 2px rgba(0,0,0,.12)" : "none",
                 fontSize: 10,
-                fontWeight: selected ? 650 : 550,
+                fontWeight: selected ? 700 : 550,
                 lineHeight: 1,
                 cursor: disabled ? "not-allowed" : "pointer",
-                transition: "background 140ms ease, color 140ms ease, box-shadow 140ms ease",
+                transition: "background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease",
               }}
             >
               {tier.label}
