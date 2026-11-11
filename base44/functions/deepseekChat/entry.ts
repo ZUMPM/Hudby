@@ -4,7 +4,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
-import { chatCompletion, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
+import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
@@ -41,6 +41,22 @@ async function fetchUrlText(url) {
 function withSystem(messages, extra) {
   if (messages[0]?.role === 'system') return [{ role: 'system', content: `${messages[0].content}\n\n${extra}` }, ...messages.slice(1)];
   return [{ role: 'system', content: extra }, ...messages];
+}
+
+function latestUserText(messages = []) {
+  const lastUser = [...messages].reverse().find((message) => message?.role === 'user');
+  if (typeof lastUser?.content === 'string') return lastUser.content;
+  if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === 'text').map((part) => String(part.text || '')).join('\n');
+  return String(lastUser?.text || '');
+}
+
+function isImageGenerationRequest(value = '') {
+  const text = String(value).slice(0, 4000);
+  const action = '(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)';
+  const subject = '(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper)';
+  return new RegExp(`\\b${action}\\b.{0,100}\\b${subject}\\b`, 'i').test(text)
+    || new RegExp(`\\b${subject}\\b.{0,100}\\b${action}\\b`, 'i').test(text)
+    || /^\s*(?:an?\s+)?(?:image|picture|photo|illustration|artwork)\s+of\b/i.test(text);
 }
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
@@ -170,15 +186,17 @@ export default async function(req) {
         { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 3, max_content_tokens: 10000 } },
       );
     }
-    if (isOpenRouter && body.image_generation_enabled === true) {
-      serverTools.push({ type: 'openrouter:image_generation', parameters: { model: 'openai/gpt-image-2.6-flare', quality: 'low', aspect_ratio: '1:1', output_format: 'webp' } });
-    }
+
 
     // --- Language preference: hard-override the reply language ---
     // Body language takes priority, then the bot's configured language.
     const language = body.language || effectiveBot?.language || '';
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
+    }
+
+    if (body.image_generation_enabled === true) {
+      messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
 
     // --- Hudby identity (applied to every AI response) ---
@@ -295,6 +313,26 @@ export default async function(req) {
         providerCostUsd = charged.provider_cost_usd;
       } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
     }
+
+    // Image generation is a separate OpenRouter Images API request with its own
+    // full-wallet reservation and exact usage.cost settlement (same HUDBY multiplier).
+    if (body.image_generation_enabled === true && isImageGenerationRequest(latestUserText(messages))) {
+      if (!isOpenRouter) {
+        reply += "\n\nImage generation requires the OpenRouter provider.";
+      } else {
+        try {
+          const generated = await generateOpenRouterImage(latestUserText(messages), { base44, userId: user.id, source: botId ? 'bot' : 'chat' });
+          if (generated.image) generatedImages.push(generated.image);
+          if (generated.error) reply += `\n\n${generated.error}`;
+          newBalance = generated.balance_cents;
+          deductAmount += generated.customer_charge_cents;
+          providerCostUsd += generated.provider_cost_usd;
+        } catch (error) {
+          reply += `\n\nImage generation could not be completed: ${String(error?.message || 'unknown error')}`;
+        }
+      }
+    }
+
     return Response.json({
       reply,
       images: generatedImages,

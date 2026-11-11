@@ -206,6 +206,7 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
     providerCost = Number(generation?.total_cost ?? generation?.usage?.cost);
   }
   const imageBase64 = imagePayload?.data?.[0]?.b64_json || imagePayload?.data?.[0]?.b64Json;
+  const mediaType = String(imagePayload?.data?.[0]?.media_type || "image/webp");
   if (!Number.isFinite(providerCost) || providerCost < 0) {
     throw new Error("OpenRouter generated the image but did not return a verifiable cost. Your credits remain reserved for reconciliation.");
   }
@@ -231,17 +232,26 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
     await refundReservation(base44, userId, reservedCents);
   }
 
-  if (!imageBase64) {
-    throw new Error(providerCost > 0
-      ? "OpenRouter charged for the image request but returned no image data. The actual provider charge has been settled."
-      : "OpenRouter returned no generated image data.");
-  }
   const latestWallet = settlement ? null : await getWallet(base44, userId);
+  const balanceCents = settlement?.balance_cents ?? latestWallet?.balance ?? wallet.balance;
+  const customerChargeCents = settlement?.customer_charge_cents ?? 0;
+  const settledProviderCostUsd = settlement?.provider_cost_usd ?? 0;
+  if (!imageBase64) {
+    return {
+      image: null,
+      error: providerCost > 0
+        ? "OpenRouter charged for the image request but returned no image data. The actual provider charge has been settled."
+        : "OpenRouter returned no generated image data.",
+      balance_cents: balanceCents,
+      customer_charge_cents: customerChargeCents,
+      provider_cost_usd: settledProviderCostUsd,
+    };
+  }
   return {
-    image: `data:image/webp;base64,${imageBase64}`,
-    balance_cents: settlement?.balance_cents ?? latestWallet?.balance ?? wallet.balance,
-    customer_charge_cents: settlement?.customer_charge_cents ?? 0,
-    provider_cost_usd: settlement?.provider_cost_usd ?? 0,
+    image: `data:${mediaType};base64,${imageBase64}`,
+    balance_cents: balanceCents,
+    customer_charge_cents: customerChargeCents,
+    provider_cost_usd: settledProviderCostUsd,
   };
 }
 
