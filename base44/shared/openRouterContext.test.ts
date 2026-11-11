@@ -32,6 +32,39 @@ Deno.test("OpenRouter input estimate includes messages and tool schemas", () => 
   );
 });
 
+
+Deno.test("OpenRouter input estimate excludes base64 PDF payloads and budgets parsed content", () => {
+  const payload = {
+    messages: [{
+      role: "user",
+      content: [
+        { type: "text", text: "Summarize this document" },
+        { type: "file", file: { filename: "report.pdf", file_data: "data:application/pdf;base64," + "A".repeat(2_000_000) } },
+      ],
+    }],
+    tools: [],
+  };
+  const estimate = estimateOpenRouterInputTokens(payload);
+  assert(estimate < 30_000, "Base64 bytes must not be mistaken for model tokens");
+  assert(estimate > 24_000, "Parsed PDF content should receive a conservative token allowance");
+});
+
+Deno.test("OpenRouter input estimate budgets image attachments without serializing signed URLs", () => {
+  const payload = {
+    messages: [{
+      role: "user",
+      content: [
+        { type: "text", text: "What is in this picture?" },
+        { type: "image_url", image_url: { url: "https://signed.example/" + "x".repeat(100_000) } },
+      ],
+    }],
+    tools: [],
+  };
+  const estimate = estimateOpenRouterInputTokens(payload);
+  assert(estimate < 3_000, "Signed image URLs must not inflate the token estimate");
+  assert(estimate > 2_000, "Image input should receive a conservative vision allowance");
+});
+
 Deno.test("OpenRouter known context reserves room for input and provider output cap", () => {
   const result = getOpenRouterOutputBudget(
     { messages: [{ role: "user", content: "hello" }], max_tokens: 32_768 },

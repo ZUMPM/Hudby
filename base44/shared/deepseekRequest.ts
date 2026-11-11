@@ -239,10 +239,11 @@ export async function deepseekRequest(payload, opts = {}) {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
       const costDetails = rawUsage.cost_details || {};
-      const upstreamCost = Number(costDetails.upstream_inference_cost);
-      const promptCost = Number(costDetails.upstream_inference_prompt_cost);
-      const completionCost = Number(costDetails.upstream_inference_completions_cost);
-      const serverToolCost = Number(costDetails.server_tool_cost);
+      const readCost = (value: unknown) => value == null ? Number.NaN : Number(value);
+      const upstreamCost = readCost(costDetails.upstream_inference_cost);
+      const promptCost = readCost(costDetails.upstream_inference_prompt_cost);
+      const completionCost = readCost(costDetails.upstream_inference_completions_cost);
+      const serverToolCost = readCost(costDetails.server_tool_cost);
       const modelCostFromDetails = Number.isFinite(upstreamCost) && upstreamCost >= 0
         ? upstreamCost
         : Number.isFinite(promptCost) && promptCost >= 0 && Number.isFinite(completionCost) && completionCost >= 0

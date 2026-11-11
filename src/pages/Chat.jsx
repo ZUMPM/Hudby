@@ -72,7 +72,7 @@ async function buildApiMessages(messages = [], latestAttachments = []) {
       parts.push({ type: 'image_url', image_url: { url: attachment.preview_url } });
     } else if (attachment.type === 'application/pdf' && attachment.preview_url) {
       try {
-        if (Number(attachment.size || 0) > 3 * 1024 * 1024) throw new Error('PDF attachments must be 3 MB or smaller for direct AI document processing.');
+        if (Number(attachment.size || 0) > 2 * 1024 * 1024) throw new Error('PDF attachments must be 2 MB or smaller for direct AI document processing.');
         const response = await fetch(attachment.preview_url);
         if (!response.ok) throw new Error('Could not retrieve the attached PDF.');
         const fileData = await blobToDataUrl(await response.blob());

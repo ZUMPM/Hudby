@@ -78,6 +78,21 @@ Deno.test("OpenRouter settlement consumes the hold and charges only actual usage
   assert(base44.transactions.length === 1 && base44.usageRecords.length === 1, "Ledger records should be created");
 });
 
+Deno.test("OpenRouter server-tool-only provider costs settle without model tokens", async () => {
+  const wallet = { balance: 99, reserved: 1, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  const result = await chargeUsage(
+    base44, "user-1", { balance: 100 }, "openai/gpt-test",
+    { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0, provider: "openrouter", actual_model: "openai/gpt-test", provider_cost_usd: 0.001 },
+    "chat", { reservedCents: 1 },
+  );
+  assert(result.charged, "A server-tool-only cost must be billable");
+  assert(result.customer_charge_cents === 1, "The existing 10× multiplier must apply to the tool fee");
+  assert(wallet.balance === 99 && wallet.reserved === 0, "The exact reservation should reconcile");
+  assert(wallet.total_spent === 1, "Tool-only customer charge must count toward lifetime spend");
+  assert(base44.transactions.length === 1 && base44.usageRecords.length === 1, "Tool-only usage must be recorded in both ledgers");
+});
+
 Deno.test("OpenRouter settlement cannot drive the wallet negative when actual usage exceeds the hold", async () => {
   const wallet = { balance: 0, reserved: 100, total_spent: 0 };
   const base44 = makeWalletBase44(wallet);
