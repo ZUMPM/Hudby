@@ -54,7 +54,9 @@ export default async function(req) {
     const body = await req.json();
     let messages = body.messages;
     const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
-    const isFreeModel = modelKey === 'openrouter/free' && (await getAIProviderSettings(base44)).provider === 'openrouter';
+    const providerSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = providerSettings.provider === 'openrouter';
+    const isFreeModel = modelKey === 'openrouter/free' && isOpenRouter;
     const botId = body.bot_id || null;
     const botConfig = body.bot_config || null;
     const isPreview = !!body.is_preview;
@@ -160,6 +162,18 @@ export default async function(req) {
       messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
 
+    // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
+    const serverTools = [];
+    if (isOpenRouter && body.web_tools_enabled === true) {
+      serverTools.push(
+        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: 3 } },
+        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 3, max_content_tokens: 10000 } },
+      );
+    }
+    if (isOpenRouter && body.image_generation_enabled === true) {
+      serverTools.push({ type: 'openrouter:image_generation', parameters: { model: 'openai/gpt-image-2.6-flare', quality: 'low', aspect_ratio: '1:1', output_format: 'webp' } });
+    }
+
     // --- Language preference: hard-override the reply language ---
     // Body language takes priority, then the bot's configured language.
     const language = body.language || effectiveBot?.language || '';
@@ -183,12 +197,13 @@ export default async function(req) {
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
       chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, costTier: body.cost_tier });
-    let toolsOn = dsTools.length > 0;
+    const requestTools = [...dsTools, ...serverTools];
+    let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
 
     for (let depth = 0; depth <= 3; depth++) {
-      const r = await ask(messages, toolsOn && depth < 3 ? dsTools : []);
+      const r = await ask(messages, toolsOn && depth < 3 ? requestTools : []);
       if (!r.ok) {
         const providerError = String(r.error || '').replace(/\s+/g, ' ').slice(0, 500);
         const status = r.status === 400 ? 400 : r.status === 429 ? 429 : 502;
@@ -275,6 +290,7 @@ export default async function(req) {
     }
     return Response.json({
       reply,
+      images: Array.isArray(choice?.message?.images) ? choice.message.images : [],
       usage: {
         model: toPublicModel(modelKey),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,

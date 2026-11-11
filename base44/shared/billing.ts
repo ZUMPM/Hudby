@@ -161,6 +161,11 @@ export function hasTokens(u: TokenUsage): boolean {
   return u.cache_miss_tokens > 0 || u.cache_hit_tokens > 0 || u.completion_tokens > 0;
 }
 
+// OpenRouter server tools can create provider charges independently of model tokens.
+export function hasBillableUsage(u: TokenUsage): boolean {
+  return hasTokens(u) || (Number.isFinite(u.provider_cost_usd) && Number(u.provider_cost_usd) > 0);
+}
+
 // ─── Pure calculation functions ───
 
 // Actual DeepSeek API cost in USD for a request (full precision, no rounding).

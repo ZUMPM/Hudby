@@ -45,6 +45,46 @@ function persistableMessages(messages = []) {
   } : message);
 }
 
+async function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Could not read attachment.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function buildApiMessages(messages = [], latestAttachments = []) {
+  const apiMessages = messages.map((m) => {
+    if (m.role === 'tool') return { role: 'tool', tool_call_id: m.tool_call_id, content: m.text };
+    if (m.tool_calls && m.tool_calls.length > 0) return {
+      role: 'assistant', content: m.text || null,
+      tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: 'function', function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })),
+    };
+    return { role: m.role, content: m.text };
+  });
+  if (!latestAttachments.length) return apiMessages;
+  const latestUserIndex = apiMessages.map((message) => message.role).lastIndexOf('user');
+  if (latestUserIndex < 0) return apiMessages;
+  const parts = [{ type: 'text', text: String(apiMessages[latestUserIndex].content || 'Please review the attached file(s).') }];
+  for (const attachment of latestAttachments) {
+    if (attachment.type?.startsWith('image/') && attachment.preview_url) {
+      parts.push({ type: 'image_url', image_url: { url: attachment.preview_url } });
+    } else if (attachment.type === 'application/pdf' && attachment.preview_url) {
+      try {
+        const response = await fetch(attachment.preview_url);
+        if (!response.ok) throw new Error('Could not retrieve the attached PDF.');
+        const fileData = await blobToDataUrl(await response.blob());
+        parts.push({ type: 'file', file: { filename: attachment.name || 'document.pdf', file_data: fileData } });
+      } catch (error) {
+        throw new Error(`Could not prepare ${attachment.name || 'the PDF'} for AI review: ${error?.message || 'download failed'}`);
+      }
+    }
+  }
+  if (parts.length > 1) apiMessages[latestUserIndex].content = parts;
+  return apiMessages;
+}
+
 function buildAttachmentContext(messages = []) {
   let remaining = 60000;
   const blocks = [];
@@ -90,6 +130,8 @@ export default function Chat() {
   const [selectedSources, setSelectedSources] = useState([]);
   const [sourceSettingsReady, setSourceSettingsReady] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState([]);
+  const [webToolsEnabled, setWebToolsEnabled] = useState(false);
+  const [imageGenerationEnabled, setImageGenerationEnabled] = useState(false);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
   const [chatDragging, setChatDragging] = useState(false);
   const [language, setLanguage] = useState(getLanguage());
@@ -232,6 +274,31 @@ export default function Chat() {
     if (attachment.path && !attachment.source_id) await supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {});
   };
 
+  const persistGeneratedImages = async (images = []) => {
+    if (!Array.isArray(images) || !images.length) return [];
+    const { data: authData } = await supabase.auth.getUser();
+    const userId = authData?.user?.id;
+    if (!userId) return [];
+    const saved = [];
+    for (const image of images.slice(0, 4)) {
+      const url = typeof image === 'string' ? image : image?.image_url?.url || image?.imageUrl || image?.url;
+      if (typeof url !== 'string' || !url.startsWith('data:image/')) continue;
+      try {
+        const response = await fetch(url);
+        if (!response.ok) continue;
+        const blob = await response.blob();
+        if (!blob.type.startsWith('image/')) continue;
+        const extension = blob.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
+        const path = `${userId}/${crypto.randomUUID()}-generated.${extension}`;
+        const { error } = await supabase.storage.from('chat-attachments').upload(path, blob, { contentType: blob.type, upsert: false });
+        if (error) continue;
+        const { data: signed } = await supabase.storage.from('chat-attachments').createSignedUrl(path, 3600);
+        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || '' });
+      } catch (error) { console.warn('[chat] generated image persistence failed:', error?.message || error); }
+    }
+    return saved;
+  };
+
   const selectConversation = async (conv) => {
     if (activeId === conv.id) return;
     pendingAttachments.forEach((attachment) => { if (attachment.path && !attachment.source_id) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
@@ -353,18 +420,11 @@ export default function Chat() {
         setSourceSettingsReady(true);
       }
 
-      const apiMessages = [
-        ...(botContext ? [] : [{ role: "system", content: SYSTEM_PROMPT }]),
-        ...newMessages.map((m) => {
-          if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.text };
-          if (m.tool_calls && m.tool_calls.length > 0) return {
-            role: "assistant", content: m.text || null,
-            tool_calls: m.tool_calls.map((tc) => ({ id: tc.id, type: "function", function: { name: tc.name, arguments: JSON.stringify(tc.arguments) } })),
-          };
-          return { role: m.role, content: m.text };
-        }),
-      ];
-      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
+      const apiMessages = await buildApiMessages([
+        ...(botContext ? [] : [{ role: "system", text: SYSTEM_PROMPT }]),
+        ...newMessages,
+      ], attachmentsToSend);
+      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -387,6 +447,7 @@ export default function Chat() {
         setBusy(false); return;
       }
       const reply = data?.reply || "";
+      const generatedAttachments = await persistGeneratedImages(data?.images || []);
       if (data?.balance_cents !== undefined) {
         setWallet((w) => w ? { ...w, balance: data.balance_cents } : { balance: data.balance_cents });
         window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(data.balance_cents) } }));
@@ -402,7 +463,7 @@ export default function Chat() {
         await new Promise((r) => setTimeout(r, 12));
       }
       const finalText = stopRef.current ? acc + " ⏹" : acc;
-      const assistantMsg = { role: "assistant", text: finalText, model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
       setStreaming("");
@@ -430,7 +491,7 @@ export default function Chat() {
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
-      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language };
+      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
@@ -457,6 +518,7 @@ export default function Chat() {
         window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(data.balance_cents) } }));
       }
       const reply = data?.reply || "";
+      const generatedAttachments = await persistGeneratedImages(data?.images || []);
       const words = reply.split(/(\s+)/);
       let acc = "";
       for (let i = 0; i < words.length; i++) {
@@ -467,7 +529,7 @@ export default function Chat() {
       }
       const finalText = stopRef.current ? acc + " ⏹" : acc;
       const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
-      const assistantMsg = { role: "assistant", text: finalText, model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
       setActiveMessages(allMessages);
       setStreaming("");
@@ -742,6 +804,10 @@ export default function Chat() {
             onSelectedSourcesChange={setSelectedSources}
             sourceSelection={sourceSelection}
             onSourceSelectionChange={setSourceSelection}
+            webToolsEnabled={webToolsEnabled}
+            onWebToolsEnabledChange={setWebToolsEnabled}
+            imageGenerationEnabled={imageGenerationEnabled}
+            onImageGenerationEnabledChange={setImageGenerationEnabled}
           />
         </div>
       </div>
