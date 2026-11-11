@@ -14,7 +14,18 @@ function fmtCredits(value) {
 }
 
 export default function TransactionHistoryRow({ transaction: tx }) {
-  const positive = (tx.amount || 0) >= 0;
+  const amountCents = Number(tx.amount ?? 0);
+  const amountCredits = Math.abs(amountCents) / 100;
+  const isZeroCharge = !Number.isFinite(amountCents) || Math.abs(amountCents) < 0.000000001;
+  const positive = amountCents > 0;
+  const typeLabel = String(tx.type || "transaction").replace(/_/g, " ");
+  const description = String(tx.description || "").trim();
+  const title = description || typeLabel;
+  const detail = [
+    description && typeLabel !== description ? typeLabel : null,
+    formatDate(tx.created_date),
+  ].filter(Boolean).join(" · ");
+
   return (
     <div className="hudby-border flex items-center justify-between gap-3 border-b py-2.5 last:border-0">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -22,12 +33,12 @@ export default function TransactionHistoryRow({ transaction: tx }) {
           <Wallet size={12} style={{ color: positive ? "rgb(var(--hudby-success-rgb))" : "rgb(var(--hudby-accent-rgb))" }} />
         </div>
         <div className="min-w-0">
-          <div className="hudby-text truncate text-[12.5px] font-medium capitalize">{(tx.type || "").replace(/_/g, " ")}</div>
-          <div className="hudby-muted text-[11px]">{formatDate(tx.created_date)}</div>
+          <div className="hudby-text truncate text-[12.5px] font-medium capitalize" title={title}>{title}</div>
+          <div className="hudby-muted text-[11px]">{detail}</div>
         </div>
       </div>
-      <div className={`hudby-mono shrink-0 text-[13px] font-medium ${positive ? "text-[rgb(var(--hudby-success-rgb))]" : "hudby-text"}`}>
-        {positive ? "+" : "-"}{fmtCredits(Math.abs(tx.amount || 0) / 100)} cr
+      <div className={`hudby-mono shrink-0 text-[13px] font-medium ${positive ? "text-[rgb(var(--hudby-success-rgb))]" : isZeroCharge ? "hudby-muted" : "hudby-text"}`}>
+        {isZeroCharge ? "No charge" : `${positive ? "+" : "-"}${fmtCredits(amountCredits)} cr`}
       </div>
     </div>
   );

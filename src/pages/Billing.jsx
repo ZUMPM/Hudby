@@ -58,6 +58,8 @@ export default function Billing() {
   const [loading, setLoading] = useState(true);
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [transactionError, setTransactionError] = useState(null);
+  const [transactionLoading, setTransactionLoading] = useState(true);
   const [txPage, setTxPage] = useState(0);
   const [txCursors, setTxCursors] = useState([null]);
   const [hasMore, setHasMore] = useState(false);
@@ -83,18 +85,35 @@ export default function Billing() {
   }, [reviewPaused]);
 
   const load = useCallback(async () => {
+    setTransactionLoading(true);
+    setTransactionError(null);
     try {
-      const [walletPage, txnsPage] = await Promise.all([
+      const [walletPage, transactionResult] = await Promise.all([
         base44.entities.Wallet.filter({}, { limit: 1 }).catch(() => ({ items: [] })),
-        base44.entities.Transaction.filter({}, { sort: "-created_date", limit: TX_PAGE_SIZE }).catch(() => ({ items: [] })),
+        base44.entities.Transaction.filter({}, { sort: "-created_date", limit: TX_PAGE_SIZE })
+          .then((page) => ({ page }))
+          .catch((error) => ({ error })),
       ]);
       setWallet(walletPage.items?.[0] || null);
       window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(walletPage.items?.[0]?.balance || 0) } }));
-      setTransactions(txnsPage.items || []);
-      setTxPage(0);
-      setTxCursors([null, txnsPage.next_cursor || null]);
-      setHasMore(!!txnsPage.has_more);
-    } finally { setLoading(false); }
+
+      if (transactionResult.error) {
+        setTransactions([]);
+        setTxPage(0);
+        setTxCursors([null]);
+        setHasMore(false);
+        setTransactionError(transactionResult.error?.message || "Transaction history could not be loaded.");
+      } else {
+        const txnsPage = transactionResult.page;
+        setTransactions(txnsPage.items || []);
+        setTxPage(0);
+        setTxCursors([null, txnsPage.next_cursor || null]);
+        setHasMore(!!txnsPage.has_more);
+      }
+    } finally {
+      setTransactionLoading(false);
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -193,6 +212,7 @@ export default function Billing() {
     if (pageLoading || pageIndex < 0) return;
     if (pageIndex > 0 && !txCursors[pageIndex]) return;
     setPageLoading(true);
+    setTransactionError(null);
     try {
       const cursor = txCursors[pageIndex];
       const page = await base44.entities.Transaction.filter(
@@ -209,8 +229,11 @@ export default function Billing() {
           return next;
         });
       }
-    } catch {}
-    setPageLoading(false);
+    } catch (error) {
+      setTransactionError(error?.message || "Could not load this transaction-history page.");
+    } finally {
+      setPageLoading(false);
+    }
   };
 
   const exportCSV = () => exportTransactionCSV(transactions);
@@ -476,7 +499,7 @@ export default function Billing() {
 
           {/* The purchase panel determines the desktop row height. */}
           <div className="relative min-w-0">
-            <TransactionHistory transactions={transactions} txPage={txPage} pageLoading={pageLoading} hasMore={hasMore} goToPage={goToPage} onExport={exportCSV} className="h-full min-h-0" />
+            <TransactionHistory transactions={transactions} txPage={txPage} pageLoading={pageLoading} loading={transactionLoading} error={transactionError} onRetry={load} hasMore={hasMore} goToPage={goToPage} onExport={exportCSV} className="h-full min-h-0" />
           </div>
         </div>
 
