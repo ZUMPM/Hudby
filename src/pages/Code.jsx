@@ -850,7 +850,7 @@ export default function Code() {
         source_context: sourceContext,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
-        cost_tier: costTier,
+        cost_tier: model === "openrouter/auto" ? costTier : null,
         active_connectors: [...activeConnectors],
         bot_id: botContext?.id,
       });
