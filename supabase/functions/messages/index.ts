@@ -320,9 +320,29 @@ async function tryAcquire(base44, scope, limit) {
 }
 
 // base44/shared/usageBilling.ts
-async function getWallet(base44, userId) {
-  const page = await base44.asServiceRole.entities.Wallet.filter({ user_id: userId }, { limit: 1 });
-  return page.items?.[0] || null;
+async function getWallet(_base44, userId) {
+  const deno = globalThis.Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Supabase server credentials are unavailable for wallet reads.");
+  }
+  let root = String(supabaseUrl);
+  while (root.endsWith("/")) root = root.slice(0, -1);
+  const url = root + "/rest/v1/wallets?select=*&user_id=eq." + encodeURIComponent(String(userId)) + "&limit=1";
+  const response = await fetch(url, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      Accept: "application/json"
+    },
+    signal: AbortSignal.timeout(8e3)
+  });
+  if (!response.ok) {
+    throw new Error(`Wallet read failed (HTTP ${response.status}).`);
+  }
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows[0] || null : null;
 }
 function estimateMaxCostCents(model, inputChars, maxOutputTokens = 8192) {
   const rates = getRates(model);
