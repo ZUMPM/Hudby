@@ -159,7 +159,8 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
   const wallet = await getWallet(base44, userId);
   const reservedCents = Math.max(1, Number(wallet?.balance || 0));
   if (!wallet || reservedCents <= 0) throw new Error("You need Hudby credits to generate an image.");
-  const reserved = await reserveCredits(base44, userId, reservedCents);
+  const settlementRequestId = crypto.randomUUID();
+  const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
   if (!reserved) throw new Error("Your available Hudby balance is too low to reserve an image-generation request.");
 
   const model = "openai/gpt-image-2.6-flare";
@@ -194,7 +195,7 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
       const errorPayload = await response.json();
       detail = String(errorPayload?.error?.message || errorPayload?.error || "").replace(/\s+/g, " ").slice(0, 400);
     } catch {}
-    await refundReservation(base44, userId, reservedCents);
+    await refundReservation(base44, userId, reservedCents, settlementRequestId);
     throw new Error(detail || `OpenRouter image generation failed (HTTP ${response.status}). No image was generated.`);
   }
 
@@ -226,13 +227,13 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
       provider_cost_usd: providerCost,
     };
     settlement = await settleOpenRouterUsage(base44, userId, model, usage, source, {
-      requestId: crypto.randomUUID(),
+      requestId: settlementRequestId,
       generationId: generationId || undefined,
       description: `Image generation — ${actualModel}`,
       reservedCents,
     });
   } else {
-    await refundReservation(base44, userId, reservedCents);
+    await refundReservation(base44, userId, reservedCents, settlementRequestId);
   }
 
   const latestWallet = settlement ? null : await getWallet(base44, userId);
@@ -266,15 +267,16 @@ export async function deepseekRequest(payload, opts = {}) {
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'file'));
+  const providerSettings = await getAIProviderSettings(base44);
+  const useOpenRouter = providerSettings.provider === "openrouter";
+  const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
+  const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
+  const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
+  const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
+  const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
   const run = async () => {
-    const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
-    const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
     const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
-    const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
-    const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
-    const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
-    const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
     const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]) : (Array.isArray(payload?.models) ? payload.models : []);
@@ -285,6 +287,7 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
+    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
     if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
@@ -334,7 +337,7 @@ export async function deepseekRequest(payload, opts = {}) {
             : hasVerifiedPricing
               ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
               : Math.max(1, Number(wallet.balance || 0));
-        const reserved = await reserveCredits(base44, userId, reservedCents);
+        const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
         if (!reserved) {
           reservedCents = 0;
           return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to safely reserve this OpenRouter request. Add credits or choose a lower-cost model. No OpenRouter request was sent." };
@@ -344,7 +347,6 @@ export async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
       }
     }
-    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
@@ -429,7 +431,7 @@ export async function deepseekRequest(payload, opts = {}) {
         const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"]
           .some((key) => rawUsage[key] != null);
         if (response.ok && explicitZeroUsage && providerCost === 0) {
-          await refundReservation(base44, userId, reservedCents);
+          await refundReservation(base44, userId, reservedCents, settlementRequestId);
           reservedCents = 0;
         }
       }
@@ -450,6 +452,9 @@ export async function deepseekRequest(payload, opts = {}) {
           // the full wallet is reserved above to cover unknown document page counts.
           delete body.thinking; delete body.user_id;
           body.usage = { include: true };
+          if (Array.isArray(body.tools) && body.tools.length > 0) {
+            body.provider = { ...(body.provider && typeof body.provider === 'object' ? body.provider : {}), require_parameters: true };
+          }
           if (isRouterModel) {
             delete body.models;
             if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
@@ -517,7 +522,7 @@ export async function deepseekRequest(payload, opts = {}) {
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) ||
           res.status === 429 || (res.status === 503 && !!retryAfter);
         if (useOpenRouter && confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
-          try { await refundReservation(base44, userId, reservedCents); reservedCents = 0; }
+          try { await refundReservation(base44, userId, reservedCents, settlementRequestId); reservedCents = 0; }
           catch (error) {
             console.error("[aiProvider] OpenRouter rejected request but reservation release failed:", error?.message || error);
             return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
@@ -538,7 +543,7 @@ export async function deepseekRequest(payload, opts = {}) {
   if (base44 && userId) {
     try {
       const queueWaitMs = Math.min(60000, Math.max(0, budgetMs - 5000));
-      return await withConcurrency(base44, userId, payload?.model || DEFAULT_MODEL_FALLBACK, run, { queueWaitMs });
+      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs });
     } catch (error) {
       return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }

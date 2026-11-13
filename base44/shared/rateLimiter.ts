@@ -92,13 +92,16 @@ export async function checkRpm(base44: any, userId: string): Promise<void> {
 const FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>, options: { queueWaitMs?: number } = {}): Promise<any> {
-  const uc = `uc:${userId}`, isOpenRouterModel = String(model || '').includes('/');
+  const uc = `uc:${userId}`;
   const isFreeModel = String(model || '') === 'openrouter/free';
   const globalScope = 'global:openrouter';
   const queueWaitMs = Math.max(0, Math.min(60000, Number(options.queueWaitMs ?? 60000)));
   const queueDeadline = Date.now() + queueWaitMs;
   let providerAcquired = false;
-  if (isOpenRouterModel) {
+  let userAcquired = false;
+  try {
+    // Paid OpenRouter requests rely on OpenRouter provider routing and failover.
+    // Only the shared Free router uses an account-wide semaphore and paced queue.
     if (isFreeModel) {
       do {
         providerAcquired = await tryAcquire(base44, globalScope, 4);
@@ -106,20 +109,14 @@ export async function withConcurrency(base44: any, userId: string, model: string
         await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
       } while (Date.now() < queueDeadline);
       if (!providerAcquired) throw new RateLimitError('openrouter_free_queue_timeout', 'Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.');
-    } else {
-      providerAcquired = await tryAcquire(base44, globalScope, 4);
-      if (!providerAcquired) throw new RateLimitError('openrouter_busy', 'OpenRouter is handling its safe shared request limit. Please retry in a few seconds.');
     }
-  }
-  let userAcquired = false;
-  try { userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency); } catch { /* best-effort */ }
-  try {
+    userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
+    if (!userAcquired) throw new RateLimitError('user_concurrency', 'You already have the maximum number of AI requests running. Wait for one to finish, then try again.');
     if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
     return await fn();
-  }
-  finally {
-    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {});
-    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {});
+  } finally {
+    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {});
+    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {});
   }
 }
 
