@@ -242,13 +242,14 @@ async function checkRpm(base44, userId) {
 var FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function withConcurrency(base44, userId, model, fn, options = {}) {
-  const uc = `uc:${userId}`, isOpenRouterModel = String(model || "").includes("/");
+  const uc = `uc:${userId}`;
   const isFreeModel = String(model || "") === "openrouter/free";
   const globalScope = "global:openrouter";
   const queueWaitMs = Math.max(0, Math.min(6e4, Number(options.queueWaitMs ?? 6e4)));
   const queueDeadline = Date.now() + queueWaitMs;
   let providerAcquired = false;
-  if (isOpenRouterModel) {
+  let userAcquired = false;
+  try {
     if (isFreeModel) {
       do {
         providerAcquired = await tryAcquire(base44, globalScope, 4);
@@ -256,23 +257,15 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
         await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
       } while (Date.now() < queueDeadline);
       if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
-    } else {
-      providerAcquired = await tryAcquire(base44, globalScope, 4);
-      if (!providerAcquired) throw new RateLimitError("openrouter_busy", "OpenRouter is handling its safe shared request limit. Please retry in a few seconds.");
     }
-  }
-  let userAcquired = false;
-  try {
     userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
-  } catch {
-  }
-  try {
+    if (!userAcquired) throw new RateLimitError("user_concurrency", "You already have the maximum number of AI requests running. Wait for one to finish, then try again.");
     if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
     return await fn();
   } finally {
-    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 } }).catch(() => {
+    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
     });
-    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 } }).catch(() => {
+    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
     });
   }
 }
@@ -338,16 +331,25 @@ function estimateMaxCostCents(model, inputChars, maxOutputTokens = 8192) {
   const deepSeekEstimate = Math.max(1, Math.ceil(maxProviderCostUsd * MULTIPLIER * CENTS_PER_CREDIT));
   return model.startsWith("deepseek-") ? deepSeekEstimate : Math.max(deepSeekEstimate, 500);
 }
-async function reserveCredits(base44, userId, reserveAmountCents) {
+async function reserveCredits(base44, userId, reserveAmountCents, requestId) {
   if (reserveAmountCents <= 0) return true;
+  if (requestId) {
+    const result2 = await invokeOpenRouterRpc("reserve_openrouter_credits", { p_user_id: userId, p_request_id: requestId, p_reserved_cents: reserveAmountCents });
+    return result2?.reserved === true;
+  }
   const result = await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId, balance: { $gte: reserveAmountCents } },
     { $inc: { balance: -reserveAmountCents, reserved: reserveAmountCents } }
   );
   return result.updated > 0;
 }
-async function refundReservation(base44, userId, cents) {
+async function refundReservation(base44, userId, cents, requestId) {
   if (cents <= 0) return;
+  if (requestId) {
+    const result = await invokeOpenRouterRpc("release_openrouter_credits", { p_user_id: userId, p_request_id: requestId });
+    if (!result || !(result.released === true || result.already_released === true || result.already_settled === true)) throw new Error("OpenRouter reservation could not be released safely.");
+    return;
+  }
   try {
     const result = await base44.asServiceRole.entities.Wallet.updateMany(
       { user_id: userId, reserved: { $gte: cents } },
@@ -433,36 +435,23 @@ async function chargeUsage(base44, userId, wallet, model, usage, source, opts = 
   });
   return { balance_cents: newBalance, customer_charge_cents: customerChargeCents, provider_cost_usd: providerCostUsd, charged: true };
 }
-async function invokeOpenRouterSettlementRpc(payload, runtime = {}) {
+async function invokeOpenRouterRpc(rpcName, payload, runtime = {}) {
+  if (!/^[a-z][a-z0-9_]*$/i.test(rpcName)) throw new Error("Invalid OpenRouter RPC name.");
   const deno = globalThis.Deno;
   const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
   const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error("Supabase server credentials are unavailable for OpenRouter settlement.");
-  }
+  if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase server credentials are unavailable for OpenRouter billing.");
   const response = await (runtime.fetchImpl || fetch)(
-    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/settle_openrouter_usage`,
-    {
-      method: "POST",
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify(payload)
-    }
+    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/${rpcName}`,
+    { method: "POST", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) }
   );
   const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(
-      `OpenRouter settlement RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected settlement").slice(0, 240)}`
-    );
-  }
-  if (!result || typeof result !== "object") {
-    throw new Error("OpenRouter settlement RPC returned an invalid response.");
-  }
+  if (!response.ok) throw new Error(`OpenRouter ${rpcName} RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected request").slice(0, 240)}`);
+  if (!result || typeof result !== "object") throw new Error(`OpenRouter ${rpcName} RPC returned an invalid response.`);
   return result;
+}
+async function invokeOpenRouterSettlementRpc(payload, runtime = {}) {
+  return invokeOpenRouterRpc("settle_openrouter_usage", payload, runtime);
 }
 async function settleOpenRouterUsage(base44, userId, model, usage, source, opts) {
   const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
@@ -693,15 +682,16 @@ async function deepseekRequest(payload, opts = {}) {
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
+  const providerSettings = await getAIProviderSettings(base44);
+  const useOpenRouter = providerSettings.provider === "openrouter";
+  const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
+  const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
+  const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
+  const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
+  const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
   const run = async () => {
-    const providerSettings = await getAIProviderSettings(base44), useOpenRouter = providerSettings.provider === "openrouter";
-    const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
     const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
-    const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
-    const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
-    const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
-    const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
     const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
@@ -713,6 +703,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
+    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
     if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
@@ -747,7 +738,7 @@ async function deepseekRequest(payload, opts = {}) {
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
         reservedCents = requestHasPdfInput ? Math.max(1, Number(wallet.balance || 0)) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
-        const reserved = await reserveCredits(base44, userId, reservedCents);
+        const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
         if (!reserved) {
           reservedCents = 0;
           return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to safely reserve this OpenRouter request. Add credits or choose a lower-cost model. No OpenRouter request was sent." };
@@ -757,7 +748,6 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
       }
     }
-    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
     const settleUsage = async (data, response) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
@@ -832,7 +822,7 @@ async function deepseekRequest(payload, opts = {}) {
       } else if (base44 && userId && wallet && reservedCents > 0) {
         const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"].some((key) => rawUsage[key] != null);
         if (response.ok && explicitZeroUsage && providerCost === 0) {
-          await refundReservation(base44, userId, reservedCents);
+          await refundReservation(base44, userId, reservedCents, settlementRequestId);
           reservedCents = 0;
         }
       }
@@ -852,6 +842,9 @@ async function deepseekRequest(payload, opts = {}) {
           delete body.thinking;
           delete body.user_id;
           body.usage = { include: true };
+          if (Array.isArray(body.tools) && body.tools.length > 0) {
+            body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
+          }
           if (isRouterModel) {
             delete body.models;
             if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
@@ -925,7 +918,7 @@ async function deepseekRequest(payload, opts = {}) {
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
         if (useOpenRouter && confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try {
-            await refundReservation(base44, userId, reservedCents);
+            await refundReservation(base44, userId, reservedCents, settlementRequestId);
             reservedCents = 0;
           } catch (error) {
             console.error("[aiProvider] OpenRouter rejected request but reservation release failed:", error?.message || error);
@@ -947,7 +940,7 @@ async function deepseekRequest(payload, opts = {}) {
   if (base44 && userId) {
     try {
       const queueWaitMs = Math.min(6e4, Math.max(0, budgetMs - 5e3));
-      return await withConcurrency(base44, userId, payload?.model || DEFAULT_MODEL_FALLBACK, run, { queueWaitMs });
+      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs });
     } catch (error) {
       return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }

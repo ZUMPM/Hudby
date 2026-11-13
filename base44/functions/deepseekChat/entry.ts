@@ -214,7 +214,7 @@ export default async function(req) {
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
     const ask = (msgs, tools, thinking = modelConfig.thinking) =>
-      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, costTier: body.cost_tier });
+      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier });
     const requestTools = [...dsTools, ...serverTools];
     let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
@@ -227,7 +227,7 @@ export default async function(req) {
       const r = await ask(messages, toolsOn && depth < 3 ? availableTools : []);
       if (!r.ok) {
         const providerError = String(r.error || '').replace(/\s+/g, ' ').slice(0, 500);
-        const status = r.status === 400 ? 400 : r.status === 429 ? 429 : 502;
+        const status = [400, 401, 402, 403, 404, 409, 422, 429, 503, 504].includes(Number(r.status)) ? Number(r.status) : 502;
         return Response.json({ error: status === 502 ? AI_BUSY_MESSAGE : (providerError || AI_BUSY_MESSAGE), details: providerError || undefined, code: r.code || (r.rateLimited ? 'openrouter_queue' : 'ai_provider_error') }, { status });
       }
       if (!r.toolsUsed) toolsOn = false;

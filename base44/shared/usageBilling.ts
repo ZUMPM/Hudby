@@ -30,8 +30,12 @@ export function estimateMaxCostCents(model: string, inputChars: number, maxOutpu
 // Atomically reserve credits before an AI call. Returns true if the reservation succeeded.
 // Uses a conditional updateMany: only decrements if balance >= reserveAmount, so
 // concurrent requests can't all pass a stale balance check (TOCTOU fix).
-export async function reserveCredits(base44: any, userId: string, reserveAmountCents: number): Promise<boolean> {
+export async function reserveCredits(base44: any, userId: string, reserveAmountCents: number, requestId?: string): Promise<boolean> {
   if (reserveAmountCents <= 0) return true;
+  if (requestId) {
+    const result = await invokeOpenRouterRpc("reserve_openrouter_credits", { p_user_id: userId, p_request_id: requestId, p_reserved_cents: reserveAmountCents });
+    return result?.reserved === true;
+  }
   const result = await base44.asServiceRole.entities.Wallet.updateMany(
     { user_id: userId, balance: { $gte: reserveAmountCents } },
     { $inc: { balance: -reserveAmountCents, reserved: reserveAmountCents } },
@@ -39,9 +43,14 @@ export async function reserveCredits(base44: any, userId: string, reserveAmountC
   return result.updated > 0;
 }
 
-// Refund a reservation back to the wallet (used when the AI call fails or produces no tokens).
-export async function refundReservation(base44: any, userId: string, cents: number): Promise<void> {
+// OpenRouter reservations are request-scoped and idempotent; DeepSeek keeps its legacy path.
+export async function refundReservation(base44: any, userId: string, cents: number, requestId?: string): Promise<void> {
   if (cents <= 0) return;
+  if (requestId) {
+    const result = await invokeOpenRouterRpc("release_openrouter_credits", { p_user_id: userId, p_request_id: requestId });
+    if (!result || !(result.released === true || result.already_released === true || result.already_settled === true)) throw new Error("OpenRouter reservation could not be released safely.");
+    return;
+  }
   try {
     const result = await base44.asServiceRole.entities.Wallet.updateMany(
       { user_id: userId, reserved: { $gte: cents } },
@@ -157,39 +166,31 @@ export async function chargeUsage(
 
 
 // OpenRouter-only atomic settlement. DeepSeek continues to use chargeUsage above.
+export async function invokeOpenRouterRpc(
+  rpcName: string,
+  payload: Record<string, unknown>,
+  runtime: { supabaseUrl?: string; serviceRoleKey?: string; fetchImpl?: typeof fetch } = {},
+): Promise<any> {
+  if (!/^[a-z][a-z0-9_]*$/i.test(rpcName)) throw new Error("Invalid OpenRouter RPC name.");
+  const deno = (globalThis as any).Deno;
+  const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase server credentials are unavailable for OpenRouter billing.");
+  const response = await (runtime.fetchImpl || fetch)(
+    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/${rpcName}`,
+    { method: "POST", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(`OpenRouter ${rpcName} RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected request").slice(0, 240)}`);
+  if (!result || typeof result !== "object") throw new Error(`OpenRouter ${rpcName} RPC returned an invalid response.`);
+  return result;
+}
+
 export async function invokeOpenRouterSettlementRpc(
   payload: Record<string, unknown>,
   runtime: { supabaseUrl?: string; serviceRoleKey?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<any> {
-  const deno = (globalThis as any).Deno;
-  const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
-  const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error("Supabase server credentials are unavailable for OpenRouter settlement.");
-  }
-  const response = await (runtime.fetchImpl || fetch)(
-    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/settle_openrouter_usage`,
-    {
-      method: "POST",
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-    },
-  );
-  const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(
-      `OpenRouter settlement RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected settlement").slice(0, 240)}`,
-    );
-  }
-  if (!result || typeof result !== "object") {
-    throw new Error("OpenRouter settlement RPC returned an invalid response.");
-  }
-  return result;
+  return invokeOpenRouterRpc("settle_openrouter_usage", payload, runtime);
 }
 
 export async function settleOpenRouterUsage(
