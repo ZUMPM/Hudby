@@ -8,9 +8,30 @@ import {
 } from './billing.ts';
 
 // Returns the user's wallet, or null.
-export async function getWallet(base44: any, userId: string) {
-  const page = await base44.asServiceRole.entities.Wallet.filter({ user_id: userId }, { limit: 1 });
-  return page.items?.[0] || null;
+export async function getWallet(_base44: any, userId: string) {
+  // Read wallet rows directly through PostgREST. The compatibility shim's
+  // entity read can exhaust its optimistic retry loop while the same wallet
+  // is being updated by concurrent reservations/settlements.
+  const deno = (globalThis as any).Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Supabase server credentials are unavailable for wallet reads.");
+  }
+  const url = `${String(supabaseUrl).replace(/\\/+$/, "")}/rest/v1/wallets?select=*&user_id=eq.${encodeURIComponent(String(userId))}&limit=1`;
+  const response = await fetch(url, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    throw new Error(`Wallet read failed (HTTP ${response.status}).`);
+  }
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows[0] || null : null;
 }
 
 // Estimate the maximum cost in cents for a request, using peak rates (worst case).

@@ -1,6 +1,6 @@
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const esbuildPath = process.env.ESBUILD_MODULE;
@@ -80,6 +80,10 @@ Deno.serve(async (req) => {
 
 for (const name of functions) {
   await mkdir(resolve(root, "supabase/functions", name), { recursive: true });
+  await writeFile(
+    resolve(root, "supabase/functions", name, "deno.json"),
+    JSON.stringify({ imports: { "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0" } }, null, 2) + "\\n",
+  );
   await build({
     absWorkingDir: root,
     stdin: {
