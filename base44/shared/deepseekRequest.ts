@@ -22,6 +22,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const toText = (v: any) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v));
 const safeName = (n: any) => String(n || 'tool').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'tool';
 const safeUserId = (u: string) => String(u || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'u';
+// Wallet balances are stored as high-precision numeric cents. Round full-balance
+// reservations down to the database precision we support so JS float serialization
+// can never reserve a fraction of a cent more than the wallet actually contains.
+const safeAvailableBalanceCents = (value: unknown): number =>
+  Math.floor(Math.max(0, Number(value) || 0) * 1_000_000) / 1_000_000;
 const safeProviderError = (value: any) => String(value || '')
   .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, 'Bearer [REDACTED]')
   .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, '$1[REDACTED]')
@@ -331,12 +336,12 @@ export async function deepseekRequest(payload, opts = {}) {
         const serverToolReserveUsd = hasWebSearch ? 0.003 : 0;
         const multiplier = await getMultiplier(base44);
         reservedCents = requestHasPdfInput
-          ? Math.max(1, Number(wallet.balance || 0))
+          ? safeAvailableBalanceCents(wallet.balance)
           : isFreeRouter
             ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
             : hasVerifiedPricing
               ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
-              : Math.max(1, Number(wallet.balance || 0));
+              : safeAvailableBalanceCents(wallet.balance);
         const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
         if (!reserved) {
           reservedCents = 0;
