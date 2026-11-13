@@ -48,7 +48,7 @@ export default function Code() {
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
   const [model, setModel] = useState("hudby-flash");
-  const [costTier, setCostTier] = useState("low");
+  const [costTier, setCostTier] = useState(null);
   const [modelOptions, setModelOptions] = useState([
     { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
     { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },

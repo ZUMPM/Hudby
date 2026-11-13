@@ -24,10 +24,11 @@ const TIERS = [
   },
 ];
 
-export default function RoutingTierControl({ modelId, value = "low", onChange, disabled = false }) {
+export default function RoutingTierControl({ modelId, value = null, onChange, disabled = false }) {
   if (modelId !== "openrouter/auto" && modelId !== "openrouter/auto-code") return null;
 
-  const active = TIERS.find((tier) => tier.value === value) || TIERS[0];
+  const defaultTier = modelId === "openrouter/auto-code" ? "high" : "low";
+  const active = TIERS.find((tier) => tier.value === value) || TIERS.find((tier) => tier.value === defaultTier) || TIERS[0];
 
   return (
     <div className="flex shrink-0 items-center" style={{ gap: 7, minHeight: 28 }}>
