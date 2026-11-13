@@ -177,7 +177,7 @@ export async function invokeOpenRouterRpc(
   const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase server credentials are unavailable for OpenRouter billing.");
   const response = await (runtime.fetchImpl || fetch)(
-    `${String(supabaseUrl).replace(/\\/+$/, "")}/rest/v1/rpc/${rpcName}`,
+    `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/${rpcName}`,
     { method: "POST", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) },
   );
   const result = await response.json().catch(() => null);
