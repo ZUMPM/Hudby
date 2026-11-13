@@ -5963,6 +5963,7 @@ var AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a m
 var toText = (v) => typeof v === "string" ? v : v == null ? "" : JSON.stringify(v);
 var safeName = (n) => String(n || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "tool";
 var safeUserId = (u) => String(u || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "u";
+var safeAvailableBalanceCents = (value) => Math.floor(Math.max(0, Number(value) || 0) * 1e6) / 1e6;
 var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]").replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, "$1[REDACTED]").replace(/\s+/g, " ").slice(0, 300);
 var providerSettingsCache = null;
 async function getAIProviderSettings(base44) {
@@ -6133,7 +6134,7 @@ async function deepseekRequest(payload, opts = {}) {
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = requestHasPdfInput ? Math.max(1, Number(wallet.balance || 0)) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : Math.max(1, Number(wallet.balance || 0));
+        reservedCents = requestHasPdfInput ? safeAvailableBalanceCents(wallet.balance) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : safeAvailableBalanceCents(wallet.balance);
         const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
         if (!reserved) {
           reservedCents = 0;
