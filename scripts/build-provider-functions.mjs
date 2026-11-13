@@ -82,7 +82,7 @@ for (const name of functions) {
   await mkdir(resolve(root, "supabase/functions", name), { recursive: true });
   await writeFile(
     resolve(root, "supabase/functions", name, "deno.json"),
-    JSON.stringify({ imports: { "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0" } }, null, 2) + "\\n",
+    JSON.stringify({ imports: { "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0" } }, null, 2),
   );
   await build({
     absWorkingDir: root,

@@ -18,7 +18,9 @@ export async function getWallet(_base44: any, userId: string) {
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Supabase server credentials are unavailable for wallet reads.");
   }
-  const url = `${String(supabaseUrl).replace(/\\/+$/, "")}/rest/v1/wallets?select=*&user_id=eq.${encodeURIComponent(String(userId))}&limit=1`;
+  let root = String(supabaseUrl);
+  while (root.endsWith("/")) root = root.slice(0, -1);
+  const url = root + "/rest/v1/wallets?select=*&user_id=eq." + encodeURIComponent(String(userId)) + "&limit=1";
   const response = await fetch(url, {
     headers: {
       apikey: serviceRoleKey,
