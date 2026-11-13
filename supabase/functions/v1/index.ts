@@ -1201,6 +1201,22 @@ async function updateKeyUsage(base44, keyRecord, chargeCents) {
   keyRecord.daily_usage_date = today;
   keyRecord.total_usage_cents = newTotalUsage;
 }
+async function finalizeApiUsage(base44, userId, wallet, model, usage, source, opts) {
+  if (usage.provider === "openrouter") {
+    if (usage.billing_settlement_pending) {
+      throw new Error("OpenRouter usage settlement is pending reconciliation; no second charge was attempted.");
+    }
+    const settledBalance = usage.settled_balance_cents == null ? Number.NaN : Number(usage.settled_balance_cents);
+    const latestWallet = Number.isFinite(settledBalance) || usage.billing_mode === "free" ? null : await getWallet(base44, userId);
+    return {
+      balance_cents: Number.isFinite(settledBalance) ? settledBalance : Number(latestWallet?.balance ?? wallet?.balance ?? 0),
+      customer_charge_cents: Number(usage.settled_customer_charge_cents ?? 0),
+      provider_cost_usd: Number(usage.provider_cost_usd ?? 0),
+      charged: usage.billing_settled === true
+    };
+  }
+  return chargeUsage(base44, userId, wallet, model, usage, source, opts);
+}
 var API_MODELS = PUBLIC_MODELS;
 var openRouterApiModelsCache = null;
 async function getOpenRouterApiModels() {
@@ -1237,24 +1253,6 @@ async function getOpenRouterApiModels() {
   ];
   openRouterApiModelsCache = { data, at: Date.now() };
   return data;
-}
-async function estimateOpenRouterReserveCents(modelId, inputChars, maxOutputTokens, base44) {
-  if (modelId === "openrouter/auto") return 100;
-  try {
-    const models = await getOpenRouterApiModels();
-    const model = models.find((item) => item.id === modelId);
-    const promptRate = Number(model?.pricing?.prompt);
-    const completionRate = Number(model?.pricing?.completion);
-    if (Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0) {
-      const estimatedInputTokens = Math.ceil(inputChars / 4 * 1.25);
-      const providerCostUsd = estimatedInputTokens * promptRate + maxOutputTokens * completionRate;
-      const multiplier = await getMultiplier(base44);
-      return Math.max(1, Math.ceil(providerCostUsd * multiplier * 100 * 1.25));
-    }
-  } catch (error) {
-    console.warn("[apiChat] OpenRouter reserve estimate fallback:", error?.message || error);
-  }
-  return 100;
 }
 async function handleModels(req) {
   try {
@@ -1320,18 +1318,21 @@ async function handleMessages(req) {
       if (e.code === "rate_limit") return Response.json({ type: "error", error: { type: "rate_limit_error", message: e.message } }, { status: 429 });
       throw e;
     }
+    const aiSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = aiSettings.provider === "openrouter";
+    const isFreeRouter = isOpenRouter && modelKey === "openrouter/free";
     const wallet = await getWallet(base44, userId);
-    if (!wallet) {
+    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
       return Response.json({ type: "error", error: { type: "invalid_request_error", message: "This API key has no credits remaining." } }, { status: 402 });
     }
-    const inputChars = messages.reduce((sum, m) => sum + (typeof m.content === "string" ? m.content.length : 0), 0);
-    const aiSettings = await getAIProviderSettings(base44);
-    const reserveModel = aiSettings.provider === "openrouter" && modelKey.startsWith("deepseek-") ? aiSettings.openrouterDefaultModel : modelKey;
-    reservedCents = aiSettings.provider === "openrouter" ? await estimateOpenRouterReserveCents(reserveModel, inputChars, 8192, base44) : estimateMaxCostCents(reserveModel, inputChars);
-    const reserved = await reserveCredits(base44, userId, reservedCents);
-    if (!reserved) {
-      reservedCents = 0;
-      return Response.json({ type: "error", error: { type: "invalid_request_error", message: "This API key has no credits remaining." } }, { status: 402 });
+    if (!isOpenRouter) {
+      const inputChars = messages.reduce((sum, m) => sum + (typeof m.content === "string" ? m.content.length : 0), 0);
+      reservedCents = estimateMaxCostCents(modelKey, inputChars);
+      const reserved = await reserveCredits(base44, userId, reservedCents);
+      if (!reserved) {
+        reservedCents = 0;
+        return Response.json({ type: "error", error: { type: "invalid_request_error", message: "This API key has no credits remaining." } }, { status: 402 });
+      }
     }
     if (botId) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
@@ -1360,7 +1361,7 @@ async function handleMessages(req) {
       max_tokens: 8192,
       stream: false,
       ...modelConfig.thinking ? { thinking: modelConfig.thinking } : {}
-    }, { budgetMs: 12e4, base44, userId });
+    }, { budgetMs: 12e4, base44, userId, source: "api" });
     if (!dsResult.ok) {
       await refundReservation(base44, userId, reservedCents);
       reservedCents = 0;
@@ -1374,7 +1375,7 @@ async function handleMessages(req) {
     const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
     const outputTokens = usage.completion_tokens;
     const latencyMs = Date.now() - startTime;
-    const { customer_charge_cents: dailyChargeCents } = await chargeUsage(base44, userId, wallet, modelKey, usage, "api", { latencyMs, description: `API request (messages) \u2014 ${publicModel}`, reservedCents });
+    const { customer_charge_cents: dailyChargeCents } = await finalizeApiUsage(base44, userId, wallet, modelKey, usage, "api", { latencyMs, description: `API request (messages) \u2014 ${publicModel}`, reservedCents });
     reservedCents = 0;
     await updateKeyUsage(base44, keyRecord, dailyChargeCents);
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -1448,18 +1449,21 @@ async function handleChatCompletion(req) {
       if (e.code === "rate_limit") return Response.json({ error: e.message, code: "rate_limit" }, { status: 429 });
       throw e;
     }
+    const aiSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = aiSettings.provider === "openrouter";
+    const isFreeRouter = isOpenRouter && modelKey === "openrouter/free";
     const wallet = await getWallet(base44, userId);
-    if (!wallet) {
+    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
       return Response.json({ error: "insufficient_credits", message: "This API key has no credits remaining." }, { status: 402 });
     }
-    const inputChars = messages.reduce((sum, m) => sum + (typeof m.content === "string" ? m.content.length : 0), 0);
-    const aiSettings = await getAIProviderSettings(base44);
-    const reserveModel = aiSettings.provider === "openrouter" && modelKey.startsWith("deepseek-") ? aiSettings.openrouterDefaultModel : modelKey;
-    reservedCents = aiSettings.provider === "openrouter" ? await estimateOpenRouterReserveCents(reserveModel, inputChars, 8192, base44) : estimateMaxCostCents(reserveModel, inputChars);
-    const reserved = await reserveCredits(base44, userId, reservedCents);
-    if (!reserved) {
-      reservedCents = 0;
-      return Response.json({ error: "insufficient_credits", message: "This API key has no credits remaining." }, { status: 402 });
+    if (!isOpenRouter) {
+      const inputChars = messages.reduce((sum, m) => sum + (typeof m.content === "string" ? m.content.length : 0), 0);
+      reservedCents = estimateMaxCostCents(modelKey, inputChars);
+      const reserved = await reserveCredits(base44, userId, reservedCents);
+      if (!reserved) {
+        reservedCents = 0;
+        return Response.json({ error: "insufficient_credits", message: "This API key has no credits remaining." }, { status: 402 });
+      }
     }
     if (botId) {
       const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
@@ -1503,7 +1507,7 @@ async function handleChatCompletion(req) {
     const outputTokens = usage.completion_tokens;
     const totalTokens = inputTokens + outputTokens;
     const latencyMs = Date.now() - startTime;
-    const { balance_cents: newBalance, customer_charge_cents: dailyChargeCents } = await chargeUsage(
+    const { balance_cents: newBalance, customer_charge_cents: dailyChargeCents } = await finalizeApiUsage(
       base44,
       userId,
       wallet,
