@@ -7,7 +7,34 @@ CREATE INDEX IF NOT EXISTS openrouter_credit_reservations_user_status_idx ON pub
 ALTER TABLE public.openrouter_credit_reservations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.openrouter_credit_reservations FROM PUBLIC,anon,authenticated;
 GRANT ALL ON TABLE public.openrouter_credit_reservations TO service_role;
-CREATE UNIQUE INDEX IF NOT EXISTS rate_limit_states_scope_unique ON public.rate_limit_states(scope) WHERE scope IS NOT NULL;
+-- Old best-effort locks left a few duplicate, expired per-user rows. Collapse only
+-- scopes whose every row is inactive and stale; abort rather than touch a live lock.
+WITH ranked AS (
+  SELECT id, scope,
+         row_number() OVER (PARTITION BY scope ORDER BY updated_at DESC NULLS LAST, created_date DESC NULLS LAST, id) AS rn,
+         bool_and(coalesce(active, 0) <= 0 AND coalesce(updated_at, 'epoch'::timestamptz) < now() - interval '3 minutes')
+           OVER (PARTITION BY scope) AS safe_to_dedupe
+    FROM public.rate_limit_states
+   WHERE scope IS NOT NULL
+)
+DELETE FROM public.rate_limit_states AS target
+ USING ranked
+ WHERE target.id = ranked.id AND ranked.rn > 1 AND ranked.safe_to_dedupe;
+
+DO $guard$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.rate_limit_states
+     WHERE scope IS NOT NULL
+     GROUP BY scope HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Cannot enforce unique rate-limit scopes while a live/active duplicate exists';
+  END IF;
+END;
+$guard$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS rate_limit_states_scope_unique
+  ON public.rate_limit_states(scope) WHERE scope IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION public.reserve_openrouter_credits(p_user_id text,p_request_id text,p_reserved_cents numeric)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog','public' AS $function$
