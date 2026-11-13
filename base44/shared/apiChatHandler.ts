@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { deepseekRequest, getAIProviderSettings } from './deepseekRequest.ts';
 import { secrets } from 'base44:runtime';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, getMultiplier,
+  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage,
 } from './billing.ts';
 import { getWallet, chargeUsage, reserveCredits, refundReservation, estimateMaxCostCents } from './usageBilling.ts';
 import { compileBotPrompt, formatKnowledge } from './botUtils.ts';
@@ -110,6 +110,28 @@ async function updateKeyUsage(base44: any, keyRecord: any, chargeCents: number):
   keyRecord.total_usage_cents = newTotalUsage;
 }
 
+
+// OpenRouter settles its own request-scoped reservation inside deepseekRequest.
+// Never reserve or charge the same generation a second time in the public API layer.
+async function finalizeApiUsage(base44: any, userId: string, wallet: any, model: string, usage: any, source: string, opts: any) {
+  if (usage.provider === 'openrouter') {
+    if (usage.billing_settlement_pending) {
+      throw new Error('OpenRouter usage settlement is pending reconciliation; no second charge was attempted.');
+    }
+    const settledBalance = usage.settled_balance_cents == null ? Number.NaN : Number(usage.settled_balance_cents);
+    const latestWallet = Number.isFinite(settledBalance) || usage.billing_mode === 'free'
+      ? null
+      : await getWallet(base44, userId);
+    return {
+      balance_cents: Number.isFinite(settledBalance) ? settledBalance : Number(latestWallet?.balance ?? wallet?.balance ?? 0),
+      customer_charge_cents: Number(usage.settled_customer_charge_cents ?? 0),
+      provider_cost_usd: Number(usage.provider_cost_usd ?? 0),
+      charged: usage.billing_settled === true,
+    };
+  }
+  return chargeUsage(base44, userId, wallet, model, usage, source, opts);
+}
+
 export const API_MODELS = PUBLIC_MODELS;
 
 let openRouterApiModelsCache: { data: any[]; at: number } | null = null;
@@ -146,26 +168,6 @@ async function getOpenRouterApiModels(): Promise<any[]> {
   ];
   openRouterApiModelsCache = { data, at: Date.now() };
   return data;
-}
-
-async function estimateOpenRouterReserveCents(modelId: string, inputChars: number, maxOutputTokens: number, base44: any): Promise<number> {
-  // Auto Router has no single fixed price; use a conservative fallback reserve.
-  if (modelId === 'openrouter/auto') return 100;
-  try {
-    const models = await getOpenRouterApiModels();
-    const model = models.find((item: any) => item.id === modelId);
-    const promptRate = Number(model?.pricing?.prompt);
-    const completionRate = Number(model?.pricing?.completion);
-    if (Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0) {
-      const estimatedInputTokens = Math.ceil((inputChars / 4) * 1.25);
-      const providerCostUsd = estimatedInputTokens * promptRate + maxOutputTokens * completionRate;
-      const multiplier = await getMultiplier(base44);
-      return Math.max(1, Math.ceil(providerCostUsd * multiplier * 100 * 1.25));
-    }
-  } catch (error: any) {
-    console.warn('[apiChat] OpenRouter reserve estimate fallback:', error?.message || error);
-  }
-  return 100;
 }
 
 export async function handleModels(req: Request): Promise<Response> {
@@ -254,22 +256,22 @@ export async function handleMessages(req: Request): Promise<Response> {
       throw e;
     }
 
-    // ── Wallet: read for chargeUsage, then atomically reserve max estimated cost ──
+    // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
+    const aiSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = aiSettings.provider === 'openrouter';
+    const isFreeRouter = isOpenRouter && modelKey === 'openrouter/free';
     const wallet = await getWallet(base44, userId);
-    if (!wallet) {
+    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
-    const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
-    const aiSettings = await getAIProviderSettings(base44);
-    const reserveModel = aiSettings.provider === 'openrouter' && modelKey.startsWith('deepseek-')
-      ? aiSettings.openrouterDefaultModel : modelKey;
-    reservedCents = aiSettings.provider === 'openrouter'
-      ? await estimateOpenRouterReserveCents(reserveModel, inputChars, 8192, base44)
-      : estimateMaxCostCents(reserveModel, inputChars);
-    const reserved = await reserveCredits(base44, userId, reservedCents);
-    if (!reserved) {
-      reservedCents = 0;
-      return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
+    if (!isOpenRouter) {
+      const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
+      reservedCents = estimateMaxCostCents(modelKey, inputChars);
+      const reserved = await reserveCredits(base44, userId, reservedCents);
+      if (!reserved) {
+        reservedCents = 0;
+        return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
+      }
     }
 
     // ── Bot (only inject if the key owner owns the bot or it's public+approved) ──
@@ -306,7 +308,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     const dsResult = await deepseekRequest({
       model: apiModel, messages, max_tokens: 8192, stream: false,
       ...(modelConfig.thinking ? { thinking: modelConfig.thinking } : {}),
-    }, { budgetMs: 120000, base44, userId });
+    }, { budgetMs: 120000, base44, userId, source: 'api' });
     if (!dsResult.ok) {
       await refundReservation(base44, userId, reservedCents);
       reservedCents = 0;
@@ -322,7 +324,7 @@ export async function handleMessages(req: Request): Promise<Response> {
     const latencyMs = Date.now() - startTime;
 
     // ── Billing ──
-    const { customer_charge_cents: dailyChargeCents } = await chargeUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${publicModel}`, reservedCents });
+    const { customer_charge_cents: dailyChargeCents } = await finalizeApiUsage(base44, userId, wallet, modelKey, usage, 'api', { latencyMs, description: `API request (messages) — ${publicModel}`, reservedCents });
     reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
 
     // ── Daily credit limit: update usage counter ──
@@ -410,22 +412,22 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
       throw e;
     }
 
-    // ── Wallet: read for chargeUsage, then atomically reserve max estimated cost ──
+    // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
+    const aiSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = aiSettings.provider === 'openrouter';
+    const isFreeRouter = isOpenRouter && modelKey === 'openrouter/free';
     const wallet = await getWallet(base44, userId);
-    if (!wallet) {
+    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
-    const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
-    const aiSettings = await getAIProviderSettings(base44);
-    const reserveModel = aiSettings.provider === 'openrouter' && modelKey.startsWith('deepseek-')
-      ? aiSettings.openrouterDefaultModel : modelKey;
-    reservedCents = aiSettings.provider === 'openrouter'
-      ? await estimateOpenRouterReserveCents(reserveModel, inputChars, 8192, base44)
-      : estimateMaxCostCents(reserveModel, inputChars);
-    const reserved = await reserveCredits(base44, userId, reservedCents);
-    if (!reserved) {
-      reservedCents = 0;
-      return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
+    if (!isOpenRouter) {
+      const inputChars = messages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : 0), 0);
+      reservedCents = estimateMaxCostCents(modelKey, inputChars);
+      const reserved = await reserveCredits(base44, userId, reservedCents);
+      if (!reserved) {
+        reservedCents = 0;
+        return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
+      }
     }
 
     // ── Bot: compile system prompt + knowledge (only if key owner owns it or it's public+approved) ──
@@ -479,7 +481,7 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     const latencyMs = Date.now() - startTime;
 
     // ── Billing: deduct credits (one shared function, same rates as chat) ──
-    const { balance_cents: newBalance, customer_charge_cents: dailyChargeCents } = await chargeUsage(
+    const { balance_cents: newBalance, customer_charge_cents: dailyChargeCents } = await finalizeApiUsage(
       base44, userId, wallet, modelKey, usage, 'api', { latencyMs: latencyMs, description: `API request — ${publicModel}`, reservedCents },
     );
     reservedCents = 0; // chargeUsage reconciled the reservation — don't refund in catch
