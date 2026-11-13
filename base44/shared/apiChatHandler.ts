@@ -162,9 +162,15 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     pricing: model.pricing || {},
     supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
   })).filter((model: any) => model.id) : [];
+  const routerModels = [
+    { id: 'openrouter/free', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Free', description: 'OpenRouter Free model router.', context_length: 0, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools', 'response_format'] },
+    { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
+    { id: 'openrouter/auto-code', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Code', description: 'OpenRouter Auto Code router for coding agents and multi-step software development.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
+  ];
+  const routerIds = new Set(routerModels.map((model) => model.id));
   const data = [
-    { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router' },
-    ...models.filter((model: any) => model.id !== 'openrouter/auto'),
+    ...routerModels,
+    ...models.filter((model: any) => !routerIds.has(model.id)),
   ];
   openRouterApiModelsCache = { data, at: Date.now() };
   return data;
