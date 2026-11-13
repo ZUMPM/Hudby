@@ -87,8 +87,8 @@ export async function checkRpm(base44: any, userId: string): Promise<void> {
   }
 }
 
-// Per-user concurrency remains best-effort. OpenRouter additionally uses a shared
-// account-wide semaphore because every Hudby user spends from one provider key.
+// Per-user concurrency is enforced per account. Only the shared Free-model queue
+// uses an app-wide semaphore; paid OpenRouter traffic relies on provider routing/failover.
 const FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>, options: { queueWaitMs?: number } = {}): Promise<any> {
