@@ -6,13 +6,13 @@ import BotAvatar from "@/components/bots/BotAvatar";
 import BotPromptBuilder from "@/components/bots/BotPromptBuilder";
 import BotKnowledgeSection from "@/components/bots/BotKnowledgeSection";
 import BotPreview from "@/components/bots/BotPreview";
-import BotConnectorPicker from "@/components/bots/BotConnectorPicker";
+import BotModelPicker from "@/components/bots/BotModelPicker";
 import { dicebearAvatarUrl, randomAvatarSeed } from "@/lib/dicebearAvatars";
 
 const inputCls = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]";
 
 const EMPTY_CONFIG = {
-  name: "", description: "", image_url: "", visibility: "private",
+  name: "", description: "", image_url: "", visibility: "private", model_id: "", model_name: "",
   identity_role: "", primary_purpose: "", key_responsibilities: "",
   preferred_workflow: "", response_style: "", output_format: "",
   rules_limitations: "", additional_instructions: "", good_examples: "",
@@ -28,6 +28,15 @@ export default function BotBuilder() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [mobileTab, setMobileTab] = useState("config");
+  const [modelOptions, setModelOptions] = useState([{ id: "hudby-flash", name: "Flash", provider: "DeepSeek" }, { id: "hudby-pro", name: "Pro", provider: "DeepSeek" }]);
+
+  useEffect(() => {
+    let active = true;
+    base44.functions.invoke("adminAction", { action: "get_ai_provider_config" }).then((res) => {
+      if (active && Array.isArray(res.data?.models) && res.data.models.length) setModelOptions(res.data.models);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -37,6 +46,11 @@ export default function BotBuilder() {
   }, [id]);
 
   const update = (patch) => setConfig(prev => ({ ...prev, ...patch }));
+  const updateDescription = (value) => {
+    const limited = value.slice(0, 100);
+    const words = limited.trim().split(/\s+/).filter(Boolean);
+    update({ description: words.length > 12 ? words.slice(0, 12).join(" ") : limited });
+  };
   const regenerateBotAvatar = () => update({ image_url: dicebearAvatarUrl("voxel-bot", randomAvatarSeed()) });
 
   const handleSave = async () => {
@@ -117,20 +131,14 @@ export default function BotBuilder() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Connectors</label>
-                      <BotConnectorPicker value={config.connector_ids || []} onChange={(ids) => update({ connector_ids: ids })} />
-                    </div>
-                    <div>
-                      <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Custom image URL (optional)</label>
-                      <input
-                        value={config.image_url}
-                        onChange={(e) => update({ image_url: e.target.value })}
-                        placeholder="https://..."
-                        className={inputCls}
-                      />
-                    </div>
+                  <div>
+                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Short description</label>
+                    <input value={config.description || ""} onChange={(e) => updateDescription(e.target.value)} maxLength={100} placeholder="A concise description of what this bot does" className={inputCls} />
+                    <div className="hudby-muted mt-1 text-right text-[10px]">{(config.description || "").trim().split(/\s+/).filter(Boolean).length}/12 words · {(config.description || "").length}/100</div>
+                  </div>
+                  <div>
+                    <label className="hudby-muted mb-1 block text-[11.5px] font-medium">Custom image URL (optional)</label>
+                    <input value={config.image_url} onChange={(e) => update({ image_url: e.target.value })} placeholder="https://..." className={inputCls} />
                   </div>
                 </div>
               </div>
@@ -149,6 +157,9 @@ export default function BotBuilder() {
                 onLinksChange={(links) => update({ knowledge_links: links })}
                 language={config.language || ""}
                 onLanguageChange={(lang) => update({ language: lang })}
+                modelId={config.model_id || ""}
+                modelOptions={modelOptions}
+                onModelChange={(modelId, modelName) => update({ model_id: modelId, model_name: modelName })}
               />
             </div>
 

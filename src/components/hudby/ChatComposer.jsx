@@ -231,7 +231,7 @@ export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
   activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
-  modelOptions = MODELS, costTier = "low", onCostTierChange,
+  modelOptions = MODELS, costTier = "low", onCostTierChange, modelLocked = false,
   webToolsEnabled = false, onWebToolsEnabledChange, imageGenerationEnabled = false, onImageGenerationEnabledChange,
 }) {
   const ref = useRef(null);
@@ -466,8 +466,10 @@ export default function ChatComposer({
           <div className="relative ml-1">
             <motion.button
               whileTap={{ scale: 0.96 }}
-              onClick={() => setModelOpen((o) => !o)}
-              className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
+              onClick={() => { if (!modelLocked) setModelOpen((o) => !o); }}
+              disabled={modelLocked}
+              title={modelLocked ? "This bot requires its selected model. Turn off the bot to change models." : "Choose model"}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${modelLocked ? "cursor-not-allowed opacity-80" : ""}`}
               style={{
                 background: C.pillBg,
                 borderColor: lit ? C.borderLit : C.pillBorder,

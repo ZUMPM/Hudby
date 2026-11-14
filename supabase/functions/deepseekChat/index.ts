@@ -2819,10 +2819,6 @@ async function entry_default(req) {
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     const body = await req.json();
     let messages = body.messages;
-    const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
-    const providerSettings = await getAIProviderSettings(base44);
-    const isOpenRouter = providerSettings.provider === "openrouter";
-    const isFreeModel = modelKey === "openrouter/free" && isOpenRouter;
     const botId = body.bot_id || null;
     const botConfig = body.bot_config || null;
     const isPreview = !!body.is_preview;
@@ -2830,6 +2826,21 @@ async function entry_default(req) {
     if (!Array.isArray(messages) || messages.length === 0) {
       return Response.json({ error: "No messages provided" }, { status: 400 });
     }
+    let botRecord = null;
+    if (botId) {
+      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
+      botRecord = botPage.items?.[0];
+      if (!botRecord) return Response.json({ error: "Bot not found" }, { status: 404 });
+      const isPublicApproved = botRecord.visibility === "public" && botRecord.approval_status === "approved";
+      if (!isPublicApproved && botRecord.user_id !== user.id && user.role !== "admin") {
+        return Response.json({ error: "Bot not found" }, { status: 404 });
+      }
+    }
+    const effectiveBot = botRecord || botConfig;
+    const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
+    const providerSettings = await getAIProviderSettings(base44);
+    const isOpenRouter = providerSettings.provider === "openrouter";
+    const isFreeModel = modelKey === "openrouter/free" && isOpenRouter;
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
     let imageReferenceContext = "";
@@ -2847,18 +2858,7 @@ async function entry_default(req) {
         balance_cents: wallet?.balance || 0
       }, { status: 402 });
     }
-    let botRecord = null;
-    if (botId) {
-      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
-      botRecord = botPage.items?.[0];
-      if (!botRecord) return Response.json({ error: "Bot not found" }, { status: 404 });
-      const isPublicApproved = botRecord.visibility === "public" && botRecord.approval_status === "approved";
-      if (!isPublicApproved && botRecord.user_id !== user.id && user.role !== "admin") {
-        return Response.json({ error: "Bot not found" }, { status: 404 });
-      }
-    }
     const botNotOwned = !!botRecord && botRecord.user_id !== user.id && user.role !== "admin";
-    const effectiveBot = botRecord || botConfig;
     if (effectiveBot) {
       const compiledPrompt = compileBotPrompt(effectiveBot);
       const knowledge = formatKnowledge(effectiveBot.knowledge_docs || []);

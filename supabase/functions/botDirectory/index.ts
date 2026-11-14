@@ -101,6 +101,8 @@ var PUBLIC_BOT_FIELDS = [
   "name",
   "description",
   "image_url",
+  "model_id",
+  "model_name",
   "visibility",
   "connector_ids",
   "upvotes",
@@ -186,7 +188,7 @@ async function checkRpm(base44, userId) {
 }
 
 // functions/botDirectory/entry.ts
-var PUBLIC_FIELDS = ["name", "description", "image_url", "connector_ids", "upvotes", "downvotes", "chat_count", "created_date"];
+var PUBLIC_FIELDS = ["name", "description", "image_url", "model_id", "model_name", "connector_ids", "upvotes", "downvotes", "chat_count", "created_date"];
 function periodStart(period) {
   if (period === "today") {
     const d = /* @__PURE__ */ new Date();
@@ -333,8 +335,10 @@ async function entry_default(req) {
       const bot_id = body.bot_id;
       const payload = {
         name: body.name.trim(),
-        description: (body.description || "").trim(),
+        description: String(body.description || "").trim().slice(0, 100).split(/\s+/).filter(Boolean).slice(0, 12).join(" "),
         image_url: body.image_url || "",
+        model_id: body.model_id || "",
+        model_name: body.model_name || "",
         visibility: body.visibility === "public" ? "public" : "private",
         identity_role: body.identity_role || "",
         primary_purpose: body.primary_purpose || "",

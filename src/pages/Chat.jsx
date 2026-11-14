@@ -182,12 +182,13 @@ export default function Chat() {
         if (!active) return;
         const config = res.data || {};
         if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
-        if (config.provider === "openrouter") setModelId((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
+        if (botContext?.model_id) setModelId(botContext.model_id);
+        else if (config.provider === "openrouter") setModelId((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
         else setModelId((current) => current.includes("/") ? "hudby-flash" : current);
       })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [botContext?.model_id]);
   useEffect(() => {
     if (!activeId || !sourceSettingsReady) return;
     const timer = setTimeout(() => {
@@ -215,7 +216,7 @@ export default function Chat() {
     base44.functions.invoke("botDirectory", { action: "get", bot_id: botParam })
       .then((res) => {
         const b = res.data?.bot;
-        if (b) setBotContext({ id: b.id, name: b.name, image: b.image_url, description: b.description });
+        if (b) { setBotContext({ id: b.id, name: b.name, image: b.image_url, description: b.description, model_id: b.model_id || "", model_name: b.model_name || "" }); if (b.model_id) setModelId(b.model_id); }
       })
       .catch(() => setBotContext(null));
   }, [botParam]);
@@ -318,7 +319,13 @@ export default function Chat() {
       setSelectedSources([]);
       setSourceSettingsReady(true);
       if (full.bot_id) {
-        setBotContext({ id: full.bot_id, name: full.bot_name, image: full.bot_image, description: "" });
+        let bot = null;
+        try {
+          const botRes = await base44.functions.invoke("botDirectory", { action: "get", bot_id: full.bot_id });
+          bot = botRes.data?.bot || null;
+        } catch { /* Keep conversation history available if bot metadata cannot be loaded. */ }
+        setBotContext({ id: full.bot_id, name: bot?.name || full.bot_name, image: bot?.image_url || full.bot_image, description: bot?.description || "", model_id: bot?.model_id || "", model_name: bot?.model_name || "" });
+        if (bot?.model_id) setModelId(bot.model_id);
       } else {
         setBotContext(null);
       }
@@ -386,7 +393,7 @@ export default function Chat() {
     return next;
   });
 
-  const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
+  const selectBot = (bot) => { setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "", model_id: bot.model_id || "", model_name: bot.model_name || "" }); if (bot.model_id) setModelId(bot.model_id); };
   const clearBot = () => setBotContext(null);
 
   // base: the history to send from (retry passes the history before the failed message). Error cards are never sent or saved.
@@ -795,6 +802,7 @@ export default function Chat() {
             busy={busy}
             modelId={modelId}
             onModelChange={setModelId}
+            modelLocked={!!botContext?.model_id}
             costTier={costTier}
             onCostTierChange={setCostTier}
             placeholder={hasChat ? t("chat.placeholderReply") : t("chat.placeholderNew")}

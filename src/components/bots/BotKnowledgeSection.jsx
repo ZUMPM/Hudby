@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon, ChevronLeft, ChevronRight, Search, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
+import BotModelPicker from "@/components/bots/BotModelPicker";
 import { supabase } from "@/lib/supabaseClient";
 
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `source-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
-export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLinks, onLinksChange, language, onLanguageChange }) {
+export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLinks, onLinksChange, language, onLanguageChange, modelId = "", modelOptions = [], onModelChange }) {
   const [tab, setTab] = useState("links");
   const [sourceSearch, setSourceSearch] = useState("");
   const [sourcePage, setSourcePage] = useState(0);
@@ -303,7 +304,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
             <input value={textTitle} onChange={(e) => setTextTitle(e.target.value)} placeholder="Source title (optional)"
               className="hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border px-3 py-2 text-[12px] outline-none" />
             <label className="hudby-glass-btn flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[12px]">
-              <Upload size={13} /> Upload
+              <Upload size={13} /> Upload files
               <input type="file" multiple accept=".txt,.md,.markdown,.csv,.json,.yaml,.yml,.xml,.html,.log,.toml,text/*,application/json" onChange={addFiles} className="hidden" />
             </label>
           </div>
@@ -395,10 +396,9 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="col-span-2">
-          <LanguagePicker value={language || ""} onChange={onLanguageChange} compact />
-        </div>
+      <div className="grid grid-cols-2 gap-3 border-t pt-3 hudby-border">
+        <div className="min-w-0"><LanguagePicker value={language || ""} onChange={onLanguageChange} compact /></div>
+        <BotModelPicker value={modelId} options={modelOptions} onChange={onModelChange} />
       </div>
     </div>
   );
