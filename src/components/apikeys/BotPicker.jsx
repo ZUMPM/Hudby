@@ -22,7 +22,7 @@ export default function BotPicker({ value, onChange }) {
   const loadMine = async () => {
     setLoading(true);
     try {
-      const page = await base44.entities.Bot.filter({}, { sort: "-created_date", limit: 50, fields: ["name", "description", "image_url", "visibility"] });
+      const page = await base44.entities.Bot.filter({}, { sort: "-created_date", limit: 50, fields: ["name", "description", "image_url", "visibility", "model_id", "model_name", "language"] });
       setMine(page.items || []);
     } catch { setMine([]); }
     finally { setLoading(false); }
@@ -138,7 +138,7 @@ export default function BotPicker({ value, onChange }) {
                 list.map((b) => (
                   <button
                     key={b.id}
-                    onClick={() => { onChange({ id: b.id, name: b.name }); setOpen(false); }}
+                    onClick={() => { onChange({ id: b.id, name: b.name, model_id: b.model_id || "", model_name: b.model_name || "", language: b.language || "" }); setOpen(false); }}
                     className="api-divider flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[rgb(var(--hudby-accent-rgb)/0.04)]"
                   >
                     <BotAvatar image_url={b.image_url} name={b.name} size={28} />

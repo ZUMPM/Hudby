@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import { LANGUAGES } from "@/lib/languageStore";
 
 // Compact language dropdown for API key creation. Matches the BotPicker style.
 // `value` is the language display name (e.g. "Spanish") or "" for Auto.
-export default function LanguagePicker({ value, onChange, compact = false, botCompact = false }) {
+export default function LanguagePicker({ value, onChange, compact = false, botCompact = false, locked = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const selected = LANGUAGES.find((l) => l.label === value) || LANGUAGES[0];
@@ -21,16 +21,17 @@ export default function LanguagePicker({ value, onChange, compact = false, botCo
       {botCompact && <label className="hudby-muted mb-1 block text-[10.5px] font-medium">Language</label>}
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (!locked) setOpen((o) => !o); }}
+        disabled={locked}
         className={`hudby-text flex w-full min-w-0 items-center border text-left transition-colors ${botCompact ? "hudby-surface-2 hudby-border rounded-lg justify-start gap-2 px-2.5 py-2 text-[12px] font-medium" : `api-soft-inset rounded-xl ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}`}
       >
         <span className="text-[15px] leading-none shrink-0">{selected.flag}</span>
         <span className={`truncate ${botCompact ? "flex-1 text-left" : compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
-        <ChevronDown size={compact ? 14 : 16} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        {locked ? <Lock size={13} className="hudby-muted shrink-0" /> : <ChevronDown size={compact ? 14 : 16} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />}
       </button>
 
       <AnimatePresence>
-        {open && (
+        {open && !locked && (
           <motion.div
             initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}

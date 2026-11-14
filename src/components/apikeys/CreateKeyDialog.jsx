@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Plus, Loader2, Sparkles } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ApiKeyDialog from "@/components/apikeys/ApiKeyDialog";
@@ -28,15 +28,39 @@ async function sha256Hash(key) {
 export default function CreateKeyDialog({ onClose, onCreated }) {
   const t = useT();
   const [name, setName] = useState("");
-  const [model, setModel] = useState("hudby-flash");
+  const [model, setModel] = useState("");
+  const [modelOptions, setModelOptions] = useState([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelLoadError, setModelLoadError] = useState("");
   const [bot, setBot] = useState(null);
   const [language, setLanguage] = useState("");
   const [dailyLimit, setDailyLimit] = useState(0);
   const [totalCap, setTotalCap] = useState(0);
   const [creating, setCreating] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    base44.functions.invoke("adminAction", { action: "get_ai_provider_config" })
+      .then((res) => {
+        if (!active) return;
+        const models = Array.isArray(res.data?.models) ? res.data.models.filter((item) => item?.id) : [];
+        setModelOptions(models);
+        setModelLoadError(models.length ? "" : (res.data?.error || "The model catalogue is currently unavailable."));
+      })
+      .catch(() => { if (active) setModelLoadError("Could not load available models. Please try again."); })
+      .finally(() => { if (active) setModelsLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const botLanguage = bot?.language && bot.language !== "Auto" ? bot.language : "";
+  const effectiveModel = bot?.model_id || model;
+  const effectiveLanguage = botLanguage || language;
+  const pickerOptions = bot?.model_id && !modelOptions.some((item) => item.id === bot.model_id)
+    ? [...modelOptions, { id: bot.model_id, name: bot.model_name || bot.model_id, provider: bot.model_id.split("/")[0] || "Hudby" }]
+    : modelOptions;
+
   const create = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || !effectiveModel) return;
     setCreating(true);
     try {
       const fullKey = generateApiKey();
@@ -45,10 +69,10 @@ export default function CreateKeyDialog({ onClose, onCreated }) {
         name: name.trim(),
         key_prefix: fullKey.slice(0, 18) + "...",
         key_hash: hash,
-        model,
+        model: effectiveModel,
         bot_id: bot?.id || "",
         bot_name: bot?.name || "",
-        language: language || "",
+        language: effectiveLanguage || "",
         scopes: ["api"],
         status: "active",
         daily_credit_limit: dailyLimit || 0,
@@ -61,20 +85,22 @@ export default function CreateKeyDialog({ onClose, onCreated }) {
     finally { setCreating(false); }
   };
 
-  const reset = () => { setName(""); setBot(null); setModel("hudby-flash"); setLanguage(""); setDailyLimit(0); setTotalCap(0); };
+  const reset = () => { setName(""); setBot(null); setModel(""); setLanguage(""); setDailyLimit(0); setTotalCap(0); };
 
   return (
     <ApiKeyDialog wide icon={Sparkles} title="Create new API key" subtitle="Configure your key, set optional limits, and start building" onClose={onClose}
       footer={
         <>
           <GlassButton variant="ghost" onClick={() => { reset(); onClose(); }} className="px-3.5 py-2 text-[13px]">{t("apiKeys.cancel")}</GlassButton>
-          <GlassButton onClick={create} disabled={!name.trim() || creating} className="px-5 py-2 text-[13px]">
+          <GlassButton onClick={create} disabled={!name.trim() || !effectiveModel || creating} className="px-5 py-2 text-[13px]">
             {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}Create key
           </GlassButton>
         </>
       }>
-      <ApiKeyFormFields name={name} setName={setName} model={model} setModel={setModel} bot={bot} setBot={setBot}
-        language={language} setLanguage={setLanguage} dailyLimit={dailyLimit} setDailyLimit={setDailyLimit}
+      <ApiKeyFormFields name={name} setName={setName} model={effectiveModel} setModel={setModel} modelOptions={pickerOptions}
+        modelsLoading={modelsLoading} modelLoadError={modelLoadError} modelLocked={!!bot?.model_id}
+        bot={bot} setBot={setBot} language={effectiveLanguage} setLanguage={setLanguage}
+        languageLocked={!!botLanguage} dailyLimit={dailyLimit} setDailyLimit={setDailyLimit}
         totalCap={totalCap} setTotalCap={setTotalCap} onCreate={create} />
     </ApiKeyDialog>
   );
