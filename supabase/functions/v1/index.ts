@@ -1138,17 +1138,14 @@ function withSystem(messages, extra) {
 ${extra}` }, ...messages.slice(1)];
   return [{ role: "system", content: extra }, ...messages];
 }
-
 async function getApiKeyBot(base44, botId, userId) {
   if (!botId) return null;
   const page = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
   const bot = page.items?.[0];
   if (!bot) return null;
-  const canUseBot = bot.user_id === userId ||
-    (bot.visibility === "public" && bot.approval_status === "approved");
+  const canUseBot = bot.user_id === userId || bot.visibility === "public" && bot.approval_status === "approved";
   return canUseBot ? bot : null;
 }
-
 async function checkKeyLimits(base44, keyRecord) {
   const dailyLimit = keyRecord.daily_credit_limit || 0;
   const totalLimit = keyRecord.total_credit_limit || 0;
@@ -1363,7 +1360,7 @@ async function handleMessages(req) {
         messages = [{ role: "system", content: systemContent }, ...messages];
       }
     }
-    const language = botRecord?.language && botRecord.language !== "Auto" ? botRecord.language : (keyRecord.language || "");
+    const language = botRecord?.language && botRecord.language !== "Auto" ? botRecord.language : keyRecord.language || "";
     if (language && language !== "Auto") {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
@@ -1490,7 +1487,7 @@ async function handleChatCompletion(req) {
         messages = [{ role: "system", content: systemContent }, ...messages];
       }
     }
-    const language = botRecord?.language && botRecord.language !== "Auto" ? botRecord.language : (keyRecord.language || "");
+    const language = botRecord?.language && botRecord.language !== "Auto" ? botRecord.language : keyRecord.language || "";
     if (language && language !== "Auto") {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
