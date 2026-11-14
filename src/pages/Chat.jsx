@@ -110,6 +110,11 @@ export default function Chat() {
   const [streamingModelImage, setStreamingModelImage] = useState("");
   const [conversations, setConversations] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
+  const [conversationLimit, setConversationLimit] = useState(50);
+  const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
+  const [hasMoreConversations, setHasMoreConversations] = useState(false);
+  const [messageWindowSize, setMessageWindowSize] = useState(50);
+  const preserveMessageScrollRef = useRef(null);
   const [activeId, setActiveId] = useState(null);
   const [activeMessages, setActiveMessages] = useState([]);
   const [search, setSearch] = useState("");
@@ -146,22 +151,34 @@ export default function Chat() {
   const isHudbyModel = String(selectedModel?.id || "").startsWith("hudby-") || String(selectedModel?.provider || "").toLowerCase() === "hudby";
   const modelImage = isHudbyModel ? "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" : providerLogo(selectedModel?.provider || String(selectedModel?.id || "").split("/")[0]);
   const hasChat = activeMessages.length > 0 || streaming;
+  const messageStartIndex = Math.max(0, activeMessages.length - messageWindowSize);
+  const visibleMessages = activeMessages.slice(messageStartIndex);
 
   const loadConversations = useCallback(async () => {
-    setLoadingList(true);
+    if (conversationLimit === 50) setLoadingList(true);
+    else setLoadingMoreConversations(true);
     try {
       const page = await base44.entities.Conversation.filter(
         { status: { $ne: "deleted" } },
-        { sort: "-updated_date", limit: 50, fields: ["title", "preview", "pinned", "project_id", "project_name", "created_date", "updated_date"] }
+        { sort: "-updated_date", limit: conversationLimit + 1, fields: ["title", "preview", "pinned", "project_id", "project_name", "created_date", "updated_date"] }
       );
-      let items = page.items || [];
+      const fetched = page.items || [];
+      setHasMoreConversations(fetched.length > conversationLimit);
+      let items = fetched.slice(0, conversationLimit);
       if (search) items = items.filter((c) => (c.title || "").toLowerCase().includes(search.toLowerCase()));
       setConversations(items);
-    } catch { setConversations([]); }
-    finally { setLoadingList(false); }
-  }, [search]);
+    } catch { setConversations([]); setHasMoreConversations(false); }
+    finally { setLoadingList(false); setLoadingMoreConversations(false); }
+  }, [search, conversationLimit]);
 
   useEffect(() => { loadConversations(); }, [loadConversations]);
+
+  const handleConversationSearch = (value) => {
+    setConversationLimit(50);
+    setSearch(value);
+  };
+
+  const loadMoreConversations = () => setConversationLimit((current) => current + 50);
 
   // Read the same Supabase profile image used by the account sidebar for chat avatars.
   useEffect(() => {
@@ -208,6 +225,13 @@ export default function Chat() {
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [activeMessages, streaming, busy]);
+
+  useEffect(() => {
+    const previous = preserveMessageScrollRef.current;
+    if (!previous || !scrollRef.current) return;
+    scrollRef.current.scrollTop = previous.scrollTop + (scrollRef.current.scrollHeight - previous.scrollHeight);
+    preserveMessageScrollRef.current = null;
+  }, [messageWindowSize]);
 
   useEffect(() => { loadLanguage(); return subscribeLanguage(setLanguage); }, []);
 
@@ -306,6 +330,7 @@ export default function Chat() {
 
   const selectConversation = async (conv) => {
     if (activeId === conv.id) return;
+    setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path && !attachment.source_id) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
     setActiveId(conv.id);
@@ -645,7 +670,10 @@ export default function Chat() {
           onRemoveFromProject={removeFromProject}
           loading={loadingList}
           search={search}
-          onSearch={setSearch}
+          onSearch={handleConversationSearch}
+          hasMore={hasMoreConversations}
+          loadingMore={loadingMoreConversations}
+          onLoadMore={loadMoreConversations}
         />
       </div>
 
@@ -702,7 +730,18 @@ export default function Chat() {
               </motion.div>
             ) : (
               <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-3xl space-y-5 px-5 py-8">
-                {activeMessages.map((m, i) => {
+                {messageStartIndex > 0 && (
+                  <div className="flex justify-center pb-1">
+                    <button type="button" onClick={() => {
+                      if (scrollRef.current) preserveMessageScrollRef.current = { scrollTop: scrollRef.current.scrollTop, scrollHeight: scrollRef.current.scrollHeight };
+                      setMessageWindowSize((current) => current + 50);
+                    }} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border hudby-surface-2 hudby-muted transition-colors hover:hudby-text">
+                      Load earlier messages <span className="opacity-60">({messageStartIndex} remaining)</span>
+                    </button>
+                  </div>
+                )}
+                {visibleMessages.map((m, visibleIndex) => {
+                  const i = messageStartIndex + visibleIndex;
                   if (m.role === "error") {
                     return (
                       <div key={i} className="ml-11 max-w-[80%]">
