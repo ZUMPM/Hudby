@@ -1,5 +1,6 @@
 import { MessageSquare, Globe, Lock, Edit3, Trash2 } from "lucide-react";
 import BotAvatar from "./BotAvatar";
+import BotVoteControls from "./BotVoteControls";
 import { providerLogo } from "@/components/hudby/ChatComposer";
 
 const HUDBY_MODEL_LOGO = "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png";
@@ -8,7 +9,6 @@ const getBotModelLogo = (modelId = "") => {
   const provider = id.startsWith("hudby-") || id.startsWith("openrouter/") ? "hudby" : id.split("/")[0];
   return provider === "hudby" ? HUDBY_MODEL_LOGO : providerLogo(provider || "hudby");
 };
-import BotVoteControls from "./BotVoteControls";
 
 export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDelete, isOwner, voting }) {
   return (

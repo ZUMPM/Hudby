@@ -25,7 +25,7 @@ export default function LanguagePicker({ value, onChange, compact = false, botCo
         className={`hudby-text flex w-full min-w-0 items-center border text-left transition-colors ${botCompact ? "hudby-surface-2 hudby-border rounded-lg justify-start gap-2 px-2.5 py-2 text-[12px] font-medium" : `api-soft-inset rounded-xl ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}`}
       >
         <span className="text-[15px] leading-none shrink-0">{selected.flag}</span>
-        <span className={`truncate ${compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
+        <span className={`truncate ${botCompact ? "flex-1 text-left" : compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
         <ChevronDown size={compact ? 14 : 16} className={`hudby-muted shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
 
