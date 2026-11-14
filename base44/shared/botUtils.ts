@@ -4,7 +4,7 @@ export const MAX_DESCRIPTION_WORDS = 12;
 
 // Fields returned in public directory queries (never expose prompt config or knowledge).
 export const PUBLIC_BOT_FIELDS = [
-  'id', 'name', 'description', 'image_url', 'model_id', 'model_name', 'visibility', 'connector_ids',
+  'id', 'name', 'description', 'image_url', 'model_id', 'model_name', 'language', 'visibility', 'connector_ids',
   'upvotes', 'downvotes', 'chat_count', 'created_date', 'updated_date', 'created_by_id',
 ];
 

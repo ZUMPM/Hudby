@@ -16,14 +16,8 @@
     },
     "model": {
       "type": "string",
-      "enum": [
-        "hudby-flash",
-        "hudby-pro",
-        "deepseek-flash",
-        "deepseek-v4-pro"
-      ],
       "default": "hudby-flash",
-      "description": "Model this key uses for chat completions"
+      "description": "Model this key uses for chat completions; accepts active provider model IDs"
     },
     "bot_id": {
       "type": "string",

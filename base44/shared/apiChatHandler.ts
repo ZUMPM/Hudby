@@ -25,6 +25,17 @@ function withSystem(messages: any[], extra: string): any[] {
   return [{ role: 'system', content: extra }, ...messages];
 }
 
+
+async function getApiKeyBot(base44: any, botId: string | null, userId: string): Promise<any | null> {
+  if (!botId) return null;
+  const page = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
+  const bot = page.items?.[0];
+  if (!bot) return null;
+  const canUseBot = bot.user_id === userId ||
+    (bot.visibility === 'public' && bot.approval_status === 'approved');
+  return canUseBot ? bot : null;
+}
+
 // ── Key credit limits: check before a request ──
 // Checks both the daily credit limit (pauses until tomorrow) and the total
 // credit cap (permanently revokes the key). Resets the daily counter on a new
@@ -250,11 +261,12 @@ export async function handleMessages(req: Request): Promise<Response> {
       if (sysText) messages = [{ role: 'system', content: sysText }, ...messages];
     }
 
-    const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
+    const botId = keyRecord.bot_id || null;
+    const botRecord = await getApiKeyBot(base44, botId, userId);
+    const modelKey = toInternalModel(botRecord?.model_id || keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
     const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const publicModel = toPublicModel(modelKey);
-    const botId = keyRecord.bot_id || null;
 
     // ── Rate limit (per-user RPM) ──
     try { await checkRpm(base44, userId); } catch (e: any) {
@@ -281,27 +293,17 @@ export async function handleMessages(req: Request): Promise<Response> {
     }
 
     // ── Bot (only inject if the key owner owns the bot or it's public+approved) ──
-    if (botId) {
-      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
-      const botRecord = botPage.items?.[0];
-      const canUseBot = botRecord && (
-        botRecord.user_id === userId ||
-        (botRecord.visibility === 'public' && botRecord.approval_status === 'approved')
-      );
-      if (canUseBot) {
-        const compiledPrompt = compileBotPrompt(botRecord);
-        const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
-        const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
-        if (messages.length > 0 && messages[0].role === 'system') {
-          messages[0] = { role: 'system', content: systemContent };
-        } else {
-          messages = [{ role: 'system', content: systemContent }, ...messages];
-        }
+    if (botRecord) {
+      const compiledPrompt = compileBotPrompt(botRecord);
+      const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
+      const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
+      if (messages.length > 0 && messages[0].role === 'system') {
+        messages[0] = { role: 'system', content: systemContent };
+      } else {
+        messages = [{ role: 'system', content: systemContent }, ...messages];
       }
     }
-
-    // ── Language preference ──
-    const language = keyRecord.language || '';
+    const language = (botRecord?.language && botRecord.language !== 'Auto') ? botRecord.language : (keyRecord.language || '');
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
@@ -406,11 +408,12 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     }
 
     // Key's model takes precedence; body.model is a fallback.
-    const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
+    const botId = keyRecord.bot_id || null;
+    const botRecord = await getApiKeyBot(base44, botId, userId);
+    const modelKey = toInternalModel(botRecord?.model_id || keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
     const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const publicModel = toPublicModel(modelKey);
-    const botId = keyRecord.bot_id || null;
 
     // ── Rate limit (per-user RPM) ──
     try { await checkRpm(base44, userId); } catch (e: any) {
@@ -437,27 +440,17 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     }
 
     // ── Bot: compile system prompt + knowledge (only if key owner owns it or it's public+approved) ──
-    if (botId) {
-      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
-      const botRecord = botPage.items?.[0];
-      const canUseBot = botRecord && (
-        botRecord.user_id === userId ||
-        (botRecord.visibility === 'public' && botRecord.approval_status === 'approved')
-      );
-      if (canUseBot) {
-        const compiledPrompt = compileBotPrompt(botRecord);
-        const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
-        const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
-        if (messages.length > 0 && messages[0].role === 'system') {
-          messages[0] = { role: 'system', content: systemContent };
-        } else {
-          messages = [{ role: 'system', content: systemContent }, ...messages];
-        }
+    if (botRecord) {
+      const compiledPrompt = compileBotPrompt(botRecord);
+      const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
+      const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
+      if (messages.length > 0 && messages[0].role === 'system') {
+        messages[0] = { role: 'system', content: systemContent };
+      } else {
+        messages = [{ role: 'system', content: systemContent }, ...messages];
       }
     }
-
-    // ── Language preference ──
-    const language = keyRecord.language || '';
+    const language = (botRecord?.language && botRecord.language !== 'Auto') ? botRecord.language : (keyRecord.language || '');
     if (language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }

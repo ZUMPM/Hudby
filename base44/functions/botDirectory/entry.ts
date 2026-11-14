@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { validateBotData, toPublicBot } from '../../shared/botUtils.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
-const PUBLIC_FIELDS = ['name', 'description', 'image_url', 'model_id', 'model_name', 'connector_ids', 'upvotes', 'downvotes', 'chat_count', 'created_date'];
+const PUBLIC_FIELDS = ['name', 'description', 'image_url', 'model_id', 'model_name', 'language', 'connector_ids', 'upvotes', 'downvotes', 'chat_count', 'created_date'];
 
 function periodStart(period: string): string | null {
   if (period === 'today') {

@@ -19,6 +19,14 @@
       "type": "string",
       "description": "Profile image URL"
     },
+    "model_id": {
+      "type": "string",
+      "description": "Optional fixed AI model ID for this bot"
+    },
+    "model_name": {
+      "type": "string",
+      "description": "Display name for the fixed AI model"
+    },
     "visibility": {
       "type": "string",
       "enum": [
