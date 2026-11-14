@@ -3060,10 +3060,8 @@ ${valid.join("\n\n")}`
         reply += "\n\nImage generation requires the OpenRouter provider.";
       } else {
         try {
-          const selectedVisualContext = [sourceContext, imageReferenceContext].filter(Boolean).join("\n\n").slice(0, 2000);
-          const imagePrompt = selectedVisualContext
-            ? requestText.slice(0, 1750) + "\n\nUse the selected source material below as visual reference. Incorporate relevant details only:\n" + selectedVisualContext
-            : requestText;
+          const selectedVisualContext = [sourceContext, imageReferenceContext].filter(Boolean).join("\n\n").slice(0, 2e3);
+          const imagePrompt = selectedVisualContext ? requestText.slice(0, 1750) + "\n\nUse the selected source material below as visual reference. Incorporate relevant details only:\n" + selectedVisualContext : requestText;
           const generated = await generateOpenRouterImage(imagePrompt, { base44, userId: user.id, source: botId ? "bot" : "chat", inputReferences: imageReferences });
           if (generated.image) generatedImages.push(generated.image);
           if (generated.error) reply += `
