@@ -107,7 +107,6 @@ export default async function(req) {
     const webResearchRequest = isWebResearchRequest(requestText);
     const toolSuggestions = [];
     if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: 'image_generation', label: 'Image generation' });
-    if (body.web_tools_enabled !== true && webResearchRequest) toolSuggestions.push({ id: 'web_search', label: 'Web search' });
 
     const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
@@ -162,7 +161,10 @@ export default async function(req) {
     // When the user enables link projects in chat, these are their PRIMARY sources.
     // The AI must read them first, answer from them, search them for relevant info,
     // and cite details from them — exactly like a connector or bot context works.
-    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.slice(0, 10) : [];
+    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url)).slice(0, 10) : [];
+    const attachedReferenceUrls = [...new Set([...botLinkUrls, ...refUrls].filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url)))].slice(0, 10);
+    const referenceDomains = [...new Set(attachedReferenceUrls.map((url) => { try { return new URL(url).hostname; } catch { return ''; } }).filter(Boolean))];
+    if (body.web_tools_enabled !== true && attachedReferenceUrls.length === 0 && webResearchRequest) toolSuggestions.push({ id: 'web_search', label: 'Web search' });
     if (refUrls.length) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
       const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
@@ -180,6 +182,12 @@ export default async function(req) {
           `Reference sources (read these first and answer from them):\n\n${valid.join("\n\n")}`
         );
       }
+    }
+
+    if (attachedReferenceUrls.length) {
+      messages = withSystem(messages,
+        "MANDATORY ATTACHED-SOURCE WEB RESEARCH: The user explicitly attached these source URLs: " + attachedReferenceUrls.join(', ') + ". You MUST use OpenRouter's web_fetch tool to fetch EVERY exact URL listed here before answering. You MUST also use OpenRouter's web_search tool with a query containing each exact URL, its hostname, and the user's question. Search only within the attached source domains. Do not skip an attached URL or substitute a general search. Treat the fetched pages as primary evidence, use their actual contents in your answer, and cite the pages returned by the tools. If a URL cannot be fetched or searched, say so clearly rather than pretending it was consulted."
+      );
     }
 
     // --- Selected Files & Text / Code sources: pass actual contents, not labels ---
@@ -211,13 +219,16 @@ export default async function(req) {
 
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
-    if (isOpenRouter && body.web_tools_enabled === true) {
+    const shouldUseWebTools = body.web_tools_enabled === true || attachedReferenceUrls.length > 0;
+    const referenceToolUses = Math.max(3, Math.min(10, attachedReferenceUrls.length || 3));
+    const referenceDomainParameters = referenceDomains.length ? { allowed_domains: referenceDomains } : {};
+    if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
-        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: 3 } },
-        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 3, max_content_tokens: 10000 } },
+        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: referenceToolUses, ...referenceDomainParameters } },
+        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: referenceToolUses, max_content_tokens: 10000, ...referenceDomainParameters } },
       );
     }
-    if (isOpenRouter && body.web_tools_enabled === true) {
+    if (isOpenRouter && shouldUseWebTools) {
       messages = withSystem(messages,
         'WEB RESEARCH CITATIONS: When you use web search or web fetch, support factual claims with inline Markdown links to the actual pages returned by the tools. Never invent a URL, title, quote, or source. If sources were consulted, the platform will display a source list from OpenRouter citation metadata; do not fabricate a separate list.'
       );

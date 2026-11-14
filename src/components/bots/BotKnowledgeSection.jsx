@@ -38,9 +38,26 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   useEffect(() => {
     let cancelled = false;
     setLoadingSavedSources(true);
-    supabase.from("user_sources").select("id,title,content,source_type,mime_type,source_url,storage_path,tags,enabled").order("created_at", { ascending: false }).limit(1000)
-      .then(({ data, error }) => {
-        if (!cancelled) setSavedSources(error ? [] : (data || []));
+    Promise.all([
+      supabase.from("user_sources").select("id,title,content,source_type,mime_type,source_url,storage_path,tags,enabled").order("created_at", { ascending: false }).limit(1000),
+      base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 }).catch(() => ({ items: [] })),
+    ])
+      .then(([sourceResult, linkPage]) => {
+        if (cancelled) return;
+        const saved = sourceResult.error ? [] : (sourceResult.data || []);
+        const legacyLinks = (linkPage.items || []).flatMap((project) =>
+          (project.links || []).filter((link) => typeof link?.url === "string" && /^https?:\/\//i.test(link.url)).map((link) => ({
+            id: "legacy-link:" + project.id + ":" + link.url,
+            title: link.title || link.label || (() => { try { return new URL(link.url).hostname; } catch { return link.url; } })(),
+            content: "",
+            source_type: "link",
+            source_url: link.url,
+            enabled: link.enabled !== false && project.enabled !== false,
+            legacy_project_id: project.id,
+          }))
+        );
+        const uniqueLegacyLinks = legacyLinks.filter((link) => !saved.some((source) => source.source_type === "link" && source.source_url === link.source_url));
+        setSavedSources([...saved, ...uniqueLegacyLinks]);
       })
       .catch(() => { if (!cancelled) setSavedSources([]); })
       .finally(() => { if (!cancelled) setLoadingSavedSources(false); });
@@ -103,6 +120,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
     }
   };
 
+  const savedLinkSources = savedSources.filter((source) => source.source_type === "link" && source.source_url);
   const availableCodeProjects = codeProjects.filter((project) => !savedSources.some((source) => source.source_url === "code-project:" + project.id));
   const codePageCount = Math.max(1, Math.ceil(availableCodeProjects.length / 15));
   const visibleCodeProjects = availableCodeProjects.slice(codePage * 15, (codePage + 1) * 15);
@@ -248,6 +266,33 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
               {(knowledgeLinks || []).map((url) => <div key={url} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-2.5 py-2"><LinkIcon size={12} className="hudby-muted shrink-0" /><span className="hudby-text min-w-0 flex-1 truncate text-[11px]" title={url}>{url}</span><a href={url} target="_blank" rel="noreferrer" className="hudby-muted p-1"><ExternalLink size={11} /></a><button type="button" onClick={() => onLinksChange?.((knowledgeLinks || []).filter((item) => item !== url))} className="hudby-muted p-1 hover:text-[rgb(var(--hudby-danger-rgb))]" aria-label="Remove link"><Trash2 size={11} /></button></div>)}
             </div>
           ) : <p className="hudby-muted rounded-lg border hudby-border px-3 py-4 text-center text-[11px]">No documentation links added yet.</p>}
+          <div className="space-y-2 border-t pt-3 hudby-border">
+            <div className="flex items-center justify-between">
+              <span className="hudby-text-bright text-[11.5px] font-semibold">Saved Links</span>
+              <span className="hudby-muted text-[10px]">{savedLinkSources.length} available</span>
+            </div>
+            {loadingSavedSources ? (
+              <div className="flex justify-center py-3"><Loader2 size={13} className="animate-spin hudby-muted" /></div>
+            ) : savedLinkSources.length === 0 ? (
+              <p className="hudby-muted py-2 text-center text-[10.5px]">No saved links yet. Add a link above or save one in Sources.</p>
+            ) : (
+              <div className="hudby-scroll max-h-48 space-y-1 overflow-y-auto">
+                {savedLinkSources.map((source) => {
+                  const added = (knowledgeLinks || []).includes(source.source_url);
+                  return (
+                    <div key={source.id} className="hudby-border hudby-surface-2 flex items-center gap-2 rounded-lg border px-2.5 py-2">
+                      <LinkIcon size={12} className="hudby-muted shrink-0" />
+                      <span className="hudby-text min-w-0 flex-1 truncate text-[11px]" title={source.source_url}>{source.title || source.source_url}</span>
+                      <button type="button" onClick={() => addSavedSource(source)} disabled={added}
+                        className="hudby-glass-btn flex items-center gap-1 rounded-md px-2 py-1 text-[10px] disabled:opacity-40">
+                        {added ? <Check size={10} /> : <Plus size={10} />}{added ? "Added" : "Add"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <p className="hudby-muted text-[10.5px]">Links are saved to your unified Sources library and fetched when someone chats with this bot.</p>
         </div>
       )}
