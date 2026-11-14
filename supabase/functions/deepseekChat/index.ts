@@ -2901,8 +2901,9 @@ ${valid.join("\n\n")}`
       );
     }
     if (isOpenRouter && body.web_tools_enabled === true) {
-      messages = withSystem(messages,
-        'WEB RESEARCH CITATIONS: When you use web search or web fetch, support factual claims with inline Markdown links to the actual pages returned by the tools. Never invent a URL, title, quote, or source. If sources were consulted, the platform will display a source list from OpenRouter citation metadata; do not fabricate a separate list.'
+      messages = withSystem(
+        messages,
+        "WEB RESEARCH CITATIONS: When you use web search or web fetch, support factual claims with inline Markdown links to the actual pages returned by the tools. Never invent a URL, title, quote, or source. If sources were consulted, the platform will display a source list from OpenRouter citation metadata; do not fabricate a separate list."
       );
     }
     const language = body.language || effectiveBot?.language || "";
@@ -2969,7 +2970,7 @@ ${valid.join("\n\n")}`
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
     if (embeddedImageMatches.length) reply = reply.replace(/!\[[^\]]*\]\(data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+\)/g, "").trim();
     const urlCitations = (Array.isArray(choice?.message?.annotations) ? choice.message.annotations : []).map((annotation) => annotation?.url_citation || annotation).filter((citation) => /^https?:\/\//i.test(String(citation?.url || ""))).slice(0, 10);
-    const seenCitationUrls = new Set();
+    const seenCitationUrls = /* @__PURE__ */ new Set();
     const sources = urlCitations.flatMap((citation) => {
       const url = String(citation.url || "");
       if (!url || seenCitationUrls.has(url)) return [];
