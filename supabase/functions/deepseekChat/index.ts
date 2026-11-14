@@ -2882,7 +2882,13 @@ ${valid.join("\n\n")}`);
     }
     const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.filter((url) => typeof url === "string" && /^https?:\/\//i.test(url)).slice(0, 10) : [];
     const attachedReferenceUrls = [...new Set([...botLinkUrls, ...refUrls].filter((url) => typeof url === "string" && /^https?:\/\//i.test(url)))].slice(0, 10);
-    const referenceDomains = [...new Set(attachedReferenceUrls.map((url) => { try { return new URL(url).hostname; } catch { return ""; } }).filter(Boolean))];
+    const referenceDomains = [...new Set(attachedReferenceUrls.map((url) => {
+      try {
+        return new URL(url).hostname;
+      } catch {
+        return "";
+      }
+    }).filter(Boolean))];
     if (body.web_tools_enabled !== true && attachedReferenceUrls.length === 0 && webResearchRequest) toolSuggestions.push({ id: "web_search", label: "Web search" });
     if (refUrls.length) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
@@ -2901,7 +2907,8 @@ ${valid.join("\n\n")}`
       }
     }
     if (attachedReferenceUrls.length) {
-      messages = withSystem(messages,
+      messages = withSystem(
+        messages,
         "MANDATORY ATTACHED-SOURCE WEB RESEARCH: The user explicitly attached these source URLs: " + attachedReferenceUrls.join(", ") + ". You MUST use OpenRouter's web_fetch tool to fetch EVERY exact URL listed here before answering. You MUST also use OpenRouter's web_search tool with a query containing each exact URL, its hostname, and the user's question. Search only within the attached source domains. Do not skip an attached URL or substitute a general search. Treat the fetched pages as primary evidence, use their actual contents in your answer, and cite the pages returned by the tools. If a URL cannot be fetched or searched, say so clearly rather than pretending it was consulted."
       );
     }
