@@ -1018,6 +1018,7 @@ async function getOpenRouterGeneration(apiKey, generationId) {
 async function generateOpenRouterImage(prompt, opts) {
   const { base44, userId } = opts;
   const source = opts.source || "chat";
+  const inputReferences = (Array.isArray(opts.inputReferences) ? opts.inputReferences : []).filter((value) => typeof value === "string" && (/^https:\/\//i.test(value) || /^data:image\//i.test(value))).slice(0, 16);
   if (!base44 || !userId) throw new Error("Image generation requires an authenticated Hudby account.");
   const providerSettings = await getAIProviderSettings(base44);
   if (providerSettings.provider !== "openrouter") throw new Error("Image generation requires the OpenRouter provider.");
@@ -1046,7 +1047,8 @@ async function generateOpenRouterImage(prompt, opts) {
         quality: "low",
         aspect_ratio: "1:1",
         output_format: "webp",
-        n: 1
+        n: 1,
+        ...(inputReferences.length ? { input_references: inputReferences } : {})
       }),
       signal: AbortSignal.timeout(12e4)
     });
@@ -2789,13 +2791,26 @@ function latestUserText(messages = []) {
   if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === "text").map((part) => String(part.text || "")).join("\n");
   return String(lastUser?.text || "");
 }
-function isImageGenerationRequest(value = "") {
+function latestUserImageReferences(messages = []) {
+  const lastUser = [...messages].reverse().find((message) => message?.role === "user");
+  if (!Array.isArray(lastUser?.content)) return [];
+  return lastUser.content.flatMap((part) => {
+    const value = typeof part?.image_url === "string" ? part.image_url : part?.image_url?.url;
+    return typeof value === "string" && (/^https:\/\//i.test(value) || /^data:image\//i.test(value)) ? [value] : [];
+  }).slice(0, 16);
+}
+function isImageGenerationRequest(value = "", hasImageReference = false) {
   const text = String(value).slice(0, 4e3);
   const action = "(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)";
   const subject = "(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)";
-  return new RegExp(`\\b${action}\\b.{0,100}\\b${subject}\\b`, "i").test(text) || new RegExp(`\\b${subject}\\b.{0,100}\\b${action}\\b`, "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
+  const directRequest = new RegExp("\\b" + action + "\\b.{0,120}\\b" + subject + "\\b", "i").test(text) || new RegExp("\\b" + subject + "\\b.{0,120}\\b" + action + "\\b", "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
+  const referenceEdit = hasImageReference && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text) && /\b(?:it|this|that|these|those|one|image|photo|picture|version|style|background|color|colours|colors)\b/i.test(text);
+  return directRequest || referenceEdit;
 }
-var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
+function isWebResearchRequest(value = "") {
+  const text = String(value).slice(0, 4e3);
+  return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
+}var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 async function entry_default(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -2814,6 +2829,13 @@ async function entry_default(req) {
     if (!Array.isArray(messages) || messages.length === 0) {
       return Response.json({ error: "No messages provided" }, { status: 400 });
     }
+    const requestText = latestUserText(messages);
+    const imageReferences = latestUserImageReferences(messages);
+    const imageRequest = isImageGenerationRequest(requestText, imageReferences.length > 0);
+    const webResearchRequest = isWebResearchRequest(requestText);
+    const toolSuggestions = [];
+    if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: "image_generation", label: "Image generation" });
+    if (body.web_tools_enabled !== true && webResearchRequest) toolSuggestions.push({ id: "web_search", label: "Web search" });
     const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
@@ -2876,6 +2898,9 @@ ${valid.join("\n\n")}`
     const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 6e4) : "";
     if (sourceContext.trim()) {
       messages = withSystem(messages, "The user selected the following source material. Treat it as primary reference context when relevant, use its actual contents, and do not invent unsupported facts:\n\n" + sourceContext);
+    }
+    if (toolSuggestions.length) {
+      messages = withSystem(messages, "OPTIONAL TOOL AVAILABILITY: The user appears to be asking for " + toolSuggestions.map((tool) => tool.label).join(" and ") + ", but those optional tools are currently switched off. Do not claim you searched the web or generated/edited an image. Briefly explain that the relevant feature is off and invite the user to enable it using the Hudby control shown below your reply.");
     }
     let dsTools = [];
     let toolMap = {};
@@ -2954,6 +2979,7 @@ ${valid.join("\n\n")}`
           provider_name: info.provider_name,
           favicon_url: info.favicon_url,
           assistant_message: { ...choice.message, tool_calls: [pending] },
+          ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
           ...wallet ? { balance_cents: wallet.balance } : {}
         });
       }
@@ -3026,12 +3052,13 @@ ${valid.join("\n\n")}`
         console.warn("[deepseekChat] chargeUsage skipped:", e?.message);
       }
     }
-    if (body.image_generation_enabled === true && isImageGenerationRequest(latestUserText(messages))) {
+    if (body.image_generation_enabled === true && imageRequest) {
       if (!isOpenRouter) {
         reply += "\n\nImage generation requires the OpenRouter provider.";
       } else {
         try {
-          const generated = await generateOpenRouterImage(latestUserText(messages), { base44, userId: user.id, source: botId ? "bot" : "chat" });
+          const imagePrompt = [requestText, sourceContext ? "\n\nUse this selected source material as additional context for the visual: " + sourceContext.slice(0, 8e3) : ""].join("");
+          const generated = await generateOpenRouterImage(imagePrompt, { base44, userId: user.id, source: botId ? "bot" : "chat", inputReferences: imageReferences });
           if (generated.image) generatedImages.push(generated.image);
           if (generated.error) reply += `
 
@@ -3054,6 +3081,7 @@ Image generation could not be completed: ${String(error?.message || "unknown err
     return Response.json({
       reply,
       images: generatedImages,
+      ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
       usage: {
         model: toPublicModel(modelKey),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,

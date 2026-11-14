@@ -467,7 +467,7 @@ export default function Chat() {
         await new Promise((r) => setTimeout(r, 12));
       }
       const finalText = stopRef.current ? acc + " ⏹" : acc;
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
       setStreaming("");
@@ -533,7 +533,7 @@ export default function Chat() {
       }
       const finalText = stopRef.current ? acc + " ⏹" : acc;
       const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
       setActiveMessages(allMessages);
       setStreaming("");
@@ -761,7 +761,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} toolSuggestions={m.tool_suggestions} enabledTools={{ web_search: webToolsEnabled, image_generation: imageGenerationEnabled }} onEnableTool={(tool) => { if (tool === "web_search") setWebToolsEnabled(true); if (tool === "image_generation") setImageGenerationEnabled(true); }} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">

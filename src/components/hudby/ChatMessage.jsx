@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { useState, useRef, useEffect, useId } from "react";
+import { useState, useRef, useEffect, useId, Children, isValidElement } from "react";
 import { useTheme } from "./ThemeProvider";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
@@ -19,6 +19,79 @@ function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function collectParagraphLinks(children) {
+  const found = [];
+  const visit = (node) => {
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    Children.forEach(node, (child) => {
+      if (!isValidElement(child)) return;
+      if (child.type === "a" && typeof child.props.href === "string") {
+        const label = Children.toArray(child.props.children).map((part) => typeof part === "string" ? part : "").join("").trim();
+        found.push({ href: child.props.href, label });
+      }
+      visit(child.props.children);
+    });
+  };
+  visit(children);
+  return [...new Map(found.map((item) => [item.href, item])).values()];
+}
+
+function MarkdownParagraph({ children, onOpenLink, ...props }) {
+  const [expanded, setExpanded] = useState(false);
+  const links = collectParagraphLinks(children);
+  return (
+    <>
+      <p {...props}>
+        {children}
+        {links.length > 0 && (
+          <button type="button" onClick={() => setExpanded((value) => !value)} className="ml-1.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-full border px-1.5 py-0.5 align-middle text-[9px] font-medium text-violet-300 border-violet-400/25 bg-violet-500/[.08] hover:bg-violet-500/[.15]" aria-expanded={expanded} title="View sources cited in this paragraph">
+            <LinkIcon size={9} /> {links.length === 1 ? "Source" : `Sources ${links.length}`}
+          </button>
+        )}
+      </p>
+      {expanded && links.length > 0 && (
+        <div className="mb-2 ml-0.5 flex flex-wrap gap-1.5 rounded-lg border border-violet-400/20 bg-violet-500/[.045] p-2">
+          {links.map((link) => {
+            let host = link.href;
+            try { host = new URL(link.href).hostname.replace(/^www\./, ""); } catch {}
+            return (
+              <button key={link.href} type="button" onClick={() => onOpenLink?.(link.href, link.label || host)} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-violet-400/20 px-2 py-1 text-left text-[10px] text-violet-300 hover:bg-violet-500/[.1]">
+                <ExternalLink size={9} className="shrink-0" />
+                <span className="max-w-[220px] truncate">{link.label || host}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ToolSuggestionCard({ suggestions = [], enabledTools = {}, onEnableTool }) {
+  const tools = suggestions.filter((tool) => ["web_search", "image_generation"].includes(tool?.id));
+  if (!tools.length) return null;
+  return (
+    <section className="mt-3 rounded-xl border border-violet-400/20 bg-violet-500/[.045] px-3 py-2.5">
+      <div className="mb-2 text-[10px] font-semibold text-violet-300">Optional tools</div>
+      <div className="flex flex-wrap items-center gap-2">
+        {tools.map((tool) => {
+          const enabled = Boolean(enabledTools[tool.id]);
+          const label = tool.id === "web_search" ? "Web search" : "Image generation";
+          return (
+            <button key={tool.id} type="button" disabled={enabled} onClick={() => onEnableTool?.(tool.id)} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/25 px-2.5 py-1.5 text-[10px] font-semibold text-violet-300 transition-colors hover:bg-violet-500/[.12] disabled:cursor-default disabled:opacity-70">
+              {enabled ? <Check size={11} /> : <ExternalLink size={10} />}
+              {enabled ? `${label} enabled` : `Turn on ${label}`}
+            </button>
+          );
+        })}
+      </div>
+      <p className="hudby-muted mt-2 text-[9.5px] leading-relaxed">
+        {tools.every((tool) => enabledTools[tool.id]) ? "Enabled in the composer. Send your request again to use it." : "Turn on the tool in your composer, then send your request again."}
+      </p>
+    </section>
+  );
 }
 
 function CodePanel({ children }) {
@@ -58,7 +131,7 @@ function CodePanel({ children }) {
   );
 }
 
-export default function ChatMessage({ role, text, attachments = [], sources = [], botImage, botName, modelImage, userImage, onQuote, onAction }) {
+export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool, botImage, botName, modelImage, userImage, onQuote, onAction }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
@@ -191,12 +264,14 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer"
+                  className="font-medium text-violet-400 underline decoration-violet-400/40 underline-offset-4 transition-colors hover:text-violet-300 hover:decoration-violet-300"
                   onClick={(event) => {
                     event.preventDefault();
                     requestExternalLink(href, typeof children === "string" ? children : "");
                   }}
                 >{children}</a>
               ),
+              p: ({ children, ...props }) => <MarkdownParagraph {...props} onOpenLink={requestExternalLink}>{children}</MarkdownParagraph>,
               pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
@@ -245,6 +320,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
             ))}
           </div>
         )}
+        {!isUser && <ToolSuggestionCard suggestions={toolSuggestions} enabledTools={enabledTools} onEnableTool={onEnableTool} />}
         {!isUser && (
           <AlertDialog open={Boolean(pendingExternalLink)} onOpenChange={(open) => { if (!open) setPendingExternalLink(null); }}>
             <AlertDialogContent className="hudby-surface hudby-border max-w-md" style={{ background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgb(var(--hudby-border-rgb))" }}>
