@@ -1048,7 +1048,7 @@ async function generateOpenRouterImage(prompt, opts) {
         aspect_ratio: "1:1",
         output_format: "webp",
         n: 1,
-        ...(inputReferences.length ? { input_references: inputReferences } : {})
+        ...inputReferences.length ? { input_references: inputReferences } : {}
       }),
       signal: AbortSignal.timeout(12e4)
     });
@@ -2810,7 +2810,8 @@ function isImageGenerationRequest(value = "", hasImageReference = false) {
 function isWebResearchRequest(value = "") {
   const text = String(value).slice(0, 4e3);
   return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
-}var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
+}
+var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 async function entry_default(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -2979,7 +2980,7 @@ ${valid.join("\n\n")}`
           provider_name: info.provider_name,
           favicon_url: info.favicon_url,
           assistant_message: { ...choice.message, tool_calls: [pending] },
-          ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
+          ...toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {},
           ...wallet ? { balance_cents: wallet.balance } : {}
         });
       }
@@ -3081,7 +3082,7 @@ Image generation could not be completed: ${String(error?.message || "unknown err
     return Response.json({
       reply,
       images: generatedImages,
-      ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
+      ...toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {},
       usage: {
         model: toPublicModel(modelKey),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,
