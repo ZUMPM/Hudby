@@ -6,7 +6,6 @@ import BotAvatar from "@/components/bots/BotAvatar";
 import BotPromptBuilder from "@/components/bots/BotPromptBuilder";
 import BotKnowledgeSection from "@/components/bots/BotKnowledgeSection";
 import BotPreview from "@/components/bots/BotPreview";
-import BotModelPicker from "@/components/bots/BotModelPicker";
 import { dicebearAvatarUrl, randomAvatarSeed } from "@/lib/dicebearAvatars";
 
 const inputCls = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]";
@@ -148,8 +147,8 @@ export default function BotBuilder() {
             <BotPromptBuilder config={config} update={update} />
 
             {/* Knowledge */}
-            <div className="hudby-border hudby-surface rounded-xl border p-4">
-              <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Knowledge & Documentation</h3>
+            <div className="hudby-border hudby-surface rounded-xl border p-3">
+              <div className="mb-2.5 flex items-center justify-between"><h3 className="hudby-text-bright text-[13px] font-semibold">Knowledge & Documentation</h3><span className="hudby-muted text-[10px]">Sources · Language · Model</span></div>
               <BotKnowledgeSection
                 docs={config.knowledge_docs || []}
                 onUpdate={(docs) => update({ knowledge_docs: docs })}

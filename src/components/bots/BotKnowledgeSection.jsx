@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FileText, Trash2, Loader2, Check, Plus, Upload, Code2, Link as LinkIcon, ChevronLeft, ChevronRight, Search, ExternalLink } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
-import BotModelPicker from "@/components/bots/BotModelPicker";
+import { ChatModelPicker } from "@/components/hudby/ChatComposer";
 import { supabase } from "@/lib/supabaseClient";
 
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `source-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -211,10 +211,8 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
   ];
 
   return (
-    <div className="space-y-3">
-      <p className="hudby-muted text-[11.5px] leading-relaxed">
-        Choose the sources your bot can use, and set its response language.
-      </p>
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2"><p className="hudby-muted text-[10.5px]">Knowledge sources and response preferences</p><span className="hudby-muted text-[10px]">{docs.length + (knowledgeLinks || []).length} selected</span></div>
 
       {docs.length > 0 && (
         <div className="space-y-2">
@@ -243,10 +241,10 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-1 rounded-lg border p-1 hudby-border hudby-surface-2">
+      <div className="grid grid-cols-3 gap-1 rounded-lg border p-0.5 hudby-border hudby-surface-2">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" onClick={() => setTab(id)}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11.5px] font-medium transition-colors ${tab === id ? "hudby-text-bright" : "hudby-muted"}`}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[10.5px] font-medium transition-colors ${tab === id ? "hudby-text-bright" : "hudby-muted"}`}
             style={tab === id ? { background: "rgba(var(--hudby-accent-rgb),0.12)" } : {}}>
             <Icon size={13} />{label}
           </button>
@@ -254,8 +252,8 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
       </div>
 
       {tab === "links" && (
-        <div className="space-y-3">
-          <div className="space-y-2">
+        <div className="space-y-2">
+          <div className="space-y-1.5">
             <input value={linkTitle} onChange={(event) => setLinkTitle(event.target.value)} placeholder="Name (optional)" className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[12px] outline-none" />
             <div className="flex gap-2">
               <input value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} onKeyDown={(event) => event.key === "Enter" && addLinkSource()} placeholder="https://example.com/docs" className="hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border px-3 py-2 text-[12px] outline-none" />
@@ -299,7 +297,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
       )}
 
       {tab === "files" && (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="flex gap-2">
             <input value={textTitle} onChange={(e) => setTextTitle(e.target.value)} placeholder="Source title (optional)"
               className="hudby-border hudby-surface-2 hudby-text min-w-0 flex-1 rounded-lg border px-3 py-2 text-[12px] outline-none" />
@@ -396,9 +394,9 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 border-t pt-3 hudby-border">
+      <div className="grid grid-cols-2 gap-2 border-t pt-2.5 hudby-border">
         <div className="min-w-0"><LanguagePicker value={language || ""} onChange={onLanguageChange} compact /></div>
-        <BotModelPicker value={modelId} options={modelOptions} onChange={onModelChange} />
+        <ChatModelPicker value={modelId} options={modelOptions} onChange={onModelChange} />
       </div>
     </div>
   );
