@@ -402,6 +402,7 @@ export default function Chat() {
   };
 
   const newChat = () => {
+    setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
     setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput(""); setQuoteText("");
