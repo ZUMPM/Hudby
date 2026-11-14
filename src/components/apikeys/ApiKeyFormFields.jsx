@@ -17,7 +17,7 @@ export default function ApiKeyFormFields({ name, setName, model, setModel, model
       </ApiKeyFormSection>
       <ApiKeyFormSection label="Model *">
         <ChatModelPicker value={model} options={modelOptions} onChange={(id) => setModel(id)} showLabel={false}
-          required locked={modelLocked} disabled={!modelOptions.length && !modelLocked} placeholder={modelsLoading ? "Loading available models…" : "Select a model"} />
+          required locked={modelLocked} disabled={!modelOptions.length && !modelLocked} portalDropdown placeholder={modelsLoading ? "Loading available models…" : "Select a model"} />
         {modelLocked ? <p className="hudby-muted mt-1.5 text-[11px]">This model is fixed by the selected bot.</p>
           : modelLoadError ? <p className="mt-1.5 text-[11px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{modelLoadError}</p>
           : <p className="hudby-muted mt-1.5 text-[11px]">Choose the model this API key will use.</p>}
