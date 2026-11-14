@@ -156,7 +156,10 @@ async function getOpenRouterGeneration(apiKey, generationId) {
 export async function generateOpenRouterImage(prompt: string, opts: { base44: any; userId: string; source?: string; inputReferences?: string[] }) {
   const { base44, userId } = opts;
   const source = opts.source || "chat";
-  const inputReferences = (Array.isArray(opts.inputReferences) ? opts.inputReferences : []).filter((value) => typeof value === "string" && (/^https:\/\//i.test(value) || /^data:image\//i.test(value))).slice(0, 16);
+  const inputReferences = (Array.isArray(opts.inputReferences) ? opts.inputReferences : [])
+    .filter((value) => typeof value === "string" && (/^https:\/\//i.test(value) || /^data:image\//i.test(value)))
+    .slice(0, 16)
+    .map((url) => ({ type: "image_url", image_url: { url } }));
   if (!base44 || !userId) throw new Error("Image generation requires an authenticated Hudby account.");
   const providerSettings = await getAIProviderSettings(base44);
   if (providerSettings.provider !== "openrouter") throw new Error("Image generation requires the OpenRouter provider.");

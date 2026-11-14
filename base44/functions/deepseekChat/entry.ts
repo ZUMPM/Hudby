@@ -102,6 +102,7 @@ export default async function(req) {
 
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
+    let imageReferenceContext = '';
     const imageRequest = isImageGenerationRequest(requestText, imageReferences.length > 0);
     const webResearchRequest = isWebResearchRequest(requestText);
     const toolSuggestions = [];
@@ -166,6 +167,7 @@ export default async function(req) {
       const docs = await Promise.all(refUrls.map(fetchUrlText));
       const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
       if (valid.length) {
+        imageReferenceContext = valid.join("\n\n");
         messages = withSystem(messages,
           `The user has enabled the following reference sources for this conversation. ` +
           `You MUST read and prioritize these sources above all else. ` +
@@ -374,7 +376,10 @@ export default async function(req) {
         reply += "\n\nImage generation requires the OpenRouter provider.";
       } else {
         try {
-          const imagePrompt = [requestText, sourceContext ? "\n\nUse this selected source material as additional context for the visual: " + sourceContext.slice(0, 8000) : ""].join("");
+          const selectedVisualContext = [sourceContext, imageReferenceContext].filter(Boolean).join("\n\n").slice(0, 2000);
+          const imagePrompt = selectedVisualContext
+            ? requestText.slice(0, 1750) + "\n\nUse the selected source material below as visual reference. Incorporate relevant details only:\n" + selectedVisualContext
+            : requestText;
           const generated = await generateOpenRouterImage(imagePrompt, { base44, userId: user.id, source: botId ? 'bot' : 'chat', inputReferences: imageReferences });
           if (generated.image) generatedImages.push(generated.image);
           if (generated.error) reply += `\n\n${generated.error}`;
