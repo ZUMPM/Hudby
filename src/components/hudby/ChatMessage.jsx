@@ -4,7 +4,11 @@ import { useState, useRef, useEffect, useId } from "react";
 import { useTheme } from "./ThemeProvider";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
-import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon } from "lucide-react";
+import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon, Download, ExternalLink } from "lucide-react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
@@ -58,7 +62,40 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
+  const [pendingExternalLink, setPendingExternalLink] = useState(null);
   const markdownRef = useRef(null);
+
+  const requestExternalLink = (url, label = "") => {
+    try {
+      const parsed = new URL(String(url || ""), window.location.href);
+      if (!["http:", "https:"].includes(parsed.protocol)) return;
+      setPendingExternalLink({
+        url: parsed.href,
+        host: parsed.hostname.replace(/^www\\./, ""),
+        label: String(label || parsed.hostname).slice(0, 120),
+      });
+    } catch { /* Ignore malformed or unsafe links. */ }
+  };
+
+  const downloadGeneratedImage = async (attachment) => {
+    if (!attachment?.preview_url) return;
+    try {
+      const response = await fetch(attachment.preview_url);
+      if (!response.ok) throw new Error("Image download failed.");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const extension = blob.type.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
+      anchor.href = objectUrl;
+      anchor.download = `hudby-generated-image.${extension}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    } catch {
+      window.open(attachment.preview_url, "_blank", "noopener,noreferrer");
+    }
+  };
   const quoteOwnerId = useId();
   useEffect(() => {
     const clearInactiveSelection = () => {
@@ -147,7 +184,20 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
           <>
           <div ref={markdownRef} className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
             onMouseUp={captureSelection}>
-            <ReactMarkdown components={{ pre: ({ children }) => {
+            <ReactMarkdown components={{
+              a: ({ href, children, ...props }) => (
+                <a
+                  {...props}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    requestExternalLink(href, typeof children === "string" ? children : "");
+                  }}
+                >{children}</a>
+              ),
+              pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
               const language = className.match(/language-([\w-]+)/)?.[1] || "";
@@ -155,7 +205,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
               if (language.startsWith("hudby-")) {
                 try {
                   const payload = JSON.parse(raw);
-                  return <StructuredResponseBlock type={language.slice(6)} payload={payload} onAction={onAction} />;
+                  return <StructuredResponseBlock type={language.slice(6)} payload={payload} onAction={onAction} onOpenLink={requestExternalLink} />;
                 } catch {
                   // Invalid or incomplete structured output stays visible as an ordinary code block.
                 }
@@ -166,14 +216,63 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
           {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
-        {attachments.length > 0 && <div className={`mt-2 flex flex-wrap gap-2 ${isUser ? "justify-end" : ""}`}>
-          {attachments.map((attachment) => (
-            <a key={attachment.path || attachment.id || attachment.name} href={attachment.preview_url || undefined} target={attachment.preview_url ? "_blank" : undefined} rel="noreferrer" className="hudby-message-attachment">
-              {attachment.type?.startsWith("image/") && attachment.preview_url ? <img src={attachment.preview_url} alt={attachment.name} /> : <span className="hudby-message-attachment-icon"><Code2 size={14} /></span>}
-              <span className="min-w-0"><span className="block truncate">{attachment.name}</span><span className="hudby-muted block text-[9px]">{formatBytes(attachment.size)}</span></span>
-            </a>
-          ))}
-        </div>}
+        {attachments.some((attachment) => attachment.generated) && (
+          <div className="mt-3 space-y-3">
+            {attachments.filter((attachment) => attachment.generated).map((attachment) => (
+              <figure key={attachment.path || attachment.id || attachment.name} className="overflow-hidden rounded-xl border hudby-border hudby-surface-2">
+                {attachment.preview_url ? (
+                  <a href={attachment.preview_url} target="_blank" rel="noopener noreferrer" className="block">
+                    <img src={attachment.preview_url} alt={attachment.name || "AI-generated image"} className="block h-auto max-h-[520px] w-full object-contain" />
+                  </a>
+                ) : <div className="hudby-muted px-4 py-8 text-center text-xs">Image preview is unavailable.</div>}
+                <figcaption className="flex items-center justify-between gap-3 border-t px-3 py-2 hudby-border">
+                  <span className="min-w-0"><span className="hudby-text block truncate text-[11px] font-medium">{attachment.name || "Generated image"}</span><span className="hudby-muted block text-[9px]">{formatBytes(attachment.size)}</span></span>
+                  <button type="button" onClick={() => downloadGeneratedImage(attachment)} disabled={!attachment.preview_url} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium hudby-border hudby-text hover:hudby-border disabled:opacity-50">
+                    <Download size={12} /> Download
+                  </button>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+        {attachments.some((attachment) => !attachment.generated) && (
+          <div className={`mt-2 flex flex-wrap gap-2 ${isUser ? "justify-end" : ""}`}>
+            {attachments.filter((attachment) => !attachment.generated).map((attachment) => (
+              <a key={attachment.path || attachment.id || attachment.name} href={attachment.preview_url || undefined} target={attachment.preview_url ? "_blank" : undefined} rel="noreferrer" className="hudby-message-attachment">
+                {attachment.type?.startsWith("image/") && attachment.preview_url ? <img src={attachment.preview_url} alt={attachment.name} /> : <span className="hudby-message-attachment-icon"><Code2 size={14} /></span>}
+                <span className="min-w-0"><span className="block truncate">{attachment.name}</span><span className="hudby-muted block text-[9px]">{formatBytes(attachment.size)}</span></span>
+              </a>
+            ))}
+          </div>
+        )}
+        {!isUser && (
+          <AlertDialog open={Boolean(pendingExternalLink)} onOpenChange={(open) => { if (!open) setPendingExternalLink(null); }}>
+            <AlertDialogContent className="hudby-surface hudby-border max-w-md" style={{ background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgb(var(--hudby-border-rgb))" }}>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="hudby-text-bright text-base">Open external website?</AlertDialogTitle>
+                <AlertDialogDescription className="hudby-muted text-xs leading-relaxed">
+                  You are about to leave Hudby and open an external website in a new tab. Check the destination before continuing.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {pendingExternalLink && (
+                <div className="rounded-lg border px-3 py-2 hudby-border hudby-surface-2">
+                  <div className="hudby-text text-xs font-semibold">{pendingExternalLink.host}</div>
+                  <div className="hudby-muted mt-1 break-all text-[10px]">{pendingExternalLink.url}</div>
+                </div>
+              )}
+              <AlertDialogFooter>
+                <AlertDialogCancel className="hudby-muted border hudby-border">Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  className="hudby-glass-btn inline-flex items-center gap-2"
+                  onClick={() => {
+                    if (pendingExternalLink?.url) window.open(pendingExternalLink.url, "_blank", "noopener,noreferrer");
+                    setPendingExternalLink(null);
+                  }}
+                >Open in new tab <ExternalLink size={12} /></AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
     </motion.div>
   );

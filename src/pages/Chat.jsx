@@ -293,11 +293,11 @@ export default function Chat() {
         const path = `${userId}/${crypto.randomUUID()}-generated.${extension}`;
         const { error } = await supabase.storage.from('chat-attachments').upload(path, blob, { contentType: blob.type, upsert: false });
         if (error) {
-          saved.push({ id: `generated-preview-${saved.length + 1}`, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, preview_url: url });
+          saved.push({ id: `generated-preview-${saved.length + 1}`, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, preview_url: url, generated: true });
           continue;
         }
         const { data: signed } = await supabase.storage.from('chat-attachments').createSignedUrl(path, 3600);
-        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || url });
+        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || url, generated: true });
       } catch (error) { console.warn('[chat] generated image persistence failed:', error?.message || error); }
     }
     return saved;

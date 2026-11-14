@@ -162,7 +162,7 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
   const apiKey = secrets.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("OpenRouter API key is not configured.");
   const wallet = await getWallet(base44, userId);
-  const reservedCents = Math.max(1, Number(wallet?.balance || 0));
+  const reservedCents = Math.max(1, safeAvailableBalanceCents(wallet?.balance));
   if (!wallet || reservedCents <= 0) throw new Error("You need Hudby credits to generate an image.");
   const settlementRequestId = crypto.randomUUID();
   const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);

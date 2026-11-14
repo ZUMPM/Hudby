@@ -182,7 +182,7 @@ function ConfirmationBlock({ payload, onAction }) {
   );
 }
 
-function SourcesBlock({ payload }) {
+function SourcesBlock({ payload, onOpenLink }) {
   const sources = array(payload.sources).map((source) => ({ ...source, href: safeUrl(source.url) })).filter((source) => source.href);
   if (!sources.length) return null;
   return (
@@ -192,7 +192,7 @@ function SourcesBlock({ payload }) {
         {sources.map((source,index) => {
           let host = "";
           try { host = new URL(source.href).hostname.replace(/^www\./, ""); } catch {}
-          return <a key={source.href + index} href={source.href} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-white/[.025]">
+          return <a key={source.href + index} href={source.href} target="_blank" rel="noopener noreferrer" onClick={(event) => { if (onOpenLink) { event.preventDefault(); onOpenLink(source.href, source.title || host); } }} className="flex items-start gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-white/[.025]">
             <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md hudby-surface-3"><ExternalLink size={11} className="hudby-muted" /></span>
             <span className="min-w-0 flex-1"><span className="hudby-text block truncate text-[11px] font-medium">{text(source.title, host)}</span><span className="hudby-muted block text-[9.5px]">{host}</span>{text(source.description) && <span className="hudby-muted mt-1 block text-[10px] leading-relaxed">{source.description}</span>}</span>
             <ArrowRight size={12} className="hudby-muted mt-1 shrink-0" />
@@ -203,13 +203,13 @@ function SourcesBlock({ payload }) {
   );
 }
 
-export default function StructuredResponseBlock({ type, payload = {}, onAction }) {
+export default function StructuredResponseBlock({ type, payload = {}, onAction, onOpenLink }) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   if (type === "plan") return <PlanBlock payload={payload} />;
   if (type === "task") return <TaskBlock payload={payload} />;
   if (type === "queue") return <QueueBlock payload={payload} />;
   if (type === "questionnaire") return <QuestionnaireBlock payload={payload} onAction={onAction} />;
   if (type === "confirmation") return <ConfirmationBlock payload={payload} onAction={onAction} />;
-  if (type === "sources") return <SourcesBlock payload={payload} />;
+  if (type === "sources") return <SourcesBlock payload={payload} onOpenLink={onOpenLink} />;
   return null;
 }

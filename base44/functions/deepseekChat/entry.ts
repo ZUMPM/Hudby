@@ -186,6 +186,11 @@ export default async function(req) {
         { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 3, max_content_tokens: 10000 } },
       );
     }
+    if (isOpenRouter && body.web_tools_enabled === true) {
+      messages = withSystem(messages,
+        'WEB RESEARCH CITATIONS: When you use web search or web fetch, support factual claims with inline Markdown links to the actual pages returned by the tools. Never invent a URL, title, quote, or source. If sources were consulted, the platform will display a source list from OpenRouter citation metadata; do not fabricate a separate list.'
+      );
+    }
 
 
     // --- Language preference: hard-override the reply language ---
@@ -272,13 +277,19 @@ export default async function(req) {
       .map((annotation) => annotation?.url_citation || annotation)
       .filter((citation) => /^https?:\/\//i.test(String(citation?.url || "")))
       .slice(0, 10);
-    if (urlCitations.length) {
-      const sourceLines = urlCitations.map((citation) => {
-        const url = String(citation.url);
-        const title = String(citation.title || url);
-        return `- [${title}](${url})`;
-      });
-      reply += `\n\n**Sources**\n${sourceLines.join("\n")}`;
+    const seenCitationUrls = new Set<string>();
+    const sources = urlCitations.flatMap((citation) => {
+      const url = String(citation.url || "");
+      if (!url || seenCitationUrls.has(url)) return [];
+      seenCitationUrls.add(url);
+      return [{
+        title: String(citation.title || url).slice(0, 240),
+        url,
+        description: String(citation.content || citation.description || "").replace(/\s+/g, " ").slice(0, 500),
+      }];
+    });
+    if (sources.length) {
+      reply += "\n\n```hudby-sources\n" + JSON.stringify({ sources }) + "\n```";
     }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: 'disabled' });
