@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n";
 export default function ChatSidebar({
   conversations, activeId, onSelect, onNew, onDelete, onRename,
   onTogglePin, onAddToProject, onRemoveFromProject, loading, search, onSearch,
+  hasMore = false, loadingMore = false, onLoadMore,
 }) {
   const t = useT();
   const searchRef = useRef(null);
@@ -105,6 +106,14 @@ export default function ChatSidebar({
               <MessageCircle size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
             </div>
             <p className="hudby-muted text-[12px] leading-relaxed">{t("sidebar.noChats").split("\n").map((line, i) => <span key={i}>{i > 0 && <br />}{line}</span>)}</p>
+          </div>
+        )}
+        {hasAny && hasMore && (
+          <div className="px-2 pt-2">
+            <button type="button" onClick={onLoadMore} disabled={loadingMore}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border hudby-surface-2 hudby-muted transition-colors hover:hudby-text disabled:cursor-wait disabled:opacity-60">
+              {loadingMore ? <><span className="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent" /> Loading chats…</> : "Load more chats"}
+            </button>
           </div>
         )}
       </div>
