@@ -5,7 +5,7 @@ import { LANGUAGES } from "@/lib/languageStore";
 
 // Compact language dropdown for API key creation. Matches the BotPicker style.
 // `value` is the language display name (e.g. "Spanish") or "" for Auto.
-export default function LanguagePicker({ value, onChange, compact = false }) {
+export default function LanguagePicker({ value, onChange, compact = false, botCompact = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const selected = LANGUAGES.find((l) => l.label === value) || LANGUAGES[0];
@@ -17,11 +17,12 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
   }, []);
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative min-w-0" ref={ref}>
+      {botCompact && <label className="hudby-muted mb-1 block text-[10.5px] font-medium">Language</label>}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`api-soft-inset hudby-text flex w-full items-center rounded-xl border text-left ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}
+        className={`hudby-text flex w-full min-w-0 items-center border text-left transition-colors ${botCompact ? "hudby-surface-2 hudby-border rounded-lg justify-start gap-2 px-2.5 py-2 text-[12px] font-medium" : `api-soft-inset rounded-xl ${compact ? "justify-center gap-1.5 px-3 py-2 text-[12.5px] font-medium" : "gap-2.5 px-3 py-2.5 text-[13px]"}`}`}
       >
         <span className="text-[15px] leading-none shrink-0">{selected.flag}</span>
         <span className={`truncate ${compact ? "flex-1 text-center" : "flex-1"} font-medium`}>{selected.label}</span>
@@ -33,7 +34,7 @@ export default function LanguagePicker({ value, onChange, compact = false }) {
           <motion.div
             initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}
-            className="hudby-surface api-popover absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border shadow-xl"
+            className={`hudby-surface api-popover absolute z-50 mt-1.5 ${botCompact ? "right-0 w-max min-w-full max-w-[calc(100vw-32px)]" : "w-full"} overflow-hidden rounded-xl border shadow-xl`}
           >
             <div className="hudby-scroll max-h-[240px] overflow-y-auto">
               {LANGUAGES.map((l) => {

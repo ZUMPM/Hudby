@@ -1,5 +1,13 @@
 import { MessageSquare, Globe, Lock, Edit3, Trash2 } from "lucide-react";
 import BotAvatar from "./BotAvatar";
+import { providerLogo } from "@/components/hudby/ChatComposer";
+
+const HUDBY_MODEL_LOGO = "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png";
+const getBotModelLogo = (modelId = "") => {
+  const id = String(modelId).toLowerCase();
+  const provider = id.startsWith("hudby-") || id.startsWith("openrouter/") ? "hudby" : id.split("/")[0];
+  return provider === "hudby" ? HUDBY_MODEL_LOGO : providerLogo(provider || "hudby");
+};
 import BotVoteControls from "./BotVoteControls";
 
 export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDelete, isOwner, voting }) {
@@ -16,7 +24,7 @@ export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDele
               <h3 className="hudby-text-bright truncate text-[15px] font-semibold">{bot.name}</h3>
               {showOwner && <span className="flex shrink-0 items-center gap-0.5 text-[10px] font-medium" style={{ color: bot.visibility === "public" ? "rgb(var(--hudby-success-rgb))" : "rgb(var(--hudby-muted-rgb))" }}>{bot.visibility === "public" ? <><Globe size={10} /> Public</> : <><Lock size={10} /> Private</>}</span>}
             </div>
-            {bot.model_id && <span className="hudby-border hudby-surface-2 hudby-muted max-w-[44%] shrink-0 truncate rounded-md border px-2 py-1 text-[9.5px] font-medium" title={bot.model_name || bot.model_id}>{bot.model_name || bot.model_id.split("/").pop()}</span>}
+            {bot.model_id && <img src={getBotModelLogo(bot.model_id)} alt="" title={bot.model_name || bot.model_id} className="h-6 w-6 shrink-0 rounded-md object-contain" loading="lazy" />}
           </div>
           {bot.description && <p className="hudby-muted mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed">{bot.description}</p>}
         </div>

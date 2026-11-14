@@ -395,7 +395,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, knowledgeLink
       )}
 
       <div className="grid grid-cols-2 gap-2 border-t pt-2.5 hudby-border">
-        <div className="min-w-0"><LanguagePicker value={language || ""} onChange={onLanguageChange} compact /></div>
+        <div className="min-w-0"><LanguagePicker value={language || ""} onChange={onLanguageChange} compact botCompact /></div>
         <ChatModelPicker value={modelId} options={modelOptions} onChange={onModelChange} />
       </div>
     </div>
