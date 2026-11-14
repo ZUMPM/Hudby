@@ -1134,6 +1134,17 @@ function withSystem(messages, extra) {
 ${extra}` }, ...messages.slice(1)];
   return [{ role: "system", content: extra }, ...messages];
 }
+
+async function getApiKeyBot(base44, botId, userId) {
+  if (!botId) return null;
+  const page = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
+  const bot = page.items?.[0];
+  if (!bot) return null;
+  const canUseBot = bot.user_id === userId ||
+    (bot.visibility === "public" && bot.approval_status === "approved");
+  return canUseBot ? bot : null;
+}
+
 async function checkKeyLimits(base44, keyRecord) {
   const dailyLimit = keyRecord.daily_credit_limit || 0;
   const totalLimit = keyRecord.total_credit_limit || 0;
@@ -1242,11 +1253,12 @@ async function handleChatCompletion(req) {
     if (!Array.isArray(messages) || messages.length === 0) {
       return Response.json({ error: "messages array is required" }, { status: 400 });
     }
-    const modelKey = toInternalModel(keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
+    const botId = keyRecord.bot_id || null;
+    const botRecord = await getApiKeyBot(base44, botId, userId);
+    const modelKey = toInternalModel(botRecord?.model_id || keyRecord.model || body.model || DEFAULT_PUBLIC_MODEL);
     const apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
     const publicModel = toPublicModel(modelKey);
-    const botId = keyRecord.bot_id || null;
     try {
       await checkRpm(base44, userId);
     } catch (e) {
@@ -1269,22 +1281,17 @@ async function handleChatCompletion(req) {
         return Response.json({ error: "insufficient_credits", message: "This API key has no credits remaining." }, { status: 402 });
       }
     }
-    if (botId) {
-      const botPage = await base44.asServiceRole.entities.Bot.filter({ id: botId }, { limit: 1 });
-      const botRecord = botPage.items?.[0];
-      const canUseBot = botRecord && (botRecord.user_id === userId || botRecord.visibility === "public" && botRecord.approval_status === "approved");
-      if (canUseBot) {
-        const compiledPrompt = compileBotPrompt(botRecord);
-        const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
-        const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
-        if (messages.length > 0 && messages[0].role === "system") {
-          messages[0] = { role: "system", content: systemContent };
-        } else {
-          messages = [{ role: "system", content: systemContent }, ...messages];
-        }
+    if (botRecord) {
+      const compiledPrompt = compileBotPrompt(botRecord);
+      const knowledge = formatKnowledge(botRecord.knowledge_docs || []);
+      const systemContent = knowledge ? compiledPrompt + knowledge : compiledPrompt;
+      if (messages.length > 0 && messages[0].role === "system") {
+        messages[0] = { role: "system", content: systemContent };
+      } else {
+        messages = [{ role: "system", content: systemContent }, ...messages];
       }
     }
-    const language = keyRecord.language || "";
+    const language = botRecord?.language && botRecord.language !== "Auto" ? botRecord.language : (keyRecord.language || "");
     if (language && language !== "Auto") {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }

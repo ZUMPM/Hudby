@@ -103,6 +103,7 @@ var PUBLIC_BOT_FIELDS = [
   "image_url",
   "model_id",
   "model_name",
+  "language",
   "visibility",
   "connector_ids",
   "upvotes",
@@ -188,7 +189,7 @@ async function checkRpm(base44, userId) {
 }
 
 // functions/botDirectory/entry.ts
-var PUBLIC_FIELDS = ["name", "description", "image_url", "model_id", "model_name", "connector_ids", "upvotes", "downvotes", "chat_count", "created_date"];
+var PUBLIC_FIELDS = ["name", "description", "image_url", "model_id", "model_name", "language", "connector_ids", "upvotes", "downvotes", "chat_count", "created_date"];
 function periodStart(period) {
   if (period === "today") {
     const d = /* @__PURE__ */ new Date();

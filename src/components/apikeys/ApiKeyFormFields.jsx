@@ -37,7 +37,7 @@ export default function ApiKeyFormFields({ name, setName, model, setModel, model
       </ApiKeyFormSection>
       <ApiKeyFormSection label="Language" optional={!languageLocked}>
         <LanguagePicker value={language} onChange={setLanguage} locked={languageLocked} />
-        <p className="hudby-muted mt-1.5 text-[11px]] leading-relaxed">{languageLocked ? "The selected bot fixes the response language." : t("apiKeys.languageHint")}</p>
+        <p className="hudby-muted mt-1.5 text-[11px] leading-relaxed">{languageLocked ? "The selected bot fixes the response language." : t("apiKeys.languageHint")}</p>
       </ApiKeyFormSection>
     </div>
   );
