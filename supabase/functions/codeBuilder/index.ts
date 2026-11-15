@@ -9404,6 +9404,46 @@ function cleanPath(p) {
   if (!s || s.includes("..") || s.startsWith(".git/")) return "";
   return s;
 }
+function parseCodeJsonContent(value) {
+  const raw = String(value ?? "").replace(/^\uFEFF/, "").trim();
+  const candidates = [raw.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "").trim()];
+  const text = candidates[0];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let start = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (ch === "}" && depth > 0) {
+      depth--;
+      if (depth === 0 && start >= 0) candidates.push(text.slice(start, i + 1));
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      let parsed = JSON.parse(candidate);
+      if (typeof parsed === "string") parsed = JSON.parse(parsed);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && Array.isArray(parsed.files)) {
+        return parsed;
+      }
+    } catch {
+    }
+  }
+  throw new Error("The AI returned an unreadable response. Please try again.");
+}
 async function tokenFor(base44, conn) {
   const page = await base44.asServiceRole.entities.ConnectorCredentials.filter({ connection_id: conn.id }, { limit: 1 });
   let cred = page.items?.[0];
@@ -10286,14 +10326,14 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
-          res = parseJsonContent(r.content);
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
+          res = parseCodeJsonContent(r.content);
           usage = r.usage;
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { model: modelKey, costTier, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
-          res = parseJsonContent(String(r.result || ""));
+${botSuffix}` : ""), { model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
+          res = parseCodeJsonContent(r.result);
           usage = r.usage;
         }
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, `Code chat \u2014 ${String(body.prompt).slice(0, 60)}`);
