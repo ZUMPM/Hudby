@@ -1110,7 +1110,7 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, maxTokens: 12000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
           res = parseCodeJsonContent(r.content);
           usage = r.usage;
         } else {
