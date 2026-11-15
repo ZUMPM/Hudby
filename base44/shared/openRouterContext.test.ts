@@ -117,3 +117,16 @@ Deno.test("OpenRouter rejects oversized prompts when context metadata is unavail
   );
   assertEquals(result.ok, false, "Oversized unknown-model prompt should fail");
 });
+
+
+import { getParetoCodingScore, normalizeParetoCodingTier, PARETO_CODE_MODEL } from "./modelMapping.ts";
+Deno.test("Pareto Code tiers map to OpenRouter coding-score thresholds", () => {
+  assertEquals(PARETO_CODE_MODEL, "openrouter/pareto-code", "Code router model must be fixed");
+  assertEquals(normalizeParetoCodingTier("low"), "low", "Low tier should be preserved");
+  assertEquals(normalizeParetoCodingTier("medium"), "medium", "Medium tier should be preserved");
+  assertEquals(normalizeParetoCodingTier("high"), "high", "High tier should be preserved");
+  assertEquals(normalizeParetoCodingTier("unexpected"), "low", "Invalid tiers should default to Low");
+  assertEquals(getParetoCodingScore("low"), 0, "Low tier score");
+  assertEquals(getParetoCodingScore("medium"), 0.33, "Medium tier score");
+  assertEquals(getParetoCodingScore("high"), 0.66, "High tier score");
+});

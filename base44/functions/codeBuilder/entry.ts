@@ -7,13 +7,12 @@ import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
 import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
-import { getAIProviderSettings } from '../../shared/deepseekRequest.ts';
 import { deepSeekWithTools, parseJsonContent, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
-import { toInternalModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
+import { PARETO_CODE_MODEL, normalizeParetoCodingTier } from '../../shared/modelMapping.ts';
 import { getProviderById } from '../../shared/connectorCatalog.ts';
 import { provisionProjectIntegration } from './projectIntegrationProvisioning.ts';
 
@@ -227,7 +226,8 @@ export default async function(req) {
         }
         const project = await loadProject();
         if (body.project_id && !project) return fail('Project not found', 404);
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const history = (Array.isArray(body.history) ? body.history : [])
           .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant'))
@@ -276,7 +276,7 @@ export default async function(req) {
           message,
           botSuffix ? '\n\n' + botSuffix : '',
         ].join('\n');
-        const result = await callDeepSeek(prompt, { model: modelKey, maxTokens: 6000, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
+        const result = await callDeepSeek(prompt, { model: modelKey, costTier, maxTokens: 6000, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
         try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: 'App Builder plan chat — ' + message.slice(0, 60) }); }
         catch (e: any) { console.warn('[codeBuilder] plan chat charge failed:', e?.message || e); }
         return Response.json({ reply: String(result.result || '').trim() || 'I can help plan the next step. What would you like to clarify?' });
@@ -291,7 +291,8 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -303,7 +304,7 @@ export default async function(req) {
         const suffix = botSuffix ? '\n\n' + botSuffix : '';
         const result = await callDeepSeek(
           planPrompt(body.prompt, connectorDocumentation) + suffix,
-          { json: true, model: modelKey, base44, userId: user.id, sessionId: String(body.request_id || user.id), source: 'code' },
+          { json: true, model: modelKey, costTier, base44, userId: user.id, sessionId: String(body.request_id || user.id), source: 'code' },
         );
         let plan = result.result;
         const usage = result.usage;
@@ -616,7 +617,8 @@ export default async function(req) {
             if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
             throw e;
           }
-          const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+          const modelKey = PARETO_CODE_MODEL;
+          const costTier = normalizeParetoCodingTier(body.cost_tier);
           const pendingConfig = {
             ...current,
             provider_id: providerId,
@@ -638,6 +640,7 @@ export default async function(req) {
             userResponse: String(body.provision_input || '').slice(0, 1200),
             approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
             model: modelKey,
+            costTier,
             currentConfig: current,
           });
           usage = result.usage;
@@ -715,7 +718,8 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
@@ -727,7 +731,7 @@ export default async function(req) {
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const approvedIds = activeIds.slice();
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ''), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
+        const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, costTier, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ''), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
         if (usage && hasTokens(usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -775,7 +779,8 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -783,7 +788,7 @@ export default async function(req) {
         const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
         const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
-        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
+        const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -804,7 +809,8 @@ export default async function(req) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
         }
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -813,7 +819,7 @@ export default async function(req) {
         const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
-        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : []);
+        const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         if (result.usage && hasTokens(result.usage)) {
           try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         }
@@ -984,10 +990,10 @@ export default async function(req) {
       // ─── Code mode (pure code, no deploy) ───
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
-        const modelKey = toInternalModel(body.model || DEFAULT_PUBLIC_MODEL);
-        const isFreeModel = modelKey === 'openrouter/free' && (await getAIProviderSettings(base44)).provider === 'openrouter';
-        const wallet = isFreeModel ? null : await getWallet(base44, user.id);
-        if (!isFreeModel && (!wallet || wallet.balance <= 0)) return insufficient(wallet?.balance || 0);
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         try { await checkRpm(base44, user.id); } catch (e: any) {
           if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
           throw e;
@@ -1056,18 +1062,16 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, maxTokens: 32768, sessionId: project?.id || user.id, source: 'code', costTier: body.cost_tier });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 32768, sessionId: project?.id || user.id, source: 'code' });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code', costTier: body.cost_tier });
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, costTier, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
           res = r.result;
           usage = r.usage;
         }
-        if (!isFreeModel) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); }
-          catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
-        }
+        try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); }
+        catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
         const frozenOwner = (path: string) => frozenPaths.find((item: string) => path === item || path.startsWith(item + '/'));
         const allOut = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))

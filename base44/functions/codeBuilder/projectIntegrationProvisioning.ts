@@ -155,6 +155,7 @@ export async function provisionProjectIntegration(
     userResponse?: string;
     approvedToolCalls?: any[];
     model?: string;
+    costTier?: string;
     currentConfig?: any;
   } = {},
 ): Promise<any> {
@@ -434,6 +435,9 @@ export async function provisionProjectIntegration(
     {
       tools: { dsTools, toolMap },
       model: options.model || "deepseek-flash",
+      costTier: options.costTier || "low",
+      source: "code",
+      sessionId: project.id,
       maxTokens: 6000,
       json: true,
       continueOnLength: true,

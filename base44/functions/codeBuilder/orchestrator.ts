@@ -33,7 +33,7 @@ function projectScopedConnectorRefs(project: any, connectorIds?: string[] | null
 
 
 // Refresh a compact, durable map of the actual app only when the Git branch changes.
-async function refreshProjectIntelligence(base44: any, project: any, userId: string, token: string, branch: string, tree: any[], model?: string) {
+async function refreshProjectIntelligence(base44: any, project: any, userId: string, token: string, branch: string, tree: any[], model?: string, costTier?: string) {
   const headSha = await getRepoHeadSha(token, project.repo_full_name, branch);
   if (!headSha) throw new Error('Could not determine the GitHub branch head. Please retry.');
   if (project.last_inspected_commit === headSha && project.architecture?.summary) {
@@ -53,7 +53,7 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { json: true, model, maxTokens: 6000, base44, userId, sessionId: project.id, source: 'code' });
+    const result = await callDeepSeek(prompt, { json: true, model, maxTokens: 6000, base44, userId, sessionId: project.id, source: 'code', costTier });
     const architecture = result.result;
     await base44.entities.CodeProject.update(project.id, {
       architecture, file_index: tree.slice(0, 1500), last_inspected_commit: headSha,
@@ -83,7 +83,7 @@ function normalizeFiles(list: any[]) {
 
 // New projects reuse the file list from the first plan (no second AI call).
 // Existing projects get one short planning call with the repo's file list.
-export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; botSuffix?: string; repairAttempts?: number; requestId?: string; approvedConnectors?: string[]; approvedToolCalls?: any[] }) {
+export async function planTask(base44: any, project: any, userId: string, message: string, opts: { planFiles?: any[] | null; ghToken?: string | null; activeConnectors?: string[] | null; model?: string; costTier?: string; botSuffix?: string; repairAttempts?: number; requestId?: string; approvedConnectors?: string[]; approvedToolCalls?: any[] }) {
   if (opts.requestId) {
     const prior = await base44.asServiceRole.entities.CodeTask.filter(
       { project_id: project.id, user_id: userId, request_id: opts.requestId }, { limit: 1 }
@@ -107,7 +107,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
     const paths = tree.map((f) => f.path).filter((p) => !SKIP_PATHS.test(p)).slice(0, 500);
     let planningProject = project;
     if (opts.ghToken && project.repo_full_name) {
-      const indexed = await refreshProjectIntelligence(base44, project, userId, opts.ghToken, project.branch || 'main', tree, opts.model);
+      const indexed = await refreshProjectIntelligence(base44, project, userId, opts.ghToken, project.branch || 'main', tree, opts.model, opts.costTier);
       planningProject = { ...project, architecture: indexed.architecture, last_inspected_commit: indexed.headSha };
       if (indexed.usage) usage = addUsage(usage, indexed.usage);
     }
@@ -121,11 +121,11 @@ export async function planTask(base44: any, project: any, userId: string, messag
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join('\n\n');
-      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: opts.requestId || project.id, source: 'code' });
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: opts.requestId || project.id, source: 'code', costTier: opts.costTier });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { json: true, model: opts.model, base44, userId, sessionId: opts.requestId || project.id, source: 'code' });
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { json: true, model: opts.model, base44, userId, sessionId: opts.requestId || project.id, source: 'code', costTier: opts.costTier });
       plan = r.result;
       usage = addUsage(usage, r.usage);
     }
@@ -183,7 +183,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
 
 // Writes ONE file and commits it with [skip netlify], so Netlify ignores it.
 // The publish step afterwards makes the single commit that Netlify deploys.
-export async function implementFile(base44: any, task: any, project: any, ghToken: string, path: string, model?: string, activeConnectors?: string[] | null, approvedToolCalls?: any[]) {
+export async function implementFile(base44: any, task: any, project: any, ghToken: string, path: string, model?: string, activeConnectors?: string[] | null, approvedToolCalls?: any[], costTier?: string) {
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
   const branch = project.branch || 'main';
   const targets = (task.plan?.impacted_files || []).filter((f: any) => f.action !== 'delete');
@@ -201,13 +201,13 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code' });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: 'code' },
+      { model, maxTokens: 7000, continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
     );
     raw = res.result;
     usage = res.usage;
@@ -258,7 +258,7 @@ function stripFences(text: string) {
 
 // Writes ALL remaining files in one DeepSeek call and commits them together.
 // Reuses the Code Index's single-call generation — one AI call instead of one per file.
-export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null, botSuffix?: string, fileLimit = 1, approvedToolCalls?: any[]) {
+export async function implementAllFiles(base44: any, task: any, project: any, ghToken: string, model?: string, activeConnectors?: string[] | null, botSuffix?: string, fileLimit = 1, approvedToolCalls?: any[], costTier?: string) {
   if (!project.repo_full_name) throw new Error('The GitHub repository has not been created yet.');
   const branch = project.branch || 'main';
 
@@ -355,10 +355,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code' },
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: 'code' });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 7000), continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
     };
     let raw: any;
     let fileUsage: TokenUsage;

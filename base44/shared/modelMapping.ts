@@ -47,3 +47,11 @@ export function toPublicModel(internalId: string | undefined | null): string {
   if (!internalId) return DEFAULT_PUBLIC_MODEL;
   return INTERNAL_TO_PUBLIC[internalId] || (internalId.includes('/') ? internalId : DEFAULT_PUBLIC_MODEL);
 }
+
+// Coding workspaces use OpenRouter's Pareto router exclusively.
+export const PARETO_CODE_MODEL = 'openrouter/pareto-code';
+export type ParetoCodingTier = 'low' | 'medium' | 'high';
+export function normalizeParetoCodingTier(value: unknown): ParetoCodingTier { return value === 'medium' || value === 'high' ? value : 'low'; }
+export function getParetoCodingScore(tier: unknown): number {
+  switch (normalizeParetoCodingTier(tier)) { case 'high': return 0.66; case 'medium': return 0.33; default: return 0; }
+}

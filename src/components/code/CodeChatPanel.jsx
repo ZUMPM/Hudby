@@ -4,11 +4,11 @@ import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, Search, 
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
-import CodeModelPicker from "./CodeModelPicker";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import BotPicker from "@/components/hudby/BotPicker";
 import LinkPicker from "@/components/hudby/LinkPicker";
 import VoiceButton from "@/components/hudby/VoiceButton";
+import RoutingTierControl from "@/components/hudby/RoutingTierControl";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
@@ -16,11 +16,11 @@ import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 export default function CodeChatPanel({
-  messages, input, setInput, onSubmit, onStop, busy, model, setModel,
+  messages, input, setInput, onSubmit, onStop, busy, costTier = "low", onCostTierChange,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
   botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
-  builderMode = "build", onBuilderModeChange, modelOptions,
+  builderMode = "build", onBuilderModeChange,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -111,11 +111,11 @@ export default function CodeChatPanel({
 
       <div className="px-3 py-3">
         <div className={`rounded-2xl transition-all duration-300 hudby-liquid-border ${input && canSubmit ? "is-lit" : ""}`} style={{
-          background: "rgba(var(--hudby-surface-rgb) / 0.55)",
+          background: C.surface,
           backdropFilter: "blur(24px) saturate(150%)",
           WebkitBackdropFilter: "blur(24px) saturate(150%)",
-          border: `1px solid ${input && canSubmit ? "transparent" : "rgb(var(--hudby-border-rgb) / 0.3)"}`,
-          boxShadow: input && canSubmit ? "0 4px 12px -4px rgba(0,0,0,0.35)" : "none",
+          border: `1px solid ${input && canSubmit ? "transparent" : C.border}`,
+          boxShadow: input && canSubmit ? C.shadowLit : C.shadowRest,
         }}>
           <div className="flex items-center justify-between gap-3 px-3 pt-3 pb-2">
             <div className="hudby-surface-2 hudby-border flex items-center gap-0.5 rounded-xl border p-0.5" role="group" aria-label="App Builder mode">
@@ -138,8 +138,9 @@ export default function CodeChatPanel({
               placeholder={isPlan ? "Talk through your idea…" : canBuild ? typingPlaceholder : t("code.connectToStart")}
               rows={3}
               disabled={busy || (!canBuild && !isPlan)}
-              className="hudby-text-bright min-w-0 flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:opacity-50 disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              style={{ maxHeight: "200px", color: C.text }}
+              aria-label={isPlan ? "Plan your application" : "Describe the application to build"}
+              className="min-w-0 flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:opacity-50 disabled:opacity-50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ maxHeight: "200px", color: C.text, caretColor: C.text, backgroundColor: "transparent" }}
             />
             {busy ? (
               <button onClick={onStop} className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors" style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}>
@@ -158,7 +159,7 @@ export default function CodeChatPanel({
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
-              <CodeModelPicker value={model} onChange={setModel} disabled={busy} models={modelOptions} />
+              <RoutingTierControl modelId="openrouter/pareto-code" value={costTier} onChange={onCostTierChange} disabled={busy} />
             </div>
           </div>
         </div>

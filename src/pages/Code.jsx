@@ -47,12 +47,8 @@ export default function Code() {
   const [codeLanguage, setCodeLanguage] = useState("auto");
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
-  const [model, setModel] = useState("hudby-flash");
-  const [costTier, setCostTier] = useState(null);
-  const [modelOptions, setModelOptions] = useState([
-    { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
-    { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
-  ]);
+  const model = "openrouter/pareto-code";
+  const [costTier, setCostTier] = useState("low");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [supabaseRequested, setSupabaseRequested] = useState(false);
@@ -109,20 +105,7 @@ export default function Code() {
     return () => window.removeEventListener("hashchange", syncModeFromHash);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    base44.functions.invoke("adminAction", { action: "get_ai_provider_config" })
-      .then((res) => {
-        if (!active) return;
-        const config = res.data || {};
-        if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
-        if (config.provider === "openrouter") setModel((current) => current === "hudby-flash" || current === "hudby-pro" ? ((config.default_model || "openrouter/auto") === "openrouter/auto" ? "openrouter/auto-code" : (config.default_model || "openrouter/auto")) : current);
-        else setModel((current) => current.includes("/") ? "hudby-flash" : current);
-      }).catch(() => {});
-    return () => { active = false; };
-  }, []);
-
-  // Load connections and projects on mount
+// Load connections and projects on mount
   useEffect(() => {
     loadConnections();
     loadProjects();
@@ -452,6 +435,7 @@ export default function Code() {
       isNew,
       resume,
       model,
+      costTier,
       activeConnectors,
       botId: botContext?.id,
       requestId,
@@ -546,7 +530,7 @@ export default function Code() {
     try {
       const result = await codeBuilderWithPermission("provision_project_integration", {
         project_id: projectId, connection_id: connection.id, mode: "create", resource_reference: "",
-        provision_input: config.provision_input || "", model,
+        provision_input: config.provision_input || "", model, cost_tier: costTier,
       }, requestPermission);
       const savedIds = Array.isArray(result?.active_connectors) ? result.active_connectors : ids;
       const savedConfig = result?.integration_config || pendingConfig;
@@ -623,7 +607,7 @@ export default function Code() {
     setInput("");
     addMessage("user", prompt);
     try {
-      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: sourceContext ? prompt + "\n\nSelected sources:\n" + sourceContext : prompt, history: previousHistory, model, bot_id: botContext?.id });
+      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: sourceContext ? prompt + "\n\nSelected sources:\n" + sourceContext : prompt, history: previousHistory, model, cost_tier: costTier, bot_id: botContext?.id });
       if (!isCurrent() || stopRef.current) return;
       addMessage("assistant", result?.reply || "Let us work through the next part of the plan.");
     } catch (error) {
@@ -663,7 +647,7 @@ export default function Code() {
         addMessage("progress", "Planning your application...", "plan");
         const supabaseConnection = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase");
         const initialConnectorIds = supabaseRequested && supabaseConnection ? [supabaseConnection.id] : [];
-        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, model, request_id: requestId, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
+        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, model, cost_tier: costTier, request_id: requestId, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -850,7 +834,7 @@ export default function Code() {
         source_context: sourceContext,
         files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
         model,
-        cost_tier: model === "openrouter/auto" ? costTier : null,
+        cost_tier: costTier,
         active_connectors: [...activeConnectors],
         bot_id: botContext?.id,
       });
@@ -1120,9 +1104,8 @@ export default function Code() {
             onBuilderModeChange={setBuilderMode}
             onStop={stop}
             busy={busy}
-            model={model}
-            setModel={setModel}
-            modelOptions={modelOptions}
+            costTier={costTier}
+            onCostTierChange={setCostTier}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -1157,9 +1140,8 @@ export default function Code() {
             onBuilderModeChange={setBuilderMode}
             onStop={stop}
             busy={busy}
-            model={model}
-            setModel={setModel}
-            modelOptions={modelOptions}
+            costTier={costTier}
+            onCostTierChange={setCostTier}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
@@ -1241,9 +1223,6 @@ export default function Code() {
                 onStop={() => setCodeBusy(false)}
                 onRetry={retryCode}
                 busy={codeBusy}
-                model={model}
-                setModel={setModel}
-                modelOptions={modelOptions}
                 costTier={costTier}
                 onCostTierChange={setCostTier}
                 activeConnectors={activeConnectors}

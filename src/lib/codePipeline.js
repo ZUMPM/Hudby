@@ -179,7 +179,7 @@ export async function deployExistingRepository({ projectId, log = () => {}, stop
 // Build flow: GitHub repo → hosting linked to the repo → plan → checkpoint files individually → one final commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
-export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
+export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, costTier = "low", log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -242,6 +242,7 @@ ${latestLogs || "No provider logs were available."}`;
         active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors),
         bot_id: botId,
         model,
+        cost_tier: costTier,
         repair_attempts: repairAttempt,
       }, onPermissionRequest));
       if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not create a safe follow-up repair.");
@@ -274,6 +275,7 @@ ${latestLogs || "No provider logs were available."}`;
       active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors),
       bot_id: botId,
       model,
+      cost_tier: costTier,
     }, onPermissionRequest));
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");
@@ -301,7 +303,7 @@ ${latestLogs || "No provider logs were available."}`;
         let r;
         try {
           r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
-            project_id: projectId, task_id: task.id, model, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
+            project_id: projectId, task_id: task.id, model, cost_tier: costTier, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
           }, onPermissionRequest));
         } catch (error) {
           const canContinue = ["builder_continue", "output_limit"].includes(error?.code) ||
@@ -397,6 +399,8 @@ ${safeLogs || "No build logs were available."}`;
       message: repairMessage,
       active_connectors: connectors,
       bot_id: botId,
+      model,
+      cost_tier: costTier,
       repair_attempts: 1,
     }, onPermissionRequest));
     if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not identify a safe repair from the deployment failure.");

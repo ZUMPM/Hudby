@@ -25,7 +25,8 @@ const TIERS = [
 ];
 
 export default function RoutingTierControl({ modelId, value = null, onChange, disabled = false }) {
-  if (modelId !== "openrouter/auto") return null;
+  const isParetoCode = modelId === "openrouter/pareto-code";
+  if (modelId !== "openrouter/auto" && !isParetoCode) return null;
 
   const active = TIERS.find((tier) => tier.value === value) || TIERS[0];
 
@@ -33,7 +34,7 @@ export default function RoutingTierControl({ modelId, value = null, onChange, di
     <div className="flex shrink-0 items-center" style={{ gap: 7, minHeight: 28 }}>
       <div
         role="group"
-        aria-label="Model cost preference"
+        aria-label={isParetoCode ? "Coding model tier" : "Model cost preference"}
         className="flex items-center"
         style={{
           gap: 2,
@@ -52,13 +53,13 @@ export default function RoutingTierControl({ modelId, value = null, onChange, di
               disabled={disabled}
               onClick={() => onChange?.(tier.value)}
               aria-pressed={selected}
-              title={tier.label === "Low" ? "Favor lower-cost models" : tier.label === "Med" ? "Balance cost and capability" : "Favor more capable models"}
+              title={tier.value === "low" ? "Favor lower-cost models" : tier.value === "medium" ? "Balance cost and capability" : "Favor more capable models"}
               className="rounded-md transition-all duration-150 hover:!border-[var(--tier-border)] hover:!bg-[var(--tier-tint)] hover:!text-[var(--tier-color)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tier-color)] disabled:cursor-not-allowed disabled:opacity-45"
               style={{
                 "--tier-color": tier.color,
                 "--tier-tint": tier.tint,
                 "--tier-border": tier.border,
-                minWidth: 35,
+                minWidth: isParetoCode && tier.value === "medium" ? 54 : 35,
                 height: 23,
                 padding: "0 8px",
                 border: selected ? `1px solid ${tier.border}` : "1px solid transparent",
@@ -73,7 +74,7 @@ export default function RoutingTierControl({ modelId, value = null, onChange, di
                 transition: "background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease",
               }}
             >
-              {tier.label}
+              {isParetoCode && tier.value === "medium" ? "Medium" : tier.label}
             </button>
           );
         })}
@@ -114,7 +115,7 @@ export default function RoutingTierControl({ modelId, value = null, onChange, di
             whiteSpace: "normal",
           }}
         >
-          Choose how Auto balances cost and capability. Low favors cheaper models; High favors more capable models and may cost more.
+          {isParetoCode ? "Choose the coding quality tier. Low favors lower-cost coding models; Medium balances cost and capability; High selects from the strongest coding tier. Your credits are charged from actual model usage." : "Choose how Auto balances cost and capability. Low favors cheaper models; High favors more capable models and may cost more."}
         </span>
       </span>
     </div>
