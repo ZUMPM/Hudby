@@ -6,7 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { addUsage, type TokenUsage } from '../../shared/billing.ts';
-import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports } from './generatedFileValidation.ts';
+import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports, validateNpmPackageManifest } from './generatedFileValidation.ts';
 import {
   buildProjectIntegrationContext,
   validateProjectIntegrationFiles,
@@ -544,6 +544,65 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         integrationCheck.message +
         " All other completed files are saved; click Continue to finish the integration repair and then publish.",
     );
+  }
+
+  // Verify generated npm dependencies before allowing a production deploy.
+  // This catches hallucinated package names while all generated files are still on
+  // non-production checkpoint commits.
+  for (const packageFile of [...generatedByPath.values()].filter((file) => file.path.split('/').pop() === 'package.json')) {
+    const packageCheck = await validateNpmPackageManifest(packageFile.content);
+    if (!packageCheck.valid) {
+      const invalidNames = packageCheck.invalid.map((item) => item.name);
+      const resetPaths = new Set<string>([packageFile.path]);
+      for (const file of generatedByPath.values()) {
+        if (invalidNames.some((name) => file.content.includes(name))) resetPaths.add(file.path);
+      }
+      const nextTargets = [...targets];
+      const repositoryPaths = new Set(repositoryTree.map((file: any) => file.path));
+      for (const path of resetPaths) {
+        const existing = nextTargets.find((item: any) => item.path === path);
+        const action = repositoryPaths.has(path) ? 'modify' : 'create';
+        if (existing) {
+          existing.action = action;
+          existing.summary = 'Replace unavailable npm dependencies and remove their imports before deployment.';
+        } else {
+          nextTargets.push({ path, action, summary: 'Replace unavailable npm dependencies and remove their imports before deployment.' });
+        }
+      }
+      const savedFiles = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
+      const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+      for (const path of resetPaths) {
+        const target = nextTargets.find((item: any) => item.path === path);
+        changesByPath.set(path, {
+          ...(changesByPath.get(path) || {}),
+          path,
+          action: target?.action || 'modify',
+          status: 'pending',
+          summary: target?.summary || 'Replace unavailable npm dependencies.',
+        });
+      }
+      const checks = [...taskChecks, {
+        name: 'npm dependency registry validation',
+        status: 'fail',
+        output: packageCheck.message,
+      }].slice(-50);
+      const repairInstruction = '\n\nAUTOMATIC BUILD-DEPENDENCY REPAIR: The npm registry confirmed these dependencies or exact versions are unavailable: ' +
+        invalidNames.join(', ') +
+        '. Replace them with real, published packages or remove the unnecessary plugin. Also remove or update every import/configuration reference to those packages. Do not invent package names or versions. Keep the existing React/Vite/Tailwind architecture.';
+      await base44.asServiceRole.entities.CodeTask.update(task.id, {
+        request: String(task.request || '') + (String(task.request || '').includes('AUTOMATIC BUILD-DEPENDENCY REPAIR:') ? '' : repairInstruction),
+        plan: { ...(task.plan || {}), impacted_files: nextTargets.slice(0, 24) },
+        generated_files: savedFiles,
+        changes: [...changesByPath.values()],
+        checks,
+        status: 'implementing',
+      });
+      throw continuationError(
+        'Before deployment, I caught unavailable npm dependencies and queued only the affected manifest/configuration files for repair. ' +
+        packageCheck.message +
+        ' Your other completed files are saved; click Continue to finish the targeted repair.'
+      );
+    }
   }
 
   // Re-check every completed file against the final package.json. This catches cross-file

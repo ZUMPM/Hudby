@@ -13,7 +13,7 @@ import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
-import { PARETO_CODE_MODEL, getParetoCodingScore } from "./modelMapping.ts";
+import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 
 const DEEPSEEK_API = 'https://api.deepseek.com/chat/completions';
 const TRANSIENT = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
@@ -303,7 +303,7 @@ export async function deepseekRequest(payload, opts = {}) {
     if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
-        if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
+        if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
         modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const hasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'image_url'));
@@ -329,11 +329,18 @@ export async function deepseekRequest(payload, opts = {}) {
         // tokenizer/framing differences; when routing metadata is unavailable, reserve
         // the entire available wallet rather than sending an unreserved paid request.
         const pricing = modelInfo?.pricing || null;
-        const promptRate = Number(pricing?.prompt);
-        const completionRate = Number(pricing?.completion);
+        // Pareto has no fixed router price. Reserve against the maximum current
+        // candidate price for the selected tier, not the user's entire wallet.
+        const paretoCeiling = source === "code" && resolvedModel === PARETO_CODE_MODEL
+          ? getParetoCodePricingCeiling(costTier)
+          : null;
+        const promptRate = paretoCeiling ? paretoCeiling.prompt : Number(pricing?.prompt);
+        const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
-        const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 &&
-          Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
+        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || (
+          Number.isFinite(promptRate) && promptRate >= 0 &&
+          Number.isFinite(completionRate) && completionRate >= 0
+        ));
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
@@ -349,11 +356,15 @@ export async function deepseekRequest(payload, opts = {}) {
             : hasVerifiedPricing
               ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
               : safeAvailableBalanceCents(wallet.balance);
+        if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
+          return { ok: false, status: 402, error: "Hudby could not calculate a safe positive credit reservation for this request. No OpenRouter request was sent." };
+        }
         const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
         if (!reserved) {
           reservedCents = 0;
           return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to safely reserve this OpenRouter request. Add credits or choose a lower-cost model. No OpenRouter request was sent." };
         }
+        console.info("[aiProvider] OpenRouter credits reserved", { requestId: settlementRequestId, source, model: resolvedModel, costTier: source === "code" ? costTier : null, reservedCents });
       } catch (error) {
         console.error("[aiProvider] OpenRouter preflight failed:", error?.message || error);
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
@@ -467,7 +478,9 @@ export async function deepseekRequest(payload, opts = {}) {
           // OpenRouter's unified reasoning field, not the Messages-style thinking field.
           if (source === "code" && resolvedModel === PARETO_CODE_MODEL) body.reasoning = { effort: "low" };
           body.usage = { include: true };
-          if (Array.isArray(body.tools) && body.tools.length > 0) {
+          if ((Array.isArray(body.tools) && body.tools.length > 0) || body.response_format) {
+            // Keep dynamic router candidates limited to providers that support the
+            // request's tool/JSON response parameters instead of accepting empty output.
             body.provider = { ...(body.provider && typeof body.provider === 'object' ? body.provider : {}), require_parameters: true };
           }
           if (isRouterModel) {

@@ -80,3 +80,7 @@ export function linkRepo(token: string, siteId: string, opts: { repo: any; deplo
     },
   });
 }
+
+// Netlify exposes build output separately from deploy metadata.
+export const getDeployLog = (token: string, deployId: string) =>
+  nf(token, 'GET', `/deploys/${encodeURIComponent(deployId)}/log`);

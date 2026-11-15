@@ -55,3 +55,13 @@ export function normalizeParetoCodingTier(value: unknown): ParetoCodingTier { re
 export function getParetoCodingScore(tier: unknown): number {
   switch (normalizeParetoCodingTier(tier)) { case 'high': return 0.66; case 'medium': return 0.33; default: return 0; }
 }
+
+
+// Conservative maximum standard-endpoint prices for the current Pareto Code tiers.
+// Low/Medium include Kimi K3 as their most expensive current candidate ($3/$15 per 1M);
+// High uses Claude Fable 5.2 ($8/$40 per 1M). Actual billing always uses provider-reported cost.
+export function getParetoCodePricingCeiling(tier: unknown): { prompt: number; completion: number } {
+  return normalizeParetoCodingTier(tier) === 'high'
+    ? { prompt: 0.000008, completion: 0.00004 }
+    : { prompt: 0.000003, completion: 0.000015 };
+}

@@ -53,8 +53,13 @@ export function estimateMaxCostCents(model: string, inputChars: number, maxOutpu
 // Atomically reserve credits before an AI call. Returns true if the reservation succeeded.
 // Uses a conditional updateMany: only decrements if balance >= reserveAmount, so
 // concurrent requests can't all pass a stale balance check (TOCTOU fix).
+export function hasSpendableCreditBalance(wallet: any): boolean {
+  const balance = Math.max(0, Number(wallet?.balance) || 0);
+  return Math.floor(balance * 1_000_000) / 1_000_000 > 0;
+}
+
 export async function reserveCredits(base44: any, userId: string, reserveAmountCents: number, requestId?: string): Promise<boolean> {
-  if (reserveAmountCents <= 0) return true;
+  if (!Number.isFinite(reserveAmountCents) || reserveAmountCents <= 0) return false;
   if (requestId) {
     const result = await invokeOpenRouterRpc("reserve_openrouter_credits", { p_user_id: userId, p_request_id: requestId, p_reserved_cents: reserveAmountCents });
     return result?.reserved === true;

@@ -27,6 +27,10 @@ async function cfExecute(serverUrl: string, token: string, code: string, account
   return parseToolResult(result);
 }
 
+const cfWait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const isTransientCfError = (error: any) =>
+  /\b(?:429|500|502|503|504)\b|internal server error|temporarily unavailable|upstream|ECONNRESET|fetch failed|timed? ?out|timeout/i.test(String(error?.message || error));
+
 // Shared success-check snippet appended to every execute() code string.
 // Throws the real Cloudflare API error message when success is false.
 const OK = ' if (!r.success) throw new Error((r.errors && r.errors[0] && r.errors[0].message) || "Cloudflare API error"); return r.result;';
@@ -162,20 +166,33 @@ export async function createPagesProject(serverUrl: string, token: string, accou
   const existing = await findPagesProject(serverUrl, token, accountId, candidate);
   if (existing) return existing;
 
-  const result = await cfExecute(serverUrl, token, code, accountId).catch(async (e) => {
-    // A timed-out create can still have succeeded. Reconcile by the deterministic project name
-    // before surfacing the original error or allowing another create attempt.
-    const recovered = await findPagesProject(serverUrl, token, accountId, candidate).catch(() => null);
-    if (recovered) return recovered;
-    if (!/8000011/.test(e.message)) throw e;
-    const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
-    const broken = Array.isArray(linked) && linked.length > 0;
-    console.log('[cloudflare] 8000011 — Git accounts on file:', Array.isArray(linked) ? linked.length : 'unknown');
-    const err: any = new Error(broken ? CF_GIT_REINSTALL : CF_GIT_SETUP);
-    err.code = broken ? 'cloudflare_git_reinstall' : 'cloudflare_git_setup';
-    err.status = 400;
-    throw err;
-  });
+  let result: any = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      result = await cfExecute(serverUrl, token, code, accountId);
+      break;
+    } catch (e: any) {
+      // A timed-out/500 create can still have succeeded. Reconcile the stable name first.
+      const recovered = await findPagesProject(serverUrl, token, accountId, candidate).catch(() => null);
+      if (recovered) { result = recovered; break; }
+      if (/8000011/.test(String(e?.message || e))) {
+        const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
+        const broken = Array.isArray(linked) && linked.length > 0;
+        console.log('[cloudflare] 8000011 — Git accounts on file:', Array.isArray(linked) ? linked.length : 'unknown');
+        const err: any = new Error(broken ? CF_GIT_REINSTALL : CF_GIT_SETUP);
+        err.code = broken ? 'cloudflare_git_reinstall' : 'cloudflare_git_setup';
+        err.status = 400;
+        throw err;
+      }
+      if (!isTransientCfError(e) || attempt === 2) throw e;
+      console.warn('[cloudflare] transient Pages project create failure; retrying', {
+        attempt: attempt + 1,
+        error: String(e?.message || e).slice(0, 220),
+      });
+      await cfWait(500 * (attempt + 1));
+    }
+  }
+  if (!result) throw new Error('Cloudflare Pages project creation did not return a project after retrying.');
   console.log('[cloudflare] Project created:', candidate, 'subdomain:', result?.subdomain);
   return result;
 }
@@ -223,5 +240,28 @@ export async function createPagesDeployment(
     'const r = await cloudflare.request({ method: "POST", path: ' + JSON.stringify(path) + ', body: form });' +
     OK +
     ' }';
-  return await cfExecute(serverUrl, token, code, accountId);
+  const findExisting = async () => {
+    const deployments = await listPagesDeployments(serverUrl, token, accountId, projectName).catch(() => []);
+    return deployments.find((deployment: any) => {
+      const metadata = deployment?.deployment_trigger?.metadata || deployment?.source || {};
+      return String(metadata.commit_hash || metadata.commitHash || deployment?.commit_hash || '') === commitSha;
+    }) || null;
+  };
+  const existing = await findExisting();
+  if (existing) return existing;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await cfExecute(serverUrl, token, code, accountId);
+    } catch (error: any) {
+      const recovered = await findExisting();
+      if (recovered) return recovered;
+      if (!isTransientCfError(error) || attempt === 2) throw error;
+      console.warn('[cloudflare] transient Pages deployment create failure; retrying', {
+        attempt: attempt + 1,
+        error: String(error?.message || error).slice(0, 220),
+      });
+      await cfWait(600 * (attempt + 1));
+    }
+  }
+  throw new Error('Cloudflare Pages deployment did not return a deployment after retrying.');
 }

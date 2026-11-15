@@ -306,3 +306,56 @@ export function validateLocalImports(
     missing,
   };
 }
+
+
+/**
+ * Verify generated npm dependencies exist before a project is published.
+ * Registry outages are inconclusive; confirmed 404s and missing exact versions
+ * are blocked so invented package names cannot break hosting builds.
+ */
+export async function validateNpmPackageManifest(content: string): Promise<{
+  valid: boolean;
+  message: string;
+  invalid: Array<{ name: string; version: string; reason: string }>;
+}> {
+  let manifest: any;
+  try {
+    manifest = JSON.parse(String(content || ""));
+  } catch {
+    return { valid: false, message: "package.json is not valid JSON.", invalid: [] };
+  }
+  const sections = [manifest?.dependencies, manifest?.devDependencies, manifest?.optionalDependencies, manifest?.peerDependencies];
+  const entries = sections
+    .flatMap((section) => section && typeof section === "object" && !Array.isArray(section) ? Object.entries(section) : [])
+    .filter(([name, version]) => typeof name === "string" && typeof version === "string" &&
+      !/^(?:file:|workspace:|link:|git\+|git:|github:|https?:|npm:)/i.test(String(version)))
+    .slice(0, 32) as Array<[string, string]>;
+  const checked = await Promise.all(entries.map(async ([name, version]) => {
+    try {
+      const response = await fetch("https://registry.npmjs.org/" + encodeURIComponent(name), {
+        headers: { Accept: "application/vnd.npm.install-v1+json" },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (response.status === 404) {
+        return { name, version, reason: "package is not published on the public npm registry" };
+      }
+      if (!response.ok) return null;
+      const metadata = await response.json().catch(() => null);
+      const pinned = String(version).trim().match(/^[~^=]?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/);
+      if (pinned && metadata?.versions && !metadata.versions[pinned[1]]) {
+        return { name, version, reason: "the requested version is not published on npm" };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }));
+  const invalid = checked.filter(Boolean) as Array<{ name: string; version: string; reason: string }>;
+  if (!invalid.length) return { valid: true, message: "All checked npm dependencies are published.", invalid: [] };
+  return {
+    valid: false,
+    message: "Generated package.json contains unavailable npm dependencies: " +
+      invalid.map((item) => `${item.name}@${item.version} (${item.reason})`).join(", "),
+    invalid,
+  };
+}

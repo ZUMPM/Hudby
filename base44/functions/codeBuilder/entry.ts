@@ -1079,6 +1079,42 @@ export default async function(req) {
             !/(^|\/)(node_modules|\.git|dist|build|\.next|secrets?)(\/|$)/i.test(f.path) &&
             !/(^|\/)\.env(?:\.[^/]*)?$/i.test(f.path) &&
             !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
+        const isNewWebsiteRequest = !files.length && !project?.repo_full_name &&
+          /\b(?:website|web site|webpage|web app|landing page|portfolio|dashboard|storefront|online store)\b/i.test(String(body.prompt || '')) &&
+          /\b(?:build|create|make|design|develop|generate)\b/i.test(String(body.prompt || '')) &&
+          !/\b(?:single[- ]file|one[- ]file|self[- ]contained html)\b/i.test(String(body.prompt || '')) &&
+          !/FILE OUTPUT LIMIT:\s*Return no more than 1/i.test(String(body.prompt || '')) &&
+          ['auto', 'html', 'javascript', 'css'].includes(language.toLowerCase());
+        if (isNewWebsiteRequest && allOut.length === 1 && /\.html?$/i.test(allOut[0].path)) {
+          const htmlFile = allOut[0];
+          const folder = htmlFile.path.includes('/') ? htmlFile.path.slice(0, htmlFile.path.lastIndexOf('/') + 1) : '';
+          let html = htmlFile.content;
+          const styles: string[] = [];
+          html = html.replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (_match: string, css: string) => {
+            styles.push(css.trim());
+            return '';
+          });
+          const scripts: string[] = [];
+          html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (match: string, attrs: string, js: string) => {
+            if (/\bsrc\s*=|\btype\s*=\s*["'](?:module|application\/(?:ld\+json|json))/i.test(attrs) || !js.trim()) return match;
+            scripts.push(js.trim());
+            return '';
+          });
+          if (styles.length) {
+            html = /<\/head>/i.test(html)
+              ? html.replace(/<\/head>/i, '<link rel="stylesheet" href="./styles.css">\n</head>')
+              : '<link rel="stylesheet" href="./styles.css">\n' + html;
+            allOut[0] = { ...htmlFile, content: html };
+            allOut.push({ path: folder + 'styles.css', content: styles.join('\n\n') + '\n' });
+          }
+          if (scripts.length) {
+            html = /<\/body>/i.test(html)
+              ? html.replace(/<\/body>/i, '<script src="./script.js" defer></script>\n</body>')
+              : html + '\n<script src="./script.js" defer></script>';
+            allOut[0] = { ...allOut[0], content: html };
+            allOut.push({ path: folder + 'script.js', content: scripts.join('\n\n') + '\n' });
+          }
+        }
         const out = [...new Map(allOut.filter((file: any) => !frozenOwner(file.path)).map((file: any) => [file.path, file])).values()];
         const protectedCount = allOut.length - out.length;
         let commitSha = '';
