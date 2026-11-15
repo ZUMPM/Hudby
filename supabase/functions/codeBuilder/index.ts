@@ -5186,6 +5186,8 @@ var APP_BUILDER_RULES = `- Multi-page means genuinely separate pages with distin
 - Do not replace or delete a working homepage during an enhancement. Preserve existing pages and expand them unless the user explicitly asks for a redesign or removal.
 - Give each requested page a complete, medium-depth content structure rather than a short hero plus repeated cards. Use realistic sample content only where the user allows mock data.
 - Prefer dependencies already installed in the project and lightweight CSS/accessible browser APIs. Do not upgrade framework or styling major versions, or add heavy packages solely for decorative effects.
+- Dependency reliability is mandatory: use only packages and exact versions published on the public npm registry. Never add Replit-only packages or plugins, especially @replit/vite-plugin-shadcn-theme; a standard Vite React app uses @vitejs/plugin-react and does not need a Replit plugin. Do not invent package names or versions.
+- Tailwind reliability: never use @apply with custom or semantic class names unless the class is a real Tailwind utility. Define custom semantic classes with ordinary CSS declarations or add the token to the Tailwind theme first. Avoid undefined utilities such as bg-surface-2.
 - For new React + Vite projects, standardize on TypeScript 5, Tailwind CSS v3 and shadcn/ui (new-york style). Configure components.json, the @/* alias in both TypeScript and Vite, src/components/ui, and a reusable src/lib/utils.ts cn() helper. Use accessible shadcn primitives and Lucide icons where they improve consistency; do not copy a component library wholesale or install unused dependencies. Existing projects keep their established language and configuration.
 - Default every generated website/app to a client-side frontend (React/Vite or static HTML as appropriate). Do not create a custom Node/Express backend, server process, or fake API layer unless the user explicitly asks for one. Supabase is the only supported app backend integration in App Builder: use its browser SDK for Auth and RLS-protected Data API/Storage, and Supabase Edge Functions only for privileged operations that require secrets.
 - The MCP-provisioned Supabase project is a development/testing backend only. Never put real customer/production data in it, and never describe it as production-ready. Before live customer use, the user must configure a separate production Supabase project outside the MCP connection and apply the version-controlled migrations to that project.
@@ -8277,8 +8279,8 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { json: true, model, maxTokens: 6e3, base44, userId, sessionId: project.id, source: "code", costTier });
-    const architecture = result.result;
+    const result = await callDeepSeek(prompt, { model, maxTokens: 6e3, base44, userId, sessionId: project.id + ":pareto:" + String(costTier || "low"), source: "code", costTier });
+    const architecture = parseJsonContent(String(result.result || ""));
     await base44.entities.CodeProject.update(project.id, {
       architecture,
       file_index: tree.slice(0, 1500),
@@ -8339,12 +8341,12 @@ async function planTask(base44, project, userId, message, opts) {
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join("\n\n");
-      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: opts.requestId || project.id, source: "code", costTier: opts.costTier });
+      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "low"), source: "code", costTier: opts.costTier });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix), { json: true, model: opts.model, base44, userId, sessionId: opts.requestId || project.id, source: "code", costTier: opts.costTier });
-      plan = r.result;
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix), { model: opts.model, base44, userId, sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "low"), source: "code", costTier: opts.costTier });
+      plan = parseJsonContent(String(r.result || ""));
       usage = addUsage(usage, r.usage);
     }
     plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
@@ -9598,9 +9600,9 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const suffix = botSuffix ? "\n\n" + botSuffix : "";
         const result = await callDeepSeek(
           planPrompt(body.prompt, connectorDocumentation) + suffix,
-          { json: true, model: modelKey, costTier, base44, userId: user.id, sessionId: String(body.request_id || user.id), source: "code" }
+          { model: modelKey, costTier, base44, userId: user.id, sessionId: String(body.request_id || user.id) + ":pareto:" + costTier, source: "code" }
         );
-        let plan = result.result;
+        let plan = parseJsonContent(String(result.result || ""));
         const usage = result.usage;
         try {
           await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", {
@@ -10305,14 +10307,14 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 24e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, sessionId: project?.id || user.id, source: "code" });
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, maxTokens: 24e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { json: true, model: modelKey, costTier, maxTokens: 24e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, base44, userId: user.id, sessionId: project?.id || user.id, source: "code" });
-          res = r.result;
+${botSuffix}` : ""), { model: modelKey, costTier, maxTokens: 24e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
+          res = parseJsonContent(String(r.result || ""));
           usage = r.usage;
         }
         try {
@@ -10495,7 +10497,17 @@ ${botSuffix}` : ""), { json: true, model: modelKey, costTier, maxTokens: 24e3, c
         return fail(`Unknown action: ${action}`);
     }
   } catch (error) {
-    console.error("[codeBuilder]", error.message);
+    const message = String(error?.message || "Code request failed.");
+    console.error("[codeBuilder]", message);
+    if (/available Hudby credit balance is too low|safe positive credit reservation/i.test(message)) {
+      return Response.json({ error: "Your available Hudby credits are too low for this Code request. Add credits or check any existing reserved balance.", code: "insufficient_credits" }, { status: 402 });
+    }
+    if (/AI provider 502 error/i.test(message)) {
+      return Response.json({ error: message, code: "provider_no_completion" }, { status: 502 });
+    }
+    if (/AI provider 504 error/i.test(message)) {
+      return Response.json({ error: message, code: "provider_timeout" }, { status: 504 });
+    }
     if (error?.code === "connector_permission_required" && error?.permission_request) {
       return Response.json({ error: error.message, code: error.code, permission_request: error.permission_request }, { status: 428 });
     }
