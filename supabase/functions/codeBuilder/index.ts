@@ -9405,6 +9405,9 @@ function cleanPath(p) {
   return s;
 }
 function parseCodeJsonContent(value) {
+  if (value && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.files)) {
+    return value;
+  }
   const raw = String(value ?? "").replace(/^\uFEFF/, "").trim();
   const candidates = [raw.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "").trim()];
   const text = candidates[0];
