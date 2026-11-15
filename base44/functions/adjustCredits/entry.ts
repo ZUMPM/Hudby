@@ -1,14 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 
-// ============================================================================
-// Admin-only: adjust a user's credit balance
-// ============================================================================
-// POST { user_id, amount_cents, description? }
-//   amount_cents > 0  → add credits
-//   amount_cents < 0  → remove credits (clamped at 0)
-// Returns { success, user_id, previous_balance, new_balance, adjusted_amount }
-// ============================================================================
-
+// Admin-only wallet adjustments. Wallet changes and their transaction record are
+// performed together by a row-locking Postgres RPC to avoid shim retry timeouts.
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -18,88 +11,64 @@ export default async function(req) {
 
     const body = await req.json();
 
-    // List all users with their wallet balances — admin only (checked above).
     if (body.action === 'list_users') {
       const users = await base44.asServiceRole.entities.User.list();
       const userList = Array.isArray(users) ? users : (users.items || []);
       const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
       const wallets = walletPage.items || [];
-      const bal = new Map();
-      for (const w of wallets) bal.set(w.user_id, w.balance || 0);
+      const balances = new Map();
+      for (const wallet of wallets) balances.set(wallet.user_id, wallet.balance || 0);
       return Response.json({
-        users: userList.map((u) => ({
-          id: u.id,
-          email: u.email,
-          full_name: u.full_name,
-          role: u.role,
-          balance: bal.get(u.id) || 0,
+        users: userList.map((item) => ({
+          id: item.id,
+          email: item.email,
+          full_name: item.full_name,
+          role: item.role,
+          balance: balances.get(item.id) || 0,
         })),
       });
     }
 
     const { user_id, amount_cents, description } = body;
-
     if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
-    if (typeof amount_cents !== 'number' || amount_cents === 0) {
+    if (typeof amount_cents !== 'number' || !Number.isFinite(amount_cents) || amount_cents === 0) {
       return Response.json({ error: 'amount_cents must be a non-zero number (cents)' }, { status: 400 });
     }
 
-    // Find or create the target user's wallet
-    const walletPage = await base44.asServiceRole.entities.Wallet.filter(
-      { user_id: user_id },
-      { limit: 1 }
-    );
-    let wallet = walletPage.items?.[0];
-
-    if (!wallet) {
-      wallet = await base44.asServiceRole.entities.Wallet.create({
-        user_id: user_id,
-        balance: 0,
-        reserved: 0,
-        currency: 'USD',
-        total_credits: 0,
-        total_spent: 0,
-      });
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceRoleKey) {
+      return Response.json({ error: 'Server wallet adjustment credentials are unavailable.' }, { status: 503 });
     }
 
-    const previousBalance = wallet.balance || 0;
+    const response = await fetch(`${supabaseUrl.replace(/\\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        p_user_id: String(user_id),
+        p_amount_cents: amount_cents,
+        p_description: typeof description === 'string' ? description.slice(0, 500) : null,
+        p_adjusted_by: user.id,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
 
-    if (amount_cents > 0) {
-      // Atomic add — $inc so a concurrent usage deduction isn't overwritten.
-      await base44.asServiceRole.entities.Wallet.updateMany(
-        { user_id: user_id },
-        { $inc: { balance: amount_cents, total_credits: amount_cents } },
-      );
-    } else {
-      // Debit with a 0 floor (rare, manual — no concurrency expected).
-      await base44.asServiceRole.entities.Wallet.update(wallet.id, {
-        balance: Math.max(0, previousBalance + amount_cents),
-        total_spent: (wallet.total_spent || 0) + Math.min(Math.abs(amount_cents), previousBalance),
-      });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      console.error('[adjustCredits] wallet adjustment RPC failed:', response.status, result?.message || result?.details || 'Unknown database error');
+      return Response.json({ error: result?.message || 'The wallet adjustment could not be completed.' }, { status: 500 });
     }
-
-    // Compute from the pre-read balance (avoids a stale post-write re-read).
-    const newBalance = Math.max(0, previousBalance + amount_cents);
-    const actualAdjust = newBalance - previousBalance;
-
-    await base44.asServiceRole.entities.Transaction.create({
-      user_id: user_id,
-      amount: actualAdjust,
-      type: 'manual_adjustment',
-      status: 'completed',
-      description: description || (amount_cents > 0 ? 'Admin credit adjustment' : 'Admin debit'),
-      balance_after: newBalance,
-      metadata: { adjusted_by: user.id, target_user: user_id },
-    });
-
-    return Response.json({
-      success: true,
-      user_id,
-      previous_balance: previousBalance,
-      new_balance: newBalance,
-      adjusted_amount: actualAdjust,
-    });
+    if (!result?.success) {
+      return Response.json({ error: 'The wallet adjustment did not return a confirmed result.' }, { status: 500 });
+    }
+    return Response.json(result);
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    console.error('[adjustCredits] request failed:', error?.message || error);
+    return Response.json({ error: error?.message || 'Credit adjustment failed.' }, { status: 500 });
   }
 }
