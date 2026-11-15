@@ -6593,7 +6593,7 @@ async function callDeepSeek(prompt, opts = {}) {
     output += part;
     break;
   }
-  if (!opts.json) return { result: output, usage: total };
+  if (!opts.json || opts.deferJsonParsing) return { result: output, usage: total };
   const cleaned = output.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/i, "").trim();
   try {
     return { result: JSON.parse(cleaned), usage: total };
@@ -10335,7 +10335,7 @@ ${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
+${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
           res = parseCodeJsonContent(r.result);
           usage = r.usage;
         }
