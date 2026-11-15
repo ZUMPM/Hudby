@@ -39,6 +39,24 @@ async function getBotSuffix(base44: any, botId: string | undefined, userId: stri
 const fail = (error: string, status = 400, code?: string) => Response.json({ error, code }, { status });
 const insufficient = (balance = 0) => Response.json({ error: 'You need credits to build. Add credits to continue.', code: 'insufficient_credits', balance_cents: balance }, { status: 402 });
 
+// OpenRouter requests are reserved and atomically settled inside deepseekRequest
+// before a successful response is returned. Never run the legacy Code Builder
+// charge on that same usage: tool-call aggregation can omit settlement metadata,
+// which would otherwise make this second charge bill the same generation twice.
+// Legacy non-OpenRouter usage still uses chargeUsage, and failures fail closed.
+async function chargeCodeBuilderUsage(
+  base44: any,
+  userId: string,
+  wallet: any,
+  model: string,
+  usage: any,
+  description: string,
+): Promise<void> {
+  if (!usage || !hasTokens(usage)) return;
+  if (String(usage.provider || '').toLowerCase() === 'openrouter') return;
+  await chargeUsage(base44, userId, wallet, model, usage, 'code', { description });
+}
+
 function slug(s: string) {
   return String(s || 'echo-site').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'echo-site';
 }
@@ -277,8 +295,7 @@ export default async function(req) {
           botSuffix ? '\n\n' + botSuffix : '',
         ].join('\n');
         const result = await callDeepSeek(prompt, { model: modelKey, costTier, maxTokens: 6000, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
-        try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: 'App Builder plan chat — ' + message.slice(0, 60) }); }
-        catch (e: any) { console.warn('[codeBuilder] plan chat charge failed:', e?.message || e); }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, 'App Builder plan chat — ' + message.slice(0, 60));
         return Response.json({ reply: String(result.result || '').trim() || 'I can help plan the next step. What would you like to clarify?' });
       }
 
@@ -308,13 +325,7 @@ export default async function(req) {
         );
         let plan = parseJsonContent(String(result.result || ''));
         const usage = result.usage;
-        try {
-          await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', {
-            description: 'Code plan — ' + String(body.prompt).slice(0, 60),
-          });
-        } catch (error: any) {
-          console.warn('[codeBuilder] charge failed:', error?.message || error);
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, 'Code plan — ' + String(body.prompt).slice(0, 60));
         if (plan?.is_build_request) {
           plan.files = (plan.files || [])
             .map((file: any) => ({ path: cleanPath(file?.path), purpose: String(file?.purpose || '') }))
@@ -645,8 +656,7 @@ export default async function(req) {
           });
           usage = result.usage;
           if (usage && hasTokens(usage)) {
-            try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: 'Provision ' + providerId + ' for ' + project.title }); }
-            catch (e: any) { console.warn('[codeBuilder] integration provisioning charge failed:', e?.message || e); }
+            await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, 'Provision ' + providerId + ' for ' + project.title);
           }
         }
 
@@ -732,9 +742,7 @@ export default async function(req) {
         const approvedIds = activeIds.slice();
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, costTier, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ''), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
-        if (usage && hasTokens(usage)) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code task plan — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, `Code task plan — ${project.title}`);
         return Response.json({ task_id: task?.id || null, plan });
       }
 
@@ -789,9 +797,7 @@ export default async function(req) {
         const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
-        if (result.usage && hasTokens(result.usage)) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code file — ${body.path}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code file — ${body.path}`);
         return Response.json(result);
       }
 
@@ -820,9 +826,7 @@ export default async function(req) {
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
-        if (result.usage && hasTokens(result.usage)) {
-          try { await chargeUsage(base44, user.id, wallet, modelKey, result.usage, 'code', { description: `Code build — ${project.title}` }); } catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build — ${project.title}`);
         return Response.json(result);
       }
 
@@ -1070,8 +1074,7 @@ export default async function(req) {
           res = parseJsonContent(String(r.result || ''));
           usage = r.usage;
         }
-        try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); }
-        catch (e) { console.warn('[codeBuilder] charge failed:', e.message); }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, `Code chat — ${String(body.prompt).slice(0, 60)}`);
         const frozenOwner = (path: string) => frozenPaths.find((item: string) => path === item || path.startsWith(item + '/'));
         const allOut = (res.files || [])
           .map((f: any) => ({ path: cleanPath(f?.path), content: String(f?.content ?? '') }))
