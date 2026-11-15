@@ -304,9 +304,9 @@ export default async function(req) {
         const suffix = botSuffix ? '\n\n' + botSuffix : '';
         const result = await callDeepSeek(
           planPrompt(body.prompt, connectorDocumentation) + suffix,
-          { json: true, model: modelKey, costTier, base44, userId: user.id, sessionId: String(body.request_id || user.id), source: 'code' },
+          { model: modelKey, costTier, base44, userId: user.id, sessionId: String(body.request_id || user.id) + ':pareto:' + costTier, source: 'code' },
         );
-        let plan = result.result;
+        let plan = parseJsonContent(String(result.result || ''));
         const usage = result.usage;
         try {
           await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', {
@@ -1062,12 +1062,12 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 1, budgetMs: 75000, sessionId: project?.id || user.id, source: 'code' });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 1, budgetMs: 75000, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
-          res = r.result;
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, base44, userId: user.id, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
+          res = parseJsonContent(String(r.result || ''));
           usage = r.usage;
         }
         try { await chargeUsage(base44, user.id, wallet, modelKey, usage, 'code', { description: `Code chat — ${String(body.prompt).slice(0, 60)}` }); }
@@ -1278,7 +1278,17 @@ export default async function(req) {
         return fail(`Unknown action: ${action}`);
     }
   } catch (error: any) {
-    console.error('[codeBuilder]', error.message);
+    const message = String(error?.message || 'Code request failed.');
+    console.error('[codeBuilder]', message);
+    if (/available Hudby credit balance is too low|safe positive credit reservation/i.test(message)) {
+      return Response.json({ error: 'Your available Hudby credits are too low for this Code request. Add credits or check any existing reserved balance.', code: 'insufficient_credits' }, { status: 402 });
+    }
+    if (/AI provider 502 error/i.test(message)) {
+      return Response.json({ error: message, code: 'provider_no_completion' }, { status: 502 });
+    }
+    if (/AI provider 504 error/i.test(message)) {
+      return Response.json({ error: message, code: 'provider_timeout' }, { status: 504 });
+    }
     if (error?.code === 'connector_permission_required' && error?.permission_request) {
       return Response.json({ error: error.message, code: error.code, permission_request: error.permission_request }, { status: 428 });
     }
