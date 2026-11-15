@@ -21,7 +21,7 @@ export async function callDeepSeek(
   let output = '';
   let choice: any = null;
   const defaultBudgetMs = opts.source === 'code' ? 75000 : 100000;
-  const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
+  const generationDeadline = Date.now() + Math.min(130000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -38,6 +38,16 @@ export async function callDeepSeek(
       ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}),
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
+    // A Pareto continuation can occasionally return HTTP 200 with no completion
+    // and zero billable usage. Its reservation has already been released; retry
+    // this continuation once with a fresh reservation and the remaining deadline.
+    if (!r.ok && continuation > 0 && opts.source === 'code' && r.retryableZeroUsage === true) {
+      const retryBudgetMs = generationDeadline - Date.now();
+      if (retryBudgetMs >= 15000) {
+        console.warn('[codeBuilder] retrying continuation after confirmed zero-usage provider response', { continuation, retryBudgetMs });
+        r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
+      }
+    }
     // Many OpenRouter models support normal text generation but not the optional
     // OpenAI JSON response_format parameter. Keep the JSON-only prompt and retry
     // without that optional parameter instead of rejecting an otherwise capable model.
