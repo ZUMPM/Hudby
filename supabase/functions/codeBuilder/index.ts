@@ -6311,23 +6311,13 @@ async function deepseekRequest(payload, opts = {}) {
         }
       } else if (base44 && userId && wallet && reservedCents > 0) {
         const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"].some((key) => rawUsage[key] != null);
-        if (
-          response.ok &&
-          providerCost === 0 &&
-          !hasBillableUsage(normalized) &&
-          !serverToolsExecuted &&
-          (explicitZeroUsage || source === "code")
-        ) {
-          // Pareto Code can return HTTP 200 with a generation ID but no choices
-          // and no usage object at all. When the completed provider response has
-          // no billable tokens/cost, release the Code-only hold instead of leaving
-          // credits stranded and blocking every later Code request.
+        if (response.ok && providerCost === 0 && !hasBillableUsage(normalized) && !serverToolsExecuted && (explicitZeroUsage || source === "code")) {
           await refundReservation(base44, userId, reservedCents, settlementRequestId);
           reservedCents = 0;
           if (source === "code") {
             console.info("[aiProvider] Released Code reservation after zero-usage OpenRouter response", {
               requestId: settlementRequestId,
-              generationId,
+              generationId
             });
           }
         }
