@@ -102,6 +102,11 @@ function cleanPath(p: string) {
 // Pareto Code sometimes wraps its JSON payload in prose or Markdown fences.
 // Keep this parser local to Code Builder so shared chat/App Builder behavior is untouched.
 function parseCodeJsonContent(value: unknown): any {
+  // callDeepSeek({ json: true }) returns an already-parsed object; only the
+  // connector/tool path returns raw JSON text. Accept both shapes.
+  if (value && typeof value === 'object' && !Array.isArray(value) && Array.isArray((value as any).files)) {
+    return value;
+  }
   const raw = String(value ?? '').replace(/^\uFEFF/, '').trim();
   const candidates = [raw.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '').trim()];
   const text = candidates[0];
