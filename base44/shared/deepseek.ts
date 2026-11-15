@@ -41,7 +41,7 @@ export async function callDeepSeek(
     // A Pareto continuation can occasionally return HTTP 200 with no completion
     // and zero billable usage. Its reservation has already been released; retry
     // this continuation once with a fresh reservation and the remaining deadline.
-    if (!r.ok && continuation > 0 && opts.source === 'code' && r.retryableZeroUsage === true) {
+    if (!r.ok && continuation > 0 && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15000) {
         console.warn('[codeBuilder] retrying continuation after confirmed zero-usage provider response', { continuation, retryBudgetMs });
