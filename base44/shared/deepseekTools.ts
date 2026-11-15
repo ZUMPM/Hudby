@@ -344,7 +344,8 @@ export async function deepSeekWithTools(
   let assembledContent = '';
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || 100000));
+  const defaultBudgetMs = opts.source === 'code' ? 75000 : 100000;
+  const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let depth = 0; depth < 16; depth++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -376,7 +377,9 @@ export async function deepSeekWithTools(
         msgs.push({ role: 'assistant', content: part });
         msgs.push({
           role: 'user',
-          content: 'Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions.',
+          content: opts.json
+            ? 'Continue the exact same JSON object immediately after the final character. Do not repeat or summarize prior content, do not add markdown fences, and output only the remaining JSON characters needed to complete the object.'
+            : 'Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file.',
         });
         continue;
       }

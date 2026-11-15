@@ -8,12 +8,14 @@ export async function codeBuilder(action, payload = {}) {
   } catch (e) {
     const status = Number(e?.response?.status || e?.status || 0);
     const workerResourceLimit = status === 546 || e?.response?.data?.code === "WORKER_RESOURCE_LIMIT";
+    const providerError = String(e?.response?.data?.error || e?.message || "Something went wrong");
+    const providerUsageUncertain = /provider usage has been recorded|did not repeat the paid generation|could not verify its provider usage|could not safely reconcile its usage|reservation has been retained|may still have been processed|not automatically resubmitted/i.test(providerError);
     const err = Object.assign(
       new Error(workerResourceLimit
         ? "The builder worker reached its execution limit. Your saved progress is safe; click Continue to resume from the next unfinished file."
-        : (e?.response?.data?.error || e?.message || "Something went wrong")),
+        : providerError),
       {
-        code: workerResourceLimit ? "builder_continue" : e?.response?.data?.code,
+        code: workerResourceLimit ? "builder_continue" : providerUsageUncertain ? "provider_usage_uncertain" : e?.response?.data?.code,
         permission_request: e?.response?.data?.permission_request,
         status,
       },
@@ -79,7 +81,7 @@ function mergeConnectorIds(...values) {
 
 // Transient errors (network blips, slow AI, provider 5xx) shouldn't stop a whole build.
 // Retry up to 3 times with backoff. Auth, rate-limit, and insufficient-credit errors are not retried.
-const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits", "rate_limit", "output_limit", "builder_continue"]);
+const FATAL_CODES = new Set(["github_rate_limit", "github_reconnect", "github_branch_changed", "github_conflict", "netlify_reconnect", "cloudflare_reconnect", "cloudflare_git_setup", "cloudflare_git_reinstall", "insufficient_credits", "rate_limit", "output_limit", "builder_continue", "provider_usage_uncertain"]);
 async function retryWithBackoff(fn, attempts = 3) {
   let lastErr;
   for (let i = 0; i < attempts; i++) {

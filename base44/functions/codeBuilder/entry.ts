@@ -1062,11 +1062,11 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 32768, sessionId: project?.id || user.id, source: 'code' });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 1, budgetMs: 75000, sessionId: project?.id || user.id, source: 'code' });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, costTier, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { json: true, model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 1, budgetMs: 75000, base44, userId: user.id, sessionId: project?.id || user.id, source: 'code' });
           res = r.result;
           usage = r.usage;
         }
