@@ -11,7 +11,7 @@ export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
 // Returns parsed JSON when `json` is set, otherwise the raw text.
 export async function callDeepSeek(
   prompt: string,
-  opts: { json?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {},
+  opts: { json?: boolean; deferJsonParsing?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
   const model = CODE_MODELS.includes(internalModel) ? internalModel : (internalModel.startsWith('deepseek-') ? 'deepseek-flash' : internalModel);
@@ -80,7 +80,7 @@ export async function callDeepSeek(
     break;
   }
 
-  if (!opts.json) return { result: output, usage: total };
+  if (!opts.json || opts.deferJsonParsing) return { result: output, usage: total };
   const cleaned = output.replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/i, '').trim();
   try {
     return { result: JSON.parse(cleaned), usage: total };
