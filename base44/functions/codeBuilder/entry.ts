@@ -1062,11 +1062,11 @@ export default async function(req) {
         let res; let usage;
         if (activeIds?.length) {
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
-          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
+          const r = await deepSeekWithTools(base44, user.id, [{ role: 'user', content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `\n\n${botSuffix}` : '') }], { tools: { dsTools, toolMap }, model: modelKey, costTier, maxTokens: 12000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
-          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { model: modelKey, costTier, maxTokens: 24000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, base44, userId: user.id, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
+          const r = await callDeepSeek(codeModePrompt(promptWithSources, files, '', promptOptions) + (botSuffix ? `\n\n${botSuffix}` : ''), { model: modelKey, costTier, maxTokens: 12000, continueOnLength: true, maxContinuations: 2, budgetMs: 90000, base44, userId: user.id, sessionId: (project?.id || user.id) + ':pareto:' + costTier, source: 'code' });
           res = parseJsonContent(String(r.result || ''));
           usage = r.usage;
         }
@@ -1280,8 +1280,18 @@ export default async function(req) {
   } catch (error: any) {
     const message = String(error?.message || 'Code request failed.');
     console.error('[codeBuilder]', message);
+    if (/AI provider 402 error/i.test(message)) {
+      const hudbyBalanceError = /available Hudby credit balance|safe positive credit reservation|Hudby could not calculate/i.test(message);
+      const detail = message.split(/AI provider 402 error\):?/i).slice(1).join(': ').trim();
+      return Response.json({
+        error: hudbyBalanceError
+          ? 'Hudby could not reserve enough currently available credits for this Code request. Some credits may already be held by an earlier request awaiting provider reconciliation.'
+          : (detail || 'The AI provider rejected this request because its provider account requires attention.'),
+        code: hudbyBalanceError ? 'insufficient_credits' : 'provider_payment_required',
+      }, { status: 402 });
+    }
     if (/available Hudby credit balance is too low|safe positive credit reservation/i.test(message)) {
-      return Response.json({ error: 'Your available Hudby credits are too low for this Code request. Add credits or check any existing reserved balance.', code: 'insufficient_credits' }, { status: 402 });
+      return Response.json({ error: 'Hudby could not reserve enough currently available credits for this Code request. Check any earlier reservations awaiting provider reconciliation.', code: 'insufficient_credits' }, { status: 402 });
     }
     if (/AI provider 502 error/i.test(message)) {
       return Response.json({ error: message, code: 'provider_no_completion' }, { status: 502 });
