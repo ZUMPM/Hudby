@@ -8729,7 +8729,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       "Before publishing, generated Airtable integration code used an unsupported browser-side API. I queued the affected files to be regenerated using the server-side Hudby runtime. " + integrationCheck.message + " All other completed files are saved; click Continue to finish the integration repair and then publish."
     );
   }
-  for (const packageFile of [...generatedByPath.values()].filter((file) => file.path.split("/").pop() === "package.json")) {
+  for (const packageFile of [...generatedByPath.values()].filter((file) => file.path.split("/").pop() === "package.json" && !repositoryTree.some((existing) => existing.path === file.path))) {
     const packageCheck = await validateNpmPackageManifest(packageFile.content);
     if (!packageCheck.valid) {
       const invalidNames = packageCheck.invalid.map((item) => item.name);
