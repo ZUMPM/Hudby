@@ -6178,7 +6178,7 @@ async function deepseekRequest(payload, opts = {}) {
     const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
     const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
-    let wallet = null, modelInfo = null, reservedCents = 0;
+    let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
     if (isFreeRouter) {
       const dailyRemaining = await getOpenRouterFreeDailyRemaining(apiKey);
@@ -6314,6 +6314,7 @@ async function deepseekRequest(payload, opts = {}) {
         if (response.ok && providerCost === 0 && !hasBillableUsage(normalized) && !serverToolsExecuted && (explicitZeroUsage || source === "code")) {
           await refundReservation(base44, userId, reservedCents, settlementRequestId);
           reservedCents = 0;
+          zeroUsageReservationReleased = true;
           if (source === "code") {
             console.info("[aiProvider] Released Code reservation after zero-usage OpenRouter response", {
               requestId: settlementRequestId,
@@ -6381,7 +6382,7 @@ async function deepseekRequest(payload, opts = {}) {
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
-              return { ok: false, status: 502, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
+              return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
             console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
@@ -6544,7 +6545,7 @@ async function callDeepSeek(prompt, opts = {}) {
   let output = "";
   let choice = null;
   const defaultBudgetMs = opts.source === "code" ? 75e3 : 1e5;
-  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
+  const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
     if (remainingBudgetMs < 5e3) {
@@ -6560,6 +6561,13 @@ async function callDeepSeek(prompt, opts = {}) {
       ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
+    if (!r.ok && continuation > 0 && opts.source === "code" && r.retryableZeroUsage === true) {
+      const retryBudgetMs = generationDeadline - Date.now();
+      if (retryBudgetMs >= 15e3) {
+        console.warn("[codeBuilder] retrying continuation after confirmed zero-usage provider response", { continuation, retryBudgetMs });
+        r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
+      }
+    }
     if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
       const compatiblePayload = { ...requestPayload };
       delete compatiblePayload.response_format;
@@ -10335,7 +10343,7 @@ ${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
+${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 12e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
           res = parseCodeJsonContent(r.result);
           usage = r.usage;
         }

@@ -757,7 +757,7 @@ async function deepseekRequest(payload, opts = {}) {
     const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
     const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
-    let wallet = null, modelInfo = null, reservedCents = 0;
+    let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
     if (isFreeRouter) {
       const dailyRemaining = await getOpenRouterFreeDailyRemaining(apiKey);
@@ -893,6 +893,7 @@ async function deepseekRequest(payload, opts = {}) {
         if (response.ok && providerCost === 0 && !hasBillableUsage(normalized) && !serverToolsExecuted && (explicitZeroUsage || source === "code")) {
           await refundReservation(base44, userId, reservedCents, settlementRequestId);
           reservedCents = 0;
+          zeroUsageReservationReleased = true;
           if (source === "code") {
             console.info("[aiProvider] Released Code reservation after zero-usage OpenRouter response", {
               requestId: settlementRequestId,
@@ -960,7 +961,7 @@ async function deepseekRequest(payload, opts = {}) {
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
-              return { ok: false, status: 502, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
+              return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
             console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
