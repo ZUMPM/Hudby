@@ -53,7 +53,7 @@ export function estimateMaxCostCents(model: string, inputChars: number, maxOutpu
 // Atomically reserve credits before an AI call. Returns true if the reservation succeeded.
 // Uses a conditional updateMany: only decrements if balance >= reserveAmount, so
 // concurrent requests can't all pass a stale balance check (TOCTOU fix).
-export function hasSpendableCreditBalance(wallet: any): boolean {
+export function hasSpendableCreditBalance(wallet: { balance?: unknown } | null | undefined): boolean {
   const balance = Math.max(0, Number(wallet?.balance) || 0);
   return Math.floor(balance * 1_000_000) / 1_000_000 > 0;
 }

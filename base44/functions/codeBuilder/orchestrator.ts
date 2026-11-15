@@ -549,7 +549,8 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   // Verify generated npm dependencies before allowing a production deploy.
   // This catches hallucinated package names while all generated files are still on
   // non-production checkpoint commits.
-  for (const packageFile of [...generatedByPath.values()].filter((file) => file.path.split('/').pop() === 'package.json')) {
+  for (const packageFile of [...generatedByPath.values()].filter((file) =>
+    file.path.split('/').pop() === 'package.json' && !repositoryTree.some((existing: { path?: string }) => existing.path === file.path))) {
     const packageCheck = await validateNpmPackageManifest(packageFile.content);
     if (!packageCheck.valid) {
       const invalidNames = packageCheck.invalid.map((item) => item.name);

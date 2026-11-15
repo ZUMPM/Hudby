@@ -1,4 +1,4 @@
-import { chargeUsage, invokeOpenRouterSettlementRpc, refundReservation, reserveCredits } from "./usageBilling.ts";
+import { chargeUsage, hasSpendableCreditBalance, invokeOpenRouterSettlementRpc, refundReservation, reserveCredits } from "./usageBilling.ts";
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -53,6 +53,19 @@ Deno.test("OpenRouter reservation rejects concurrent overspend attempts", async 
   const reserved = await reserveCredits(base44, "user-1", 200);
   assert(!reserved, "Reservation larger than balance must fail");
   assert(wallet.balance === 100 && wallet.reserved === 0, "Failed reservation must not mutate wallet");
+});
+
+Deno.test("zero-cent OpenRouter reservations fail closed", async () => {
+  const wallet = { balance: 1_000, reserved: 0, total_spent: 0 };
+  const base44 = makeWalletBase44(wallet);
+  const reserved = await reserveCredits(base44, "user-1", 0, "request-zero");
+  assert(!reserved, "A zero-cent reservation must never authorize a provider request");
+  assert(wallet.balance === 1_000 && wallet.reserved === 0, "Zero reservation must not mutate the wallet");
+});
+
+Deno.test("fractional wallet dust below one spendable micro-credit is unavailable", () => {
+  assert(!hasSpendableCreditBalance({ balance: 0.000000999999 }), "Sub-micro-credit residue must not be spendable");
+  assert(hasSpendableCreditBalance({ balance: 0.000001 }), "A full micro-credit must remain spendable");
 });
 
 Deno.test("OpenRouter reservation release restores available balance", async () => {
