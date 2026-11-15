@@ -131,15 +131,37 @@ function parseCodeJsonContent(value: unknown): any {
       if (depth === 0 && start >= 0) candidates.push(text.slice(start, i + 1));
     }
   }
+  const parseErrors: string[] = [];
+  const parsedShapes: string[] = [];
   for (const candidate of candidates) {
     try {
       let parsed = JSON.parse(candidate);
       if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Array.isArray(parsed.files)) {
-        return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const keys = Object.keys(parsed).slice(0, 12);
+        parsedShapes.push(keys.join(','));
+        if (Array.isArray((parsed as any).files)) return parsed;
       }
-    } catch { /* Try the next well-bounded JSON candidate. */ }
+    } catch (error) {
+      // Keep diagnostics content-free: never log generated source or user prompts.
+      parseErrors.push(String(error instanceof Error ? error.message : error).slice(0, 180));
+    }
   }
+  const openBraces = (text.match(/{/g) || []).length;
+  const closeBraces = (text.match(/}/g) || []).length;
+  console.error('[codeBuilder] response parse diagnostics', {
+    responseChars: text.length,
+    candidateCount: candidates.length,
+    openBraces,
+    closeBraces,
+    braceBalance: openBraces - closeBraces,
+    startsWithObject: text.startsWith('{'),
+    endsWithObject: text.endsWith('}'),
+    markdownFenceCount: (text.match(/```/g) || []).length,
+    containsFilesKey: /"files"\\s*:/.test(text),
+    parsedObjectKeys: parsedShapes.slice(0, 4),
+    parseErrors: parseErrors.slice(0, 4),
+  });
   throw new Error('The AI returned an unreadable response. Please try again.');
 }
 // ─── Tokens (stored privately, never sent to the browser) ───
