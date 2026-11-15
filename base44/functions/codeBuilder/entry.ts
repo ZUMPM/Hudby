@@ -1251,9 +1251,15 @@ export default async function(req) {
         const { token } = await netlifyAuth(base44, user.id);
         if (!token) return fail(NETLIFY_RECONNECT, 400, 'netlify_reconnect');
         const deploy = await getDeploy(token, project.site_id, project.deploy_id);
-        // Netlify deploy has `log` (array of strings) and `error_message`
-        const logText = Array.isArray(deploy.log) ? deploy.log.map((l: any) => typeof l === 'string' ? l : (l.message || l.line || JSON.stringify(l))).join('\n') : '';
-        return Response.json({ logs: logText || deploy.error_message || 'No logs available.' });
+        const logUrl = deploy.admin_url ||
+          `https://app.netlify.com/sites/${encodeURIComponent(project.site_name || project.site_id)}/deploys/${encodeURIComponent(project.deploy_id)}`;
+        const logText = [
+          `Netlify deploy state: ${deploy.state || 'unknown'}`,
+          `Build error: ${deploy.error_message || 'Netlify did not provide an error message.'}`,
+          'Netlify does not expose the full historical build log body through its public REST API. Open the deploy dashboard for the complete build output.',
+          `Deploy log: ${logUrl}`,
+        ].join('\n');
+        return Response.json({ logs: logText });
       }
 
       case 'list_projects': {
