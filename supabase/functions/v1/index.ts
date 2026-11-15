@@ -768,7 +768,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
+    const settlementRequestId = useOpenRouter && base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
@@ -906,6 +906,7 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL) body.reasoning = { effort: "low" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -948,10 +949,10 @@ async function deepseekRequest(payload, opts = {}) {
             }
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
-              console.warn("[aiProvider] OpenRouter returned no usable completion", { model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
+              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
               return { ok: false, status: 502, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
-            console.info("[aiProvider] OpenRouter completion", { model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           if (data?.choices?.length) {

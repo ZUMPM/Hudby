@@ -6141,7 +6141,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    const settlementRequestId = useOpenRouter && base44 && userId ? crypto.randomUUID() : "";
+    const settlementRequestId = useOpenRouter && base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
@@ -6279,6 +6279,7 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL) body.reasoning = { effort: "low" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -6321,10 +6322,10 @@ async function deepseekRequest(payload, opts = {}) {
             }
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
-              console.warn("[aiProvider] OpenRouter returned no usable completion", { model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
+              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
               return { ok: false, status: 502, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
-            console.info("[aiProvider] OpenRouter completion", { model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           if (data?.choices?.length) {
@@ -6484,7 +6485,8 @@ async function callDeepSeek(prompt, opts = {}) {
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
-  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || 1e5));
+  const defaultBudgetMs = opts.source === "code" ? 75e3 : 1e5;
+  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
     if (remainingBudgetMs < 5e3) {
@@ -6526,7 +6528,7 @@ async function callDeepSeek(prompt, opts = {}) {
       messages.push({ role: "assistant", content: part });
       messages.push({
         role: "user",
-        content: "Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions."
+        content: opts.json ? "Continue the exact same JSON object immediately after the final character. Do not repeat or summarize prior content, do not add markdown fences, and output only the remaining JSON characters needed to complete the object." : "Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions."
       });
       continue;
     }
@@ -7610,7 +7612,8 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   let assembledContent = "";
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || 1e5));
+  const defaultBudgetMs = opts.source === "code" ? 75e3 : 1e5;
+  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let depth = 0; depth < 16; depth++) {
     const remainingBudgetMs = generationDeadline - Date.now();
     if (remainingBudgetMs < 5e3) {
@@ -7637,7 +7640,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
         msgs.push({ role: "assistant", content: part });
         msgs.push({
           role: "user",
-          content: "Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file. Output only the missing continuation. Preserve the same syntax, imports, naming, and implementation decisions."
+          content: opts.json ? "Continue the exact same JSON object immediately after the final character. Do not repeat or summarize prior content, do not add markdown fences, and output only the remaining JSON characters needed to complete the object." : "Continue the exact same file output immediately after the final character you just generated. Do not repeat, summarize, add markdown fences, or restart the file."
         });
         continue;
       }
@@ -8266,13 +8269,13 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 7e3, continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 7e3, continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
+      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
     );
     raw = res.result;
     usage = res.usage;
@@ -8411,16 +8414,16 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 7e3), continueOnLength: true, maxContinuations: 5, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 7e3), continueOnLength: true, maxContinuations: 5, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
     };
     let raw;
     let fileUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result = await generateFile(promptWithConnectorSlot, 7e3);
+      const result = await generateFile(promptWithConnectorSlot, 12e3);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error) {
@@ -10111,13 +10114,13 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 32768, sessionId: project?.id || user.id, source: "code" });
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, json: true, model: modelKey, costTier, maxTokens: 24e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, sessionId: project?.id || user.id, source: "code" });
           res = parseJsonContent(r.content);
           usage = r.usage;
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { json: true, model: modelKey, costTier, maxTokens: 32768, base44, userId: user.id, sessionId: project?.id || user.id, source: "code" });
+${botSuffix}` : ""), { json: true, model: modelKey, costTier, maxTokens: 24e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, base44, userId: user.id, sessionId: project?.id || user.id, source: "code" });
           res = r.result;
           usage = r.usage;
         }
