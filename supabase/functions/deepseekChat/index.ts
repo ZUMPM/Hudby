@@ -900,6 +900,45 @@ function getOpenRouterOutputBudget(payload, modelInfo) {
   };
 }
 
+// base44/shared/modelMapping.ts
+var DEFAULT_PUBLIC_MODEL = "hudby-flash";
+var PUBLIC_TO_INTERNAL = {
+  "hudby-flash": "deepseek-flash",
+  "hudby-pro": "deepseek-v4-pro",
+  // Backward compat: keys created before the rebrand stored legacy IDs.
+  // Accept them on input so existing keys keep working.
+  "deepseek-flash": "deepseek-flash",
+  "deepseek-v4-pro": "deepseek-v4-pro"
+};
+var INTERNAL_TO_PUBLIC = {
+  "deepseek-flash": "hudby-flash",
+  "deepseek-v4-pro": "hudby-pro"
+};
+function toInternalModel(publicId) {
+  if (!publicId) return "deepseek-flash";
+  if (PUBLIC_TO_INTERNAL[publicId]) return PUBLIC_TO_INTERNAL[publicId];
+  if (/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(publicId)) return publicId;
+  return "deepseek-flash";
+}
+function toPublicModel(internalId) {
+  if (!internalId) return DEFAULT_PUBLIC_MODEL;
+  return INTERNAL_TO_PUBLIC[internalId] || (internalId.includes("/") ? internalId : DEFAULT_PUBLIC_MODEL);
+}
+var PARETO_CODE_MODEL = "openrouter/pareto-code";
+function normalizeParetoCodingTier(value) {
+  return value === "medium" || value === "high" ? value : "low";
+}
+function getParetoCodingScore(tier) {
+  switch (normalizeParetoCodingTier(tier)) {
+    case "high":
+      return 0.66;
+    case "medium":
+      return 0.33;
+    default:
+      return 0;
+  }
+}
+
 // base44/shared/deepseekRequest.ts
 var DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
 var TRANSIENT = /* @__PURE__ */ new Set([408, 409, 425, 429, 500, 502, 503, 504]);
@@ -1127,7 +1166,7 @@ async function deepseekRequest(payload, opts = {}) {
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
-  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : null;
+  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "low" : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const providerSettings = await getAIProviderSettings(base44);
@@ -1136,7 +1175,8 @@ async function deepseekRequest(payload, opts = {}) {
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
   const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
-  const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(resolvedModel);
+  const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
+  if (source === "code" && requestedModel === PARETO_CODE_MODEL && !useOpenRouter) return { ok: false, status: 503, code: "openrouter_required", error: "Hudby Code requires the OpenRouter provider to be enabled for Pareto Code routing. No generation was sent." };
   const run = async () => {
     const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
@@ -1301,6 +1341,10 @@ async function deepseekRequest(payload, opts = {}) {
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
             body.plugins = [...existingPlugins, { id: routerPlugin, cost_tier: costTier }];
+          }
+          if (resolvedModel === PARETO_CODE_MODEL) {
+            const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== "pareto-router") : [];
+            body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...useOpenRouter ? { "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
@@ -2738,31 +2782,6 @@ ${truncated}`);
 You have access to the following reference material. Use it to answer questions when the user's question depends on it, prioritizing this material over your general knowledge when relevant. Do not mention that you are using reference documentation unless the user asks.
 
 ${parts.join("\n\n")}`;
-}
-
-// base44/shared/modelMapping.ts
-var DEFAULT_PUBLIC_MODEL = "hudby-flash";
-var PUBLIC_TO_INTERNAL = {
-  "hudby-flash": "deepseek-flash",
-  "hudby-pro": "deepseek-v4-pro",
-  // Backward compat: keys created before the rebrand stored legacy IDs.
-  // Accept them on input so existing keys keep working.
-  "deepseek-flash": "deepseek-flash",
-  "deepseek-v4-pro": "deepseek-v4-pro"
-};
-var INTERNAL_TO_PUBLIC = {
-  "deepseek-flash": "hudby-flash",
-  "deepseek-v4-pro": "hudby-pro"
-};
-function toInternalModel(publicId) {
-  if (!publicId) return "deepseek-flash";
-  if (PUBLIC_TO_INTERNAL[publicId]) return PUBLIC_TO_INTERNAL[publicId];
-  if (/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(publicId)) return publicId;
-  return "deepseek-flash";
-}
-function toPublicModel(internalId) {
-  if (!internalId) return DEFAULT_PUBLIC_MODEL;
-  return INTERNAL_TO_PUBLIC[internalId] || (internalId.includes("/") ? internalId : DEFAULT_PUBLIC_MODEL);
 }
 
 // base44/functions/deepseekChat/entry.ts
