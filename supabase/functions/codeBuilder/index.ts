@@ -6311,9 +6311,25 @@ async function deepseekRequest(payload, opts = {}) {
         }
       } else if (base44 && userId && wallet && reservedCents > 0) {
         const explicitZeroUsage = ["prompt_tokens", "completion_tokens", "prompt_cache_miss_tokens", "prompt_cache_hit_tokens"].some((key) => rawUsage[key] != null);
-        if (response.ok && explicitZeroUsage && providerCost === 0) {
+        if (
+          response.ok &&
+          providerCost === 0 &&
+          !hasBillableUsage(normalized) &&
+          !serverToolsExecuted &&
+          (explicitZeroUsage || source === "code")
+        ) {
+          // Pareto Code can return HTTP 200 with a generation ID but no choices
+          // and no usage object at all. When the completed provider response has
+          // no billable tokens/cost, release the Code-only hold instead of leaving
+          // credits stranded and blocking every later Code request.
           await refundReservation(base44, userId, reservedCents, settlementRequestId);
           reservedCents = 0;
+          if (source === "code") {
+            console.info("[aiProvider] Released Code reservation after zero-usage OpenRouter response", {
+              requestId: settlementRequestId,
+              generationId,
+            });
+          }
         }
       }
       data.usage = { ...rawUsage, provider: "openrouter", actual_model: actualModel, provider_cost_usd: providerCost, ...estimated ? { provider_cost_estimated: true } : {}, ...normalized.billing_settled ? { billing_settled: true, settled_cache_miss_tokens: normalized.settled_cache_miss_tokens, settled_cache_hit_tokens: normalized.settled_cache_hit_tokens, settled_completion_tokens: normalized.settled_completion_tokens, settled_provider_cost_usd: normalized.settled_provider_cost_usd, settled_balance_cents: normalized.settled_balance_cents, settled_customer_charge_cents: normalized.settled_customer_charge_cents } : {}, ...normalized.billing_settlement_pending ? { billing_settlement_pending: true } : {} };
