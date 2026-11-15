@@ -307,7 +307,6 @@ export function validateLocalImports(
   };
 }
 
-
 /**
  * Verify generated npm dependencies exist before a project is published.
  * Registry outages are inconclusive; confirmed 404s and missing exact versions
@@ -322,19 +321,42 @@ export async function validateNpmPackageManifest(content: string): Promise<{
   try {
     const parsed: unknown = JSON.parse(String(content || ""));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { valid: false, message: "package.json must contain a JSON object.", invalid: [] };
+      return {
+        valid: false,
+        message: "package.json must contain a JSON object.",
+        invalid: [],
+      };
     }
     manifest = parsed as Record<string, unknown>;
   } catch {
-    return { valid: false, message: "package.json is not valid JSON.", invalid: [] };
+    return {
+      valid: false,
+      message: "package.json is not valid JSON.",
+      invalid: [],
+    };
   }
   const entries: Array<[string, string]> = [];
-  const sections = [manifest.dependencies, manifest.devDependencies, manifest.optionalDependencies, manifest.peerDependencies];
+  const sections = [
+    manifest.dependencies,
+    manifest.devDependencies,
+    manifest.optionalDependencies,
+    manifest.peerDependencies,
+  ];
   for (const section of sections) {
-    if (!section || typeof section !== "object" || Array.isArray(section)) continue;
-    for (const [name, version] of Object.entries(section as Record<string, unknown>)) {
-      if (typeof version !== "string" ||
-        /^(?:file:|workspace:|link:|git\\+|git:|github:|https?:|npm:)/i.test(version)) continue;
+    if (!section || typeof section !== "object" || Array.isArray(section)) {
+      continue;
+    }
+    for (
+      const [name, version] of Object.entries(
+        section as Record<string, unknown>,
+      )
+    ) {
+      if (
+        typeof version !== "string" ||
+        /^(?:file:|workspace:|link:|git\\+|git:|github:|https?:|npm:)/i.test(
+          version,
+        )
+      ) continue;
       entries.push([name, version]);
       if (entries.length >= 32) break;
     }
@@ -342,30 +364,56 @@ export async function validateNpmPackageManifest(content: string): Promise<{
   }
   const checked = await Promise.all(entries.map(async ([name, version]) => {
     try {
-      const response = await fetch("https://registry.npmjs.org/" + encodeURIComponent(name), {
-        headers: { Accept: "application/vnd.npm.install-v1+json" },
-        signal: AbortSignal.timeout(4500),
-      });
+      const response = await fetch(
+        "https://registry.npmjs.org/" + encodeURIComponent(name),
+        {
+          headers: { Accept: "application/vnd.npm.install-v1+json" },
+          signal: AbortSignal.timeout(4500),
+        },
+      );
       if (response.status === 404) {
-        return { name, version, reason: "package is not published on the public npm registry" };
+        return {
+          name,
+          version,
+          reason: "package is not published on the public npm registry",
+        };
       }
       if (!response.ok) return null;
-      const metadata = await response.json().catch(() => null) as { versions?: Record<string, unknown> } | null;
-      const pinned = version.trim().match(/^[~^=]?([0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/);
+      const metadata = await response.json().catch(() => null) as {
+        versions?: Record<string, unknown>;
+      } | null;
+      const pinned = version.trim().match(
+        /^[~^=]?([0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
+      );
       if (pinned && metadata?.versions && !metadata.versions[pinned[1]]) {
-        return { name, version, reason: "the requested version is not published on npm" };
+        return {
+          name,
+          version,
+          reason: "the requested version is not published on npm",
+        };
       }
       return null;
     } catch {
       return null;
     }
   }));
-  const invalid = checked.filter((item): item is { name: string; version: string; reason: string } => item !== null);
-  if (!invalid.length) return { valid: true, message: "All checked npm dependencies are published.", invalid: [] };
+  const invalid = checked.filter((
+    item,
+  ): item is { name: string; version: string; reason: string } =>
+    item !== null
+  );
+  if (!invalid.length) {
+    return {
+      valid: true,
+      message: "All checked npm dependencies are published.",
+      invalid: [],
+    };
+  }
   return {
     valid: false,
     message: "Generated package.json contains unavailable npm dependencies: " +
-      invalid.map((item) => `${item.name}@${item.version} (${item.reason})`).join(", "),
+      invalid.map((item) => `${item.name}@${item.version} (${item.reason})`)
+        .join(", "),
     invalid,
   };
 }

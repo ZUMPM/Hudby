@@ -653,6 +653,8 @@ async function cfExecute(serverUrl, token, code, accountId) {
   });
   return parseToolResult(result);
 }
+var cfWait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var isTransientCfError = (error) => /\b(?:429|500|502|503|504)\b|internal server error|temporarily unavailable|upstream|ECONNRESET|fetch failed|timed? ?out|timeout/i.test(String(error?.message || error));
 var OK = ' if (!r.success) throw new Error((r.errors && r.errors[0] && r.errors[0].message) || "Cloudflare API error"); return r.result;';
 async function checkCloudflareToken(serverUrl, token) {
   try {
@@ -739,18 +741,35 @@ async function createPagesProject(serverUrl, token, accountId, opts) {
   console.log("[cloudflare] Creating Pages project:", candidate, "account:", accountId);
   const existing = await findPagesProject(serverUrl, token, accountId, candidate);
   if (existing) return existing;
-  const result = await cfExecute(serverUrl, token, code, accountId).catch(async (e) => {
-    const recovered = await findPagesProject(serverUrl, token, accountId, candidate).catch(() => null);
-    if (recovered) return recovered;
-    if (!/8000011/.test(e.message)) throw e;
-    const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
-    const broken = Array.isArray(linked) && linked.length > 0;
-    console.log("[cloudflare] 8000011 \u2014 Git accounts on file:", Array.isArray(linked) ? linked.length : "unknown");
-    const err = new Error(broken ? CF_GIT_REINSTALL : CF_GIT_SETUP);
-    err.code = broken ? "cloudflare_git_reinstall" : "cloudflare_git_setup";
-    err.status = 400;
-    throw err;
-  });
+  let result = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      result = await cfExecute(serverUrl, token, code, accountId);
+      break;
+    } catch (e) {
+      const recovered = await findPagesProject(serverUrl, token, accountId, candidate).catch(() => null);
+      if (recovered) {
+        result = recovered;
+        break;
+      }
+      if (/8000011/.test(String(e?.message || e))) {
+        const linked = await listGitConnections(serverUrl, token, accountId).catch(() => null);
+        const broken = Array.isArray(linked) && linked.length > 0;
+        console.log("[cloudflare] 8000011 \u2014 Git accounts on file:", Array.isArray(linked) ? linked.length : "unknown");
+        const err = new Error(broken ? CF_GIT_REINSTALL : CF_GIT_SETUP);
+        err.code = broken ? "cloudflare_git_reinstall" : "cloudflare_git_setup";
+        err.status = 400;
+        throw err;
+      }
+      if (!isTransientCfError(e) || attempt === 2) throw e;
+      console.warn("[cloudflare] transient Pages project create failure; retrying", {
+        attempt: attempt + 1,
+        error: String(e?.message || e).slice(0, 220)
+      });
+      await cfWait(500 * (attempt + 1));
+    }
+  }
+  if (!result) throw new Error("Cloudflare Pages project creation did not return a project after retrying.");
   console.log("[cloudflare] Project created:", candidate, "subdomain:", result?.subdomain);
   return result;
 }
@@ -780,7 +799,30 @@ async function listPagesDeployments(serverUrl, token, accountId, name) {
 async function createPagesDeployment(serverUrl, token, accountId, projectName, branch, commitSha) {
   const path = `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments`;
   const code = 'async () => { const form = new FormData(); form.append("branch", ' + JSON.stringify(branch) + '); form.append("commit_hash", ' + JSON.stringify(commitSha) + '); form.append("commit_dirty", "false"); form.append("commit_message", "Deploy existing GitHub repository via Hudby"); const r = await cloudflare.request({ method: "POST", path: ' + JSON.stringify(path) + ", body: form });" + OK + " }";
-  return await cfExecute(serverUrl, token, code, accountId);
+  const findExisting = async () => {
+    const deployments = await listPagesDeployments(serverUrl, token, accountId, projectName).catch(() => []);
+    return deployments.find((deployment) => {
+      const metadata = deployment?.deployment_trigger?.metadata || deployment?.source || {};
+      return String(metadata.commit_hash || metadata.commitHash || deployment?.commit_hash || "") === commitSha;
+    }) || null;
+  };
+  const existing = await findExisting();
+  if (existing) return existing;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await cfExecute(serverUrl, token, code, accountId);
+    } catch (error) {
+      const recovered = await findExisting();
+      if (recovered) return recovered;
+      if (!isTransientCfError(error) || attempt === 2) throw error;
+      console.warn("[cloudflare] transient Pages deployment create failure; retrying", {
+        attempt: attempt + 1,
+        error: String(error?.message || error).slice(0, 220)
+      });
+      await cfWait(600 * (attempt + 1));
+    }
+  }
+  throw new Error("Cloudflare Pages deployment did not return a deployment after retrying.");
 }
 
 // base44/functions/codeBuilder/designLibrary.ts
@@ -5284,7 +5326,7 @@ ${options.repositoryContext}
 ` : "";
   const frozen = Array.isArray(options.frozenPaths) && options.frozenPaths.length ? `PROTECTED FILES AND FOLDERS: ${options.frozenPaths.join(", ")}. Never modify, rename, delete, or recreate these paths or any descendants. Work around them.
 ` : "";
-  const webRules = language === "auto" || ["html", "css", "javascript"].includes(language) ? "For browser work, use complete HTML/CSS/JavaScript files with relative paths. Do not add a build system unless the user asks for one." : "Do not convert this request into a web page or HTML snippet unless the user explicitly asks for a web interface.";
+  const webRules = language === "auto" || ["html", "css", "javascript"].includes(language) ? "For a NEW website or browser app, prefer a maintainable multi-file project rather than one large HTML document: keep markup in index.html, styling in styles.css, and browser behavior in script.js when interactivity is needed. Link files with correct relative paths. Split complex pages into sensible additional files instead of embedding all CSS and JavaScript inline. Only return one file when the user explicitly asks for a single-file result or requests a small snippet. Do not add a package/build system for simple static HTML/CSS/JS; use the existing React/Vite/TypeScript architecture when the request or workspace calls for an app." : "Do not convert this request into a web page or HTML snippet unless the user explicitly asks for a web interface.";
   return `${current}${repository}${connectorContext ? `${connectorContext}
 ` : ""}${languageRule}
 ${frozen}${webRules}
@@ -5698,7 +5740,7 @@ async function getWallet(_base44, userId) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 async function reserveCredits(base44, userId, reserveAmountCents, requestId) {
-  if (reserveAmountCents <= 0) return true;
+  if (!Number.isFinite(reserveAmountCents) || reserveAmountCents <= 0) return false;
   if (requestId) {
     const result2 = await invokeOpenRouterRpc("reserve_openrouter_credits", { p_user_id: userId, p_request_id: requestId, p_reserved_cents: reserveAmountCents });
     return result2?.reserved === true;
@@ -5995,6 +6037,9 @@ function getParetoCodingScore(tier) {
       return 0;
   }
 }
+function getParetoCodePricingCeiling(tier) {
+  return normalizeParetoCodingTier(tier) === "high" ? { prompt: 8e-6, completion: 4e-5 } : { prompt: 3e-6, completion: 15e-6 };
+}
 
 // base44/shared/deepseekRequest.ts
 var DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
@@ -6145,7 +6190,7 @@ async function deepseekRequest(payload, opts = {}) {
     if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
-        if (!wallet || Number(wallet.balance || 0) <= 0) return { ok: false, status: 402, error: "You do not have enough Hudby credits to start this AI request. Add credits and try again; no OpenRouter request was sent." };
+        if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
         modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const hasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "image_url"));
@@ -6166,21 +6211,26 @@ async function deepseekRequest(payload, opts = {}) {
         }
         payload = { ...payload, max_tokens: budget.maxTokens };
         const pricing = modelInfo?.pricing || null;
-        const promptRate = Number(pricing?.prompt);
-        const completionRate = Number(pricing?.completion);
+        const paretoCeiling = source === "code" && resolvedModel === PARETO_CODE_MODEL ? getParetoCodePricingCeiling(costTier) : null;
+        const promptRate = paretoCeiling ? paretoCeiling.prompt : Number(pricing?.prompt);
+        const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
-        const hasVerifiedPricing = Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && !hasUnpricedFallback;
+        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0);
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
         reservedCents = requestHasPdfInput ? safeAvailableBalanceCents(wallet.balance) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : safeAvailableBalanceCents(wallet.balance);
+        if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
+          return { ok: false, status: 402, error: "Hudby could not calculate a safe positive credit reservation for this request. No OpenRouter request was sent." };
+        }
         const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
         if (!reserved) {
           reservedCents = 0;
           return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to safely reserve this OpenRouter request. Add credits or choose a lower-cost model. No OpenRouter request was sent." };
         }
+        console.info("[aiProvider] OpenRouter credits reserved", { requestId: settlementRequestId, source, model: resolvedModel, costTier: source === "code" ? costTier : null, reservedCents });
       } catch (error) {
         console.error("[aiProvider] OpenRouter preflight failed:", error?.message || error);
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
@@ -6281,7 +6331,7 @@ async function deepseekRequest(payload, opts = {}) {
           delete body.user_id;
           if (source === "code" && resolvedModel === PARETO_CODE_MODEL) body.reasoning = { effort: "low" };
           body.usage = { include: true };
-          if (Array.isArray(body.tools) && body.tools.length > 0) {
+          if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
           }
           if (isRouterModel) {
@@ -7970,6 +8020,96 @@ function validateLocalImports(files, availablePaths) {
     missing
   };
 }
+async function validateNpmPackageManifest(content) {
+  let manifest;
+  try {
+    const parsed = JSON.parse(String(content || ""));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        valid: false,
+        message: "package.json must contain a JSON object.",
+        invalid: []
+      };
+    }
+    manifest = parsed;
+  } catch {
+    return {
+      valid: false,
+      message: "package.json is not valid JSON.",
+      invalid: []
+    };
+  }
+  const entries = [];
+  const sections = [
+    manifest.dependencies,
+    manifest.devDependencies,
+    manifest.optionalDependencies,
+    manifest.peerDependencies
+  ];
+  for (const section of sections) {
+    if (!section || typeof section !== "object" || Array.isArray(section)) {
+      continue;
+    }
+    for (const [name, version] of Object.entries(
+      section
+    )) {
+      if (typeof version !== "string" || /^(?:file:|workspace:|link:|git\\+|git:|github:|https?:|npm:)/i.test(
+        version
+      )) continue;
+      entries.push([name, version]);
+      if (entries.length >= 32) break;
+    }
+    if (entries.length >= 32) break;
+  }
+  const checked = await Promise.all(entries.map(async ([name, version]) => {
+    try {
+      const response = await fetch(
+        "https://registry.npmjs.org/" + encodeURIComponent(name),
+        {
+          headers: { Accept: "application/vnd.npm.install-v1+json" },
+          signal: AbortSignal.timeout(4500)
+        }
+      );
+      if (response.status === 404) {
+        return {
+          name,
+          version,
+          reason: "package is not published on the public npm registry"
+        };
+      }
+      if (!response.ok) return null;
+      const metadata = await response.json().catch(() => null);
+      const pinned = version.trim().match(
+        /^[~^=]?([0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/
+      );
+      if (pinned && metadata?.versions && !metadata.versions[pinned[1]]) {
+        return {
+          name,
+          version,
+          reason: "the requested version is not published on npm"
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }));
+  const invalid = checked.filter(
+    (item) => item !== null
+  );
+  if (!invalid.length) {
+    return {
+      valid: true,
+      message: "All checked npm dependencies are published.",
+      invalid: []
+    };
+  }
+  return {
+    valid: false,
+    message: "Generated package.json contains unavailable npm dependencies: " + invalid.map((item) => `${item.name}@${item.version} (${item.reason})`).join(", "),
+    invalid
+  };
+}
 
 // base44/functions/codeBuilder/projectIntegrationContext.ts
 function safeText(value, max = 240) {
@@ -8588,6 +8728,57 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     throw continuationError(
       "Before publishing, generated Airtable integration code used an unsupported browser-side API. I queued the affected files to be regenerated using the server-side Hudby runtime. " + integrationCheck.message + " All other completed files are saved; click Continue to finish the integration repair and then publish."
     );
+  }
+  for (const packageFile of [...generatedByPath.values()].filter((file) => file.path.split("/").pop() === "package.json")) {
+    const packageCheck = await validateNpmPackageManifest(packageFile.content);
+    if (!packageCheck.valid) {
+      const invalidNames = packageCheck.invalid.map((item) => item.name);
+      const resetPaths = /* @__PURE__ */ new Set([packageFile.path]);
+      for (const file of generatedByPath.values()) {
+        if (invalidNames.some((name) => file.content.includes(name))) resetPaths.add(file.path);
+      }
+      const nextTargets = [...targets];
+      const repositoryPaths = new Set(repositoryTree.map((file) => file.path));
+      for (const path of resetPaths) {
+        const existing = nextTargets.find((item) => item.path === path);
+        const action = repositoryPaths.has(path) ? "modify" : "create";
+        if (existing) {
+          existing.action = action;
+          existing.summary = "Replace unavailable npm dependencies and remove their imports before deployment.";
+        } else {
+          nextTargets.push({ path, action, summary: "Replace unavailable npm dependencies and remove their imports before deployment." });
+        }
+      }
+      const savedFiles = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
+      const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+      for (const path of resetPaths) {
+        const target = nextTargets.find((item) => item.path === path);
+        changesByPath2.set(path, {
+          ...changesByPath2.get(path) || {},
+          path,
+          action: target?.action || "modify",
+          status: "pending",
+          summary: target?.summary || "Replace unavailable npm dependencies."
+        });
+      }
+      const checks = [...taskChecks, {
+        name: "npm dependency registry validation",
+        status: "fail",
+        output: packageCheck.message
+      }].slice(-50);
+      const repairInstruction = "\n\nAUTOMATIC BUILD-DEPENDENCY REPAIR: The npm registry confirmed these dependencies or exact versions are unavailable: " + invalidNames.join(", ") + ". Replace them with real, published packages or remove the unnecessary plugin. Also remove or update every import/configuration reference to those packages. Do not invent package names or versions. Keep the existing React/Vite/Tailwind architecture.";
+      await base44.asServiceRole.entities.CodeTask.update(task.id, {
+        request: String(task.request || "") + (String(task.request || "").includes("AUTOMATIC BUILD-DEPENDENCY REPAIR:") ? "" : repairInstruction),
+        plan: { ...task.plan || {}, impacted_files: nextTargets.slice(0, 24) },
+        generated_files: savedFiles,
+        changes: [...changesByPath2.values()],
+        checks,
+        status: "implementing"
+      });
+      throw continuationError(
+        "Before deployment, I caught unavailable npm dependencies and queued only the affected manifest/configuration files for repair. " + packageCheck.message + " Your other completed files are saved; click Continue to finish the targeted repair."
+      );
+    }
   }
   const finalPackageType = await getProjectPackageType(
     ghToken,
@@ -10131,6 +10322,33 @@ ${botSuffix}` : ""), { json: true, model: modelKey, costTier, maxTokens: 24e3, c
         }
         const frozenOwner = (path) => frozenPaths.find((item) => path === item || path.startsWith(item + "/"));
         const allOut = (res.files || []).map((f) => ({ path: cleanPath(f?.path), content: String(f?.content ?? "") })).filter((f) => f.path && f.content.trim() && !/(^|\/)(node_modules|\.git|dist|build|\.next|secrets?)(\/|$)/i.test(f.path) && !/(^|\/)\.env(?:\.[^/]*)?$/i.test(f.path) && !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
+        const isNewWebsiteRequest = !files.length && !project?.repo_full_name && /\b(?:website|web site|webpage|web app|landing page|portfolio|dashboard|storefront|online store)\b/i.test(String(body.prompt || "")) && /\b(?:build|create|make|design|develop|generate)\b/i.test(String(body.prompt || "")) && !/\b(?:single[- ]file|one[- ]file|self[- ]contained html)\b/i.test(String(body.prompt || "")) && !/FILE OUTPUT LIMIT:\s*Return no more than 1/i.test(String(body.prompt || "")) && ["auto", "html", "javascript", "css"].includes(language.toLowerCase());
+        if (isNewWebsiteRequest && allOut.length === 1 && /\.html?$/i.test(allOut[0].path)) {
+          const htmlFile = allOut[0];
+          const folder = htmlFile.path.includes("/") ? htmlFile.path.slice(0, htmlFile.path.lastIndexOf("/") + 1) : "";
+          let html = htmlFile.content;
+          const styles = [];
+          html = html.replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (_match, css) => {
+            styles.push(css.trim());
+            return "";
+          });
+          const scripts = [];
+          html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (match, attrs, js) => {
+            if (/\bsrc\s*=|\btype\s*=\s*["'](?:module|application\/(?:ld\+json|json))/i.test(attrs) || !js.trim()) return match;
+            scripts.push(js.trim());
+            return "";
+          });
+          if (styles.length) {
+            html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, '<link rel="stylesheet" href="./styles.css">\n</head>') : '<link rel="stylesheet" href="./styles.css">\n' + html;
+            allOut[0] = { ...htmlFile, content: html };
+            allOut.push({ path: folder + "styles.css", content: styles.join("\n\n") + "\n" });
+          }
+          if (scripts.length) {
+            html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, '<script src="./script.js" defer></script>\n</body>') : html + '\n<script src="./script.js" defer></script>';
+            allOut[0] = { ...allOut[0], content: html };
+            allOut.push({ path: folder + "script.js", content: scripts.join("\n\n") + "\n" });
+          }
+        }
         const out = [...new Map(allOut.filter((file) => !frozenOwner(file.path)).map((file) => [file.path, file])).values()];
         const protectedCount = allOut.length - out.length;
         let commitSha = "";
@@ -10253,8 +10471,14 @@ ${botSuffix}` : ""), { json: true, model: modelKey, costTier, maxTokens: 24e3, c
         const { token } = await netlifyAuth(base44, user.id);
         if (!token) return fail(NETLIFY_RECONNECT, 400, "netlify_reconnect");
         const deploy = await getDeploy(token, project.site_id, project.deploy_id);
-        const logText = Array.isArray(deploy.log) ? deploy.log.map((l) => typeof l === "string" ? l : l.message || l.line || JSON.stringify(l)).join("\n") : "";
-        return Response.json({ logs: logText || deploy.error_message || "No logs available." });
+        const logUrl = deploy.admin_url || `https://app.netlify.com/sites/${encodeURIComponent(project.site_name || project.site_id)}/deploys/${encodeURIComponent(project.deploy_id)}`;
+        const logText = [
+          `Netlify deploy state: ${deploy.state || "unknown"}`,
+          `Build error: ${deploy.error_message || "Netlify did not provide an error message."}`,
+          "Netlify does not expose the full historical build log body through its public REST API. Open the deploy dashboard for the complete build output.",
+          `Deploy log: ${logUrl}`
+        ].join("\n");
+        return Response.json({ logs: logText });
       }
       case "list_projects": {
         const query = body.mode === "code" ? { mode: "code" } : { mode: { $ne: "code" } };
