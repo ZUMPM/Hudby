@@ -53,8 +53,8 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { json: true, model, maxTokens: 6000, base44, userId, sessionId: project.id, source: 'code', costTier });
-    const architecture = result.result;
+    const result = await callDeepSeek(prompt, { model, maxTokens: 6000, base44, userId, sessionId: project.id + ':pareto:' + String(costTier || 'low'), source: 'code', costTier });
+    const architecture = parseJsonContent(String(result.result || ''));
     await base44.entities.CodeProject.update(project.id, {
       architecture, file_index: tree.slice(0, 1500), last_inspected_commit: headSha,
     });
@@ -121,12 +121,12 @@ export async function planTask(base44: any, project: any, userId: string, messag
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join('\n\n');
-      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, json: true, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: opts.requestId || project.id, source: 'code', costTier: opts.costTier });
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix) }], { tools: { dsTools, toolMap }, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ':pareto:' + String(opts.costTier || 'low'), source: 'code', costTier: opts.costTier });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { json: true, model: opts.model, base44, userId, sessionId: opts.requestId || project.id, source: 'code', costTier: opts.costTier });
-      plan = r.result;
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix), { model: opts.model, base44, userId, sessionId: (opts.requestId || project.id) + ':pareto:' + String(opts.costTier || 'low'), source: 'code', costTier: opts.costTier });
+      plan = parseJsonContent(String(r.result || ''));
       usage = addUsage(usage, r.usage);
     }
     plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
