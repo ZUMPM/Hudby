@@ -9366,6 +9366,11 @@ async function getBotSuffix(base44, botId, userId) {
 }
 var fail = (error, status = 400, code) => Response.json({ error, code }, { status });
 var insufficient = (balance = 0) => Response.json({ error: "You need credits to build. Add credits to continue.", code: "insufficient_credits", balance_cents: balance }, { status: 402 });
+async function chargeCodeBuilderUsage(base44, userId, wallet, model, usage, description) {
+  if (!usage || !hasTokens(usage)) return;
+  if (String(usage.provider || "").toLowerCase() === "openrouter") return;
+  await chargeUsage(base44, userId, wallet, model, usage, "code", { description });
+}
 function slug(s) {
   return String(s || "echo-site").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "echo-site";
 }
@@ -9571,11 +9576,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           botSuffix ? "\n\n" + botSuffix : ""
         ].join("\n");
         const result = await callDeepSeek(prompt, { model: modelKey, costTier, maxTokens: 6e3, base44, userId: user.id, sessionId: project?.id || user.id, source: "code" });
-        try {
-          await chargeUsage(base44, user.id, wallet, modelKey, result.usage, "code", { description: "App Builder plan chat \u2014 " + message.slice(0, 60) });
-        } catch (e) {
-          console.warn("[codeBuilder] plan chat charge failed:", e?.message || e);
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "App Builder plan chat \u2014 " + message.slice(0, 60));
         return Response.json({ reply: String(result.result || "").trim() || "I can help plan the next step. What would you like to clarify?" });
       }
       // New project: what to build and which files to write.
@@ -9604,13 +9605,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         );
         let plan = parseJsonContent(String(result.result || ""));
         const usage = result.usage;
-        try {
-          await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", {
-            description: "Code plan \u2014 " + String(body.prompt).slice(0, 60)
-          });
-        } catch (error) {
-          console.warn("[codeBuilder] charge failed:", error?.message || error);
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, "Code plan \u2014 " + String(body.prompt).slice(0, 60));
         if (plan?.is_build_request) {
           plan.files = (plan.files || []).map((file) => ({ path: cleanPath(file?.path), purpose: String(file?.purpose || "") })).filter((file) => file.path).slice(0, 10);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
@@ -9909,11 +9904,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           });
           usage = result.usage;
           if (usage && hasTokens(usage)) {
-            try {
-              await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: "Provision " + providerId + " for " + project.title });
-            } catch (e) {
-              console.warn("[codeBuilder] integration provisioning charge failed:", e?.message || e);
-            }
+            await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, "Provision " + providerId + " for " + project.title);
           }
         }
         let status = ["ready", "needs_input", "needs_confirmation", "unsupported", "failed"].includes(result?.status) ? result.status : "failed";
@@ -9991,13 +9982,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const approvedIds = activeIds.slice();
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const { task, plan, usage } = await planTask(base44, project, user.id, body.message, { planFiles, ghToken, activeConnectors: activeIds, approvedConnectors: approvedIds, model: modelKey, costTier, botSuffix, repairAttempts: Number(body.repair_attempts) === 1 ? 1 : 0, requestId: String(body.request_id || ""), approvedToolCalls: Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [] });
-        if (usage && hasTokens(usage)) {
-          try {
-            await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code task plan \u2014 ${project.title}` });
-          } catch (e) {
-            console.warn("[codeBuilder] charge failed:", e.message);
-          }
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, `Code task plan \u2014 ${project.title}`);
         return Response.json({ task_id: task?.id || null, plan });
       }
       case "set_connector_tool_permission": {
@@ -10050,13 +10035,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const supabaseReady = supabaseConfig?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ""));
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const result = await implementFile(base44, task, project, token, body.path, modelKey, activeIds, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
-        if (result.usage && hasTokens(result.usage)) {
-          try {
-            await chargeUsage(base44, user.id, wallet, modelKey, result.usage, "code", { description: `Code file \u2014 ${body.path}` });
-          } catch (e) {
-            console.warn("[codeBuilder] charge failed:", e.message);
-          }
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code file \u2014 ${body.path}`);
         return Response.json(result);
       }
       // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
@@ -10086,13 +10065,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
-        if (result.usage && hasTokens(result.usage)) {
-          try {
-            await chargeUsage(base44, user.id, wallet, modelKey, result.usage, "code", { description: `Code build \u2014 ${project.title}` });
-          } catch (e) {
-            console.warn("[codeBuilder] charge failed:", e.message);
-          }
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build \u2014 ${project.title}`);
         return Response.json(result);
       }
       // One commit without [skip netlify] — this GitHub push is what the hosting provider deploys.
@@ -10317,11 +10290,7 @@ ${botSuffix}` : ""), { model: modelKey, costTier, maxTokens: 12e3, continueOnLen
           res = parseJsonContent(String(r.result || ""));
           usage = r.usage;
         }
-        try {
-          await chargeUsage(base44, user.id, wallet, modelKey, usage, "code", { description: `Code chat \u2014 ${String(body.prompt).slice(0, 60)}` });
-        } catch (e) {
-          console.warn("[codeBuilder] charge failed:", e.message);
-        }
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, usage, `Code chat \u2014 ${String(body.prompt).slice(0, 60)}`);
         const frozenOwner = (path) => frozenPaths.find((item) => path === item || path.startsWith(item + "/"));
         const allOut = (res.files || []).map((f) => ({ path: cleanPath(f?.path), content: String(f?.content ?? "") })).filter((f) => f.path && f.content.trim() && !/(^|\/)(node_modules|\.git|dist|build|\.next|secrets?)(\/|$)/i.test(f.path) && !/(^|\/)\.env(?:\.[^/]*)?$/i.test(f.path) && !/(^|\/)[^/]*(?:secret|credential|private-key)[^/]*$/i.test(f.path));
         const isNewWebsiteRequest = !files.length && !project?.repo_full_name && /\b(?:website|web site|webpage|web app|landing page|portfolio|dashboard|storefront|online store)\b/i.test(String(body.prompt || "")) && /\b(?:build|create|make|design|develop|generate)\b/i.test(String(body.prompt || "")) && !/\b(?:single[- ]file|one[- ]file|self[- ]contained html)\b/i.test(String(body.prompt || "")) && !/FILE OUTPUT LIMIT:\s*Return no more than 1/i.test(String(body.prompt || "")) && ["auto", "html", "javascript", "css"].includes(language.toLowerCase());
