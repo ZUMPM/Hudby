@@ -102,8 +102,8 @@ function cleanPath(p: string) {
 // Pareto Code sometimes wraps its JSON payload in prose or Markdown fences.
 // Keep this parser local to Code Builder so shared chat/App Builder behavior is untouched.
 function parseCodeJsonContent(value: unknown): any {
-  const raw = String(value ?? '').replace(/^\\uFEFF/, '').trim();
-  const candidates = [raw.replace(/^\`\`\`(?:json)?\\s*/i, '').replace(/\\s*\`\`\`$/i, '').trim()];
+  const raw = String(value ?? '').replace(/^\uFEFF/, '').trim();
+  const candidates = [raw.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '').trim()];
   const text = candidates[0];
   let depth = 0;
   let inString = false;
@@ -113,7 +113,7 @@ function parseCodeJsonContent(value: unknown): any {
     const ch = text[i];
     if (inString) {
       if (escaped) escaped = false;
-      else if (ch === '\\\\') escaped = true;
+      else if (ch === '\\') escaped = true;
       else if (ch === '"') inString = false;
       continue;
     }
@@ -137,7 +137,6 @@ function parseCodeJsonContent(value: unknown): any {
   }
   throw new Error('The AI returned an unreadable response. Please try again.');
 }
-
 // ─── Tokens (stored privately, never sent to the browser) ───
 
 async function tokenFor(base44, conn: any) {
