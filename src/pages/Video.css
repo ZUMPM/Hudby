@@ -229,3 +229,107 @@
 @media (max-width: 680px) {
   .video-studio__model-menu { max-height: 250px; }
 }
+
+
+/* Final polish: clearer hierarchy, less repetition, and calmer control surfaces. */
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(155deg, rgba(255,255,255,.035), transparent 38%),
+    linear-gradient(180deg, rgba(19,20,26,.92), rgba(12,13,18,.88)) !important;
+  border: 1px solid rgba(255,255,255,.085) !important;
+  box-shadow: 0 20px 55px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.045) !important;
+}
+.video-studio__history { padding: 16px !important; }
+.video-studio__history > div:nth-child(2) > button {
+  background: rgba(255,255,255,.022) !important;
+  border: 1px solid rgba(255,255,255,.035) !important;
+  min-height: 66px;
+}
+.video-studio__history > div:nth-child(2) > button:hover {
+  background: rgba(255,255,255,.05) !important;
+  border-color: rgba(255,255,255,.09) !important;
+}
+.video-studio__history > div:nth-child(2) > button[class*="border-[rgba"] {
+  background: linear-gradient(110deg, rgba(var(--hudby-accent-rgb),.13), rgba(var(--hudby-accent-rgb),.035)) !important;
+  border-color: rgba(var(--hudby-accent-rgb),.34) !important;
+}
+.video-studio__preview { padding: 18px !important; }
+.video-studio__stage {
+  border-radius: 16px !important;
+  border-color: rgba(255,255,255,.12) !important;
+  box-shadow: 0 22px 55px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06) !important;
+}
+.video-studio__composer {
+  padding: 20px !important;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(var(--hudby-accent-rgb),.08), transparent 35%),
+    linear-gradient(155deg, rgba(255,255,255,.035), transparent 40%),
+    linear-gradient(180deg, rgba(19,20,26,.96), rgba(12,13,18,.94)) !important;
+}
+.video-studio__composer > div:first-child {
+  margin-bottom: 18px !important;
+  padding-bottom: 16px !important;
+}
+.video-studio__model-select { margin-bottom: 20px !important; }
+.video-studio__model-trigger { min-height: 62px; border-radius: 13px !important; }
+.video-studio__model-menu {
+  border-radius: 14px !important;
+  padding: 6px !important;
+  background: rgba(16,17,23,.985) !important;
+}
+.video-studio__model-option { min-height: 54px; padding: 9px 10px !important; }
+.video-studio__provider-icon {
+  width: 30px; height: 30px; flex-basis: 30px;
+  border-radius: 9px;
+}
+.video-studio__composer textarea {
+  min-height: 142px !important;
+  padding: 15px !important;
+  background: rgba(255,255,255,.025) !important;
+}
+.video-studio__composer select {
+  min-height: 43px;
+  padding-inline: 11px !important;
+  background: rgba(255,255,255,.025) !important;
+}
+.video-studio__composer .video-studio__estimate {
+  border-radius: 14px !important;
+  background: linear-gradient(120deg, rgba(var(--hudby-accent-rgb),.105), rgba(255,255,255,.022)) !important;
+}
+.video-studio__composer > div:nth-last-child(2) {
+  margin-top: 18px !important;
+}
+.video-studio__composer .video-studio__generate {
+  height: 50px !important;
+  border-radius: 13px !important;
+}
+.video-studio__composer > label,
+.video-studio__composer > div > label {
+  display: block;
+  margin-bottom: 9px !important;
+}
+.video-studio__composer .grid.grid-cols-3 > button {
+  min-height: 40px;
+  border-radius: 10px !important;
+  font-size: 11px !important;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.video-studio__composer .grid.grid-cols-3 > button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.video-studio__preview > div:last-child button,
+.video-studio__header button {
+  border-radius: 11px !important;
+}
+@media (min-width: 1280px) {
+  .video-studio__layout { grid-template-columns: minmax(0,1fr) 390px !important; gap: 18px !important; }
+  .video-studio__layout > div:first-child { grid-template-columns: 220px minmax(0,1fr) !important; gap: 18px !important; }
+}
+@media (max-width: 1279px) and (min-width: 1024px) {
+  .video-studio__layout { grid-template-columns: minmax(0,1fr) 350px !important; }
+  .video-studio__layout > div:first-child { grid-template-columns: 195px minmax(0,1fr) !important; }
+}
