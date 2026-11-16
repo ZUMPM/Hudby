@@ -147,6 +147,25 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   return Math.max(1, Math.ceil(perSecondDollars * duration * 100));
 }
 
+function getInputImageCostCents(model: any) {
+  const entries = Object.entries(model?.pricing_skus || {})
+    .map(([key, raw]) => ({ normalized: key.toLowerCase().replace(/[^a-z0-9]/g, ""), value: Number(raw) }))
+    .filter((item) => Number.isFinite(item.value) && item.value > 0);
+  const imageEntries = entries.filter((item) =>
+    (item.normalized.includes("referenceimage") || item.normalized.includes("inputimage") || item.normalized === "perimage") &&
+    !item.normalized.includes("videoinput")
+  );
+  if (!imageEntries.length) return 0;
+  if (imageEntries.length !== 1) return null;
+  return Math.max(1, Math.ceil(imageEntries[0].value * 100));
+}
+
+function hasUnpricedImageSku(model: any) {
+  const keys = Object.keys(model?.pricing_skus || {}).map((key) => key.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const hasImageSku = keys.some((key) => key.includes("image") || key.includes("referenceasset"));
+  return hasImageSku && getInputImageCostCents(model) === null;
+}
+
 function getModelPricingAudioModes(model: any) {
   if (model?.generate_audio === true) return [false, true];
   if (model?.generate_audio === false) return [false];
@@ -292,11 +311,14 @@ Deno.serve(async (req: Request) => {
           const pricingSkus = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
           const description = String(model.description || "").toLowerCase();
           const normalizedPricingSkus = pricingSkus.replace(/[^a-z0-9]/g, "");
-          const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(description) &&
-            !/(?:perreferenceimage|referenceimage|perimage|inputimage|referenceasset)/.test(normalizedPricingSkus);
+          const inputImageCostCents = getInputImageCostCents(model);
+          const imagePricingSafe = !hasUnpricedImageSku(model);
+          const supportsReferences = imagePricingSafe && /reference|reference-to-video|reference images|reference assets/.test(description);
           return {
             ...model,
             supports_references: supportsReferences,
+            hudby_frame_images_enabled: imagePricingSafe,
+            hudby_input_image_cost_cents: inputImageCostCents,
             hudby_pricing_options: getModelPricingOptions(model),
             hudby_audio_pricing_mode: model.generate_audio === true || model.generate_audio === false
               ? null
@@ -347,13 +369,13 @@ Deno.serve(async (req: Request) => {
       const modelDescription = String(model.description || "").toLowerCase();
       const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription) &&
         !/(?:per|reference|input)[-_ ]?(?:image|asset)/.test(modelSkuKeys);
-      if (mode === "frames" && !supportedFrameRoles.length) {
+      if (mode === "frames" && (!supportedFrameRoles.length || hasUnpricedImageSku(model))) {
         return json({ error: "This model does not support image-to-video frame control." }, 400);
       }
       if (mode === "frames" && frameImages.some((item: any) => !supportedFrameRoles.includes(item?.frame_type))) {
         return json({ error: "The selected model does not support one of the supplied frame roles." }, 400);
       }
-      if (mode === "references" && !supportsReferences) {
+      if (mode === "references" && (!supportsReferences || hasUnpricedImageSku(model))) {
         return json({ error: "Reference-to-video inputs are not enabled for this model because its input capability or pricing could not be verified." }, 400);
       }
       const imageValues = mode === "frames" ? frameImages.map((item: any) => item?.image_url?.url) : mode === "references" ? inputReferences.map((item: any) => item?.image_url?.url) : [];
@@ -370,7 +392,11 @@ Deno.serve(async (req: Request) => {
         option.aspect_ratio === aspectRatio &&
         option.generate_audio === pricingAudioMode
       );
-      const estimatedProviderCents = selectedPricing?.provider_cost_cents ?? null;
+      const outputProviderCents = selectedPricing?.provider_cost_cents ?? null;
+      const inputImageCostCents = getInputImageCostCents(model);
+      const estimatedProviderCents = outputProviderCents === null || inputImageCostCents === null
+        ? null
+        : outputProviderCents + (mode === "text" ? 0 : inputImageCostCents * imageValues.length);
       if (estimatedProviderCents === null) {
         return json({ error: "Pricing for this model and resolution is not currently available. Generation is disabled until Hudby can calculate a safe credit reservation." }, 409);
       }
