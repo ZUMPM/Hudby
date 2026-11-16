@@ -273,7 +273,7 @@ export default function Video() {
 
   return (
     <div className="video-studio h-full min-h-0 flex flex-col gap-5 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="video-studio__header flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl flex items-center justify-center border border-[rgba(var(--hudby-accent-rgb),0.22)] bg-[rgba(var(--hudby-accent-rgb),0.09)]">
             <Clapperboard className="h-5 w-5" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
@@ -291,9 +291,9 @@ export default function Video() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 flex-1 min-h-0 overflow-hidden">
+      <div className="video-studio__layout grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 flex-1 min-h-0 overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(190px,0.72fr)_minmax(0,1.8fr)] gap-4 min-h-0 overflow-hidden">
-          <aside className="hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
+          <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
             <div className="flex items-center justify-between px-1 pb-3">
               <div className="text-sm font-semibold hudby-text-bright">Your creations</div>
               <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} className="hudby-glass-btn h-7 w-7 rounded-lg flex items-center justify-center" title="New video">
@@ -318,12 +318,12 @@ export default function Video() {
             </div>
           </aside>
 
-          <section className="hudby-glass-card rounded-2xl p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden">
+          <section className="video-studio__preview hudby-glass-card rounded-2xl p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
               <div className="text-sm font-semibold hudby-text-bright flex items-center gap-2"><VideoIcon className="h-4 w-4"/> Preview</div>
               {activeGeneration && <span className="hudby-muted text-xs">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
             </div>
-            <div className="flex-1 min-h-[180px] rounded-xl overflow-hidden bg-black/90 flex items-center justify-center relative">
+            <div className="video-studio__stage flex-1 min-h-[180px] rounded-xl overflow-hidden bg-black/90 flex items-center justify-center relative">
               {previewUrl ? <video src={previewUrl} controls playsInline className="w-full h-full object-contain" /> :
                 previewLoading ? <Loader2 className="h-8 w-8 animate-spin text-white/70"/> :
                 activeGeneration && ["submitting","pending","in_progress","submission_unknown"].includes(activeGeneration.status) ?
@@ -343,7 +343,7 @@ export default function Video() {
           </section>
         </div>
 
-        <aside className="hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
+        <aside className="video-studio__composer hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
           <div className="flex items-center justify-between mb-4">
             <div className="text-sm font-semibold hudby-text-bright">Create video</div>
             <WandSparkles className="h-4 w-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }}/>
@@ -355,7 +355,7 @@ export default function Video() {
               {models.map((model) => <option key={model.id} value={model.id}>{model.name || model.id}</option>)}
             </select>
           </div>
-          {selectedModel && <div className="rounded-xl bg-[rgba(var(--hudby-border-rgb),0.14)] p-3 mb-4">
+          {selectedModel && <div className="video-studio__model-card rounded-xl bg-[rgba(var(--hudby-border-rgb),0.14)] p-3 mb-4">
             <div className="text-xs font-medium hudby-text-bright">{selectedModel.name || selectedModel.id}</div>
             <p className="hudby-muted text-[11px] mt-1 line-clamp-3">{selectedModel.description || "OpenRouter video generation model."}</p>
             <p className="hudby-muted text-[10px] mt-2">{selectedModel.id}</p>
@@ -378,7 +378,7 @@ export default function Video() {
           </div>}
 
           <label className="text-xs font-medium hudby-muted mb-2">PROMPT</label>
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder="Describe the scene, subject, camera movement, lighting, mood and visual style…" className="w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder="Describe the scene, subject, camera movement, lighting, mood and visual style…" className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
           <div className="flex justify-end hudby-muted text-[10px] mb-4">{prompt.length}/5000</div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -404,12 +404,12 @@ export default function Video() {
           </div>}
 
           <div className="mt-auto pt-4">
-            <div className="rounded-xl bg-[rgba(var(--hudby-border-rgb),0.15)] p-3 mb-3">
+            <div className="video-studio__estimate rounded-xl bg-[rgba(var(--hudby-border-rgb),0.15)] p-3 mb-3">
               <div className="flex items-center justify-between text-xs hudby-muted"><span>Estimated cost</span><span>Hudby Credits</span></div>
               <div className="flex items-baseline gap-1 mt-1"><span className="hudby-text-bright text-2xl font-semibold tabular-nums">{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span><span className="hudby-muted text-xs">credits</span></div>
               <p className="hudby-muted text-[10px] mt-1">{estimatedCost === null ? "This model has no unambiguous published price for these settings. Choose another model to continue." : "Estimated from the live model price, including a 25% reservation buffer. Final charge uses reported usage."}</p>
             </div>
-            <button onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length)} className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
+            <button className="video-studio__generate" onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length)} className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}
               {submitting ? "Starting generation…" : "Generate video"}
             </button>
