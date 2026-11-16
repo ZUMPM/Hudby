@@ -73,22 +73,43 @@ async function multiplier(db: ReturnType<typeof getServiceClient>) {
   return Number.isFinite(value) && value > 0 ? value : 10;
 }
 
-function pricePerSecond(model: any, resolution: string) {
+function pricePerSecond(model: any, resolution: string, generateAudio = true) {
   const skus = model?.pricing_skus && typeof model.pricing_skus === "object" ? model.pricing_skus : {};
-  const entries = Object.entries(skus).filter(([key, value]) =>
-    key.toLowerCase().includes("per-video-second") && Number.isFinite(Number(value)) && Number(value) > 0
+  const normalizedResolution = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const entries = Object.entries(skus)
+    .map(([key, raw]) => ({ key, value: Number(raw), normalized: key.toLowerCase().replace(/[^a-z0-9]/g, "") }))
+    .filter((item) => Number.isFinite(item.value) && item.value > 0);
+  const isAudioSpecific = (item: any) => item.normalized.includes("withaudio") || item.normalized.includes("withoutaudio");
+  let candidates = entries.filter((item) =>
+    item.normalized.includes("pervideosecond") ||
+    item.normalized.includes("durationseconds") ||
+    item.normalized === "generate" ||
+    item.normalized.startsWith("generate")
   );
-  if (!entries.length) return null;
-  const normalized = resolution.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const resolutionMatches = normalized ? entries.filter(([key]) => key.toLowerCase().replace(/[^a-z0-9]/g, "").includes(normalized)) : [];
-  const baseEntries = entries.filter(([key]) => key.toLowerCase() === "per-video-second");
-  const selected = resolutionMatches.length === 1 ? resolutionMatches[0] : baseEntries.length === 1 ? baseEntries[0] : null;
-  return selected ? Number(selected[1]) : null;
+  const audioMatches = candidates.filter((item) =>
+    item.normalized.includes("withaudio") ? generateAudio :
+    item.normalized.includes("withoutaudio") ? !generateAudio : false
+  );
+  if (audioMatches.length) candidates = audioMatches;
+  else if (candidates.some(isAudioSpecific)) candidates = candidates.filter((item) => !isAudioSpecific(item));
+  const resolutionMatches = normalizedResolution ? candidates.filter((item) => item.normalized.includes(normalizedResolution)) : [];
+  if (resolutionMatches.length) candidates = resolutionMatches;
+  else if (normalizedResolution && candidates.some((item) => /(?:720p|1080p|4k|2k|1k)/.test(item.normalized))) {
+    candidates = candidates.filter((item) => !/(?:720p|1080p|4k|2k|1k)/.test(item.normalized));
+  }
+  if (!candidates.length) return null;
+  const specificity = (item: any) =>
+    (isAudioSpecific(item) ? 2 : 0) +
+    (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ? 1 : 0);
+  const bestScore = Math.max(...candidates.map(specificity));
+  const best = candidates.filter((item) => specificity(item) === bestScore);
+  return best.length === 1 ? best[0].value : null;
 }
 
-function estimateProviderCents(model: any, duration: number, resolution: string) {
-  const perSecond = pricePerSecond(model, resolution);
-  if (!perSecond) return null;
+function estimateProviderCents(model: any, duration: number, resolution: string, generateAudio = true) {
+  const perSecond = pricePerSecond(model, resolution, generateAudio);
+  if (perSecond === null) return null;
   return Math.max(1, Math.ceil(perSecond * duration * 100));
 }
 
@@ -234,7 +255,7 @@ Deno.serve(async (req: Request) => {
         !(value.startsWith("data:image/") || /^https:\/\//i.test(value))
       ))) return json({ error: "Add valid image references. Images are sent directly to OpenRouter and are not stored by Hudby." }, 400);
 
-      const estimatedProviderCents = estimateProviderCents(model, duration, resolution);
+      const estimatedProviderCents = estimateProviderCents(model, duration, resolution, body.generate_audio !== false);
       if (estimatedProviderCents === null) {
         return json({ error: "Pricing for this model and resolution is not currently available. Generation is disabled until Hudby can calculate a safe credit reservation." }, 409);
       }
