@@ -325,8 +325,8 @@ Deno.serve(async (req: Request) => {
         .filter((model: any) =>
           typeof model?.id === "string" && model.id.includes("/") &&
           !FAILED_VIDEO_MODELS.has(model.id) &&
-          Array.isArray(model.supported_frame_images) && model.supported_frame_images.length > 0 &&
           !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(model.id) &&
+          model.id !== "runway/aleph-2" &&
           Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
           Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
           Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
@@ -392,8 +392,8 @@ Deno.serve(async (req: Request) => {
       if (!model) return json({ error: "This video model is no longer available. Refresh the model list." }, 400);
       if (
         FAILED_VIDEO_MODELS.has(modelId) ||
-        !Array.isArray(model.supported_frame_images) || model.supported_frame_images.length === 0 ||
         /(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(modelId) ||
+        modelId === "runway/aleph-2" ||
         getModelPricingOptions(model).length === 0
       ) {
         return json({ error: "This model is not enabled for Hudby's standard video-generation workflow because its provider failure, input workflow, or pricing is not verified." }, 400);
