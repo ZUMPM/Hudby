@@ -17,8 +17,31 @@ const json = (body: unknown, status = 200) =>
   });
 
 function safeError(value: unknown, fallback: string) {
-  const message = value instanceof Error ? value.message : String(value || "");
-  return message.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 500) || fallback;
+  const seen = new Set<unknown>();
+  const extract = (input: unknown, depth = 0): string => {
+    if (depth > 4 || input == null || seen.has(input)) return "";
+    if (typeof input === "string") {
+      const trimmed = input.trim();
+      if (!trimmed) return "";
+      if ((trimmed.startsWith("{") || trimmed.startsWith("[")) && depth < 4) {
+        try { return extract(JSON.parse(trimmed), depth + 1); } catch { /* keep provider text */ }
+      }
+      return trimmed;
+    }
+    if (input instanceof Error) return input.message || input.name;
+    if (typeof input === "object") {
+      seen.add(input);
+      const record = input as Record<string, unknown>;
+      for (const key of ["message", "detail", "error_description", "description", "error", "reason", "code", "type"]) {
+        const result = extract(record[key], depth + 1);
+        if (result) return result;
+      }
+      try { return JSON.stringify(input); } catch { return ""; }
+    }
+    return String(input);
+  };
+  const message = extract(value) || fallback;
+  return message.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 500);
 }
 
 async function getUserClient(req: Request) {
@@ -326,6 +349,18 @@ Deno.serve(async (req: Request) => {
           };
         })
         .filter((model: any) => model.hudby_pricing_options.length > 0);
+      console.info("[videoStudio] catalogue evaluated", JSON.stringify({
+        received: Array.isArray(payload?.data) ? payload.data.length : 0,
+        enabled: pricedVideoModels.length,
+        models: pricedVideoModels.map((model: any) => ({
+          id: model.id,
+          price_options: model.hudby_pricing_options.length,
+          pricing_skus: Object.keys(model.pricing_skus || {}),
+          frame_roles: model.supported_frame_images,
+          audio_toggle: model.generate_audio === true,
+          references: model.supports_references,
+        })),
+      }));
       return json({ models: pricedVideoModels, multiplier: await multiplier(db) });
     }
 
