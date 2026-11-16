@@ -146,32 +146,32 @@ export default function Video() {
 
   const loadModels = useCallback(async () => {
     const data = await invokeVideo({ action: "models" });
-    const available = (data.models || []).filter((item) =>
-      item && typeof item.id === "string" && item.id.includes("/") &&
-      !/(?:^|[-/])(edit|upscale)(?:[-/]|$)/i.test(item.id) &&
-      Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
-      Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
-      Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
-      item.pricing_skus && modelHasAnyEstimate(item)
-    ).map((item) => {
-      const provider = item.id.split("/")[0];
-      const cleanName = String(item.name || item.id).replace(new RegExp("^" + provider.replace(/[.*+?^${}()|[\]\\]/g, "\\    const available = (data.models || []).filter((item) =>
-      item && typeof item.id === "string" && item.id.includes("/") &&
-      Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
-      Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
-      Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
-      item.pricing_skus && modelHasCompleteEstimate(item)
-    );") + ":\\s*", "i"), "");
-      const durations = [...new Set((item.hudby_pricing_options || []).map((option) => option.duration))];
-      const resolutions = [...new Set((item.hudby_pricing_options || []).map((option) => option.resolution))];
-      return {
-        ...item,
-        name: cleanName,
-        provider,
-        videoMode: true,
-        selectorSubtitle: "Video generation · " + resolutions.join(" / ") + " · " + durations.map((value) => value + "s").join(" / "),
-      };
-    });
+    const available = (data.models || [])
+      .filter((item) =>
+        item && typeof item.id === "string" && item.id.includes("/") &&
+        !/(?:^|[-/])(edit|upscale)(?:[-/]|$)/i.test(item.id) &&
+        Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
+        Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
+        Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
+        Array.isArray(item.pricing_skus) === false && item.pricing_skus && modelHasAnyEstimate(item)
+      )
+      .map((item) => {
+        const provider = item.id.split("/")[0];
+        const rawName = String(item.name || item.id);
+        const cleanName = rawName.toLowerCase().startsWith(provider.toLowerCase() + ":")
+          ? rawName.slice(provider.length + 1).trim()
+          : rawName;
+        const pricingOptions = item.hudby_pricing_options || [];
+        const durations = [...new Set(pricingOptions.map((option) => option.duration))].sort((x, y) => x - y);
+        const resolutions = [...new Set(pricingOptions.map((option) => option.resolution))];
+        return {
+          ...item,
+          name: cleanName,
+          provider,
+          videoMode: true,
+          selectorSubtitle: "Video generation · " + resolutions.join(" / ") + " · " + durations.map((value) => value + "s").join(" / "),
+        };
+      });
     setModels(available);
     setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
     const preferred = ["google/veo-3.1-fast", "alibaba/wan-2.7"].find((id) => available.some((item) => item.id === id));
