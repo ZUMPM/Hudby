@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
+// Keep the public selector limited to models with successful recent Hudby production generations.
+const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast", "alibaba/wan-2.7"]);
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, range",
@@ -212,7 +214,14 @@ Deno.serve(async (req: Request) => {
     if (action === "models") {
       const response = await openRouter("/videos/models", { method: "GET" });
       const payload = await response.json();
-      return json({ models: Array.isArray(payload?.data) ? payload.data : [], multiplier: await multiplier(db) });
+      const verifiedModels = (Array.isArray(payload?.data) ? payload.data : []).filter((model: any) =>
+        VERIFIED_VIDEO_MODEL_IDS.has(model?.id) &&
+        Array.isArray(model?.supported_durations) && model.supported_durations.length > 0 &&
+        Array.isArray(model?.supported_resolutions) && model.supported_resolutions.length > 0 &&
+        Array.isArray(model?.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
+        model?.pricing_skus && Object.keys(model.pricing_skus).length > 0
+      );
+      return json({ models: verifiedModels, multiplier: await multiplier(db) });
     }
 
     if (action === "list") {
@@ -230,6 +239,9 @@ Deno.serve(async (req: Request) => {
       const resolution = String(body.resolution || "");
       const aspectRatio = String(body.aspect_ratio || "");
       if (!modelId || !prompt) return json({ error: "Choose a model and enter a video prompt." }, 400);
+      if (!VERIFIED_VIDEO_MODEL_IDS.has(modelId)) {
+        return json({ error: "This model is not currently enabled in Hudby Video Studio. Refresh the model list and choose a production-tested model." }, 400);
+      }
       if (!Number.isInteger(duration) || duration < 1 || duration > 30) return json({ error: "Choose a supported video duration." }, 400);
 
       const catalogueResponse = await openRouter("/videos/models", { method: "GET" });
