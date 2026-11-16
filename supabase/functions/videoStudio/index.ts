@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 // Keep the public selector limited to models with successful recent Hudby production generations.
-const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast", "alibaba/wan-2.7"]);
+const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast","alibaba/wan-2.7","bytedance/seedance-2.5","google/veo-3.1-lite","alibaba/wan-3.0","bytedance/seedance-2.0-fast","heygen/heygen-video-1","google/veo-3.1"]);
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, range",
