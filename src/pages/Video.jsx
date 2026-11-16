@@ -117,7 +117,17 @@ export default function Video() {
     const available = (data.models || []).filter((item) => item && item.id);
     setModels(available);
     setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
-    setModelId((current) => current && available.some((item) => item.id === current) ? current : available[0]?.id || "");
+    // Prefer a video model with stronger recent generation reliability over the catalogue's
+    // first item. Gemini Omni 1.2 was the previous default, but its sole OpenRouter
+    // provider has recently shown a high job-failure rate.
+    const preferredDefaults = [
+      "google/veo-3.1-fast",
+      "bytedance/seedance-2.5",
+      "alibaba/wan-3.0",
+      "heygen/video",
+    ];
+    const preferred = preferredDefaults.find((id) => available.some((item) => item.id === id));
+    setModelId((current) => current && available.some((item) => item.id === current) ? current : preferred || available[0]?.id || "");
     return available;
   }, []);
 
@@ -331,7 +341,7 @@ export default function Video() {
                   <div className="text-center text-white/60 p-6"><div className="h-14 w-14 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center mx-auto mb-3"><Film className="h-6 w-6"/></div><p className="text-sm font-medium text-white/80">Your next creation starts here</p><p className="text-xs mt-1">Write a prompt and choose a model to generate a video.</p></div>}
             </div>
             {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
-            {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500">{activeGeneration.error_message || "Video generation failed."}</div>}
+            {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500"><div className="font-medium">Video generation failed</div><div className="mt-1">{activeGeneration.error_message || "The video provider could not complete this request."}</div><div className="mt-2 text-[11px] opacity-80">Your reserved credits have been released. Try again with another model if this provider continues to fail.</div></div>}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 shrink-0">
               <span className="hudby-muted text-xs">{activeGeneration?.model || "No video selected"}</span>
               <div className="flex gap-2">
