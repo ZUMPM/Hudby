@@ -333,3 +333,99 @@
   .video-studio__layout { grid-template-columns: minmax(0,1fr) 350px !important; }
   .video-studio__layout > div:first-child { grid-template-columns: 195px minmax(0,1fr) !important; }
 }
+
+
+/* Unified neutral panel system — restrained borders and consistent control treatment. */
+.video-studio {
+  --video-edge: rgba(255,255,255,.075);
+  --video-edge-soft: rgba(255,255,255,.055);
+  --video-surface: rgba(255,255,255,.022);
+  --video-surface-hover: rgba(255,255,255,.045);
+}
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  border: 1px solid var(--video-edge) !important;
+  background: linear-gradient(160deg, rgba(255,255,255,.028), rgba(255,255,255,.012)) !important;
+  box-shadow: 0 16px 42px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025) !important;
+}
+.video-studio__history > div:first-child,
+.video-studio__preview > div:first-child,
+.video-studio__composer > div:first-child {
+  border-color: var(--video-edge-soft) !important;
+}
+.video-studio__history > div:nth-child(2) > button {
+  border: 1px solid var(--video-edge-soft) !important;
+  background: var(--video-surface) !important;
+  box-shadow: none !important;
+}
+.video-studio__history > div:nth-child(2) > button:hover {
+  border-color: var(--video-edge) !important;
+  background: var(--video-surface-hover) !important;
+}
+.video-studio__history > div:nth-child(2) > button[class*="border-[rgba"] {
+  border-color: rgba(var(--hudby-accent-rgb),.28) !important;
+  background: rgba(var(--hudby-accent-rgb),.075) !important;
+}
+.video-studio__composer {
+  border-color: var(--video-edge) !important;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(var(--hudby-accent-rgb),.045), transparent 38%),
+    linear-gradient(160deg, rgba(255,255,255,.028), rgba(255,255,255,.012)) !important;
+}
+.video-studio__composer select,
+.video-studio__composer textarea,
+.video-studio__composer button:not(.video-studio__generate),
+.video-studio__model-trigger,
+.video-studio__model-option,
+.video-studio__composer [class*="border-"] {
+  border-color: var(--video-edge) !important;
+}
+.video-studio__composer select,
+.video-studio__composer textarea {
+  background: rgba(255,255,255,.022) !important;
+  box-shadow: none !important;
+}
+.video-studio__composer select:hover,
+.video-studio__composer textarea:hover {
+  border-color: rgba(255,255,255,.11) !important;
+}
+.video-studio__composer select:focus,
+.video-studio__composer textarea:focus {
+  border-color: rgba(var(--hudby-accent-rgb),.48) !important;
+  box-shadow: 0 0 0 3px rgba(var(--hudby-accent-rgb),.08) !important;
+}
+.video-studio__composer .grid.grid-cols-3 > button,
+.video-studio__composer [class*="grid-cols-3"] > button {
+  border-color: var(--video-edge) !important;
+  background: rgba(255,255,255,.018);
+}
+.video-studio__composer .grid.grid-cols-3 > button[class*="border-[rgba"] {
+  border-color: rgba(var(--hudby-accent-rgb),.35) !important;
+  background: rgba(var(--hudby-accent-rgb),.075) !important;
+}
+.video-studio__model-trigger {
+  border-color: rgba(255,255,255,.09) !important;
+  background: rgba(255,255,255,.025) !important;
+}
+.video-studio__model-menu {
+  border: 1px solid rgba(255,255,255,.085) !important;
+  background: rgba(16,17,23,.985) !important;
+}
+.video-studio__model-option:hover,
+.video-studio__model-option.is-selected {
+  border-color: rgba(var(--hudby-accent-rgb),.24) !important;
+  background: rgba(var(--hudby-accent-rgb),.07) !important;
+}
+.video-studio__estimate {
+  border-color: rgba(var(--hudby-accent-rgb),.19) !important;
+  background: linear-gradient(130deg, rgba(var(--hudby-accent-rgb),.085), rgba(255,255,255,.018)) !important;
+  box-shadow: none !important;
+}
+.video-studio__stage { border-color: rgba(255,255,255,.085) !important; }
+.video-studio__history button:focus-visible,
+.video-studio__preview button:focus-visible,
+.video-studio__composer button:focus-visible {
+  outline: 2px solid rgba(var(--hudby-accent-rgb),.55) !important;
+  outline-offset: 2px;
+}
