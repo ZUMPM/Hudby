@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
+const FAILED_VIDEO_MODELS = new Set(["google/gemini-omni-1.2-flash"]);
 // Curated OpenRouter video models; live capability and pricing metadata is still checked.
 
 const corsHeaders = {
@@ -323,6 +324,7 @@ Deno.serve(async (req: Request) => {
       const pricedVideoModels = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) =>
           typeof model?.id === "string" && model.id.includes("/") &&
+          !FAILED_VIDEO_MODELS.has(model.id) &&
           Array.isArray(model.supported_frame_images) && model.supported_frame_images.length > 0 &&
           !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(model.id) &&
           Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
@@ -352,6 +354,9 @@ Deno.serve(async (req: Request) => {
       console.info("[videoStudio] catalogue evaluated", JSON.stringify({
         received: Array.isArray(payload?.data) ? payload.data.length : 0,
         enabled: pricedVideoModels.length,
+        excluded: (Array.isArray(payload?.data) ? payload.data : [])
+          .filter((model: any) => !pricedVideoModels.some((enabled: any) => enabled.id === model.id))
+          .map((model: any) => model.id),
         models: pricedVideoModels.map((model: any) => ({
           id: model.id,
           price_options: model.hudby_pricing_options.length,
@@ -385,6 +390,14 @@ Deno.serve(async (req: Request) => {
       const catalogue = await catalogueResponse.json();
       const model = (catalogue?.data || []).find((item: any) => item.id === modelId);
       if (!model) return json({ error: "This video model is no longer available. Refresh the model list." }, 400);
+      if (
+        FAILED_VIDEO_MODELS.has(modelId) ||
+        !Array.isArray(model.supported_frame_images) || model.supported_frame_images.length === 0 ||
+        /(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(modelId) ||
+        getModelPricingOptions(model).length === 0
+      ) {
+        return json({ error: "This model is not enabled for Hudby's standard video-generation workflow because its provider failure, input workflow, or pricing is not verified." }, 400);
+      }
 
       if (Array.isArray(model.supported_durations) && !model.supported_durations.includes(duration)) {
         return json({ error: "This model does not support the selected duration." }, 400);
