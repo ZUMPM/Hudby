@@ -113,6 +113,7 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
     item.normalized.includes("pervideotoken") ||
     item.normalized === "generate" ||
     item.normalized.startsWith("generate")
+  ).filter((item) => !item.normalized.includes("videoinput") && !item.normalized.includes("inputvideo"));
   );
   const audioMatches = candidates.filter((item) =>
     item.normalized.includes("withaudio") ? generateAudio :
@@ -367,8 +368,7 @@ Deno.serve(async (req: Request) => {
       const supportedFrameRoles = Array.isArray(model.supported_frame_images) ? model.supported_frame_images : [];
       const modelSkuKeys = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
       const modelDescription = String(model.description || "").toLowerCase();
-      const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription) &&
-        !/(?:per|reference|input)[-_ ]?(?:image|asset)/.test(modelSkuKeys);
+      const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription);
       if (mode === "frames" && (!supportedFrameRoles.length || hasUnpricedImageSku(model))) {
         return json({ error: "This model does not support image-to-video frame control." }, 400);
       }
