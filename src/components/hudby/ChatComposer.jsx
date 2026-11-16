@@ -113,8 +113,9 @@ function applyLogoTone(image, theme) {
 }
 function getProviderKey(model) {
   const id = String(model?.id || "").toLowerCase();
-  const raw = normalizeProvider(model?.provider || id.split("/")[0]);
-  if (model?.videoMode && raw === "alibaba") return "alibaba";
+  const rawProvider = String(model?.provider || id.split("/")[0]).toLowerCase();
+  const raw = normalizeProvider(rawProvider);
+  if (model?.videoMode && rawProvider === "alibaba") return "alibaba";
   if (id.startsWith("hudby-") || id.startsWith("openrouter/") || raw === "hudby" || raw === "openrouter") return "hudby";
   return Object.keys(PROVIDER_BRANDS).find((key) => key !== "hudby" && (key === raw || PROVIDER_BRANDS[key].aliases.includes(raw))) || raw || "other";
 }
