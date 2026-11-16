@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, Video } from "lucide-react";
-import { useTheme } from "./ThemeProvider";
 
 const PROVIDERS = {
   google: { name: "Google", domain: "google.com" },
@@ -21,8 +20,6 @@ function providerFor(model) {
 }
 
 export default function VideoModelPicker({ value, options = [], onChange, disabled = false }) {
-  const { theme } = useTheme();
-  const isDark = theme !== "light";
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
