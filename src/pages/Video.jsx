@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, ChevronDown, Clapperboard,
+  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown, Clapperboard,
   Film, Loader2, Plus, RefreshCw,
   Sparkles, Trash2, Upload, Video as VideoIcon, WandSparkles, X
 } from "lucide-react";
@@ -14,6 +14,16 @@ const invokeVideo = async (body) => {
   return data;
 };
 
+const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast", "alibaba/wan-2.7"]);
+const providerFavicon = (model) => {
+  const provider = String(model?.id || "").split("/")[0].toLowerCase();
+  const domains = { google: "google.com", alibaba: "alibaba.com" };
+  return domains[provider] ? "https://www.google.com/s2/favicons?domain=" + domains[provider] + "&sz=64" : "";
+};
+const providerLabel = (model) => {
+  const provider = String(model?.id || "").split("/")[0];
+  return provider === "google" ? "Google" : provider === "alibaba" ? "Alibaba" : provider;
+};
 const formatCredits = (cents) => (Math.max(0, Number(cents || 0)) / 100).toFixed(2);
 const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -80,6 +90,7 @@ export default function Video() {
   const [models, setModels] = useState([]);
   const [multiplier, setMultiplier] = useState(10);
   const [modelId, setModelId] = useState("");
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [prompt, setPrompt] = useState("");
@@ -114,19 +125,16 @@ export default function Video() {
 
   const loadModels = useCallback(async () => {
     const data = await invokeVideo({ action: "models" });
-    const available = (data.models || []).filter((item) => item && item.id);
+    const available = (data.models || []).filter((item) =>
+      item && VERIFIED_VIDEO_MODEL_IDS.has(item.id) &&
+      Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
+      Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
+      Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
+      item.pricing_skus && Object.keys(item.pricing_skus).length > 0
+    );
     setModels(available);
     setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
-    // Prefer a video model with stronger recent generation reliability over the catalogue's
-    // first item. Gemini Omni 1.2 was the previous default, but its sole OpenRouter
-    // provider has recently shown a high job-failure rate.
-    const preferredDefaults = [
-      "google/veo-3.1-fast",
-      "bytedance/seedance-2.5",
-      "alibaba/wan-3.0",
-      "heygen/video",
-    ];
-    const preferred = preferredDefaults.find((id) => available.some((item) => item.id === id));
+    const preferred = ["google/veo-3.1-fast", "alibaba/wan-2.7"].find((id) => available.some((item) => item.id === id));
     setModelId((current) => current && available.some((item) => item.id === current) ? current : preferred || available[0]?.id || "");
     return available;
   }, []);
@@ -365,15 +373,47 @@ export default function Video() {
           </div>
 
           <label className="text-xs font-medium hudby-muted mb-2">MODEL</label>
-          <div className="relative mb-4">
-            <select value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={loading || !models.length} className="w-full h-11 rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-3 pr-8 text-sm hudby-text-bright outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))]">
-              {models.map((model) => <option key={model.id} value={model.id}>{model.name || model.id}</option>)}
-            </select>
+          <div className="video-studio__model-select relative mb-4">
+            <button type="button" aria-haspopup="listbox" aria-expanded={modelMenuOpen}
+              onClick={() => setModelMenuOpen((open) => !open)} disabled={loading || !models.length}
+              className="video-studio__model-trigger w-full h-[58px] rounded-xl border px-3 text-left flex items-center justify-between gap-3 disabled:opacity-50">
+              <span className="flex items-center gap-3 min-w-0">
+                {selectedModel && <img src={providerFavicon(selectedModel)} alt="" className="video-studio__provider-icon" />}
+                <span className="min-w-0 flex flex-col">
+                  <span className="text-sm font-semibold hudby-text-bright truncate">{selectedModel?.name || "Loading video models…"}</span>
+                  <span className="hudby-muted text-[10px] mt-0.5">{selectedModel ? providerLabel(selectedModel) + " · Production-tested" : "Checking available models"}</span>
+                </span>
+              </span>
+              <ChevronDown className={"h-4 w-4 shrink-0 hudby-muted transition-transform " + (modelMenuOpen ? "rotate-180" : "")} />
+            </button>
+            {modelMenuOpen && <div className="video-studio__model-menu rounded-xl p-1.5" role="listbox" aria-label="Available video models">
+              {models.map((model) => <button type="button" role="option" aria-selected={model.id === modelId} key={model.id}
+                onClick={() => { setModelId(model.id); setModelMenuOpen(false); }}
+                className={"video-studio__model-option w-full rounded-lg px-2.5 py-2.5 flex items-center gap-3 text-left " + (model.id === modelId ? "is-selected" : "")}>
+                <img src={providerFavicon(model)} alt="" className="video-studio__provider-icon" />
+                <span className="min-w-0 flex-1 flex flex-col">
+                  <span className="text-xs font-semibold hudby-text-bright truncate">{model.name || model.id}</span>
+                  <span className="hudby-muted text-[10px] mt-0.5 truncate">{model.id}</span>
+                </span>
+                {model.id === modelId && <Check className="h-4 w-4 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
+              </button>)}
+            </div>}
           </div>
-          {selectedModel && <div className="video-studio__model-card rounded-xl bg-[rgba(var(--hudby-border-rgb),0.14)] p-3 mb-4">
-            <div className="text-xs font-medium hudby-text-bright">{selectedModel.name || selectedModel.id}</div>
-            <p className="hudby-muted text-[11px] mt-1 line-clamp-3">{selectedModel.description || "OpenRouter video generation model."}</p>
-            <p className="hudby-muted text-[10px] mt-2">{selectedModel.id}</p>
+          {selectedModel && <div className="video-studio__model-card rounded-xl p-3.5 mb-4">
+            <div className="flex items-center gap-2.5">
+              <img src={providerFavicon(selectedModel)} alt="" className="video-studio__provider-icon" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold hudby-text-bright truncate">{selectedModel.name || selectedModel.id}</div>
+                <div className="hudby-muted text-[10px] mt-0.5">{providerLabel(selectedModel)} · OpenRouter Video API</div>
+              </div>
+              <span className="video-studio__verified ml-auto shrink-0">Tested</span>
+            </div>
+            <p className="hudby-muted text-[11px] mt-3 line-clamp-2">{selectedModel.description || "Production-tested video generation model."}</p>
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              <span className="video-studio__model-chip">{selectedModel.supported_resolutions?.join(" / ")}</span>
+              <span className="video-studio__model-chip">{selectedModel.supported_aspect_ratios?.join(" · ")}</span>
+              <span className="video-studio__model-chip">{selectedModel.supported_durations?.length} durations</span>
+            </div>
           </div>}
 
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
