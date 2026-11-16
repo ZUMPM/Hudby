@@ -14,10 +14,10 @@ const invokeVideo = async (body) => {
   return data;
 };
 
-const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast", "alibaba/wan-2.7"]);
+const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast","alibaba/wan-2.7","bytedance/seedance-2.5","google/veo-3.1-lite","alibaba/wan-3.0","bytedance/seedance-2.0-fast","heygen/heygen-video-1","google/veo-3.1"]);
 const providerFavicon = (model) => {
   const provider = String(model?.id || "").split("/")[0].toLowerCase();
-  const domains = { google: "google.com", alibaba: "alibaba.com" };
+  const domains = { google: "google.com", alibaba: "alibaba.com", bytedance: "bytedance.com", heygen: "heygen.com" };
   return domains[provider] ? "https://www.google.com/s2/favicons?domain=" + domains[provider] + "&sz=64" : "";
 };
 const providerLabel = (model) => {
@@ -399,22 +399,7 @@ export default function Video() {
               </button>)}
             </div>}
           </div>
-          {selectedModel && <div className="video-studio__model-card rounded-xl p-3.5 mb-4">
-            <div className="flex items-center gap-2.5">
-              <img src={providerFavicon(selectedModel)} alt="" className="video-studio__provider-icon" />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold hudby-text-bright truncate">{selectedModel.name || selectedModel.id}</div>
-                <div className="hudby-muted text-[10px] mt-0.5">{providerLabel(selectedModel)} · OpenRouter Video API</div>
-              </div>
-              <span className="video-studio__verified ml-auto shrink-0">Tested</span>
-            </div>
-            <p className="hudby-muted text-[11px] mt-3 line-clamp-2">{selectedModel.description || "Production-tested video generation model."}</p>
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              <span className="video-studio__model-chip">{selectedModel.supported_resolutions?.join(" / ")}</span>
-              <span className="video-studio__model-chip">{selectedModel.supported_aspect_ratios?.join(" · ")}</span>
-              <span className="video-studio__model-chip">{selectedModel.supported_durations?.length} durations</span>
-            </div>
-          </div>}
+
 
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
           <div className="grid grid-cols-3 gap-1.5 mb-4">
