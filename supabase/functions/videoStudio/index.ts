@@ -455,10 +455,11 @@ Deno.serve(async (req: Request) => {
       if (mode !== "text" && (!imageValues.length || imageValues.some((value: any) =>
         typeof value !== "string" || value.length > 12_000_000 || !/^https:\/\//i.test(value)
       ))) return json({ error: "Upload valid reference images so Hudby can provide secure HTTPS image URLs to the selected provider." }, 400);
-      if (mode !== "text" && (
-        inputStoragePaths.length !== imageValues.length ||
-        inputStoragePaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/video-studio/`))
-      )) return json({ error: "The secure image upload could not be verified. Remove the images and upload them again." }, 400);
+      if (
+        inputStoragePaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/video-studio/`)) ||
+        (mode === "text" && inputStoragePaths.length > 0) ||
+        (mode !== "text" && inputStoragePaths.length !== imageValues.length)
+      ) return json({ error: "The secure image upload could not be verified. Remove the images and upload them again." }, 400);
 
       const requestedAudio = model.generate_audio === true && body.generate_audio === true;
       const pricingAudioMode = model.generate_audio === true ? requestedAudio : getModelPricingAudioModes(model).includes(true);
