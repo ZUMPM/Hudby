@@ -234,6 +234,26 @@ async function updateGeneration(db: ReturnType<typeof getServiceClient>, id: str
   if (error) throw error;
 }
 
+async function cleanupVideoInputPaths(db: ReturnType<typeof getServiceClient>, paths: unknown) {
+  const safePaths = Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path.length > 0) : [];
+  if (!safePaths.length) return;
+  const { error } = await db.storage.from("chat-attachments").remove(safePaths as string[]);
+  if (error) console.warn("[videoStudio] input image cleanup failed", error.message);
+}
+
+async function cleanupGenerationInputs(db: ReturnType<typeof getServiceClient>, generation: any) {
+  const paths = generation?.settings?.input_storage_paths;
+  if (!Array.isArray(paths) || !paths.length) return;
+  await cleanupVideoInputPaths(db, paths);
+  try {
+    await updateGeneration(db, generation.id, {
+      settings: { ...(generation.settings || {}), input_storage_paths: [] },
+    });
+  } catch (error) {
+    console.warn("[videoStudio] could not clear cleaned input paths", safeError(error, "cleanup metadata update failed"));
+  }
+}
+
 async function releaseReservation(db: ReturnType<typeof getServiceClient>, userId: string, requestId: string) {
   const { data, error } = await db.rpc("release_openrouter_credits", {
     p_user_id: userId,
@@ -426,10 +446,14 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Reference-to-video inputs are not enabled for this model because its input capability or pricing could not be verified." }, 400);
       }
       const imageValues = mode === "frames" ? frameImages.map((item: any) => item?.image_url?.url) : mode === "references" ? inputReferences.map((item: any) => item?.image_url?.url) : [];
+      const inputStoragePaths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 3) : [];
       if (mode !== "text" && (!imageValues.length || imageValues.some((value: any) =>
-        typeof value !== "string" || value.length > 12_000_000 ||
-        !(value.startsWith("data:image/") || /^https:\/\//i.test(value))
-      ))) return json({ error: "Add valid image references. Images are sent directly to OpenRouter and are not stored by Hudby." }, 400);
+        typeof value !== "string" || value.length > 12_000_000 || !/^https:\/\//i.test(value)
+      ))) return json({ error: "Upload valid reference images so Hudby can provide secure HTTPS image URLs to the selected provider." }, 400);
+      if (mode !== "text" && (
+        inputStoragePaths.length !== imageValues.length ||
+        inputStoragePaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/video-studio/`))
+      )) return json({ error: "The secure image upload could not be verified. Remove the images and upload them again." }, 400);
 
       const requestedAudio = model.generate_audio === true && body.generate_audio === true;
       const pricingAudioMode = model.generate_audio === true ? requestedAudio : getModelPricingAudioModes(model).includes(true);
@@ -469,7 +493,7 @@ Deno.serve(async (req: Request) => {
         }, 402);
       }
 
-      const settings = { duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio };
+      const settings = { duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio, input_storage_paths: inputStoragePaths };
       const { error: insertError } = await db.from("video_generations").insert({
         id: generationId,
         user_id: user.id,
@@ -484,6 +508,7 @@ Deno.serve(async (req: Request) => {
       });
       if (insertError) {
         await releaseReservation(db, user.id, requestId);
+        await cleanupVideoInputPaths(db, inputStoragePaths);
         throw insertError;
       }
 
@@ -513,6 +538,7 @@ Deno.serve(async (req: Request) => {
         if ((error as any)?.definitive && status >= 400 && status < 500) {
           await releaseReservation(db, user.id, requestId);
           await updateGeneration(db, generationId, { status: "failed", error_message: safeError(error, "OpenRouter rejected the request.") });
+          await cleanupVideoInputPaths(db, inputStoragePaths);
         } else {
           await updateGeneration(db, generationId, { status: "submission_unknown", error_message: "The submission outcome is uncertain. Hudby is preserving the reservation and will not automatically submit a duplicate." });
         }
@@ -523,7 +549,10 @@ Deno.serve(async (req: Request) => {
     if (action === "status") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
       if (!generation.openrouter_job_id) return json({ generation });
-      if (["completed","failed","cancelled","expired"].includes(generation.status)) return json({ generation });
+      if (["completed","failed","cancelled","expired"].includes(generation.status)) {
+        await cleanupGenerationInputs(db, generation);
+        return json({ generation: await loadOwnedGeneration(db, user.id, generation.id) });
+      }
       const startedAt = new Date(generation.created_at).getTime();
       const response = await openRouter(`/videos/${encodeURIComponent(generation.openrouter_job_id)}`, { method: "GET" });
       const status = await response.json();
@@ -537,6 +566,7 @@ Deno.serve(async (req: Request) => {
         });
         const fresh = await loadOwnedGeneration(db, user.id, generation.id);
         await settleGeneration(db, fresh, usage, startedAt);
+        await cleanupGenerationInputs(db, await loadOwnedGeneration(db, user.id, generation.id));
       } else if (["failed","cancelled","expired"].includes(nextStatus)) {
         const providerError = safeError(status.error, `The provider marked this job as ${nextStatus}.`);
         console.error("[videoStudio] provider job ended", JSON.stringify({
@@ -547,6 +577,7 @@ Deno.serve(async (req: Request) => {
         }));
         await releaseReservation(db, user.id, generation.request_id);
         await updateGeneration(db, generation.id, { status: nextStatus, error_message: providerError });
+        await cleanupGenerationInputs(db, { ...generation, settings: { ...(generation.settings || {}), input_storage_paths: inputStoragePathsFor(generation) } });
       } else {
         await updateGeneration(db, generation.id, { status: nextStatus === "in_progress" ? "in_progress" : "pending" });
       }
