@@ -428,16 +428,18 @@ export default function Video() {
             <WandSparkles className="h-4 w-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }}/>
           </div>
 
-          <ChatModelPicker
-            value={modelId}
-            options={models}
-            onChange={setModelId}
-            label="MODEL"
-            showLabel={false}
-            showPriceBadge={false}
-            disabled={loading || !models.length}
-            portalDropdown
-          />
+          <div className="video-studio__model-picker mb-4">
+            <ChatModelPicker
+              value={modelId}
+              options={models}
+              onChange={setModelId}
+              label="MODEL"
+              showLabel={false}
+              showPriceBadge={false}
+              disabled={loading || !models.length}
+              portalDropdown
+            />
+          </div>
 
 
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
