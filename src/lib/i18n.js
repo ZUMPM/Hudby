@@ -12,6 +12,7 @@ export const STRINGS = {
   "nav.apiKeys": "API Keys",
   "nav.connectors": "Connectors",
   "nav.code": "Code",
+  "nav.video": "Video",
   "nav.admin": "Admin",
   "nav.billing": "Billing",
   "nav.affiliate": "Affiliate",
