@@ -233,7 +233,7 @@ export default function Video() {
     const selectedFiles = Array.from(event.target.files || []);
     const limit = mode === "frames" ? ((selectedModel?.supported_frame_images || []).includes("last_frame") ? 2 : 1) : 3;
     const files = selectedFiles.slice(0, limit);
-    if (selectedFiles.length > limit || files.some((file) => !file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
+    if (selectedFiles.length > limit || files.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
       toast.error("Use up to " + limit + " image files, 2 MB each and 4 MB total.");
       event.target.value = "";
       return;
@@ -442,9 +442,10 @@ export default function Video() {
             <button onClick={() => fileRef.current?.click()} className="w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors">
               <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links</span>
             </button>
-            <input ref={fileRef} type="file" accept="image/*" multiple onChange={onSelectImages} className="hidden"/>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden"/>
             {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
-            {mode === "frames" && <p className="hudby-muted text-[10px] mt-2">First image = starting frame. Second image = ending frame.</p>}
+            {mode === "frames" && <p className="hudby-muted text-[10px] mt-2">{(selectedModel?.supported_frame_images || []).includes("last_frame") ? "First image = starting frame. Second image = ending frame." : "This model accepts a starting frame only."}</p>}
+            {mode === "references" && <p className="hudby-muted text-[10px] mt-2">Reference images guide the scene; they are not fixed opening or ending frames.</p>}
           </div>}
 
           <label className="text-xs font-medium hudby-muted mb-2">PROMPT</label>
