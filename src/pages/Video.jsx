@@ -206,7 +206,7 @@ export default function Video() {
     setDuration(initialDuration ? String(initialDuration) : "");
     setResolution(initialResolution || "");
     setAspectRatio(availableRatios[0] || "");
-    setMode((current) => current === "frames" && !(selectedModel.supported_frame_images || []).length ? "text" : current);
+    setMode((current) => current === "frames" && !(selectedModel.supported_frame_images || []).length || current === "references" && !selectedModel.supports_references ? "text" : current);
   }, [modelId, selectedModel?.id]);
 
   useEffect(() => {
@@ -289,7 +289,7 @@ export default function Video() {
 
   const onSelectImages = async (event) => {
     const selectedFiles = Array.from(event.target.files || []);
-    const limit = mode === "frames" ? 2 : 3;
+    const limit = mode === "frames" ? ((selectedModel?.supported_frame_images || []).includes("last_frame") ? 2 : 1) : 3;
     const files = selectedFiles.slice(0, limit);
     if (selectedFiles.length > limit || files.some((file) => !file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
       toast.error("Use up to " + limit + " image files, 2 MB each and 4 MB total.");
@@ -308,13 +308,19 @@ export default function Video() {
     if (estimatedCost === null) return toast.error("Pricing is unavailable for this model. Generation is disabled to protect your credits.");
     if (mode !== "text" && !images.length) return toast.error("Add at least one reference image.");
     if (mode === "frames" && !(selectedModel.supported_frame_images || []).length) return toast.error("This model does not support first/last-frame generation.");
+    if (mode === "references" && !selectedModel.supports_references) return toast.error("Reference-to-video inputs are not verified for this model.");
     if (generateAudio && selectedModel.generate_audio !== true) return toast.error("This model does not support generated audio.");
     setSubmitting(true);
     try {
+      const supportedFrameRoles = selectedModel.supported_frame_images || [];
       const imagePayload = images.map((image, index) => ({
         type: "image_url",
         image_url: { url: image.data },
-        ...(mode === "frames" ? { frame_type: index === 0 ? "first_frame" : "last_frame" } : {}),
+        ...(mode === "frames" ? {
+          frame_type: index === 0
+            ? (supportedFrameRoles.includes("first_frame") ? "first_frame" : "last_frame")
+            : "last_frame"
+        } : {}),
       }));
       const data = await invokeVideo({
         action: "create", model: modelId, prompt: prompt.trim(), mode,
@@ -453,8 +459,9 @@ export default function Video() {
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
           <div className="grid grid-cols-3 gap-1.5 mb-4">
             {[["text","Text"],["frames","Frames"],["references","Refs"]].map(([value,label]) => {
-              const unsupported = value === "frames" && !(selectedModel?.supported_frame_images || []).length;
-              return <button key={value} disabled={unsupported} onClick={() => { setMode(value); setImages([]); }} title={unsupported ? "This model does not support frame images" : undefined} className={`rounded-lg border py-2 text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>;
+              const unsupported = value === "frames" && !(selectedModel?.supported_frame_images || []).length || value === "references" && !selectedModel?.supports_references;
+              const disabledReason = value === "frames" ? "This model does not support frame images" : "Reference inputs are not verified for this model";
+              return <button key={value} disabled={unsupported} onClick={() => { setMode(value); setImages([]); }} title={unsupported ? disabledReason : undefined} className={`rounded-lg border py-2 text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>;
             })}
           </div>
 
