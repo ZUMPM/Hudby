@@ -39,6 +39,11 @@ const PROVIDER_BRANDS = {
   nvidia: { name: "NVIDIA", logo: "nvidia", aliases: ["nvidia"] },
   amazon: { name: "Amazon", logo: "aws", aliases: ["amazon"] },
   bytedance: { name: "ByteDance", logo: "bytedance", aliases: ["bytedance", "bytedance-seed"] },
+  alibaba: { name: "Alibaba", logo: "alibaba", aliases: ["alibaba-cloud"] },
+  heygen: { name: "HeyGen", logo: "heygen", aliases: ["heygen"] },
+  runway: { name: "Runway", logo: "runway", aliases: ["runway"] },
+  "black-forest-labs": { name: "Black Forest Labs", logo: "black-forest-labs", aliases: ["black-forest-labs", "bfl"] },
+  kwaivgi: { name: "Kuaishou", logo: "kwaivgi", aliases: ["kwaivgi", "kling"] },
   "01-ai": { name: "01.AI", logo: "01ai", aliases: ["01-ai", "01ai"] },
   "z-ai": { name: "Z.ai", logo: "z-ai", aliases: ["z-ai", "zhipu", "zhipuai"] },
   nousresearch: { name: "Nous Research", logo: "nousresearch", aliases: ["nousresearch", "nous"] },
@@ -109,6 +114,7 @@ function applyLogoTone(image, theme) {
 function getProviderKey(model) {
   const id = String(model?.id || "").toLowerCase();
   const raw = normalizeProvider(model?.provider || id.split("/")[0]);
+  if (model?.videoMode && raw === "alibaba") return "alibaba";
   if (id.startsWith("hudby-") || id.startsWith("openrouter/") || raw === "hudby" || raw === "openrouter") return "hudby";
   return Object.keys(PROVIDER_BRANDS).find((key) => key !== "hudby" && (key === raw || PROVIDER_BRANDS[key].aliases.includes(raw))) || raw || "other";
 }
@@ -158,6 +164,7 @@ const PROVIDER_DOMAINS = {
   openai: "openai.com", anthropic: "anthropic.com", google: "google.com", "meta-llama": "meta.com",
   deepseek: "deepseek.com", mistral: "mistral.ai", xai: "x.ai", cohere: "cohere.com", qwen: "qwen.ai",
   microsoft: "microsoft.com", perplexity: "perplexity.ai", moonshotai: "moonshot.ai", minimax: "minimax.io",
+  alibaba: "alibaba.com", heygen: "heygen.com", runway: "runwayml.com", "black-forest-labs": "blackforestlabs.ai", kwaivgi: "kuaishou.com",
   nvidia: "nvidia.com", amazon: "aws.amazon.com", bytedance: "bytedance.com", "01-ai": "01.ai", "z-ai": "z.ai",
   nousresearch: "nousresearch.com", deepinfra: "deepinfra.com", fireworks: "fireworks.ai", together: "together.ai",
   groq: "groq.com", cerebras: "cerebras.ai", sambanova: "sambanova.ai", cloudflare: "cloudflare.com",
