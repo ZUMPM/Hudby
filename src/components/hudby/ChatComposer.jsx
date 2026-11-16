@@ -39,11 +39,6 @@ const PROVIDER_BRANDS = {
   nvidia: { name: "NVIDIA", logo: "nvidia", aliases: ["nvidia"] },
   amazon: { name: "Amazon", logo: "aws", aliases: ["amazon"] },
   bytedance: { name: "ByteDance", logo: "bytedance", aliases: ["bytedance", "bytedance-seed"] },
-  alibaba: { name: "Alibaba", logo: "alibaba", aliases: ["alibaba-cloud"] },
-  heygen: { name: "HeyGen", logo: "heygen", aliases: ["heygen"] },
-  runway: { name: "Runway", logo: "runway", aliases: ["runway"] },
-  "black-forest-labs": { name: "Black Forest Labs", logo: "black-forest-labs", aliases: ["black-forest-labs", "bfl"] },
-  kwaivgi: { name: "Kuaishou", logo: "kwaivgi", aliases: ["kwaivgi", "kling"] },
   "01-ai": { name: "01.AI", logo: "01ai", aliases: ["01-ai", "01ai"] },
   "z-ai": { name: "Z.ai", logo: "z-ai", aliases: ["z-ai", "zhipu", "zhipuai"] },
   nousresearch: { name: "Nous Research", logo: "nousresearch", aliases: ["nousresearch", "nous"] },
@@ -113,9 +108,7 @@ function applyLogoTone(image, theme) {
 }
 function getProviderKey(model) {
   const id = String(model?.id || "").toLowerCase();
-  const rawProvider = String(model?.provider || id.split("/")[0]).toLowerCase();
-  const raw = normalizeProvider(rawProvider);
-  if (model?.videoMode && rawProvider === "alibaba") return "alibaba";
+  const raw = normalizeProvider(model?.provider || id.split("/")[0]);
   if (id.startsWith("hudby-") || id.startsWith("openrouter/") || raw === "hudby" || raw === "openrouter") return "hudby";
   return Object.keys(PROVIDER_BRANDS).find((key) => key !== "hudby" && (key === raw || PROVIDER_BRANDS[key].aliases.includes(raw))) || raw || "other";
 }
@@ -165,7 +158,6 @@ const PROVIDER_DOMAINS = {
   openai: "openai.com", anthropic: "anthropic.com", google: "google.com", "meta-llama": "meta.com",
   deepseek: "deepseek.com", mistral: "mistral.ai", xai: "x.ai", cohere: "cohere.com", qwen: "qwen.ai",
   microsoft: "microsoft.com", perplexity: "perplexity.ai", moonshotai: "moonshot.ai", minimax: "minimax.io",
-  alibaba: "alibaba.com", heygen: "heygen.com", runway: "runwayml.com", "black-forest-labs": "blackforestlabs.ai", kwaivgi: "kuaishou.com",
   nvidia: "nvidia.com", amazon: "aws.amazon.com", bytedance: "bytedance.com", "01-ai": "01.ai", "z-ai": "z.ai",
   nousresearch: "nousresearch.com", deepinfra: "deepinfra.com", fireworks: "fireworks.ai", together: "together.ai",
   groq: "groq.com", cerebras: "cerebras.ai", sambanova: "sambanova.ai", cloudflare: "cloudflare.com",
@@ -237,7 +229,7 @@ const C_LIGHT = {
 };
 
 
-export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showPriceBadge = true }) {
+export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, }) {
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
  const [portalPosition,setPortalPosition] = useState(null);
@@ -262,7 +254,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  const isDisabled = locked || disabled;
  const row=(item,key)=><button key={item.id} type="button" onClick={()=>select(item.id)} className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
  {key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain"/>:<img src={providerLogo(key)} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{filter:theme!=="light"&&isMonochromeLogo(providerLogo(key))?"brightness(0) invert(1)":undefined}} loading="lazy"/>}
- <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(item)}</div>{showPriceBadge && <ModelPriceBadge model={item} models={availableModels}/>} </div><div className="truncate text-[11px]" style={{color:C.placeholder}}>{item.selectorSubtitle || `${getProviderInfo(key).name} · ${(item.supported_parameters||[]).includes("tools")?"Tools supported":"No tool calling"}`}</div></div>{value===item.id&&<Check size={15} className="mt-1 shrink-0" style={{color:C.sparkle}}/>}
+ <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(item)}</div><ModelPriceBadge model={item} models={availableModels}/></div><div className="truncate text-[11px]" style={{color:C.placeholder}}>{`${getProviderInfo(key).name} · ${(item.supported_parameters||[]).includes("tools")?"Tools supported":"No tool calling"}`}</div></div>{value===item.id&&<Check size={15} className="mt-1 shrink-0" style={{color:C.sparkle}}/>}
  </button>;
  const key=model?getProviderKey(model):"";
  return <div className="relative min-w-0">{showLabel && <label className="hudby-muted mb-1 block text-[10.5px] font-medium">{label}{required ? <span className="ml-1" style={{color:"rgb(var(--hudby-danger-rgb))"}}>*</span> : !locked && <span className="opacity-60"> · Optional</span>}</label>}
