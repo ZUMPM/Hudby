@@ -14,7 +14,7 @@ const invokeVideo = async (body) => {
   return data;
 };
 
-const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast","alibaba/wan-2.7","bytedance/seedance-2.5","google/veo-3.1-lite","alibaba/wan-3.0","bytedance/seedance-2.0-fast","heygen/heygen-video-1","google/veo-3.1"]);
+const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast","alibaba/wan-2.7","bytedance/seedance-2.5","google/veo-3.1-lite","alibaba/wan-3.0","bytedance/seedance-2.0-fast","bytedance/seedance-2.0","heygen/heygen-video-1","google/veo-3.1"]);
 const providerFavicon = (model) => {
   const provider = String(model?.id || "").split("/")[0].toLowerCase();
   const domains = { google: "google.com", alibaba: "alibaba.com", bytedance: "bytedance.com", heygen: "heygen.com" };
@@ -22,7 +22,7 @@ const providerFavicon = (model) => {
 };
 const providerLabel = (model) => {
   const provider = String(model?.id || "").split("/")[0];
-  return provider === "google" ? "Google" : provider === "alibaba" ? "Alibaba" : provider;
+  return provider === "google" ? "Google" : provider === "alibaba" ? "Alibaba" : provider === "bytedance" ? "ByteDance" : provider === "heygen" ? "HeyGen" : provider;
 };
 const formatCredits = (cents) => (Math.max(0, Number(cents || 0)) / 100).toFixed(2);
 const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
@@ -381,7 +381,7 @@ export default function Video() {
                 {selectedModel && <img src={providerFavicon(selectedModel)} alt="" className="video-studio__provider-icon" />}
                 <span className="min-w-0 flex flex-col">
                   <span className="text-sm font-semibold hudby-text-bright truncate">{selectedModel?.name || "Loading video models…"}</span>
-                  <span className="hudby-muted text-[10px] mt-0.5">{selectedModel ? providerLabel(selectedModel) + " · Production-tested" : "Checking available models"}</span>
+                  <span className="hudby-muted text-[10px] mt-0.5">{selectedModel ? providerLabel(selectedModel) : "Checking available models"}</span>
                 </span>
               </span>
               <ChevronDown className={"h-4 w-4 shrink-0 hudby-muted transition-transform " + (modelMenuOpen ? "rotate-180" : "")} />
