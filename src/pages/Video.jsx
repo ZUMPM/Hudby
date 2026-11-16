@@ -29,7 +29,9 @@ function modelPrice(model, duration, resolution, multiplier, generateAudio = fal
   const imageFee = Number(model?.hudby_input_image_cost_cents);
   if (imageCount > 0 && (model?.hudby_frame_images_enabled === false || !Number.isFinite(imageFee))) return null;
   const providerCents = Number(option.provider_cost_cents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
-  return Math.ceil(providerCents * Number(multiplier || 10) * 1.25);
+  // Provider prices and reservation values are stored in cents. Hudby displays
+  // credits at $1 = 1 credit; the 25% safety buffer is reservation-only.
+  return (providerCents * Number(multiplier || 10)) / 100;
 }
 
 function modelHasAnyEstimate(model) {
@@ -39,7 +41,10 @@ function modelHasAnyEstimate(model) {
 function formatCredits(value) {
   const credits = Number(value);
   if (!Number.isFinite(credits)) return "—";
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(credits);
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(credits);
 }
 
 const statusLabels = {
