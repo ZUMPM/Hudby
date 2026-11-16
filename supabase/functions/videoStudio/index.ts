@@ -75,7 +75,30 @@ async function multiplier(db: ReturnType<typeof getServiceClient>) {
   return Number.isFinite(value) && value > 0 ? value : 10;
 }
 
-function pricePerSecond(model: any, resolution: string, generateAudio = true) {
+function videoOutputDimensions(model: any, resolution: string, aspectRatio: string) {
+  const ratioParts = String(aspectRatio || "16:9").split(":").map(Number);
+  const ratioWidth = ratioParts[0] > 0 ? ratioParts[0] : 16;
+  const ratioHeight = ratioParts[1] > 0 ? ratioParts[1] : 9;
+  const targetHeight = ({
+    "480p": 480, "720p": 720, "768p": 768, "1080p": 1080,
+    "1k": 1024, "2k": 1440, "4k": 2160,
+  } as Record<string, number>)[String(resolution || "").toLowerCase()] || Number(String(resolution || "").match(/\\d+/)?.[0] || 720);
+  const sizes = Array.isArray(model?.supported_sizes) ? model.supported_sizes : [];
+  const matchingSizes = sizes.map((size: string) => {
+    const match = String(size).match(/^(\\d+)x(\\d+)$/i);
+    if (!match) return null;
+    const width = Number(match[1]), height = Number(match[2]);
+    return { width, height, ratioDelta: Math.abs(width / height - ratioWidth / ratioHeight), heightDelta: Math.abs(height - targetHeight) };
+  }).filter(Boolean).sort((a: any, b: any) => a.ratioDelta - b.ratioDelta || a.heightDelta - b.heightDelta);
+  if (matchingSizes.length && matchingSizes[0].ratioDelta < 0.025) {
+    return { width: matchingSizes[0].width, height: matchingSizes[0].height };
+  }
+  const height = targetHeight;
+  const width = Math.max(2, Math.round((height * ratioWidth / ratioHeight) / 2) * 2);
+  return { width, height };
+}
+
+function estimateProviderCents(model: any, duration: number, resolution: string, generateAudio = false, aspectRatio = "16:9") {
   const skus = model?.pricing_skus && typeof model.pricing_skus === "object" ? model.pricing_skus : {};
   const normalizedResolution = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const entries = Object.entries(skus)
@@ -85,6 +108,9 @@ function pricePerSecond(model: any, resolution: string, generateAudio = true) {
   let candidates = entries.filter((item) =>
     item.normalized.includes("pervideosecond") ||
     item.normalized.includes("durationseconds") ||
+    item.normalized.includes("videoutputsecond") ||
+    item.normalized.includes("videotokens") ||
+    item.normalized.includes("pervideotoken") ||
     item.normalized === "generate" ||
     item.normalized.startsWith("generate")
   );
@@ -94,38 +120,47 @@ function pricePerSecond(model: any, resolution: string, generateAudio = true) {
   );
   if (audioMatches.length) candidates = audioMatches;
   else if (candidates.some(isAudioSpecific)) candidates = candidates.filter((item) => !isAudioSpecific(item));
+
   const resolutionMatches = normalizedResolution ? candidates.filter((item) => item.normalized.includes(normalizedResolution)) : [];
   if (resolutionMatches.length) candidates = resolutionMatches;
-  else if (normalizedResolution && candidates.some((item) => /(?:720p|1080p|4k|2k|1k)/.test(item.normalized))) {
-    candidates = candidates.filter((item) => !/(?:720p|1080p|4k|2k|1k)/.test(item.normalized));
+  else if (normalizedResolution && candidates.some((item) => /(?:480p|720p|768p|1080p|1k|2k|4k)/.test(item.normalized))) {
+    candidates = candidates.filter((item) => !/(?:480p|720p|768p|1080p|1k|2k|4k)/.test(item.normalized));
   }
   if (!candidates.length) return null;
+
   const specificity = (item: any) =>
     (isAudioSpecific(item) ? 2 : 0) +
     (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
-    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ? 1 : 0);
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videoutputsecond") ? 1 : 0);
   const bestScore = Math.max(...candidates.map(specificity));
   const best = candidates.filter((item) => specificity(item) === bestScore);
-  return best.length === 1 ? best[0].value : null;
-}
+  if (best.length !== 1) return null;
 
-function estimateProviderCents(model: any, duration: number, resolution: string, generateAudio = true) {
-  const perSecond = pricePerSecond(model, resolution, generateAudio);
-  if (perSecond === null) return null;
-  return Math.max(1, Math.ceil(perSecond * duration * 100));
+  const sku = best[0];
+  if (sku.normalized.includes("videotokens") || sku.normalized.includes("pervideotoken")) {
+    const { width, height } = videoOutputDimensions(model, resolution, aspectRatio);
+    const videoTokens = (width * height * duration * 24) / 1024;
+    // OpenRouter's video_tokens SKU is priced per million output tokens.
+    return Math.max(1, Math.ceil((sku.value * videoTokens / 1_000_000) * 100));
+  }
+  const perSecondDollars = sku.normalized.startsWith("cents") ? sku.value / 100 : sku.value;
+  return Math.max(1, Math.ceil(perSecondDollars * duration * 100));
 }
 
 function getModelPricingOptions(model: any) {
   const durations = Array.isArray(model?.supported_durations) ? model.supported_durations : [];
   const resolutions = Array.isArray(model?.supported_resolutions) ? model.supported_resolutions : [];
+  const aspectRatios = Array.isArray(model?.supported_aspect_ratios) ? model.supported_aspect_ratios : ["16:9"];
   const audioModes = model?.generate_audio === true ? [false, true] : [false];
-  const options: Array<{ duration: number; resolution: string; generate_audio: boolean; provider_cost_cents: number }> = [];
+  const options: Array<{ duration: number; resolution: string; aspect_ratio: string; generate_audio: boolean; provider_cost_cents: number }> = [];
   for (const duration of durations) {
     for (const resolution of resolutions) {
-      for (const generateAudio of audioModes) {
-        const providerCostCents = estimateProviderCents(model, Number(duration), String(resolution), generateAudio);
-        if (providerCostCents !== null) {
-          options.push({ duration: Number(duration), resolution: String(resolution), generate_audio: generateAudio, provider_cost_cents: providerCostCents });
+      for (const aspectRatio of aspectRatios) {
+        for (const generateAudio of audioModes) {
+          const providerCostCents = estimateProviderCents(model, Number(duration), String(resolution), generateAudio, String(aspectRatio));
+          if (providerCostCents !== null) {
+            options.push({ duration: Number(duration), resolution: String(resolution), aspect_ratio: String(aspectRatio), generate_audio: generateAudio, provider_cost_cents: providerCostCents });
+          }
         }
       }
     }
@@ -235,7 +270,8 @@ Deno.serve(async (req: Request) => {
       const pricedVideoModels = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) =>
           typeof model?.id === "string" && model.id.includes("/") &&
-          !/(?:^|[-/])(edit|upscale)(?:[-/]|$)/i.test(model.id) &&
+          Array.isArray(model.supported_frame_images) && model.supported_frame_images.length > 0 &&
+          !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(model.id) &&
           Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
           Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
           Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
@@ -291,6 +327,7 @@ Deno.serve(async (req: Request) => {
       const selectedPricing = getModelPricingOptions(model).find((option) =>
         option.duration === duration &&
         option.resolution === resolution &&
+        option.aspect_ratio === aspectRatio &&
         option.generate_audio === requestedAudio
       );
       const estimatedProviderCents = selectedPricing?.provider_cost_cents ?? null;
