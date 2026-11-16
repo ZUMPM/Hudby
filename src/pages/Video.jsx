@@ -36,6 +36,12 @@ function modelHasAnyEstimate(model) {
   return Array.isArray(model?.hudby_pricing_options) && model.hudby_pricing_options.length > 0;
 }
 
+function formatCredits(value) {
+  const credits = Number(value);
+  if (!Number.isFinite(credits)) return "—";
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(credits);
+}
+
 const statusLabels = {
   submitting: "Submitting", submission_unknown: "Checking submission",
   pending: "Queued", in_progress: "Generating", completed: "Ready",
