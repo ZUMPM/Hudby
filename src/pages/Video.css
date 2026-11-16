@@ -356,6 +356,14 @@
 .video-model-picker__chevron { flex: 0 0 auto; color: var(--video-muted); transition: transform .16s ease; }
 .video-model-picker__chevron.is-open { transform: rotate(180deg); }
 .video-model-picker__panel {
+  --video-border: rgb(var(--hudby-border-rgb) / .72);
+  --video-border-soft: rgb(var(--hudby-border-rgb) / .48);
+  --video-surface-2: rgb(var(--hudby-surface-2-rgb));
+  --video-surface-3: rgb(var(--hudby-surface-3-rgb));
+  --video-text: rgb(var(--hudby-text-rgb));
+  --video-bright: rgb(var(--hudby-text-bright-rgb));
+  --video-muted: rgb(var(--hudby-muted-rgb));
+  --video-accent: rgb(var(--hudby-accent-rgb));
   display: flex; flex-direction: column; overflow: hidden;
   padding: 8px; border: 1px solid var(--video-border) !important;
   color: var(--video-text);
