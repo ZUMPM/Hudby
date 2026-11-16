@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
+import { ChatModelPicker } from "@/components/hudby/ChatComposer";
 
 const invokeVideo = async (body) => {
   const { data, error } = await supabase.functions.invoke("videoStudio", { body });
@@ -111,7 +112,6 @@ export default function Video() {
   const [models, setModels] = useState([]);
   const [multiplier, setMultiplier] = useState(10);
   const [modelId, setModelId] = useState("");
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [prompt, setPrompt] = useState("");
@@ -131,10 +131,11 @@ export default function Video() {
 
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || (activeId ? null : generations[0]) || null;
-  const supportedDurations = selectedModel?.supported_durations || [];
-  const supportedResolutions = selectedModel?.supported_resolutions?.length ? selectedModel.supported_resolutions : [];
+  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === Boolean(generateAudio)) || [];
+  const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
+  const supportedResolutions = [...new Set(pricedOptions.filter((option) => !duration || Number(option.duration) === Number(duration)).map((option) => option.resolution))];
   const supportedRatios = selectedModel?.supported_aspect_ratios?.length ? selectedModel.supported_aspect_ratios : [];
-  const estimateDuration = duration ? Number(duration) : (supportedDurations[0] ? Number(supportedDurations[0]) : null);
+  const estimateDuration = duration ? Number(duration) : (supportedDurations[0] || null);
   const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, generateAudio) : null,
     [selectedModel, estimateDuration, resolution, multiplier, generateAudio]);
 
@@ -191,12 +192,28 @@ export default function Video() {
     const durations = selectedModel.supported_durations || [];
     const resolutions = selectedModel.supported_resolutions || [];
     const ratios = selectedModel.supported_aspect_ratios || [];
-    setDuration((current) => durations.length ? (durations.includes(Number(current)) ? current : String(durations[0])) : "");
-    setResolution((current) => resolutions.includes(current) ? current : (resolutions[0] || ""));
+    const audioPriced = (selectedModel.hudby_pricing_options || []).some((option) => option.generate_audio === true);
+    setGenerateAudio(selectedModel.generate_audio === true && audioPriced);
+    const initialAudio = selectedModel.generate_audio === true && audioPriced;
+    const options = (selectedModel.hudby_pricing_options || []).filter((option) => option.generate_audio === initialAudio);
+    const availableDurations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
+    const initialDuration = availableDurations[0];
+    const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
+    setDuration(initialDuration ? String(initialDuration) : "");
+    setResolution(availableResolutions[0] || "");
     setAspectRatio((current) => ratios.includes(current) ? current : (ratios[0] || ""));
-    setGenerateAudio(selectedModel.generate_audio === true);
     setMode((current) => current === "frames" && !(selectedModel.supported_frame_images || []).length ? "text" : current);
   }, [modelId, selectedModel?.id]);
+
+  useEffect(() => {
+    if (!selectedModel) return;
+    const options = (selectedModel.hudby_pricing_options || []).filter((option) => Boolean(option.generate_audio) === Boolean(generateAudio));
+    const durations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
+    const nextDuration = durations.includes(Number(duration)) ? Number(duration) : durations[0];
+    const resolutions = [...new Set(options.filter((option) => Number(option.duration) === nextDuration).map((option) => option.resolution))];
+    if (nextDuration && String(nextDuration) !== String(duration)) setDuration(String(nextDuration));
+    if (!resolutions.includes(resolution)) setResolution(resolutions[0] || "");
+  }, [selectedModel?.id, selectedModel?.hudby_pricing_options, generateAudio, duration, resolution]);
 
   const loadPreview = useCallback(async (generation) => {
     if (!generation || !["completed", "completed_settlement_pending"].includes(generation.status)) return;
@@ -412,33 +429,16 @@ export default function Video() {
             <WandSparkles className="h-4 w-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }}/>
           </div>
 
-          <label className="text-xs font-medium hudby-muted mb-2">MODEL</label>
-          <div className="video-studio__model-select relative mb-4">
-            <button type="button" aria-haspopup="listbox" aria-expanded={modelMenuOpen}
-              onClick={() => setModelMenuOpen((open) => !open)} disabled={loading || !models.length}
-              className="video-studio__model-trigger w-full h-[58px] rounded-xl border px-3 text-left flex items-center justify-between gap-3 disabled:opacity-50">
-              <span className="flex items-center gap-3 min-w-0">
-                {selectedModel && <img src={providerFavicon(selectedModel)} alt="" className="video-studio__provider-icon" />}
-                <span className="min-w-0 flex flex-col">
-                  <span className="text-sm font-semibold hudby-text-bright truncate">{selectedModel?.name || "Loading video models…"}</span>
-                  <span className="hudby-muted text-[10px] mt-0.5">{selectedModel ? providerLabel(selectedModel) : "Checking available models"}</span>
-                </span>
-              </span>
-              <ChevronDown className={"h-4 w-4 shrink-0 hudby-muted transition-transform " + (modelMenuOpen ? "rotate-180" : "")} />
-            </button>
-            {modelMenuOpen && <div className="video-studio__model-menu rounded-xl p-1.5" role="listbox" aria-label="Available video models">
-              {models.map((model) => <button type="button" role="option" aria-selected={model.id === modelId} key={model.id}
-                onClick={() => { setModelId(model.id); setModelMenuOpen(false); }}
-                className={"video-studio__model-option w-full rounded-lg px-2.5 py-2.5 flex items-center gap-3 text-left " + (model.id === modelId ? "is-selected" : "")}>
-                <img src={providerFavicon(model)} alt="" className="video-studio__provider-icon" />
-                <span className="min-w-0 flex-1 flex flex-col">
-                  <span className="text-xs font-semibold hudby-text-bright truncate">{model.name || model.id}</span>
-                  <span className="hudby-muted text-[10px] mt-0.5 truncate">{model.id}</span>
-                </span>
-                {model.id === modelId && <Check className="h-4 w-4 shrink-0" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />}
-              </button>)}
-            </div>}
-          </div>
+          <ChatModelPicker
+            value={modelId}
+            options={models}
+            onChange={setModelId}
+            label="MODEL"
+            showLabel={false}
+            showPriceBadge={false}
+            disabled={loading || !models.length}
+            portalDropdown
+          />
 
 
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
