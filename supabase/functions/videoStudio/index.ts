@@ -577,7 +577,7 @@ Deno.serve(async (req: Request) => {
         }));
         await releaseReservation(db, user.id, generation.request_id);
         await updateGeneration(db, generation.id, { status: nextStatus, error_message: providerError });
-        await cleanupGenerationInputs(db, { ...generation, settings: { ...(generation.settings || {}), input_storage_paths: inputStoragePathsFor(generation) } });
+        await cleanupGenerationInputs(db, generation);
       } else {
         await updateGeneration(db, generation.id, { status: nextStatus === "in_progress" ? "in_progress" : "pending" });
       }
@@ -590,6 +590,7 @@ Deno.serve(async (req: Request) => {
       if (!["completed","failed","cancelled","expired"].includes(generation.status)) {
         return json({ error: "Only completed or failed generations can be removed from history." }, 409);
       }
+      await cleanupGenerationInputs(db, generation);
       const { error } = await db.from("video_generations").delete().eq("id", generation.id).eq("user_id", user.id);
       if (error) throw error;
       return json({ ok: true });
