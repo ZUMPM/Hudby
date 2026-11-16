@@ -153,7 +153,7 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   const specificity = (item: any) =>
     (isAudioSpecific(item) ? 2 : 0) +
     (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
-    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? 1 : 0) +
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? 2 : 0) +
     (item.normalized.includes("videotokens") || item.normalized.includes("pervideotoken") ? 1 : 0);
   const bestScore = Math.max(...candidates.map(specificity));
   const best = candidates.filter((item) => specificity(item) === bestScore);
