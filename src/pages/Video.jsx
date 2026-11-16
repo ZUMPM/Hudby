@@ -142,9 +142,12 @@ export default function Video() {
   }, [activeGeneration?.id, activeGeneration?.status, loadPreview]);
 
   useEffect(() => () => {
-    previewRequestRef.current += 1;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
+
+  useEffect(() => () => {
+    previewRequestRef.current += 1;
+  }, []);
 
   useEffect(() => {
     const active = generations.filter((item) => ["submitting","submission_unknown","pending","in_progress","completed_settlement_pending"].includes(item.status));
