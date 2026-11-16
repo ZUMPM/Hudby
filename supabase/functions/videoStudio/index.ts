@@ -147,11 +147,22 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   return Math.max(1, Math.ceil(perSecondDollars * duration * 100));
 }
 
+function getModelPricingAudioModes(model: any) {
+  if (model?.generate_audio === true) return [false, true];
+  if (model?.generate_audio === false) return [false];
+  const keys = Object.keys(model?.pricing_skus || {}).map((key) => key.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const hasWithAudio = keys.some((key) => key.includes("withaudio"));
+  const hasWithoutAudio = keys.some((key) => key.includes("withoutaudio"));
+  if (hasWithAudio && !hasWithoutAudio) return [true];
+  if (hasWithAudio && hasWithoutAudio) return [false, true];
+  return [false];
+}
+
 function getModelPricingOptions(model: any) {
   const durations = Array.isArray(model?.supported_durations) ? model.supported_durations : [];
   const resolutions = Array.isArray(model?.supported_resolutions) ? model.supported_resolutions : [];
   const aspectRatios = Array.isArray(model?.supported_aspect_ratios) ? model.supported_aspect_ratios : ["16:9"];
-  const audioModes = model?.generate_audio === true ? [false, true] : [false];
+  const audioModes = getModelPricingAudioModes(model);
   const options: Array<{ duration: number; resolution: string; aspect_ratio: string; generate_audio: boolean; provider_cost_cents: number }> = [];
   for (const duration of durations) {
     for (const resolution of resolutions) {
@@ -280,12 +291,16 @@ Deno.serve(async (req: Request) => {
         .map((model: any) => {
           const pricingSkus = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
           const description = String(model.description || "").toLowerCase();
+          const normalizedPricingSkus = pricingSkus.replace(/[^a-z0-9]/g, "");
           const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(description) &&
-            !/(?:per|reference|input)[-_ ]?(?:image|asset)/.test(pricingSkus);
+            !/(?:perreferenceimage|referenceimage|perimage|inputimage|referenceasset)/.test(normalizedPricingSkus);
           return {
             ...model,
             supports_references: supportsReferences,
             hudby_pricing_options: getModelPricingOptions(model),
+            hudby_audio_pricing_mode: model.generate_audio === true || model.generate_audio === false
+              ? null
+              : getModelPricingAudioModes(model).includes(true),
           };
         })
         .filter((model: any) => model.hudby_pricing_options.length > 0);
@@ -348,11 +363,12 @@ Deno.serve(async (req: Request) => {
       ))) return json({ error: "Add valid image references. Images are sent directly to OpenRouter and are not stored by Hudby." }, 400);
 
       const requestedAudio = model.generate_audio === true && body.generate_audio === true;
+      const pricingAudioMode = model.generate_audio === true ? requestedAudio : getModelPricingAudioModes(model).includes(true);
       const selectedPricing = getModelPricingOptions(model).find((option) =>
         option.duration === duration &&
         option.resolution === resolution &&
         option.aspect_ratio === aspectRatio &&
-        option.generate_audio === requestedAudio
+        option.generate_audio === pricingAudioMode
       );
       const estimatedProviderCents = selectedPricing?.provider_cost_cents ?? null;
       if (estimatedProviderCents === null) {
