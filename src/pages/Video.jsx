@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
-import { ChatModelPicker } from "@/components/hudby/ChatComposer";
+import VideoModelPicker from "@/components/hudby/VideoModelPicker";
 
 const invokeVideo = async (body) => {
   const { data, error } = await supabase.functions.invoke("videoStudio", { body });
@@ -451,16 +451,7 @@ export default function Video() {
           </div>
 
           <div className="video-studio__model-picker mb-4">
-            <ChatModelPicker
-              value={modelId}
-              options={models}
-              onChange={setModelId}
-              label="MODEL"
-              showLabel={false}
-              showPriceBadge={false}
-              disabled={loading || !models.length}
-              portalDropdown
-            />
+            <VideoModelPicker value={modelId} options={models} onChange={setModelId} disabled={loading || !models.length} />
           </div>
 
 
