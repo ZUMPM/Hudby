@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 // Curated OpenRouter video models; live capability and pricing metadata is still checked.
-const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast","alibaba/wan-2.7","bytedance/seedance-2.5","google/veo-3.1-lite","alibaba/wan-3.0","bytedance/seedance-2.0-fast","bytedance/seedance-2.0","heygen/heygen-video-1","google/veo-3.1"]);
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, range",
@@ -115,6 +115,18 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   return Math.max(1, Math.ceil(perSecond * duration * 100));
 }
 
+function modelHasCompleteEstimate(model: any) {
+  const durations = Array.isArray(model?.supported_durations) ? model.supported_durations : [];
+  const resolutions = Array.isArray(model?.supported_resolutions) ? model.supported_resolutions : [];
+  if (!durations.length || !resolutions.length) return false;
+  const audioModes = model?.generate_audio === true ? [false, true] : [false];
+  return resolutions.every((resolution: string) =>
+    audioModes.every((audio: boolean) =>
+      durations.every((duration: number) => estimateProviderCents(model, duration, resolution, audio) !== null)
+    )
+  );
+}
+
 async function loadOwnedGeneration(db: ReturnType<typeof getServiceClient>, userId: string, id: string) {
   const { data, error } = await db.from("video_generations").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
   if (error) throw error;
@@ -214,14 +226,14 @@ Deno.serve(async (req: Request) => {
     if (action === "models") {
       const response = await openRouter("/videos/models", { method: "GET" });
       const payload = await response.json();
-      const verifiedModels = (Array.isArray(payload?.data) ? payload.data : []).filter((model: any) =>
-        VERIFIED_VIDEO_MODEL_IDS.has(model?.id) &&
-        Array.isArray(model?.supported_durations) && model.supported_durations.length > 0 &&
-        Array.isArray(model?.supported_resolutions) && model.supported_resolutions.length > 0 &&
-        Array.isArray(model?.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
-        model?.pricing_skus && Object.keys(model.pricing_skus).length > 0
+      const pricedVideoModels = (Array.isArray(payload?.data) ? payload.data : []).filter((model: any) =>
+        typeof model?.id === "string" && model.id.includes("/") &&
+        Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
+        Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
+        Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
+        model.pricing_skus && modelHasCompleteEstimate(model)
       );
-      return json({ models: verifiedModels, multiplier: await multiplier(db) });
+      return json({ models: pricedVideoModels, multiplier: await multiplier(db) });
     }
 
     if (action === "list") {
@@ -239,15 +251,15 @@ Deno.serve(async (req: Request) => {
       const resolution = String(body.resolution || "");
       const aspectRatio = String(body.aspect_ratio || "");
       if (!modelId || !prompt) return json({ error: "Choose a model and enter a video prompt." }, 400);
-      if (!VERIFIED_VIDEO_MODEL_IDS.has(modelId)) {
-        return json({ error: "This model is not currently enabled in Hudby Video Studio. Refresh the model list and choose a production-tested model." }, 400);
-      }
       if (!Number.isInteger(duration) || duration < 1 || duration > 30) return json({ error: "Choose a supported video duration." }, 400);
 
       const catalogueResponse = await openRouter("/videos/models", { method: "GET" });
       const catalogue = await catalogueResponse.json();
       const model = (catalogue?.data || []).find((item: any) => item.id === modelId);
       if (!model) return json({ error: "This video model is no longer available. Refresh the model list." }, 400);
+      if (!modelHasCompleteEstimate(model)) {
+        return json({ error: "This model does not have complete, unambiguous pricing for its advertised settings and is not enabled in Hudby Video Studio." }, 400);
+      }
       if (Array.isArray(model.supported_durations) && !model.supported_durations.includes(duration)) {
         return json({ error: "This model does not support the selected duration." }, 400);
       }
