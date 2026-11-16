@@ -238,11 +238,50 @@ export default function Video() {
       event.target.value = "";
       return;
     }
+    const uploadedPaths = [];
     try {
-      const next = await Promise.all(files.map(async (file) => ({ name: file.name, data: await fileAsDataUrl(file), type: file.type })));
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error("Sign in again before uploading video reference images.");
+      const next = [];
+      for (const file of files) {
+        const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "png";
+        const path = `${authData.user.id}/video-studio/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("chat-attachments").upload(path, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+        if (uploadError) throw uploadError;
+        uploadedPaths.push(path);
+        const { data: signedData, error: signedError } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
+        if (signedError || !signedData?.signedUrl) throw signedError || new Error("Could not create a secure image URL.");
+        next.push({ name: file.name, data: signedData.signedUrl, path, type: file.type });
+      }
+      const oldPaths = images.map((image) => image.path).filter(Boolean);
       setImages(next);
-    } catch (error) { toast.error(error.message); }
+      if (oldPaths.length) await supabase.storage.from("chat-attachments").remove(oldPaths);
+    } catch (error) {
+      if (uploadedPaths.length) await supabase.storage.from("chat-attachments").remove(uploadedPaths);
+      toast.error(error.message || "Could not upload reference images.");
+    }
     event.target.value = "";
+  };
+
+  const clearImages = async () => {
+    const paths = images.map((image) => image.path).filter(Boolean);
+    setImages([]);
+    if (paths.length) {
+      const { error } = await supabase.storage.from("chat-attachments").remove(paths);
+      if (error) console.warn("[videoStudio] Could not clean up unused input images:", error.message);
+    }
+  };
+
+  const removeImage = async (index) => {
+    const image = images[index];
+    setImages((current) => current.filter((_, i) => i !== index));
+    if (image?.path) {
+      const { error } = await supabase.storage.from("chat-attachments").remove([image.path]);
+      if (error) console.warn("[videoStudio] Could not remove input image:", error.message);
+    }
   };
 
   const createVideo = async () => {
@@ -272,6 +311,7 @@ export default function Video() {
         ...(selectedModel.generate_audio === true ? { generate_audio: Boolean(generateAudio) } : {}),
         ...(mode === "frames" ? { frame_images: imagePayload } : {}),
         ...(mode === "references" ? { input_references: imagePayload.map(({ frame_type, ...item }) => item) } : {}),
+        ...(images.length ? { input_storage_paths: images.map((image) => image.path) } : {}),
       });
       const created = data.generation;
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
@@ -394,16 +434,16 @@ export default function Video() {
             {[["text","Text"],["frames","Frames"],["references","Refs"]].map(([value,label]) => {
               const unsupported = value === "frames" && (!(selectedModel?.supported_frame_images || []).length || !selectedModel?.hudby_frame_images_enabled) || value === "references" && !selectedModel?.supports_references;
               const disabledReason = value === "frames" ? "This model does not support frame images" : "Reference inputs are not verified for this model";
-              return <button key={value} disabled={unsupported} onClick={() => { setMode(value); setImages([]); }} title={unsupported ? disabledReason : undefined} className={`rounded-lg border py-2 text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>;
+              return <button key={value} disabled={unsupported} onClick={() => { setMode(value); clearImages(); }} title={unsupported ? disabledReason : undefined} className={`rounded-lg border py-2 text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>;
             })}
           </div>
 
           {mode !== "text" && <div className="mb-4">
             <button onClick={() => fileRef.current?.click()} className="w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors">
-              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">PNG, JPG or WebP · 2 MB each / 4 MB total · sent directly to OpenRouter</span>
+              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links</span>
             </button>
             <input ref={fileRef} type="file" accept="image/*" multiple onChange={onSelectImages} className="hidden"/>
-            {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => setImages((current) => current.filter((_,i)=>i!==index))}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
+            {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
             {mode === "frames" && <p className="hudby-muted text-[10px] mt-2">First image = starting frame. Second image = ending frame.</p>}
           </div>}
 
