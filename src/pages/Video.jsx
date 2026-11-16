@@ -1,0 +1,371 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle, ArrowDownToLine, AudioLines, ChevronDown, Clapperboard,
+  Film, Loader2, Plus, RefreshCw,
+  Sparkles, Trash2, Upload, Video as VideoIcon, WandSparkles, X
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/lib/supabaseClient";
+
+const invokeVideo = async (body) => {
+  const { data, error } = await supabase.functions.invoke("videoStudio", { body });
+  if (error) throw new Error(error.message || "Video service request failed.");
+  if (data?.error) throw new Error(data.error);
+  return data;
+};
+
+const formatCredits = (cents) => (Math.max(0, Number(cents || 0)) / 100).toFixed(2);
+const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result || ""));
+  reader.onerror = () => reject(new Error("Could not read this image."));
+  reader.readAsDataURL(file);
+});
+
+function modelPrice(model, duration, resolution, multiplier) {
+  const skus = model?.pricing_skus || {};
+  const entries = Object.entries(skus).filter(([key, value]) =>
+    key.toLowerCase().includes("per-video-second") && Number(value) > 0
+  );
+  const normalized = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const resolutionMatches = normalized ? entries.filter(([key]) => key.toLowerCase().replace(/[^a-z0-9]/g, "").includes(normalized)) : [];
+  const baseEntries = entries.filter(([key]) => key.toLowerCase() === "per-video-second");
+  const selected = resolutionMatches.length === 1 ? resolutionMatches[0] : baseEntries.length === 1 ? baseEntries[0] : null;
+  if (!selected) return null;
+  return Math.ceil(Number(selected[1]) * Number(duration) * 100 * Number(multiplier || 10) * 1.25);
+}
+
+const statusLabels = {
+  submitting: "Submitting", submission_unknown: "Checking submission",
+  pending: "Queued", in_progress: "Generating", completed: "Ready",
+  completed_settlement_pending: "Ready · billing check", failed: "Failed",
+  cancelled: "Cancelled", expired: "Expired",
+};
+
+export default function Video() {
+  const [models, setModels] = useState([]);
+  const [multiplier, setMultiplier] = useState(10);
+  const [modelId, setModelId] = useState("");
+  const [generations, setGenerations] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState("text");
+  const [duration, setDuration] = useState("");
+  const [resolution, setResolution] = useState("");
+  const [aspectRatio, setAspectRatio] = useState("");
+  const [generateAudio, setGenerateAudio] = useState(true);
+  const [images, setImages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const fileRef = useRef(null);
+
+  const selectedModel = models.find((item) => item.id === modelId) || null;
+  const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || (activeId ? null : generations[0]) || null;
+  const supportedDurations = selectedModel?.supported_durations?.length ? selectedModel.supported_durations : [5, 8];
+  const supportedResolutions = selectedModel?.supported_resolutions?.length ? selectedModel.supported_resolutions : [];
+  const supportedRatios = selectedModel?.supported_aspect_ratios?.length ? selectedModel.supported_aspect_ratios : [];
+  const estimatedCost = useMemo(() => selectedModel ? modelPrice(selectedModel, Number(duration || supportedDurations[0] || 5), resolution, multiplier) : null,
+    [selectedModel, duration, resolution, multiplier, supportedDurations]);
+
+  const loadHistory = useCallback(async () => {
+    const data = await invokeVideo({ action: "list" });
+    setGenerations(data.generations || []);
+    return data.generations || [];
+  }, []);
+
+  const loadModels = useCallback(async () => {
+    const data = await invokeVideo({ action: "models" });
+    const available = (data.models || []).filter((item) => item && item.id);
+    setModels(available);
+    setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
+    setModelId((current) => current && available.some((item) => item.id === current) ? current : available[0]?.id || "");
+    return available;
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([loadModels(), loadHistory()]).catch((error) => toast.error(error.message || "Could not load the video studio."))
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [loadModels, loadHistory]);
+
+  useEffect(() => {
+    if (!selectedModel) return;
+    const durations = selectedModel.supported_durations || [];
+    const resolutions = selectedModel.supported_resolutions || [];
+    const ratios = selectedModel.supported_aspect_ratios || [];
+    setDuration((current) => durations.includes(Number(current)) ? current : String(durations[0] ?? ""));
+    setResolution((current) => resolutions.includes(current) ? current : (resolutions[0] || ""));
+    setAspectRatio((current) => ratios.includes(current) ? current : (ratios[0] || ""));
+    setGenerateAudio(true);
+  }, [modelId, selectedModel?.id]);
+
+  const loadPreview = useCallback(async (generation) => {
+    if (!generation || !["completed", "completed_settlement_pending"].includes(generation.status)) return;
+    setPreviewLoading(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Please sign in again to view this video.");
+      const endpoint = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/videoStudio?action=content&id=${encodeURIComponent(generation.id)}`;
+      const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY } });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error || "The video is no longer available from OpenRouter.");
+      }
+      const blob = await response.blob();
+      const nextUrl = URL.createObjectURL(blob);
+      setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return nextUrl; });
+    } catch (error) {
+      toast.error(error.message || "Could not load video preview.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status)) {
+      loadPreview(activeGeneration);
+    } else {
+      setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+    }
+  }, [activeGeneration?.id, activeGeneration?.status, loadPreview]);
+
+  useEffect(() => {
+    const active = generations.filter((item) => ["submitting","submission_unknown","pending","in_progress","completed_settlement_pending"].includes(item.status));
+    if (!active.length) return;
+    let cancelled = false;
+    const poll = async () => {
+      for (const item of active) {
+        if (cancelled) return;
+        try {
+          if (item.status === "submission_unknown") continue;
+          const data = await invokeVideo({ action: "status", id: item.id });
+          if (cancelled) return;
+          setGenerations((current) => current.map((row) => row.id === item.id ? data.generation : row));
+        } catch (error) {
+          console.warn("[videoStudio] status check failed:", error.message);
+        }
+      }
+    };
+    const timer = window.setInterval(poll, 25000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [generations]);
+
+  const onSelectImages = async (event) => {
+    const files = Array.from(event.target.files || []).slice(0, mode === "frames" ? 2 : 3);
+    if (files.some((file) => !file.type.startsWith("image/") || file.size > 8 * 1024 * 1024)) {
+      toast.error("Use image files smaller than 8 MB each.");
+      event.target.value = "";
+      return;
+    }
+    try {
+      const next = await Promise.all(files.map(async (file) => ({ name: file.name, data: await fileAsDataUrl(file), type: file.type })));
+      setImages(next);
+    } catch (error) { toast.error(error.message); }
+    event.target.value = "";
+  };
+
+  const createVideo = async () => {
+    if (!selectedModel || !prompt.trim()) return toast.error("Choose a model and describe your video.");
+    if (estimatedCost === null) return toast.error("Pricing is unavailable for this model. Generation is disabled to protect your credits.");
+    if (mode !== "text" && !images.length) return toast.error("Add at least one reference image.");
+    setSubmitting(true);
+    try {
+      const imagePayload = images.map((image, index) => ({
+        type: "image_url",
+        image_url: { url: image.data },
+        ...(mode === "frames" ? { frame_type: index === 0 ? "first_frame" : "last_frame" } : {}),
+      }));
+      const data = await invokeVideo({
+        action: "create", model: modelId, prompt: prompt.trim(), mode,
+        duration: Number(duration), resolution, aspect_ratio: aspectRatio,
+        generate_audio: generateAudio,
+        ...(mode === "frames" ? { frame_images: imagePayload } : {}),
+        ...(mode === "references" ? { input_references: imagePayload.map(({ frame_type, ...item }) => item) } : {}),
+      });
+      const created = data.generation;
+      setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      setActiveId(created.id);
+      setPrompt("");
+      setImages([]);
+      toast.success("Video generation started.");
+    } catch (error) {
+      toast.error(error.message || "Could not start video generation.");
+    } finally { setSubmitting(false); }
+  };
+
+  const deleteGeneration = async (generation) => {
+    try {
+      await invokeVideo({ action: "delete", id: generation.id });
+      setGenerations((current) => current.filter((item) => item.id !== generation.id));
+      if (activeId === generation.id) { setActiveId("new"); setPreviewUrl(""); }
+      toast.success("Generation removed from history.");
+    } catch (error) { toast.error(error.message || "Could not remove generation."); }
+  };
+
+  const downloadVideo = () => {
+    if (!previewUrl || !activeGeneration) return;
+    const anchor = document.createElement("a");
+    anchor.href = previewUrl;
+    anchor.download = `hudby-video-${activeGeneration.id}.mp4`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  };
+
+  const busy = submitting || (activeGeneration && ["submitting","pending","in_progress","submission_unknown"].includes(activeGeneration.status));
+  const isDark = document.documentElement.classList.contains("dark");
+
+  return (
+    <div className="h-full min-h-0 flex flex-col gap-5 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-11 w-11 rounded-2xl flex items-center justify-center border border-[rgba(var(--hudby-accent-rgb),0.22)] bg-[rgba(var(--hudby-accent-rgb),0.09)]">
+            <Clapperboard className="h-5 w-5" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+          </div>
+          <div>
+            <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Video Studio</h1>
+            <p className="hudby-muted text-sm">Create cinematic videos with leading AI models.</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => Promise.all([loadModels(), loadHistory()]).catch((e) => toast.error(e.message))} className="hudby-glass-btn h-9 px-3 text-xs inline-flex items-center gap-2">
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
+          <span className="hudby-glass-card rounded-xl px-3 py-2 text-xs hudby-muted">{models.length} models available</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 flex-1 min-h-0 overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(190px,0.72fr)_minmax(0,1.8fr)] gap-4 min-h-0 overflow-hidden">
+          <aside className="hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
+            <div className="flex items-center justify-between px-1 pb-3">
+              <div className="text-sm font-semibold hudby-text-bright">Your creations</div>
+              <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} className="hudby-glass-btn h-7 w-7 rounded-lg flex items-center justify-center" title="New video">
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2 overflow-y-auto pr-1 min-h-0">
+              {loading && <div className="hudby-muted text-xs p-3">Loading your videos…</div>}
+              {!loading && generations.length === 0 && <div className="rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.7)] p-4 text-center"><Film className="h-6 w-6 mx-auto hudby-muted mb-2"/><p className="hudby-muted text-xs">Your generated videos will appear here.</p></div>}
+              {generations.map((item) => (
+                <button key={item.id} onClick={() => setActiveId(item.id)} className={`w-full text-left rounded-xl p-3 border transition-colors ${activeId === item.id ? "border-[rgba(var(--hudby-accent-rgb),0.55)] bg-[rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:bg-[rgba(var(--hudby-border-rgb),0.16)]"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium hudby-text-bright truncate">{item.prompt || "Untitled video"}</span>
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${item.status === "completed" ? "bg-emerald-500" : ["failed","expired"].includes(item.status) ? "bg-red-400" : "bg-amber-400"}`}/>
+                  </div>
+                  <div className="hudby-muted text-[11px] mt-1 flex items-center justify-between gap-2">
+                    <span className="truncate">{item.model}</span>
+                    <span className="shrink-0">{statusLabels[item.status] || item.status}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <section className="hudby-glass-card rounded-2xl p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
+              <div className="text-sm font-semibold hudby-text-bright flex items-center gap-2"><VideoIcon className="h-4 w-4"/> Preview</div>
+              {activeGeneration && <span className="hudby-muted text-xs">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+            </div>
+            <div className="flex-1 min-h-[180px] rounded-xl overflow-hidden bg-black/90 flex items-center justify-center relative">
+              {previewUrl ? <video src={previewUrl} controls playsInline className="w-full h-full object-contain" /> :
+                previewLoading ? <Loader2 className="h-8 w-8 animate-spin text-white/70"/> :
+                activeGeneration && ["submitting","pending","in_progress","submission_unknown"].includes(activeGeneration.status) ?
+                  <div className="text-center text-white/80 p-6"><Loader2 className="h-8 w-8 animate-spin mx-auto mb-3"/><p className="text-sm font-medium">Your video is being created</p><p className="text-xs text-white/50 mt-1">This can take a few minutes. You can safely leave this page.</p></div> :
+                  <div className="text-center text-white/60 p-6"><div className="h-14 w-14 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center mx-auto mb-3"><Film className="h-6 w-6"/></div><p className="text-sm font-medium text-white/80">Your next creation starts here</p><p className="text-xs mt-1">Write a prompt and choose a model to generate a video.</p></div>}
+            </div>
+            {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
+            {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500">{activeGeneration.error_message || "Video generation failed."}</div>}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 shrink-0">
+              <span className="hudby-muted text-xs">{activeGeneration?.model || "No video selected"}</span>
+              <div className="flex gap-2">
+                {activeGeneration && ["completed","failed","expired","cancelled"].includes(activeGeneration.status) &&
+                  <button onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn h-9 px-3 text-xs inline-flex items-center gap-2"><Trash2 className="h-3.5 w-3.5"/> Remove</button>}
+                {previewUrl && <button onClick={downloadVideo} className="hudby-glass-btn h-9 px-3 text-xs inline-flex items-center gap-2"><ArrowDownToLine className="h-3.5 w-3.5"/> Download</button>}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside className="hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
+          <div className="flex items-center justify-between mb-4">
+            <div className="text-sm font-semibold hudby-text-bright">Create video</div>
+            <WandSparkles className="h-4 w-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }}/>
+          </div>
+
+          <label className="text-xs font-medium hudby-muted mb-2">MODEL</label>
+          <div className="relative mb-4">
+            <select value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={loading || !models.length} className="w-full h-11 rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-3 pr-8 text-sm hudby-text-bright outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))]">
+              {models.map((model) => <option key={model.id} value={model.id}>{model.name || model.id}</option>)}
+            </select>
+          </div>
+          {selectedModel && <div className="rounded-xl bg-[rgba(var(--hudby-border-rgb),0.14)] p-3 mb-4">
+            <div className="text-xs font-medium hudby-text-bright">{selectedModel.name || selectedModel.id}</div>
+            <p className="hudby-muted text-[11px] mt-1 line-clamp-3">{selectedModel.description || "OpenRouter video generation model."}</p>
+            <p className="hudby-muted text-[10px] mt-2">{selectedModel.id}</p>
+          </div>}
+
+          <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
+          <div className="grid grid-cols-3 gap-1.5 mb-4">
+            {[["text","Text"],["frames","Frames"],["references","Refs"]].map(([value,label]) =>
+              <button key={value} onClick={() => { setMode(value); setImages([]); }} className={`rounded-lg border py-2 text-[11px] font-medium ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>
+            )}
+          </div>
+
+          {mode !== "text" && <div className="mb-4">
+            <button onClick={() => fileRef.current?.click()} className="w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors">
+              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">Images are sent directly to OpenRouter, never saved by Hudby</span>
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" multiple onChange={onSelectImages} className="hidden"/>
+            {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => setImages((current) => current.filter((_,i)=>i!==index))}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
+            {mode === "frames" && <p className="hudby-muted text-[10px] mt-2">First image = starting frame. Second image = ending frame.</p>}
+          </div>}
+
+          <label className="text-xs font-medium hudby-muted mb-2">PROMPT</label>
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder="Describe the scene, subject, camera movement, lighting, mood and visual style…" className="w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
+          <div className="flex justify-end hudby-muted text-[10px] mb-4">{prompt.length}/5000</div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
+              <select value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                {supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>)}
+              </select>
+            </div>
+            <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
+              <select value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                {(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value)=><option key={value} value={value === "Default" ? "" : value}>{value}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {supportedRatios.length > 0 && <div className="mt-3"><label className="text-xs font-medium hudby-muted mb-2 block">ASPECT RATIO</label>
+            <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
+          </div>}
+
+          <button onClick={()=>setShowAdvanced((value)=>!value)} className="flex items-center justify-between mt-4 py-2 text-xs hudby-muted"><span>Advanced settings</span><ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`}/></button>
+          {showAdvanced && <div className="py-2 border-t border-[rgba(var(--hudby-border-rgb),0.5)]">
+            <label className="flex items-center justify-between gap-3 text-xs hudby-text-bright"><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio</span><input type="checkbox" checked={generateAudio} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
+          </div>}
+
+          <div className="mt-auto pt-4">
+            <div className="rounded-xl bg-[rgba(var(--hudby-border-rgb),0.15)] p-3 mb-3">
+              <div className="flex items-center justify-between text-xs hudby-muted"><span>Estimated cost</span><span>Hudby Credits</span></div>
+              <div className="flex items-baseline gap-1 mt-1"><span className="hudby-text-bright text-2xl font-semibold tabular-nums">{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span><span className="hudby-muted text-xs">credits</span></div>
+              <p className="hudby-muted text-[10px] mt-1">Includes a reservation buffer. Final charge uses reported provider usage.</p>
+            </div>
+            <button onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length)} className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}
+              {submitting ? "Starting generation…" : "Generate video"}
+            </button>
+            <p className="hudby-muted text-[10px] text-center mt-2">Videos are streamed from OpenRouter. Hudby does not store generated video files.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

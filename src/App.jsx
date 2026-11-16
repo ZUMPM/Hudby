@@ -17,6 +17,7 @@ import Connectors from '@/pages/Connectors';
 import Bots from '@/pages/Bots';
 import BotBuilder from '@/pages/BotBuilder';
 import Code from '@/pages/Code';
+import Video from '@/pages/Video';
 import Admin from '@/pages/Admin';
 import MaintenanceScreen from '@/components/admin/MaintenanceScreen';
 import Login from '@/pages/Login';
@@ -162,6 +163,7 @@ const AuthenticatedApp = () => {
         <Route path="/bots/new" element={<BotBuilder />} />
         <Route path="/bots/:id/edit" element={<BotBuilder />} />
         <Route path="/code" element={<Code />} />
+        <Route path="/video" element={<Video />} />
         <Route path="/affiliate" element={<Affiliate />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/" element={<Chat />} />
