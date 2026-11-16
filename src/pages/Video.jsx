@@ -336,7 +336,7 @@ export default function Video() {
 
           {mode !== "text" && <div className="mb-4">
             <button onClick={() => fileRef.current?.click()} className="w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors">
-              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">Images are sent directly to OpenRouter, never saved by Hudby</span>
+              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">PNG, JPG or WebP · 2 MB each / 4 MB total · sent directly to OpenRouter</span>
             </button>
             <input ref={fileRef} type="file" accept="image/*" multiple onChange={onSelectImages} className="hidden"/>
             {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => setImages((current) => current.filter((_,i)=>i!==index))}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
@@ -350,7 +350,7 @@ export default function Video() {
           <div className="grid grid-cols-2 gap-3">
             <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
               <select value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
-                {supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>)}
+                {supportedDurations.length ? supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}
               </select>
             </div>
             <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
@@ -373,7 +373,7 @@ export default function Video() {
             <div className="rounded-xl bg-[rgba(var(--hudby-border-rgb),0.15)] p-3 mb-3">
               <div className="flex items-center justify-between text-xs hudby-muted"><span>Estimated cost</span><span>Hudby Credits</span></div>
               <div className="flex items-baseline gap-1 mt-1"><span className="hudby-text-bright text-2xl font-semibold tabular-nums">{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span><span className="hudby-muted text-xs">credits</span></div>
-              <p className="hudby-muted text-[10px] mt-1">Includes a reservation buffer. Final charge uses reported provider usage.</p>
+              <p className="hudby-muted text-[10px] mt-1">{estimatedCost === null ? "A safe estimate is unavailable for this model configuration, so generation is disabled." : "Includes a reservation buffer. Final charge uses reported provider usage."}</p>
             </div>
             <button onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length)} className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}
