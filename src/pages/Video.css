@@ -1,174 +1,170 @@
-/* Video Studio visual system — scoped to this page only. */
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) {
+/* Video Studio only — isolated premium creative workspace styling. */
+.video-studio {
+  --video-panel: rgba(255,255,255,.025);
+  --video-panel-strong: rgba(255,255,255,.045);
+  --video-line: rgba(var(--hudby-border-rgb), .82);
+  --video-accent: rgb(var(--hudby-accent-rgb));
   gap: 18px !important;
+  overflow: auto !important;
+  padding: 2px 2px 12px;
+}
+.video-studio__header {
+  min-height: 62px;
+  padding: 2px 2px 17px;
+  border-bottom: 1px solid var(--video-line);
+}
+.video-studio__header h1 {
+  font-size: 29px !important;
+  font-weight: 650 !important;
+  letter-spacing: -.055em !important;
+  line-height: 1.08;
+}
+.video-studio__header p { margin-top: 6px; font-size: 12.5px !important; opacity: .78; }
+.video-studio__header > div:first-child > div:first-child {
+  width: 46px; height: 46px; border-radius: 14px !important;
+  background: linear-gradient(145deg, rgba(var(--hudby-accent-rgb),.17), rgba(var(--hudby-accent-rgb),.045)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 26px rgba(0,0,0,.12);
+}
+.video-studio__layout {
+  grid-template-columns: minmax(0,1fr) 372px !important;
+  gap: 17px !important;
+  min-height: 610px;
   overflow: visible !important;
-  min-height: 0;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:first-child {
-  padding: 2px 2px 16px;
-  border-bottom: 1px solid rgba(var(--hudby-border-rgb), .72);
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:first-child h1 {
-  font-size: 27px;
-  letter-spacing: -.045em;
-  line-height: 1.12;
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:first-child p {
-  margin-top: 5px;
-  font-size: 12.5px;
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) {
-  grid-template-columns: minmax(0, 1fr) 356px !important;
-  gap: 16px !important;
+.video-studio__layout > div:first-child {
+  grid-template-columns: 224px minmax(0,1fr) !important;
+  gap: 17px !important;
   overflow: visible !important;
-  align-items: stretch;
+  min-height: 610px;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child {
-  grid-template-columns: 238px minmax(0, 1fr) !important;
-  gap: 16px !important;
-  overflow: visible !important;
+.video-studio .hudby-glass-card {
+  border: 1px solid var(--video-line) !important;
+  background: linear-gradient(155deg, var(--video-panel-strong), var(--video-panel)) !important;
+  box-shadow: 0 16px 44px rgba(0,0,0,.075), inset 0 1px 0 rgba(255,255,255,.025);
+  backdrop-filter: blur(18px);
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) .hudby-glass-card {
-  border: 1px solid rgba(var(--hudby-border-rgb), .78);
-  background: linear-gradient(155deg, rgba(var(--hudby-surface-rgb, 255,255,255), .035), rgba(var(--hudby-surface-rgb, 255,255,255), .012));
-  box-shadow: 0 12px 34px rgba(0,0,0,.07), inset 0 1px 0 rgba(255,255,255,.025);
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > aside {
-  padding: 14px !important;
-  border-radius: 17px !important;
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > aside > div:first-child {
-  padding: 1px 2px 12px;
-  border-bottom: 1px solid rgba(var(--hudby-border-rgb), .55);
-  margin-bottom: 10px;
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > aside > div:nth-child(2) > button {
-  padding: 12px !important;
-  border-radius: 12px !important;
-  border-color: rgba(var(--hudby-border-rgb), .5);
-  background: rgba(var(--hudby-border-rgb), .07);
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > aside > div:nth-child(2) > button:hover {
-  border-color: rgba(var(--hudby-accent-rgb), .32);
-  transform: translateY(-1px);
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > section {
-  padding: 16px !important;
+.video-studio__history, .video-studio__preview, .video-studio__composer {
   border-radius: 18px !important;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > section > div:nth-child(2) {
+.video-studio__history { padding: 15px !important; }
+.video-studio__history > div:first-child {
+  min-height: 35px; padding: 0 1px 13px; margin-bottom: 10px;
+  border-bottom: 1px solid var(--video-line);
+}
+.video-studio__history > div:first-child > div { font-size: 12px !important; letter-spacing: .01em; }
+.video-studio__history > div:first-child button {
+  width: 31px !important; height: 31px !important; border: 1px solid var(--video-line);
+  background: var(--video-panel-strong); transition: all .18s ease;
+}
+.video-studio__history > div:first-child button:hover { border-color: rgba(var(--hudby-accent-rgb),.5); background: rgba(var(--hudby-accent-rgb),.1); }
+.video-studio__history > div:nth-child(2) > button {
+  padding: 12px !important; border-radius: 12px !important;
+  border: 1px solid transparent !important; background: rgba(255,255,255,.018);
+  transition: transform .18s ease, background .18s ease, border-color .18s ease;
+}
+.video-studio__history > div:nth-child(2) > button:hover { transform: translateY(-1px); background: var(--video-panel-strong); border-color: var(--video-line) !important; }
+.video-studio__history > div:nth-child(2) > button[class*="border-[rgba"] { border-color: rgba(var(--hudby-accent-rgb),.42) !important; background: rgba(var(--hudby-accent-rgb),.075) !important; }
+.video-studio__preview { padding: 16px !important; }
+.video-studio__preview > div:first-child { padding: 1px 1px 13px; border-bottom: 1px solid var(--video-line); margin-bottom: 14px; }
+.video-studio__preview > div:first-child > div { font-size: 12px !important; letter-spacing: .01em; }
+.video-studio__stage {
+  min-height: 340px !important;
   aspect-ratio: 16 / 9;
-  min-height: 260px !important;
-  max-height: min(62vh, 720px);
+  max-height: min(66vh, 760px);
   flex: 1 1 auto;
-  border: 1px solid rgba(255,255,255,.09);
-  border-radius: 13px !important;
+  border: 1px solid rgba(255,255,255,.095);
+  border-radius: 14px !important;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(50,55,70,.3), transparent 58%),
-    linear-gradient(145deg, #101116, #050608 72%);
+    radial-gradient(ellipse at 50% 44%, rgba(76,83,112,.24), transparent 48%),
+    radial-gradient(ellipse at 12% 100%, rgba(var(--hudby-accent-rgb),.09), transparent 38%),
+    linear-gradient(145deg,#12141b 0%,#08090d 54%,#050609 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 18px 42px rgba(0,0,0,.18);
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > section > div:nth-child(2) video {
-  background: #050608;
-}
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside {
+.video-studio__stage video { width: 100%; height: 100%; object-fit: contain; background: #050609; }
+.video-studio__preview > div:last-child { padding-top: 13px; }
+.video-studio__composer {
   padding: 19px !important;
-  border-radius: 18px !important;
+  border-color: rgba(var(--hudby-accent-rgb),.24) !important;
+  background: linear-gradient(165deg, rgba(var(--hudby-accent-rgb),.055), transparent 30%), var(--video-panel) !important;
   gap: 0;
-  border-color: rgba(var(--hudby-accent-rgb), .2);
-  background: linear-gradient(165deg, rgba(var(--hudby-accent-rgb), .045), transparent 26%), var(--hudby-card-bg, transparent);
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside > div:first-child {
-  padding-bottom: 14px;
-  border-bottom: 1px solid rgba(var(--hudby-border-rgb), .55);
+.video-studio__composer > div:first-child {
+  padding-bottom: 14px; margin-bottom: 16px;
+  border-bottom: 1px solid var(--video-line);
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) label {
-  letter-spacing: .075em;
-  font-size: 10px !important;
-  font-weight: 700 !important;
+.video-studio__composer > div:first-child > div { font-size: 13px !important; letter-spacing: .01em; }
+.video-studio__composer label {
+  font-size: 9.5px !important; font-weight: 750 !important;
+  letter-spacing: .105em !important; opacity: .8;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) select,
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) textarea {
-  border-color: rgba(var(--hudby-border-rgb), .9) !important;
-  background-color: rgba(var(--hudby-border-rgb), .09) !important;
+.video-studio__composer select,
+.video-studio__composer textarea {
+  border: 1px solid rgba(var(--hudby-border-rgb),.95) !important;
+  background-color: rgba(0,0,0,.12) !important;
   border-radius: 11px !important;
   transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) select:focus,
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) textarea:focus {
-  border-color: rgba(var(--hudby-accent-rgb), .72) !important;
-  box-shadow: 0 0 0 3px rgba(var(--hudby-accent-rgb), .11) !important;
-  outline: none;
+.dark .video-studio__composer select,
+.dark .video-studio__composer textarea { background-color: rgba(255,255,255,.035) !important; }
+.video-studio__composer select:focus,
+.video-studio__composer textarea:focus {
+  outline: none !important; border-color: rgba(var(--hudby-accent-rgb),.7) !important;
+  box-shadow: 0 0 0 3px rgba(var(--hudby-accent-rgb),.12) !important;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) textarea {
-  min-height: 142px !important;
-  line-height: 1.6;
+.video-studio__model-card {
+  border: 1px solid var(--video-line) !important;
+  background: linear-gradient(135deg, rgba(var(--hudby-accent-rgb),.075), rgba(255,255,255,.018)) !important;
+  padding: 13px !important; border-radius: 13px !important;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside > div:nth-last-child(2) {
-  margin-top: 13px !important;
-  border-top: 1px solid rgba(var(--hudby-border-rgb), .5);
+.video-studio__prompt {
+  min-height: 150px !important; padding: 13px !important;
+  line-height: 1.65 !important; resize: vertical;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside > div:last-child > div:first-child {
-  border: 1px solid rgba(var(--hudby-accent-rgb), .2);
-  background: linear-gradient(135deg, rgba(var(--hudby-accent-rgb), .1), rgba(var(--hudby-border-rgb), .08)) !important;
-  border-radius: 13px !important;
-  padding: 14px !important;
+.video-studio__composer > div:nth-last-child(2) {
+  margin-top: 14px !important; padding-top: 11px;
+  border-top: 1px solid var(--video-line);
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside > div:last-child > button {
-  height: 46px !important;
-  border-radius: 12px !important;
-  box-shadow: 0 7px 20px rgba(var(--hudby-accent-rgb), .18);
+.video-studio__estimate {
+  border: 1px solid rgba(var(--hudby-accent-rgb),.24);
+  background: linear-gradient(135deg, rgba(var(--hudby-accent-rgb),.12), rgba(255,255,255,.025)) !important;
+  border-radius: 13px !important; padding: 14px !important;
+}
+.video-studio__estimate > div:first-child { font-size: 10px !important; letter-spacing: .025em; }
+.video-studio__estimate > div:nth-child(2) > span:first-child { font-size: 27px !important; letter-spacing: -.04em; }
+.video-studio__generate {
+  height: 48px !important; border-radius: 12px !important;
+  font-size: 12.5px !important; font-weight: 700 !important;
+  letter-spacing: .015em;
+  box-shadow: 0 8px 24px rgba(var(--hudby-accent-rgb),.2), inset 0 1px 0 rgba(255,255,255,.16);
   transition: transform .18s ease, filter .18s ease, box-shadow .18s ease;
 }
-.h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside > div:last-child > button:not(:disabled):hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-  box-shadow: 0 10px 26px rgba(var(--hudby-accent-rgb), .25);
+.video-studio__generate:not(:disabled):hover {
+  transform: translateY(-1px); filter: brightness(1.08);
+  box-shadow: 0 12px 30px rgba(var(--hudby-accent-rgb),.27), inset 0 1px 0 rgba(255,255,255,.18);
 }
+.video-studio__generate:disabled { cursor: not-allowed; filter: saturate(.45); box-shadow: none; }
+.video-studio__composer input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--video-accent); }
+.video-studio button:focus-visible { outline: 2px solid rgba(var(--hudby-accent-rgb),.75); outline-offset: 2px; }
 @media (max-width: 1279px) {
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) {
-    grid-template-columns: minmax(0, 1fr) 330px !important;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child {
-    grid-template-columns: 205px minmax(0, 1fr) !important;
-  }
+  .video-studio__layout { grid-template-columns: minmax(0,1fr) 340px !important; }
+  .video-studio__layout > div:first-child { grid-template-columns: 205px minmax(0,1fr) !important; }
 }
 @media (max-width: 1023px) {
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) {
-    height: auto !important;
-    overflow: visible !important;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) {
-    display: flex !important;
-    flex-direction: column;
-    overflow: visible !important;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child {
-    display: grid !important;
-    grid-template-columns: minmax(190px, .7fr) minmax(0, 1.5fr) !important;
-    min-height: 420px;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > aside {
-    max-height: none;
-    overflow: visible !important;
-  }
+  .video-studio { height: auto !important; overflow: visible !important; }
+  .video-studio__layout { display: flex !important; flex-direction: column; min-height: 0; }
+  .video-studio__layout > div:first-child { display: grid !important; grid-template-columns: minmax(190px,.72fr) minmax(0,1.8fr) !important; min-height: 490px; }
+  .video-studio__composer { overflow: visible !important; }
+  .video-studio__stage { min-height: 280px !important; }
 }
 @media (max-width: 680px) {
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child {
-    display: flex !important;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > aside {
-    max-height: 230px;
-    min-height: 130px;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:nth-child(2) > div:first-child > section {
-    min-height: 340px;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:first-child {
-    align-items: flex-start;
-  }
-  .h-full.min-h-0.flex.flex-col.gap-5.overflow-hidden:has(button[title="New video"]) > div:first-child h1 {
-    font-size: 24px;
-  }
+  .video-studio { gap: 14px !important; padding-inline: 0; }
+  .video-studio__header h1 { font-size: 24px !important; }
+  .video-studio__layout > div:first-child { display: flex !important; flex-direction: column; min-height: 0; }
+  .video-studio__history { max-height: 245px; min-height: 130px; }
+  .video-studio__preview { min-height: 380px; }
+  .video-studio__stage { min-height: 250px !important; }
+  .video-studio__composer { padding: 15px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-studio *, .video-studio *::before, .video-studio *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
