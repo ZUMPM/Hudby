@@ -114,7 +114,6 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
     item.normalized === "generate" ||
     item.normalized.startsWith("generate")
   ).filter((item) => !item.normalized.includes("videoinput") && !item.normalized.includes("inputvideo"));
-  );
   const audioMatches = candidates.filter((item) =>
     item.normalized.includes("withaudio") ? generateAudio :
     item.normalized.includes("withoutaudio") ? !generateAudio : false
