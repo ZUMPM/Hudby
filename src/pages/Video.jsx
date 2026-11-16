@@ -14,7 +14,7 @@ const invokeVideo = async (body) => {
   return data;
 };
 
-const VERIFIED_VIDEO_MODEL_IDS = new Set(["google/veo-3.1-fast","alibaba/wan-2.7","bytedance/seedance-2.5","google/veo-3.1-lite","alibaba/wan-3.0","bytedance/seedance-2.0-fast","bytedance/seedance-2.0","heygen/heygen-video-1","google/veo-3.1"]);
+
 const providerFavicon = (model) => {
   const provider = String(model?.id || "").split("/")[0].toLowerCase();
   const domains = { google: "google.com", alibaba: "alibaba.com", bytedance: "bytedance.com", heygen: "heygen.com" };
@@ -79,6 +79,18 @@ function modelPrice(model, duration, resolution, multiplier, generateAudio = tru
   return Math.ceil(best[0].value * Number(duration) * 100 * Number(multiplier || 10) * 1.25);
 }
 
+function modelHasCompleteEstimate(model) {
+  const durations = model?.supported_durations || [];
+  const resolutions = model?.supported_resolutions || [];
+  if (!durations.length || !resolutions.length) return false;
+  const audioModes = model.generate_audio === true ? [false, true] : [false];
+  return resolutions.every((resolution) =>
+    audioModes.every((audio) =>
+      durations.every((duration) => modelPrice(model, duration, resolution, 10, audio) !== null)
+    )
+  );
+}
+
 const statusLabels = {
   submitting: "Submitting", submission_unknown: "Checking submission",
   pending: "Queued", in_progress: "Generating", completed: "Ready",
@@ -126,11 +138,11 @@ export default function Video() {
   const loadModels = useCallback(async () => {
     const data = await invokeVideo({ action: "models" });
     const available = (data.models || []).filter((item) =>
-      item && VERIFIED_VIDEO_MODEL_IDS.has(item.id) &&
+      item && typeof item.id === "string" && item.id.includes("/") &&
       Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
       Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
       Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
-      item.pricing_skus && Object.keys(item.pricing_skus).length > 0
+      item.pricing_skus && modelHasCompleteEstimate(item)
     );
     setModels(available);
     setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
