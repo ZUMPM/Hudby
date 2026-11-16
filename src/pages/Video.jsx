@@ -61,14 +61,16 @@ export default function Video() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileRef = useRef(null);
+  const previewRequestRef = useRef(0);
 
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || (activeId ? null : generations[0]) || null;
-  const supportedDurations = selectedModel?.supported_durations?.length ? selectedModel.supported_durations : [5, 8];
+  const supportedDurations = selectedModel?.supported_durations || [];
   const supportedResolutions = selectedModel?.supported_resolutions?.length ? selectedModel.supported_resolutions : [];
   const supportedRatios = selectedModel?.supported_aspect_ratios?.length ? selectedModel.supported_aspect_ratios : [];
-  const estimatedCost = useMemo(() => selectedModel ? modelPrice(selectedModel, Number(duration || supportedDurations[0] || 5), resolution, multiplier) : null,
-    [selectedModel, duration, resolution, multiplier, supportedDurations]);
+  const estimateDuration = duration ? Number(duration) : (supportedDurations[0] ? Number(supportedDurations[0]) : null);
+  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier) : null,
+    [selectedModel, estimateDuration, resolution, multiplier]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -97,7 +99,7 @@ export default function Video() {
     const durations = selectedModel.supported_durations || [];
     const resolutions = selectedModel.supported_resolutions || [];
     const ratios = selectedModel.supported_aspect_ratios || [];
-    setDuration((current) => durations.includes(Number(current)) ? current : String(durations[0] ?? ""));
+    setDuration((current) => durations.length ? (durations.includes(Number(current)) ? current : String(durations[0])) : "");
     setResolution((current) => resolutions.includes(current) ? current : (resolutions[0] || ""));
     setAspectRatio((current) => ratios.includes(current) ? current : (ratios[0] || ""));
     setGenerateAudio(true);
@@ -105,6 +107,8 @@ export default function Video() {
 
   const loadPreview = useCallback(async (generation) => {
     if (!generation || !["completed", "completed_settlement_pending"].includes(generation.status)) return;
+    const requestId = ++previewRequestRef.current;
+    setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     setPreviewLoading(true);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -118,11 +122,12 @@ export default function Video() {
       }
       const blob = await response.blob();
       const nextUrl = URL.createObjectURL(blob);
-      setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return nextUrl; });
+      if (requestId !== previewRequestRef.current) { URL.revokeObjectURL(nextUrl); return; }
+      setPreviewUrl(nextUrl);
     } catch (error) {
-      toast.error(error.message || "Could not load video preview.");
+      if (requestId === previewRequestRef.current) toast.error(error.message || "Could not load video preview.");
     } finally {
-      setPreviewLoading(false);
+      if (requestId === previewRequestRef.current) setPreviewLoading(false);
     }
   }, []);
 
@@ -130,9 +135,16 @@ export default function Video() {
     if (activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status)) {
       loadPreview(activeGeneration);
     } else {
+      previewRequestRef.current += 1;
+      setPreviewLoading(false);
       setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
     }
   }, [activeGeneration?.id, activeGeneration?.status, loadPreview]);
+
+  useEffect(() => () => {
+    previewRequestRef.current += 1;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   useEffect(() => {
     const active = generations.filter((item) => ["submitting","submission_unknown","pending","in_progress","completed_settlement_pending"].includes(item.status));
@@ -156,9 +168,11 @@ export default function Video() {
   }, [generations]);
 
   const onSelectImages = async (event) => {
-    const files = Array.from(event.target.files || []).slice(0, mode === "frames" ? 2 : 3);
-    if (files.some((file) => !file.type.startsWith("image/") || file.size > 8 * 1024 * 1024)) {
-      toast.error("Use image files smaller than 8 MB each.");
+    const selectedFiles = Array.from(event.target.files || []);
+    const limit = mode === "frames" ? 2 : 3;
+    const files = selectedFiles.slice(0, limit);
+    if (selectedFiles.length > limit || files.some((file) => !file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) {
+      toast.error("Use up to " + limit + " image files, 2 MB each and 4 MB total.");
       event.target.value = "";
       return;
     }
