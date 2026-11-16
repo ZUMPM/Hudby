@@ -22,17 +22,51 @@ const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-function modelPrice(model, duration, resolution, multiplier) {
-  const skus = model?.pricing_skus || {};
-  const entries = Object.entries(skus).filter(([key, value]) =>
-    key.toLowerCase().includes("per-video-second") && Number(value) > 0
+function modelPrice(model, duration, resolution, multiplier, generateAudio = true) {
+  const skus = model?.pricing_skus && typeof model.pricing_skus === "object" ? model.pricing_skus : {};
+  const normalizedResolution = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const entries = Object.entries(skus)
+    .map(([key, raw]) => ({ key, value: Number(raw), normalized: key.toLowerCase().replace(/[^a-z0-9]/g, "") }))
+    .filter((item) => Number.isFinite(item.value) && item.value > 0);
+
+  const isAudioSpecific = (item) => item.normalized.includes("withaudio") || item.normalized.includes("withoutaudio");
+  let candidates = entries.filter((item) =>
+    item.normalized.includes("pervideosecond") ||
+    item.normalized.includes("durationseconds") ||
+    item.normalized === "generate" ||
+    item.normalized.startsWith("generate")
   );
-  const normalized = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const resolutionMatches = normalized ? entries.filter(([key]) => key.toLowerCase().replace(/[^a-z0-9]/g, "").includes(normalized)) : [];
-  const baseEntries = entries.filter(([key]) => key.toLowerCase() === "per-video-second");
-  const selected = resolutionMatches.length === 1 ? resolutionMatches[0] : baseEntries.length === 1 ? baseEntries[0] : null;
-  if (!selected) return null;
-  return Math.ceil(Number(selected[1]) * Number(duration) * 100 * Number(multiplier || 10) * 1.25);
+  const audioMatches = candidates.filter((item) =>
+    item.normalized.includes("withaudio") ? generateAudio :
+    item.normalized.includes("withoutaudio") ? !generateAudio : false
+  );
+  if (audioMatches.length) candidates = audioMatches;
+  else if (candidates.some(isAudioSpecific)) candidates = candidates.filter((item) => !isAudioSpecific(item));
+
+  const resolutionMatches = normalizedResolution
+    ? candidates.filter((item) => item.normalized.includes(normalizedResolution))
+    : [];
+  if (resolutionMatches.length) candidates = resolutionMatches;
+  else if (normalizedResolution && candidates.some((item) => /(?:720p|1080p|4k|2k|1k)/.test(item.normalized))) {
+    candidates = candidates.filter((item) => !/(?:720p|1080p|4k|2k|1k)/.test(item.normalized));
+  }
+
+  if (!candidates.length) return null;
+  const mostSpecific = Math.max(...candidates.map((item) =>
+    (isAudioSpecific(item) ? 2 : 0) + (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ? 1 : 0)
+  ));
+  const best = candidates.filter((item) =>
+    (isAudioSpecific(item) ? 2 : 0) + (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ? 1 : 0) === mostSpecific
+  );
+  if (best.length !== 1) return null;
+
+  // OpenRouter exposes both per-second SKUs and a generic "generate" SKU.
+  // Treat generic generation pricing as a per-second rate for reservation purposes:
+  // this intentionally over-reserves if the provider bills a flat clip fee; settlement
+  // later charges the actual usage and releases the unused reservation.
+  return Math.ceil(best[0].value * Number(duration) * 100 * Number(multiplier || 10) * 1.25);
 }
 
 const statusLabels = {
@@ -69,8 +103,8 @@ export default function Video() {
   const supportedResolutions = selectedModel?.supported_resolutions?.length ? selectedModel.supported_resolutions : [];
   const supportedRatios = selectedModel?.supported_aspect_ratios?.length ? selectedModel.supported_aspect_ratios : [];
   const estimateDuration = duration ? Number(duration) : (supportedDurations[0] ? Number(supportedDurations[0]) : null);
-  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier) : null,
-    [selectedModel, estimateDuration, resolution, multiplier]);
+  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, generateAudio) : null,
+    [selectedModel, estimateDuration, resolution, multiplier, generateAudio]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -235,10 +269,10 @@ export default function Video() {
   };
 
   const busy = submitting || (activeGeneration && ["submitting","pending","in_progress","submission_unknown"].includes(activeGeneration.status));
-  const isDark = document.documentElement.classList.contains("dark");
+  
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-5 overflow-hidden">
+    <div className="video-studio h-full min-h-0 flex flex-col gap-5 overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl flex items-center justify-center border border-[rgba(var(--hudby-accent-rgb),0.22)] bg-[rgba(var(--hudby-accent-rgb),0.09)]">
@@ -373,7 +407,7 @@ export default function Video() {
             <div className="rounded-xl bg-[rgba(var(--hudby-border-rgb),0.15)] p-3 mb-3">
               <div className="flex items-center justify-between text-xs hudby-muted"><span>Estimated cost</span><span>Hudby Credits</span></div>
               <div className="flex items-baseline gap-1 mt-1"><span className="hudby-text-bright text-2xl font-semibold tabular-nums">{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span><span className="hudby-muted text-xs">credits</span></div>
-              <p className="hudby-muted text-[10px] mt-1">{estimatedCost === null ? "A safe estimate is unavailable for this model configuration, so generation is disabled." : "Includes a reservation buffer. Final charge uses reported provider usage."}</p>
+              <p className="hudby-muted text-[10px] mt-1">{estimatedCost === null ? "This model has no unambiguous published price for these settings. Choose another model to continue." : "Estimated from the live model price, including a 25% reservation buffer. Final charge uses reported usage."}</p>
             </div>
             <button onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length)} className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}
