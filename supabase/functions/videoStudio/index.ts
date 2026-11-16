@@ -234,17 +234,22 @@ async function updateGeneration(db: ReturnType<typeof getServiceClient>, id: str
   if (error) throw error;
 }
 
-async function cleanupVideoInputPaths(db: ReturnType<typeof getServiceClient>, paths: unknown) {
+async function cleanupVideoInputPaths(db: ReturnType<typeof getServiceClient>, paths: unknown): Promise<boolean> {
   const safePaths = Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path.length > 0) : [];
-  if (!safePaths.length) return;
+  if (!safePaths.length) return true;
   const { error } = await db.storage.from("chat-attachments").remove(safePaths as string[]);
-  if (error) console.warn("[videoStudio] input image cleanup failed", error.message);
+  if (error) {
+    console.warn("[videoStudio] input image cleanup failed", error.message);
+    return false;
+  }
+  return true;
 }
 
 async function cleanupGenerationInputs(db: ReturnType<typeof getServiceClient>, generation: any) {
   const paths = generation?.settings?.input_storage_paths;
   if (!Array.isArray(paths) || !paths.length) return;
-  await cleanupVideoInputPaths(db, paths);
+  const cleaned = await cleanupVideoInputPaths(db, paths);
+  if (!cleaned) return;
   try {
     await updateGeneration(db, generation.id, {
       settings: { ...(generation.settings || {}), input_storage_paths: [] },
