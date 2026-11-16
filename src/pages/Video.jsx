@@ -142,7 +142,11 @@ export default function Video() {
   const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
   const selectedResolution = resolution || supportedResolutions[0] || "";
   const supportedRatios = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration && String(option.resolution) === String(selectedResolution)).map((option) => option.aspect_ratio))];
-  const audioPricingAvailable = selectedModel?.hudby_pricing_options?.some((option) => option.generate_audio === true) || false;
+  const audioPricingModes = new Set((selectedModel?.hudby_pricing_options || []).map((option) => Boolean(option.generate_audio)));
+  const audioToggleAvailable = selectedModel?.generate_audio === true && audioPricingModes.has(true) && audioPricingModes.has(false);
+  const audioControlNote = selectedModel?.generate_audio !== true
+    ? (pricingAudioMode ? "· included by model" : "· not supported")
+    : audioToggleAvailable ? "" : pricingAudioMode ? "· required by pricing" : "· unavailable at this setting";
   const estimateDuration = duration ? Number(duration) : (supportedDurations[0] || null);
   const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length) : null,
     [selectedModel, estimateDuration, resolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length]);
@@ -496,7 +500,7 @@ export default function Video() {
 
           <button onClick={()=>setShowAdvanced((value)=>!value)} className="flex items-center justify-between mt-4 py-2 text-xs hudby-muted"><span>Advanced settings</span><ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`}/></button>
           {showAdvanced && <div className="py-2 border-t border-[rgba(var(--hudby-border-rgb),0.5)]">
-            <label className={`flex items-center justify-between gap-3 text-xs ${selectedModel?.generate_audio === true ? "hudby-text-bright" : "hudby-muted"}`}><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio {selectedModel?.generate_audio !== true ? "· not supported" : !audioPricingAvailable ? "· price unavailable" : ""}</span><input type="checkbox" checked={generateAudio && selectedModel?.generate_audio === true} disabled={selectedModel?.generate_audio !== true || !audioPricingAvailable} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
+            <label className={`flex items-center justify-between gap-3 text-xs ${selectedModel?.generate_audio === true ? "hudby-text-bright" : "hudby-muted"}`}><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio {audioControlNote}</span><input type="checkbox" checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
           </div>}
 
           <div className="mt-auto pt-4">
