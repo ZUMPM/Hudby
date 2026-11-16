@@ -115,16 +115,22 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   return Math.max(1, Math.ceil(perSecond * duration * 100));
 }
 
-function modelHasCompleteEstimate(model: any) {
+function getModelPricingOptions(model: any) {
   const durations = Array.isArray(model?.supported_durations) ? model.supported_durations : [];
   const resolutions = Array.isArray(model?.supported_resolutions) ? model.supported_resolutions : [];
-  if (!durations.length || !resolutions.length) return false;
   const audioModes = model?.generate_audio === true ? [false, true] : [false];
-  return resolutions.every((resolution: string) =>
-    audioModes.every((audio: boolean) =>
-      durations.every((duration: number) => estimateProviderCents(model, duration, resolution, audio) !== null)
-    )
-  );
+  const options: Array<{ duration: number; resolution: string; generate_audio: boolean; provider_cost_cents: number }> = [];
+  for (const duration of durations) {
+    for (const resolution of resolutions) {
+      for (const generateAudio of audioModes) {
+        const providerCostCents = estimateProviderCents(model, Number(duration), String(resolution), generateAudio);
+        if (providerCostCents !== null) {
+          options.push({ duration: Number(duration), resolution: String(resolution), generate_audio: generateAudio, provider_cost_cents: providerCostCents });
+        }
+      }
+    }
+  }
+  return options;
 }
 
 async function loadOwnedGeneration(db: ReturnType<typeof getServiceClient>, userId: string, id: string) {
@@ -226,13 +232,17 @@ Deno.serve(async (req: Request) => {
     if (action === "models") {
       const response = await openRouter("/videos/models", { method: "GET" });
       const payload = await response.json();
-      const pricedVideoModels = (Array.isArray(payload?.data) ? payload.data : []).filter((model: any) =>
-        typeof model?.id === "string" && model.id.includes("/") &&
-        Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
-        Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
-        Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
-        model.pricing_skus && modelHasCompleteEstimate(model)
-      );
+      const pricedVideoModels = (Array.isArray(payload?.data) ? payload.data : [])
+        .filter((model: any) =>
+          typeof model?.id === "string" && model.id.includes("/") &&
+          !/(?:^|[-/])(edit|upscale)(?:[-/]|$)/i.test(model.id) &&
+          Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
+          Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
+          Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
+          model.pricing_skus && Object.keys(model.pricing_skus).length > 0
+        )
+        .map((model: any) => ({ ...model, hudby_pricing_options: getModelPricingOptions(model) }))
+        .filter((model: any) => model.hudby_pricing_options.length > 0);
       return json({ models: pricedVideoModels, multiplier: await multiplier(db) });
     }
 
@@ -257,9 +267,7 @@ Deno.serve(async (req: Request) => {
       const catalogue = await catalogueResponse.json();
       const model = (catalogue?.data || []).find((item: any) => item.id === modelId);
       if (!model) return json({ error: "This video model is no longer available. Refresh the model list." }, 400);
-      if (!modelHasCompleteEstimate(model)) {
-        return json({ error: "This model does not have complete, unambiguous pricing for its advertised settings and is not enabled in Hudby Video Studio." }, 400);
-      }
+
       if (Array.isArray(model.supported_durations) && !model.supported_durations.includes(duration)) {
         return json({ error: "This model does not support the selected duration." }, 400);
       }
@@ -279,7 +287,13 @@ Deno.serve(async (req: Request) => {
         !(value.startsWith("data:image/") || /^https:\/\//i.test(value))
       ))) return json({ error: "Add valid image references. Images are sent directly to OpenRouter and are not stored by Hudby." }, 400);
 
-      const estimatedProviderCents = estimateProviderCents(model, duration, resolution, body.generate_audio !== false);
+      const requestedAudio = model.generate_audio === true && body.generate_audio === true;
+      const selectedPricing = getModelPricingOptions(model).find((option) =>
+        option.duration === duration &&
+        option.resolution === resolution &&
+        option.generate_audio === requestedAudio
+      );
+      const estimatedProviderCents = selectedPricing?.provider_cost_cents ?? null;
       if (estimatedProviderCents === null) {
         return json({ error: "Pricing for this model and resolution is not currently available. Generation is disabled until Hudby can calculate a safe credit reservation." }, 409);
       }
@@ -305,7 +319,7 @@ Deno.serve(async (req: Request) => {
         }, 402);
       }
 
-      const settings = { duration, resolution, aspect_ratio: aspectRatio, generate_audio: body.generate_audio !== false };
+      const settings = { duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio };
       const { error: insertError } = await db.from("video_generations").insert({
         id: generationId,
         user_id: user.id,
@@ -329,7 +343,7 @@ Deno.serve(async (req: Request) => {
         duration,
         ...(resolution ? { resolution } : {}),
         ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
-        ...(body.generate_audio === false ? { generate_audio: false } : {}),
+        ...(model.generate_audio === true ? { generate_audio: requestedAudio } : {}),
       };
       if (mode === "frames") payload.frame_images = frameImages;
       if (mode === "references") payload.input_references = inputReferences;
