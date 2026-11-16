@@ -134,9 +134,7 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
     item.normalized.includes("durationseconds") ||
     item.normalized.includes("videooutputsecond") ||
     item.normalized.includes("videotokens") ||
-    item.normalized.includes("pervideotoken") ||
-    item.normalized === "generate" ||
-    item.normalized.startsWith("generate")
+    item.normalized.includes("pervideotoken")
   ).filter((item) => !item.normalized.includes("videoinput") && !item.normalized.includes("inputvideo"));
   const audioMatches = candidates.filter((item) =>
     item.normalized.includes("withaudio") ? generateAudio :
@@ -155,7 +153,8 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   const specificity = (item: any) =>
     (isAudioSpecific(item) ? 2 : 0) +
     (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
-    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? 1 : 0);
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? 1 : 0) +
+    (item.normalized.includes("videotokens") || item.normalized.includes("pervideotoken") ? 1 : 0);
   const bestScore = Math.max(...candidates.map(specificity));
   const best = candidates.filter((item) => specificity(item) === bestScore);
   if (best.length !== 1) return null;
@@ -164,8 +163,8 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   if (sku.normalized.includes("videotokens") || sku.normalized.includes("pervideotoken")) {
     const { width, height } = videoOutputDimensions(model, resolution, aspectRatio);
     const videoTokens = (width * height * duration * 24) / 1024;
-    // OpenRouter's video_tokens SKU is priced per million output tokens.
-    return Math.max(1, Math.ceil((sku.value * videoTokens / 1_000_000) * 100));
+    // OpenRouter video_tokens SKUs are priced per output token; cookbook rates are in the low micro-dollar range.
+    return Math.max(1, Math.ceil((sku.value * videoTokens) * 100));
   }
   const perSecondDollars = sku.normalized.startsWith("cents") ? sku.value / 100 : sku.value;
   return Math.max(1, Math.ceil(perSecondDollars * duration * 100));
