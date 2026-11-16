@@ -553,11 +553,11 @@ Deno.serve(async (req: Request) => {
 
     if (action === "status") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
-      if (!generation.openrouter_job_id) return json({ generation });
       if (["completed","failed","cancelled","expired"].includes(generation.status)) {
         await cleanupGenerationInputs(db, generation);
         return json({ generation: await loadOwnedGeneration(db, user.id, generation.id) });
       }
+      if (!generation.openrouter_job_id) return json({ generation });
       const startedAt = new Date(generation.created_at).getTime();
       const response = await openRouter(`/videos/${encodeURIComponent(generation.openrouter_job_id)}`, { method: "GET" });
       const status = await response.json();
