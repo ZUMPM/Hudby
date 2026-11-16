@@ -146,7 +146,8 @@ export default function Video() {
     setDuration((current) => durations.length ? (durations.includes(Number(current)) ? current : String(durations[0])) : "");
     setResolution((current) => resolutions.includes(current) ? current : (resolutions[0] || ""));
     setAspectRatio((current) => ratios.includes(current) ? current : (ratios[0] || ""));
-    setGenerateAudio(true);
+    setGenerateAudio(selectedModel.generate_audio === true);
+    setMode((current) => current === "frames" && !(selectedModel.supported_frame_images || []).length ? "text" : current);
   }, [modelId, selectedModel?.id]);
 
   const loadPreview = useCallback(async (generation) => {
@@ -234,6 +235,8 @@ export default function Video() {
     if (!selectedModel || !prompt.trim()) return toast.error("Choose a model and describe your video.");
     if (estimatedCost === null) return toast.error("Pricing is unavailable for this model. Generation is disabled to protect your credits.");
     if (mode !== "text" && !images.length) return toast.error("Add at least one reference image.");
+    if (mode === "frames" && !(selectedModel.supported_frame_images || []).length) return toast.error("This model does not support first/last-frame generation.");
+    if (generateAudio && selectedModel.generate_audio !== true) return toast.error("This model does not support generated audio.");
     setSubmitting(true);
     try {
       const imagePayload = images.map((image, index) => ({
@@ -243,8 +246,10 @@ export default function Video() {
       }));
       const data = await invokeVideo({
         action: "create", model: modelId, prompt: prompt.trim(), mode,
-        duration: Number(duration), resolution, aspect_ratio: aspectRatio,
-        generate_audio: generateAudio,
+        ...(duration ? { duration: Number(duration) } : {}),
+        ...(resolution ? { resolution } : {}),
+        ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+        ...(selectedModel.generate_audio === true ? { generate_audio: Boolean(generateAudio) } : {}),
         ...(mode === "frames" ? { frame_images: imagePayload } : {}),
         ...(mode === "references" ? { input_references: imagePayload.map(({ frame_type, ...item }) => item) } : {}),
       });
@@ -373,9 +378,10 @@ export default function Video() {
 
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
           <div className="grid grid-cols-3 gap-1.5 mb-4">
-            {[["text","Text"],["frames","Frames"],["references","Refs"]].map(([value,label]) =>
-              <button key={value} onClick={() => { setMode(value); setImages([]); }} className={`rounded-lg border py-2 text-[11px] font-medium ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>
-            )}
+            {[["text","Text"],["frames","Frames"],["references","Refs"]].map(([value,label]) => {
+              const unsupported = value === "frames" && !(selectedModel?.supported_frame_images || []).length;
+              return <button key={value} disabled={unsupported} onClick={() => { setMode(value); setImages([]); }} title={unsupported ? "This model does not support frame images" : undefined} className={`rounded-lg border py-2 text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>;
+            })}
           </div>
 
           {mode !== "text" && <div className="mb-4">
@@ -410,7 +416,7 @@ export default function Video() {
 
           <button onClick={()=>setShowAdvanced((value)=>!value)} className="flex items-center justify-between mt-4 py-2 text-xs hudby-muted"><span>Advanced settings</span><ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`}/></button>
           {showAdvanced && <div className="py-2 border-t border-[rgba(var(--hudby-border-rgb),0.5)]">
-            <label className="flex items-center justify-between gap-3 text-xs hudby-text-bright"><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio</span><input type="checkbox" checked={generateAudio} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
+            <label className={`flex items-center justify-between gap-3 text-xs ${selectedModel?.generate_audio === true ? "hudby-text-bright" : "hudby-muted"}`}><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio {selectedModel?.generate_audio === true ? "" : "· not supported"}</span><input type="checkbox" checked={generateAudio && selectedModel?.generate_audio === true} disabled={selectedModel?.generate_audio !== true} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
           </div>}
 
           <div className="mt-auto pt-4">
@@ -419,7 +425,7 @@ export default function Video() {
               <div className="flex items-baseline gap-1 mt-1"><span className="hudby-text-bright text-2xl font-semibold tabular-nums">{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span><span className="hudby-muted text-xs">credits</span></div>
               <p className="hudby-muted text-[10px] mt-1">{estimatedCost === null ? "This model has no unambiguous published price for these settings. Choose another model to continue." : "Estimated from the live model price, including a 25% reservation buffer. Final charge uses reported usage."}</p>
             </div>
-            <button className="video-studio__generate" onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length)} className="w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
+            <button className="video-studio__generate w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 transition-opacity" onClick={createVideo} disabled={loading || submitting || !selectedModel || !prompt.trim() || estimatedCost === null || (mode !== "text" && !images.length) || (mode === "frames" && !(selectedModel?.supported_frame_images || []).length)} style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}
               {submitting ? "Starting generation…" : "Generate video"}
             </button>
