@@ -77,7 +77,6 @@ export default function VideoModelPicker({ value, options = [], onChange, disabl
     window.addEventListener("scroll", updatePosition, true);
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
-    searchRef.current?.focus();
     return () => {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
@@ -85,6 +84,10 @@ export default function VideoModelPicker({ value, options = [], onChange, disabl
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (open && position) searchRef.current?.focus();
+  }, [open, position]);
 
   const choose = (item) => {
     onChange?.(item.id);
