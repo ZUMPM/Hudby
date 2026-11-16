@@ -145,8 +145,7 @@ export default function Video() {
     const available = (data.models || [])
       .filter((item) =>
         item && typeof item.id === "string" && item.id.includes("/") &&
-        !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(item.id) &&
-        Array.isArray(item.supported_frame_images) && item.supported_frame_images.length > 0 &&
+        !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(item.id) && item.id !== "runway/aleph-2" &&
         Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
         Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
         Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
