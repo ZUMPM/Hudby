@@ -16,23 +16,6 @@ const invokeVideo = async (body) => {
 };
 
 
-const providerFavicon = (model) => {
-  const provider = String(model?.id || "").split("/")[0].toLowerCase();
-  const domains = { google: "google.com", alibaba: "alibaba.com", bytedance: "bytedance.com", heygen: "heygen.com" };
-  return domains[provider] ? "https://www.google.com/s2/favicons?domain=" + domains[provider] + "&sz=64" : "";
-};
-const providerLabel = (model) => {
-  const provider = String(model?.id || "").split("/")[0];
-  return provider === "google" ? "Google" : provider === "alibaba" ? "Alibaba" : provider === "bytedance" ? "ByteDance" : provider === "heygen" ? "HeyGen" : provider;
-};
-const formatCredits = (cents) => (Math.max(0, Number(cents || 0)) / 100).toFixed(2);
-const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result || ""));
-  reader.onerror = () => reject(new Error("Could not read this image."));
-  reader.readAsDataURL(file);
-});
-
 function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0) {
   if (Array.isArray(model?.hudby_pricing_options)) {
     const option = model.hudby_pricing_options.find((item) =>
@@ -162,7 +145,7 @@ export default function Video() {
     const available = (data.models || [])
       .filter((item) =>
         item && typeof item.id === "string" && item.id.includes("/") &&
-        !/(?:^|[-/])(edit|upscale)(?:[-/]|$)/i.test(item.id) &&
+        !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(item.id) &&
         Array.isArray(item.supported_frame_images) && item.supported_frame_images.length > 0 &&
         Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
         Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
@@ -295,7 +278,7 @@ export default function Video() {
         }
       }
     };
-    const timer = window.setInterval(poll, 25000);
+    const timer = window.setInterval(poll, 30000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [generations]);
 
