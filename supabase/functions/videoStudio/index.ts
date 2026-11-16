@@ -269,7 +269,17 @@ Deno.serve(async (req: Request) => {
         p_reserved_cents: reservedCents,
       });
       if (reserveError) throw reserveError;
-      if (reservation?.reserved !== true) return json({ error: "There are not enough available Hudby Credits for this video. No generation was submitted.", code: "insufficient_credits" }, 402);
+      if (reservation?.reserved !== true) {
+        const availableCents = Math.max(0, Number(reservation?.balance_cents || 0));
+        const requiredCredits = (reservedCents / 100).toFixed(2);
+        const availableCredits = (availableCents / 100).toFixed(2);
+        return json({
+          error: `This model needs approximately ${requiredCredits} Hudby Credits available to start, but your available balance is ${availableCredits}. No video was submitted and no credits were charged. Try a lower-cost model or add credits.`,
+          code: "insufficient_credits",
+          required_credits: reservedCents,
+          available_credits: availableCents,
+        }, 402);
+      }
 
       const settings = { duration, resolution, aspect_ratio: aspectRatio, generate_audio: body.generate_audio !== false };
       const { error: insertError } = await db.from("video_generations").insert({
@@ -340,8 +350,15 @@ Deno.serve(async (req: Request) => {
         const fresh = await loadOwnedGeneration(db, user.id, generation.id);
         await settleGeneration(db, fresh, usage, startedAt);
       } else if (["failed","cancelled","expired"].includes(nextStatus)) {
+        const providerError = safeError(status.error, `The provider marked this job as ${nextStatus}.`);
+        console.error("[videoStudio] provider job ended", JSON.stringify({
+          model: generation.model,
+          job_id: generation.openrouter_job_id,
+          status: nextStatus,
+          error: providerError,
+        }));
         await releaseReservation(db, user.id, generation.request_id);
-        await updateGeneration(db, generation.id, { status: nextStatus, error_message: safeError(status.error, "Video generation did not complete.") });
+        await updateGeneration(db, generation.id, { status: nextStatus, error_message: providerError });
       } else {
         await updateGeneration(db, generation.id, { status: nextStatus === "in_progress" ? "in_progress" : "pending" });
       }
