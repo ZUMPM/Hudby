@@ -157,7 +157,7 @@ function getInputImageCostCents(model: any) {
   );
   if (!imageEntries.length) return 0;
   if (imageEntries.length !== 1) return null;
-  return Math.max(1, Math.ceil(imageEntries[0].value * 100));
+  return Math.max(1, Math.ceil(imageEntries[0].normalized.startsWith("cents") ? imageEntries[0].value : imageEntries[0].value * 100));
 }
 
 function hasUnpricedImageSku(model: any) {
