@@ -17,75 +17,23 @@ const invokeVideo = async (body) => {
 
 
 function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0) {
-  if (Array.isArray(model?.hudby_pricing_options)) {
-    const option = model.hudby_pricing_options.find((item) =>
-      Number(item.duration) === Number(duration) &&
-      String(item.resolution) === String(resolution) &&
-      String(item.aspect_ratio) === String(aspectRatio) &&
-      Boolean(item.generate_audio) === Boolean(generateAudio)
-    );
-    if (!option) return null;
-    const imageFee = Number(model?.hudby_input_image_cost_cents);
-    if (imageCount > 0 && (model?.hudby_frame_images_enabled === false || !Number.isFinite(imageFee))) return null;
-    const providerCents = Number(option.provider_cost_cents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
-    return Math.ceil(providerCents * Number(multiplier || 10) * 1.25);
-  }
-  const skus = model?.pricing_skus && typeof model.pricing_skus === "object" ? model.pricing_skus : {};
-  const normalizedResolution = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const entries = Object.entries(skus)
-    .map(([key, raw]) => ({ key, value: Number(raw), normalized: key.toLowerCase().replace(/[^a-z0-9]/g, "") }))
-    .filter((item) => Number.isFinite(item.value) && item.value > 0);
-
-  const isAudioSpecific = (item) => item.normalized.includes("withaudio") || item.normalized.includes("withoutaudio");
-  let candidates = entries.filter((item) =>
-    item.normalized.includes("pervideosecond") ||
-    item.normalized.includes("durationseconds") ||
-    item.normalized === "generate" ||
-    item.normalized.startsWith("generate")
+  const options = model?.hudby_pricing_options;
+  if (!Array.isArray(options)) return null;
+  const option = options.find((item) =>
+    Number(item.duration) === Number(duration) &&
+    String(item.resolution) === String(resolution) &&
+    String(item.aspect_ratio) === String(aspectRatio) &&
+    Boolean(item.generate_audio) === Boolean(generateAudio)
   );
-  const audioMatches = candidates.filter((item) =>
-    item.normalized.includes("withaudio") ? generateAudio :
-    item.normalized.includes("withoutaudio") ? !generateAudio : false
-  );
-  if (audioMatches.length) candidates = audioMatches;
-  else if (candidates.some(isAudioSpecific)) candidates = candidates.filter((item) => !isAudioSpecific(item));
-
-  const resolutionMatches = normalizedResolution
-    ? candidates.filter((item) => item.normalized.includes(normalizedResolution))
-    : [];
-  if (resolutionMatches.length) candidates = resolutionMatches;
-  else if (normalizedResolution && candidates.some((item) => /(?:720p|1080p|4k|2k|1k)/.test(item.normalized))) {
-    candidates = candidates.filter((item) => !/(?:720p|1080p|4k|2k|1k)/.test(item.normalized));
-  }
-
-  if (!candidates.length) return null;
-  const mostSpecific = Math.max(...candidates.map((item) =>
-    (isAudioSpecific(item) ? 2 : 0) + (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
-    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ? 1 : 0)
-  ));
-  const best = candidates.filter((item) =>
-    (isAudioSpecific(item) ? 2 : 0) + (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
-    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ? 1 : 0) === mostSpecific
-  );
-  if (best.length !== 1) return null;
-
-  // OpenRouter exposes both per-second SKUs and a generic "generate" SKU.
-  // Treat generic generation pricing as a per-second rate for reservation purposes:
-  // this intentionally over-reserves if the provider bills a flat clip fee; settlement
-  // later charges the actual usage and releases the unused reservation.
-  return Math.ceil(best[0].value * Number(duration) * 100 * Number(multiplier || 10) * 1.25);
+  if (!option) return null;
+  const imageFee = Number(model?.hudby_input_image_cost_cents);
+  if (imageCount > 0 && (model?.hudby_frame_images_enabled === false || !Number.isFinite(imageFee))) return null;
+  const providerCents = Number(option.provider_cost_cents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
+  return Math.ceil(providerCents * Number(multiplier || 10) * 1.25);
 }
 
 function modelHasAnyEstimate(model) {
-  if (Array.isArray(model?.hudby_pricing_options)) return model.hudby_pricing_options.length > 0;
-  const durations = model?.supported_durations || [];
-  const resolutions = model?.supported_resolutions || [];
-  const audioModes = model?.generate_audio === true ? [false, true] : [false];
-  return resolutions.some((resolution) =>
-    audioModes.some((audio) =>
-      durations.some((duration) => modelPrice(model, duration, resolution, 10, audio, (model?.supported_aspect_ratios || ["16:9"])[0]) !== null)
-    )
-  );
+  return Array.isArray(model?.hudby_pricing_options) && model.hudby_pricing_options.length > 0;
 }
 
 const statusLabels = {
