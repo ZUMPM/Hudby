@@ -277,7 +277,17 @@ Deno.serve(async (req: Request) => {
           Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
           model.pricing_skus && Object.keys(model.pricing_skus).length > 0
         )
-        .map((model: any) => ({ ...model, hudby_pricing_options: getModelPricingOptions(model) }))
+        .map((model: any) => {
+          const pricingSkus = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
+          const description = String(model.description || "").toLowerCase();
+          const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(description) &&
+            !/(?:per|reference|input)[-_ ]?(?:image|asset)/.test(pricingSkus);
+          return {
+            ...model,
+            supports_references: supportsReferences,
+            hudby_pricing_options: getModelPricingOptions(model),
+          };
+        })
         .filter((model: any) => model.hudby_pricing_options.length > 0);
       return json({ models: pricedVideoModels, multiplier: await multiplier(db) });
     }
@@ -317,6 +327,20 @@ Deno.serve(async (req: Request) => {
       const mode = ["text", "frames", "references"].includes(body.mode) ? body.mode : "text";
       const frameImages = Array.isArray(body.frame_images) ? body.frame_images.slice(0, 2) : [];
       const inputReferences = Array.isArray(body.input_references) ? body.input_references.slice(0, 3) : [];
+      const supportedFrameRoles = Array.isArray(model.supported_frame_images) ? model.supported_frame_images : [];
+      const modelSkuKeys = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
+      const modelDescription = String(model.description || "").toLowerCase();
+      const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription) &&
+        !/(?:per|reference|input)[-_ ]?(?:image|asset)/.test(modelSkuKeys);
+      if (mode === "frames" && !supportedFrameRoles.length) {
+        return json({ error: "This model does not support image-to-video frame control." }, 400);
+      }
+      if (mode === "frames" && frameImages.some((item: any) => !supportedFrameRoles.includes(item?.frame_type))) {
+        return json({ error: "The selected model does not support one of the supplied frame roles." }, 400);
+      }
+      if (mode === "references" && !supportsReferences) {
+        return json({ error: "Reference-to-video inputs are not enabled for this model because its input capability or pricing could not be verified." }, 400);
+      }
       const imageValues = mode === "frames" ? frameImages.map((item: any) => item?.image_url?.url) : mode === "references" ? inputReferences.map((item: any) => item?.image_url?.url) : [];
       if (mode !== "text" && (!imageValues.length || imageValues.some((value: any) =>
         typeof value !== "string" || value.length > 12_000_000 ||
