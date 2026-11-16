@@ -311,7 +311,7 @@ export default function Video() {
         ...(selectedModel.generate_audio === true ? { generate_audio: Boolean(generateAudio) } : {}),
         ...(mode === "frames" ? { frame_images: imagePayload } : {}),
         ...(mode === "references" ? { input_references: imagePayload.map(({ frame_type, ...item }) => item) } : {}),
-        ...(images.length ? { input_storage_paths: images.map((image) => image.path) } : {}),
+        ...(mode !== "text" && images.length ? { input_storage_paths: images.map((image) => image.path) } : {}),
       });
       const created = data.generation;
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
