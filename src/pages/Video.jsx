@@ -33,11 +33,12 @@ const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-function modelPrice(model, duration, resolution, multiplier, generateAudio = true) {
+function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9") {
   if (Array.isArray(model?.hudby_pricing_options)) {
     const option = model.hudby_pricing_options.find((item) =>
       Number(item.duration) === Number(duration) &&
       String(item.resolution) === String(resolution) &&
+      String(item.aspect_ratio) === String(aspectRatio) &&
       Boolean(item.generate_audio) === Boolean(generateAudio)
     );
     if (!option) return null;
@@ -96,7 +97,7 @@ function modelHasAnyEstimate(model) {
   const audioModes = model?.generate_audio === true ? [false, true] : [false];
   return resolutions.some((resolution) =>
     audioModes.some((audio) =>
-      durations.some((duration) => modelPrice(model, duration, resolution, 10, audio) !== null)
+      durations.some((duration) => modelPrice(model, duration, resolution, 10, audio, (model?.supported_aspect_ratios || ["16:9"])[0]) !== null)
     )
   );
 }
@@ -133,12 +134,14 @@ export default function Video() {
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || (activeId ? null : generations[0]) || null;
   const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === Boolean(generateAudio)) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
-  const supportedResolutions = [...new Set(pricedOptions.filter((option) => !duration || Number(option.duration) === Number(duration)).map((option) => option.resolution))];
-  const supportedRatios = selectedModel?.supported_aspect_ratios?.length ? selectedModel.supported_aspect_ratios : [];
+  const selectedDuration = duration ? Number(duration) : supportedDurations[0];
+  const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
+  const selectedResolution = resolution || supportedResolutions[0] || "";
+  const supportedRatios = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration && String(option.resolution) === String(selectedResolution)).map((option) => option.aspect_ratio))];
   const audioPricingAvailable = selectedModel?.hudby_pricing_options?.some((option) => option.generate_audio === true) || false;
   const estimateDuration = duration ? Number(duration) : (supportedDurations[0] || null);
-  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, generateAudio) : null,
-    [selectedModel, estimateDuration, resolution, multiplier, generateAudio]);
+  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, generateAudio, aspectRatio) : null,
+    [selectedModel, estimateDuration, resolution, multiplier, generateAudio, aspectRatio]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -152,10 +155,11 @@ export default function Video() {
       .filter((item) =>
         item && typeof item.id === "string" && item.id.includes("/") &&
         !/(?:^|[-/])(edit|upscale)(?:[-/]|$)/i.test(item.id) &&
+        Array.isArray(item.supported_frame_images) && item.supported_frame_images.length > 0 &&
         Array.isArray(item.supported_durations) && item.supported_durations.length > 0 &&
         Array.isArray(item.supported_resolutions) && item.supported_resolutions.length > 0 &&
         Array.isArray(item.supported_aspect_ratios) && item.supported_aspect_ratios.length > 0 &&
-        Array.isArray(item.pricing_skus) === false && item.pricing_skus && modelHasAnyEstimate(item)
+        item.pricing_skus && typeof item.pricing_skus === "object" && !Array.isArray(item.pricing_skus) && modelHasAnyEstimate(item)
       )
       .map((item) => {
         const provider = item.id.split("/")[0];
@@ -190,17 +194,18 @@ export default function Video() {
 
   useEffect(() => {
     if (!selectedModel) return;
-    const ratios = selectedModel.supported_aspect_ratios || [];
     const audioPriced = (selectedModel.hudby_pricing_options || []).some((option) => option.generate_audio === true);
-    setGenerateAudio(selectedModel.generate_audio === true && audioPriced);
     const initialAudio = selectedModel.generate_audio === true && audioPriced;
+    setGenerateAudio(initialAudio);
     const options = (selectedModel.hudby_pricing_options || []).filter((option) => option.generate_audio === initialAudio);
     const availableDurations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
     const initialDuration = availableDurations[0];
     const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
+    const initialResolution = availableResolutions[0];
+    const availableRatios = [...new Set(options.filter((option) => Number(option.duration) === initialDuration && option.resolution === initialResolution).map((option) => option.aspect_ratio))];
     setDuration(initialDuration ? String(initialDuration) : "");
-    setResolution(availableResolutions[0] || "");
-    setAspectRatio((current) => ratios.includes(current) ? current : (ratios[0] || ""));
+    setResolution(initialResolution || "");
+    setAspectRatio(availableRatios[0] || "");
     setMode((current) => current === "frames" && !(selectedModel.supported_frame_images || []).length ? "text" : current);
   }, [modelId, selectedModel?.id]);
 
@@ -210,9 +215,12 @@ export default function Video() {
     const durations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
     const nextDuration = durations.includes(Number(duration)) ? Number(duration) : durations[0];
     const resolutions = [...new Set(options.filter((option) => Number(option.duration) === nextDuration).map((option) => option.resolution))];
+    const nextResolution = resolutions.includes(resolution) ? resolution : resolutions[0];
+    const ratios = [...new Set(options.filter((option) => Number(option.duration) === nextDuration && option.resolution === nextResolution).map((option) => option.aspect_ratio))];
     if (nextDuration && String(nextDuration) !== String(duration)) setDuration(String(nextDuration));
-    if (!resolutions.includes(resolution)) setResolution(resolutions[0] || "");
-  }, [selectedModel?.id, selectedModel?.hudby_pricing_options, generateAudio, duration, resolution]);
+    if (nextResolution && nextResolution !== resolution) setResolution(nextResolution);
+    if (!ratios.includes(aspectRatio)) setAspectRatio(ratios[0] || "");
+  }, [selectedModel?.id, selectedModel?.hudby_pricing_options, generateAudio, duration, resolution, aspectRatio]);
 
   const loadPreview = useCallback(async (generation) => {
     if (!generation || !["completed", "completed_settlement_pending"].includes(generation.status)) return;
