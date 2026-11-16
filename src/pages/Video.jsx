@@ -33,7 +33,7 @@ const fileAsDataUrl = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9") {
+function modelPrice(model, duration, resolution, multiplier, generateAudio = false, aspectRatio = "16:9", imageCount = 0) {
   if (Array.isArray(model?.hudby_pricing_options)) {
     const option = model.hudby_pricing_options.find((item) =>
       Number(item.duration) === Number(duration) &&
@@ -42,7 +42,10 @@ function modelPrice(model, duration, resolution, multiplier, generateAudio = fal
       Boolean(item.generate_audio) === Boolean(generateAudio)
     );
     if (!option) return null;
-    return Math.ceil(Number(option.provider_cost_cents) * Number(multiplier || 10) * 1.25);
+    const imageFee = Number(model?.hudby_input_image_cost_cents);
+    if (imageCount > 0 && !Number.isFinite(imageFee)) return null;
+    const providerCents = Number(option.provider_cost_cents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
+    return Math.ceil(providerCents * Number(multiplier || 10) * 1.25);
   }
   const skus = model?.pricing_skus && typeof model.pricing_skus === "object" ? model.pricing_skus : {};
   const normalizedResolution = String(resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -132,7 +135,8 @@ export default function Video() {
 
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const activeGeneration = activeId === "new" ? null : generations.find((item) => item.id === activeId) || (activeId ? null : generations[0]) || null;
-  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === Boolean(generateAudio)) || [];
+  const pricingAudioMode = selectedModel?.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel?.hudby_audio_pricing_mode);
+  const pricedOptions = selectedModel?.hudby_pricing_options?.filter((option) => Boolean(option.generate_audio) === pricingAudioMode) || [];
   const supportedDurations = [...new Set(pricedOptions.map((option) => Number(option.duration)))].sort((a, b) => a - b);
   const selectedDuration = duration ? Number(duration) : supportedDurations[0];
   const supportedResolutions = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration).map((option) => option.resolution))];
@@ -140,8 +144,8 @@ export default function Video() {
   const supportedRatios = [...new Set(pricedOptions.filter((option) => Number(option.duration) === selectedDuration && String(option.resolution) === String(selectedResolution)).map((option) => option.aspect_ratio))];
   const audioPricingAvailable = selectedModel?.hudby_pricing_options?.some((option) => option.generate_audio === true) || false;
   const estimateDuration = duration ? Number(duration) : (supportedDurations[0] || null);
-  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, generateAudio, aspectRatio) : null,
-    [selectedModel, estimateDuration, resolution, multiplier, generateAudio, aspectRatio]);
+  const estimatedCost = useMemo(() => selectedModel && estimateDuration ? modelPrice(selectedModel, estimateDuration, resolution, multiplier, pricingAudioMode, aspectRatio, mode === "text" ? 0 : images.length) : null,
+    [selectedModel, estimateDuration, resolution, multiplier, pricingAudioMode, aspectRatio, mode, images.length]);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeVideo({ action: "list" });
@@ -197,7 +201,10 @@ export default function Video() {
     const audioPriced = (selectedModel.hudby_pricing_options || []).some((option) => option.generate_audio === true);
     const initialAudio = selectedModel.generate_audio === true && audioPriced;
     setGenerateAudio(initialAudio);
-    const options = (selectedModel.hudby_pricing_options || []).filter((option) => option.generate_audio === initialAudio);
+    const initialPricingAudio = selectedModel.generate_audio === true
+      ? initialAudio
+      : Boolean(selectedModel.hudby_audio_pricing_mode);
+    const options = (selectedModel.hudby_pricing_options || []).filter((option) => option.generate_audio === initialPricingAudio);
     const availableDurations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
     const initialDuration = availableDurations[0];
     const availableResolutions = [...new Set(options.filter((option) => Number(option.duration) === initialDuration).map((option) => option.resolution))];
@@ -211,7 +218,8 @@ export default function Video() {
 
   useEffect(() => {
     if (!selectedModel) return;
-    const options = (selectedModel.hudby_pricing_options || []).filter((option) => Boolean(option.generate_audio) === Boolean(generateAudio));
+    const pricingAudioMode = selectedModel.generate_audio === true ? Boolean(generateAudio) : Boolean(selectedModel.hudby_audio_pricing_mode);
+    const options = (selectedModel.hudby_pricing_options || []).filter((option) => Boolean(option.generate_audio) === pricingAudioMode);
     const durations = [...new Set(options.map((option) => Number(option.duration)))].sort((a, b) => a - b);
     const nextDuration = durations.includes(Number(duration)) ? Number(duration) : durations[0];
     const resolutions = [...new Set(options.filter((option) => Number(option.duration) === nextDuration).map((option) => option.resolution))];
@@ -307,7 +315,7 @@ export default function Video() {
     if (!selectedModel || !prompt.trim()) return toast.error("Choose a model and describe your video.");
     if (estimatedCost === null) return toast.error("Pricing is unavailable for this model. Generation is disabled to protect your credits.");
     if (mode !== "text" && !images.length) return toast.error("Add at least one reference image.");
-    if (mode === "frames" && !(selectedModel.supported_frame_images || []).length) return toast.error("This model does not support first/last-frame generation.");
+    if (mode === "frames" && (!(selectedModel.supported_frame_images || []).length || !selectedModel.hudby_frame_images_enabled)) return toast.error("Frame-image pricing or support is not verified for this model.");
     if (mode === "references" && !selectedModel.supports_references) return toast.error("Reference-to-video inputs are not verified for this model.");
     if (generateAudio && selectedModel.generate_audio !== true) return toast.error("This model does not support generated audio.");
     setSubmitting(true);
@@ -459,7 +467,7 @@ export default function Video() {
           <label className="text-xs font-medium hudby-muted mb-2">GENERATION MODE</label>
           <div className="grid grid-cols-3 gap-1.5 mb-4">
             {[["text","Text"],["frames","Frames"],["references","Refs"]].map(([value,label]) => {
-              const unsupported = value === "frames" && !(selectedModel?.supported_frame_images || []).length || value === "references" && !selectedModel?.supports_references;
+              const unsupported = value === "frames" && (!(selectedModel?.supported_frame_images || []).length || !selectedModel?.hudby_frame_images_enabled) || value === "references" && !selectedModel?.supports_references;
               const disabledReason = value === "frames" ? "This model does not support frame images" : "Reference inputs are not verified for this model";
               return <button key={value} disabled={unsupported} onClick={() => { setMode(value); setImages([]); }} title={unsupported ? disabledReason : undefined} className={`rounded-lg border py-2 text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed ${mode === value ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{label}</button>;
             })}
