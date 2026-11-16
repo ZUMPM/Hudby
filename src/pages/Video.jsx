@@ -43,7 +43,7 @@ function modelPrice(model, duration, resolution, multiplier, generateAudio = fal
     );
     if (!option) return null;
     const imageFee = Number(model?.hudby_input_image_cost_cents);
-    if (imageCount > 0 && !Number.isFinite(imageFee)) return null;
+    if (imageCount > 0 && (model?.hudby_frame_images_enabled === false || !Number.isFinite(imageFee))) return null;
     const providerCents = Number(option.provider_cost_cents) + (Number.isFinite(imageFee) ? imageFee * imageCount : 0);
     return Math.ceil(providerCents * Number(multiplier || 10) * 1.25);
   }
@@ -179,7 +179,7 @@ export default function Video() {
           name: cleanName,
           provider,
           videoMode: true,
-          selectorSubtitle: "Video generation · " + resolutions.join(" / ") + " · " + durations.map((value) => value + "s").join(" / "),
+          selectorSubtitle: resolutions.join(" / ") + " · " + (durations.length > 1 ? durations[0] + "–" + durations[durations.length - 1] + "s" : (durations[0] ? durations[0] + "s" : "video")),
         };
       });
     setModels(available);
@@ -213,7 +213,7 @@ export default function Video() {
     setDuration(initialDuration ? String(initialDuration) : "");
     setResolution(initialResolution || "");
     setAspectRatio(availableRatios[0] || "");
-    setMode((current) => current === "frames" && !(selectedModel.supported_frame_images || []).length || current === "references" && !selectedModel.supports_references ? "text" : current);
+    setMode((current) => current === "frames" && (!(selectedModel.supported_frame_images || []).length || !selectedModel.hudby_frame_images_enabled) || current === "references" && !selectedModel.supports_references ? "text" : current);
   }, [modelId, selectedModel?.id]);
 
   useEffect(() => {
