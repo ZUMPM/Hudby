@@ -150,11 +150,12 @@ function estimateProviderCents(model: any, duration: number, resolution: string,
   }
   if (!candidates.length) return null;
 
+  const seedanceModel = /^bytedance\/seedance-/.test(String(model?.id || "").toLowerCase());
   const specificity = (item: any) =>
     (isAudioSpecific(item) ? 2 : 0) +
     (normalizedResolution && item.normalized.includes(normalizedResolution) ? 2 : 0) +
-    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? 2 : 0) +
-    (item.normalized.includes("videotokens") || item.normalized.includes("pervideotoken") ? 1 : 0);
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") || item.normalized.includes("videooutputsecond") ? (seedanceModel ? 1 : 2) : 0) +
+    (item.normalized.includes("videotokens") || item.normalized.includes("pervideotoken") ? (seedanceModel ? 2 : 1) : 0);
   const bestScore = Math.max(...candidates.map(specificity));
   const best = candidates.filter((item) => specificity(item) === bestScore);
   if (best.length !== 1) return null;
@@ -337,7 +338,7 @@ Deno.serve(async (req: Request) => {
           const normalizedPricingSkus = pricingSkus.replace(/[^a-z0-9]/g, "");
           const inputImageCostCents = getInputImageCostCents(model);
           const imagePricingSafe = !hasUnpricedImageSku(model);
-          const supportsReferences = imagePricingSafe && /reference|reference-to-video|reference images|reference assets/.test(description);
+          const supportsReferences = imagePricingSafe && (/reference|reference-to-video|reference images|reference assets/.test(description) || /referenceimage|referenceasset/.test(normalizedPricingSkus));
           return {
             ...model,
             supports_references: supportsReferences,
@@ -414,7 +415,7 @@ Deno.serve(async (req: Request) => {
       const supportedFrameRoles = Array.isArray(model.supported_frame_images) ? model.supported_frame_images : [];
       const modelSkuKeys = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
       const modelDescription = String(model.description || "").toLowerCase();
-      const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription);
+      const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription) || /referenceimage|referenceasset/.test(modelSkuKeys.replace(/[^a-z0-9]/g, ""));
       if (mode === "frames" && (!supportedFrameRoles.length || hasUnpricedImageSku(model))) {
         return json({ error: "This model does not support image-to-video frame control." }, 400);
       }
