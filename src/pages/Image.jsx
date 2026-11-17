@@ -60,13 +60,13 @@ function estimatePrice(endpoint, settings, multiplier, referenceCount = 0) {
   const resolution = String(settings.resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const line = outputLines.find((item) => item.variant && String(item.variant).toLowerCase().replace(/[^a-z0-9]/g, "").includes(resolution))
     || outputLines.find((item) => !item.variant);
-  const inputLine = (endpoint?.pricing || []).find((item) => item.billable === "input_image");
+  const inputLine = (endpoint?.pricing || []).find((item) => ["input_image", "input_reference"].includes(item.billable));
   if (!line || !Number.isFinite(Number(line.cost_usd))) return null;
   const n = Math.max(1, Number(settings.n || 1));
   if (line.unit === "image") {
     let providerCost = Number(line.cost_usd) * n;
-    if (referenceCount > 0) {
-      if (!inputLine || inputLine.unit !== "image" || !Number.isFinite(Number(inputLine.cost_usd))) return null;
+    if (referenceCount > 0 && inputLine) {
+      if (inputLine.unit !== "image" || !Number.isFinite(Number(inputLine.cost_usd))) return null;
       providerCost += Number(inputLine.cost_usd) * referenceCount;
     }
     return { credits: providerCost * multiplier, label: "Estimated from per-image pricing; final charge uses actual provider usage" };
@@ -74,7 +74,12 @@ function estimatePrice(endpoint, settings, multiplier, referenceCount = 0) {
   if (line.unit === "megapixel") {
     const tier = String(settings.resolution || "1K").toLowerCase();
     const megapixels = tier.includes("4k") ? 16 : tier.includes("2k") ? 4 : tier.includes("1.5k") ? 2.25 : tier.includes("768") ? 0.6 : 1;
-    return { credits: Number(line.cost_usd) * megapixels * n * multiplier, label: "Approximate; final charge uses provider usage" };
+    let providerCost = Number(line.cost_usd) * megapixels * n;
+    if (referenceCount > 0 && inputLine) {
+      if (inputLine.unit !== "image" || !Number.isFinite(Number(inputLine.cost_usd))) return null;
+      providerCost += Number(inputLine.cost_usd) * referenceCount;
+    }
+    return { credits: providerCost * multiplier, label: "Approximate; final charge uses provider usage" };
   }
   return null;
 }
@@ -172,7 +177,10 @@ export default function ImageStudio() {
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
   const estimated = providerSlug ? estimatePrice(selectedEndpoint, settings, multiplier, references.length) : null;
-  const priceLine = providerSlug ? (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image") : null;
+  const priceLine = providerSlug
+    ? (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image" && item.variant && String(item.variant).toLowerCase().replace(/[^a-z0-9]/g, "").includes(String(settings.resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "")))
+      || (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image" && !item.variant)
+    : null;
 
   const loadHistory = useCallback(async () => {
     const data = await invokeImage({ action: "list" });
