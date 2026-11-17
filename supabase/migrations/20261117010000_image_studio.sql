@@ -40,7 +40,7 @@ create policy "Users can delete their own terminal image generations"
   on public.image_generations for delete to authenticated
   using (
     (select auth.uid())::text = user_id
-    and status in ('completed','completed_settlement_pending','failed')
+    and status in ('completed','failed')
   );
 
 -- Image-specific settlement mirrors the proven video settlement flow but records source=image.
