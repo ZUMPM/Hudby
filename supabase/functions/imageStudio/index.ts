@@ -317,7 +317,7 @@ Deno.serve(async (req: Request) => {
         ? endpoint.supported_parameters || {}
         : model.supported_parameters || endpoint.supported_parameters || {};
       const settings = body.settings && typeof body.settings === "object" ? body.settings : {};
-      const requestPayload: Record<string, unknown> = { model: modelId, prompt };
+      const requestPayload: Record<string, unknown> = { model: modelId, prompt, user: user.id };
       const addEnum = (key: string) => {
         const descriptor = supported[key];
         const value = settings[key];
@@ -450,7 +450,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const initialSettings = {
-        ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "provider"].includes(key))),
+        ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "provider", "user"].includes(key))),
         provider_options: settings.provider_options || {},
         input_storage_paths: generationInputPaths,
       };
