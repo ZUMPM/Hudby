@@ -62,37 +62,18 @@ function defaultsFor(values = {}) {
   };
 }
 
-function formatCredits(value) {
-  return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
-}
+const MODEL_FAVICON_DOMAINS = {
+  openai: "openai.com", google: "google.com", "black-forest-labs": "blackforestlabs.ai",
+  "bytedance-seed": "bytedance.com", stabilityai: "stability.ai", ideogram: "ideogram.ai",
+  "x-ai": "x.ai", recraft: "recraft.ai", runway: "runwayml.com", minimax: "minimax.io",
+  qwen: "qwen.ai", alibaba: "alibaba.com", deepseek: "deepseek.com", meta: "meta.com",
+  microsoft: "microsoft.com",
+};
 
-function estimatePrice(endpoint, settings, multiplier, referenceCount = 0) {
-  const outputLines = (endpoint?.pricing || []).filter((item) => item.billable === "output_image");
-  const resolution = String(settings.resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const line = outputLines.find((item) => item.variant && String(item.variant).toLowerCase().replace(/[^a-z0-9]/g, "").includes(resolution))
-    || outputLines.find((item) => !item.variant);
-  const inputLine = (endpoint?.pricing || []).find((item) => ["input_image", "input_reference"].includes(item.billable));
-  if (!line || !Number.isFinite(Number(line.cost_usd))) return null;
-  const n = Math.max(1, Number(settings.n || 1));
-  if (line.unit === "image") {
-    let providerCost = Number(line.cost_usd) * n;
-    if (referenceCount > 0 && inputLine) {
-      if (inputLine.unit !== "image" || !Number.isFinite(Number(inputLine.cost_usd))) return null;
-      providerCost += Number(inputLine.cost_usd) * referenceCount;
-    }
-    return { credits: providerCost * multiplier, label: "Estimated from per-image pricing; final charge uses actual provider usage" };
-  }
-  if (line.unit === "megapixel") {
-    const tier = String(settings.resolution || "1K").toLowerCase();
-    const megapixels = tier.includes("4k") ? 16 : tier.includes("2k") ? 4 : tier.includes("1.5k") ? 2.25 : tier.includes("768") ? 0.6 : 1;
-    let providerCost = Number(line.cost_usd) * megapixels * n;
-    if (referenceCount > 0 && inputLine) {
-      if (inputLine.unit !== "image" || !Number.isFinite(Number(inputLine.cost_usd))) return null;
-      providerCost += Number(inputLine.cost_usd) * referenceCount;
-    }
-    return { credits: providerCost * multiplier, label: "Approximate; final charge uses provider usage" };
-  }
-  return null;
+function modelFavicon(model) {
+  const provider = String(model?.id || "").split("/")[0].toLowerCase();
+  const domain = MODEL_FAVICON_DOMAINS[provider] || `${provider.replace(/[^a-z0-9-]/g, "")}.com`;
+  return `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(`https://${domain}`)}&sz=64`;
 }
 
 function ImageModelSelect({ models, value, onChange, disabled, loading, error, onRetry }) {
@@ -119,10 +100,16 @@ function ImageModelSelect({ models, value, onChange, disabled, loading, error, o
 
   return (
     <div className="image-model-select" ref={rootRef}>
-      <button type="button" disabled={disabled} className="image-model-select__trigger" onClick={() => setOpen((v) => !v)}>
-        <span className="min-w-0 text-left">
-          <span className="block truncate text-[13px] font-semibold hudby-text-bright">{selected?.name || (error ? "Image models unavailable" : loading ? "Loading image models…" : "Choose an image model")}</span>
-          <span className="block truncate text-[10px] hudby-muted">{selected?.id || error || "OpenRouter image catalogue"}</span>
+      <button type="button" disabled={disabled} className="image-model-select__trigger" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
+        <span className="image-model-select__selected">
+          <span className="image-model-select__avatar">
+            {selected && <img src={modelFavicon(selected)} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+            {!selected && <ImageIcon size={17} />}
+          </span>
+          <span className="min-w-0 text-left">
+            <span className="block truncate text-[13px] font-semibold hudby-text-bright">{selected?.name || (error ? "Image models unavailable" : loading ? "Loading image models…" : "Choose an image model")}</span>
+            <span className="block truncate text-[10px] hudby-muted">{selected?.id || error || "OpenRouter image catalogue"}</span>
+          </span>
         </span>
         <ChevronDown size={15} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
       </button>
@@ -134,13 +121,16 @@ function ImageModelSelect({ models, value, onChange, disabled, loading, error, o
           </div>
           <div className="image-model-select__list">
             {filtered.map((item) => (
-              <button key={item.id} type="button" className={item.id === value ? "image-model-select__option is-active" : "image-model-select__option"}
+              <button key={item.id} type="button" role="option" aria-selected={item.id === value} className={item.id === value ? "image-model-select__option is-active" : "image-model-select__option"}
                 onClick={() => { onChange(item.id); setOpen(false); setSearch(""); }}>
+                <span className="image-model-select__avatar image-model-select__avatar--option">
+                  <img src={modelFavicon(item)} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-medium">{item.name}</span>
+                  <span className="block truncate text-[12px] font-semibold">{item.name}</span>
                   <span className="block truncate text-[10px] opacity-60">{item.id}</span>
                 </span>
-                {item.id === value && <Check size={14} />}
+                {item.id === value && <Check size={15} className="shrink-0" />}
               </button>
             ))}
             {!filtered.length && (
@@ -159,7 +149,6 @@ function ImageModelSelect({ models, value, onChange, disabled, loading, error, o
 
 export default function ImageStudio() {
   const [models, setModels] = useState([]);
-  const [multiplier, setMultiplier] = useState(10);
   const [modelId, setModelId] = useState("");
   const [endpoints, setEndpoints] = useState([]);
   const [providerSlug, setProviderSlug] = useState("");
@@ -200,12 +189,6 @@ export default function ImageStudio() {
   const supportsMarkup = supported.markup?.type === "boolean" || modelId.startsWith("openai/gpt-image-2.6");
   const supportsGif = enumValues(supported, "output_format").includes("gif");
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
-  const estimated = providerSlug ? estimatePrice(selectedEndpoint, settings, multiplier, references.length) : null;
-  const priceLine = providerSlug
-    ? (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image" && item.variant && String(item.variant).toLowerCase().replace(/[^a-z0-9]/g, "").includes(String(settings.resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "")))
-      || (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image" && !item.variant)
-    : null;
-
   const loadHistory = useCallback(async () => {
     setHistoryError("");
     try {
@@ -227,7 +210,6 @@ export default function ImageStudio() {
       const available = data.models || [];
       if (!available.length) throw new Error("OpenRouter returned no image-generation models.");
       setModels(available);
-      setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
       const preferred = ["openai/gpt-image-2.6-flare", "bytedance-seed/seedream-5-0-flash", "google/gemini-nano-banana-2.1"];
       setModelId((current) => current && available.some((item) => item.id === current)
         ? current
@@ -831,16 +813,6 @@ export default function ImageStudio() {
           )}
 
           <div className="mt-auto pt-4">
-            <div className="image-studio__estimate">
-              <div className="flex items-center justify-between text-[10px] hudby-muted"><span>Estimated cost</span><span>Hudby Credits</span></div>
-              <div className="mt-1 flex items-baseline gap-1">
-                <span className="text-2xl font-semibold tabular-nums hudby-text-bright">{estimated ? formatCredits(estimated.credits) : "Usage-based"}</span>
-                {estimated && <span className="text-[10px] hudby-muted">credits</span>}
-              </div>
-              <p className="mt-1 text-[9px] hudby-muted">
-                {estimated?.label || (priceLine ? `Provider price: $${Number(priceLine.cost_usd).toFixed(6)} per ${priceLine.unit}. Final charge uses reported usage.` : "Final charge is calculated from OpenRouter's reported usage after generation.")}
-              </p>
-            </div>
             <button type="button" onClick={createImage} disabled={loading || loadingEndpoints || submitting || !selectedModel || !selectedEndpoint || !prompt.trim() || references.length < minReferences || references.length > maxReferences || (markupReference && (!supportsMarkup || references.length === 0))}
               className="image-studio__generate mt-3">
               {submitting ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
