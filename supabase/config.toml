@@ -56,3 +56,6 @@ verify_jwt = false
 
 [functions.whopWebhook]
 verify_jwt = false
+
+[functions.imageStudio]
+verify_jwt = true
