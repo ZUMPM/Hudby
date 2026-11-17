@@ -313,7 +313,9 @@ Deno.serve(async (req: Request) => {
         : endpoints[0];
       if (!endpoint) return json({ error: "The selected provider is no longer available for this model. Refresh its provider list." }, 409);
 
-      const supported = endpoint.supported_parameters || {};
+      const supported = requestedProvider
+        ? endpoint.supported_parameters || {}
+        : model.supported_parameters || endpoint.supported_parameters || {};
       const settings = body.settings && typeof body.settings === "object" ? body.settings : {};
       const requestPayload: Record<string, unknown> = { model: modelId, prompt };
       const addEnum = (key: string) => {
@@ -384,13 +386,20 @@ Deno.serve(async (req: Request) => {
       if (requestedProvider && !endpoint.provider_tag) {
         return json({ error: "OpenRouter does not expose a direct provider route for this endpoint. Use automatic routing instead." }, 400);
       }
-      if (requestedProvider && endpoint.provider_tag) {
-        requestPayload.provider = {
-          ...((requestPayload.provider as Record<string, unknown>) || {}),
-          only: [endpoint.provider_tag],
-          allow_fallbacks: false,
-        };
+      const routing = settings.routing && typeof settings.routing === "object" ? settings.routing : {};
+      const providerConfig = (requestPayload.provider as Record<string, unknown>) || {};
+      if (["price", "throughput", "latency"].includes(String(routing.sort || ""))) {
+        providerConfig.sort = routing.sort;
       }
+      if (routing.data_collection === "allow" || routing.data_collection === "deny") {
+        providerConfig.data_collection = routing.data_collection;
+      }
+      if (routing.zdr === true) providerConfig.zdr = true;
+      if (requestedProvider && endpoint.provider_tag) {
+        providerConfig.only = [endpoint.provider_tag];
+        providerConfig.allow_fallbacks = false;
+      }
+      if (Object.keys(providerConfig).length) requestPayload.provider = providerConfig;
 
       const { data: wallet, error: walletError } = await db.from("wallets").select("balance").eq("user_id", user.id).maybeSingle();
       if (walletError) throw walletError;
