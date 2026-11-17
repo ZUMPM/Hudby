@@ -30,8 +30,7 @@ const statusLabels = {
 const providerName = (endpoint) => endpoint?.provider_name || endpoint?.provider_slug || "Default provider";
 const enumValues = (capabilities, key) => capabilities?.[key]?.type === "enum" ? capabilities[key].values || [] : [];
 
-function defaultsFor(endpoint) {
-  const values = endpoint?.supported_parameters || {};
+function defaultsFor(values = {}) {
   const choose = (key, preferred) => {
     const options = values[key]?.type === "enum" ? values[key].values || [] : [];
     return options.includes(preferred) ? preferred : options[0] || "";
@@ -84,7 +83,7 @@ function estimatePrice(endpoint, settings, multiplier, referenceCount = 0) {
   return null;
 }
 
-function ImageModelSelect({ models, value, onChange, disabled }) {
+function ImageModelSelect({ models, value, onChange, disabled, loading, error, onRetry }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const rootRef = useRef(null);
@@ -132,7 +131,7 @@ function ImageModelSelect({ models, value, onChange, disabled }) {
                 {item.id === value && <Check size={14} />}
               </button>
             ))}
-            {!filtered.length && <div className="p-4 text-center text-xs hudby-muted">No matching image models.</div>}
+            {!filtered.length && <div className="p-4 text-center text-xs hudby-muted">{modelsError || (loading ? "Loading image models…" : "No matching image models.")}</div>}
           </div>
           <div className="image-model-select__footer">{models.length} image models in the live OpenRouter catalogue</div>
         </div>
@@ -159,6 +158,8 @@ export default function ImageStudio() {
   const [references, setReferences] = useState([]);
   const [markupReference, setMarkupReference] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [modelsError, setModelsError] = useState("");
+  const [historyError, setHistoryError] = useState("");
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -167,6 +168,7 @@ export default function ImageStudio() {
   const markupFileRef = useRef(null);
   const previewUrlsRef = useRef([]);
   const referencePathsRef = useRef([]);
+  const endpointRequestRef = useRef(0);
 
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const selectedEndpoint = endpoints.find((item) => item.provider_slug === providerSlug) || endpoints[0] || null;
@@ -188,46 +190,70 @@ export default function ImageStudio() {
     : null;
 
   const loadHistory = useCallback(async () => {
-    const data = await invokeImage({ action: "list" });
-    const items = data.generations || [];
-    setGenerations(items);
-    setActiveId((current) => current && items.some((item) => item.id === current) ? current : items[0]?.id || null);
-    return items;
+    setHistoryError("");
+    try {
+      const data = await invokeImage({ action: "list" });
+      const items = data.generations || [];
+      setGenerations(items);
+      setActiveId((current) => current && items.some((item) => item.id === current) ? current : items[0]?.id || null);
+      return items;
+    } catch (error) {
+      setHistoryError(error.message || "Could not load your image history.");
+      throw error;
+    }
   }, []);
 
   const loadModels = useCallback(async () => {
-    const data = await invokeImage({ action: "models" });
-    const available = data.models || [];
-    setModels(available);
-    setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
-    const preferred = ["openai/gpt-image-2.6-flare", "bytedance-seed/seedream-5-0-flash", "google/gemini-nano-banana-2.1"];
-    setModelId((current) => current && available.some((item) => item.id === current)
-      ? current
-      : preferred.find((id) => available.some((item) => item.id === id)) || available[0]?.id || "");
-    return available;
+    setModelsError("");
+    try {
+      const data = await invokeImage({ action: "models" });
+      const available = data.models || [];
+      if (!available.length) throw new Error("OpenRouter returned no image-generation models.");
+      setModels(available);
+      setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
+      const preferred = ["openai/gpt-image-2.6-flare", "bytedance-seed/seedream-5-0-flash", "google/gemini-nano-banana-2.1"];
+      setModelId((current) => current && available.some((item) => item.id === current)
+        ? current
+        : preferred.find((id) => available.some((item) => item.id === id)) || available[0]?.id || "");
+      return available;
+    } catch (error) {
+      setModelsError(error.message || "Could not load image models.");
+      throw error;
+    }
   }, []);
 
   const loadEndpoints = useCallback(async (id) => {
-    if (!id) return;
+    const requestId = ++endpointRequestRef.current;
+    if (!id) {
+      setEndpoints([]);
+      setLoadingEndpoints(false);
+      return;
+    }
+    setEndpoints([]);
     setLoadingEndpoints(true);
     try {
       const data = await invokeImage({ action: "endpoints", model: id });
+      if (requestId !== endpointRequestRef.current) return;
       const available = data.endpoints || [];
+      if (!available.length) throw new Error("OpenRouter returned no available providers for this image model.");
       setEndpoints(available);
       setProviderSlug((current) => current && available.some((item) => item.provider_slug === current && item.provider_tag) ? current : "");
     } catch (error) {
+      if (requestId !== endpointRequestRef.current) return;
       setEndpoints([]);
       toast.error(error.message || "Could not load model capabilities.");
     } finally {
-      setLoadingEndpoints(false);
+      if (requestId === endpointRequestRef.current) setLoadingEndpoints(false);
     }
   }, []);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadModels(), loadHistory()])
-      .catch((error) => toast.error(error.message || "Could not load Image Studio."))
-      .finally(() => { if (mounted) setLoading(false); });
+    Promise.allSettled([loadModels(), loadHistory()]).then((results) => {
+      if (!mounted) return;
+      if (results[0].status === "rejected") toast.error(results[0].reason?.message || "Could not load image models.");
+      if (results[1].status === "rejected") toast.error(results[1].reason?.message || "Could not load your image history.");
+    }).finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [loadModels, loadHistory]);
 
@@ -236,10 +262,16 @@ export default function ImageStudio() {
   }, [modelId, loadEndpoints]);
 
   useEffect(() => {
-    if (!selectedEndpoint) return;
-    setSettings(defaultsFor(selectedEndpoint));
+    if (!selectedModel) {
+      setSettings({});
+      return;
+    }
+    const capabilities = providerSlug
+      ? selectedEndpoint?.supported_parameters || {}
+      : selectedModel.supported_parameters || {};
+    setSettings(defaultsFor(capabilities));
     setProviderOptionsText("{}");
-  }, [providerSlug, selectedModel?.id]);
+  }, [modelId, providerSlug, selectedEndpoint?.provider_slug]);
 
   useEffect(() => {
     referencePathsRef.current = [...references.map((item) => item.path), ...(markupReference?.path ? [markupReference.path] : [])];
@@ -465,7 +497,14 @@ export default function ImageStudio() {
     }
   };
 
-  const refreshAll = () => Promise.all([loadModels(), loadHistory()]).catch((error) => toast.error(error.message || "Refresh failed."));
+  const refreshAll = async () => {
+    const results = await Promise.allSettled([loadModels(), loadHistory()]);
+    if (results.every((item) => item.status === "fulfilled")) toast.success("Image Studio refreshed.");
+    else {
+      if (results[0].status === "rejected") toast.error(results[0].reason?.message || "Could not refresh image models.");
+      if (results[1].status === "rejected") toast.error(results[1].reason?.message || "Could not refresh image history.");
+    }
+  };
 
   const renderEnum = (key, label) => {
     let options = enumValues(supported, key);
@@ -476,7 +515,13 @@ export default function ImageStudio() {
     return (
       <label className="image-control" key={key}>
         <span>{label}</span>
-        <select value={settings[key] || ""} onChange={(event) => updateSetting(key, event.target.value)}>
+        <select value={options.includes(settings[key]) ? settings[key] : options[0]} onChange={(event) => {
+          const value = event.target.value;
+          updateSetting(key, value);
+          if (key === "output_format" && !["png", "webp"].includes(value) && settings.background === "transparent") {
+            updateSetting("background", "auto");
+          }
+        }}>
           {options.map((value) => <option key={value} value={value}>{value.toUpperCase()}</option>)}
         </select>
       </label>
@@ -519,6 +564,7 @@ export default function ImageStudio() {
           </div>
           <div className="image-studio__history-list hudby-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
             {loading && <div className="hudby-muted p-3 text-xs">Loading your gallery…</div>}
+            {!loading && historyError && <div className="image-studio__error">{historyError}</div>}
             {!loading && !generations.length && (
               <div className="image-studio__empty-history">
                 <Images size={23} />
