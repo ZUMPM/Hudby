@@ -6165,7 +6165,7 @@ async function deepseekRequest(payload, opts = {}) {
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "low" : null;
   const reservationFactorValue = Number(opts?.reservationFactor);
-  const reservationFactor = Number.isFinite(reservationFactorValue) ? Math.min(1.5, Math.max(1, reservationFactorValue)) : 1.5;
+  const reservationFactor = Number.isFinite(reservationFactorValue) ? Math.min(1.5, Math.max(0.25, reservationFactorValue)) : 1.5;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const providerSettings = await getAIProviderSettings(base44);
@@ -10359,13 +10359,13 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code", reservationFactor: 1 });
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code", reservationFactor: 0.35 });
           res = parseCodeJsonContent(r.content);
           usage = r.usage;
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 12e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code", reservationFactor: 1 });
+${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 12e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code", reservationFactor: 0.35 });
           res = parseCodeJsonContent(r.result);
           usage = r.usage;
         }
