@@ -331,7 +331,8 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Only finished generations can be removed from history." }, 409);
       }
       const inputPaths = Array.isArray(generation.settings?.input_storage_paths) ? generation.settings.input_storage_paths : [];
-      const paths = [...new Set([...(generation.storage_paths || []), ...inputPaths].filter((path: any) =>
+      const markupPath = typeof generation.settings?.markup_storage_path === "string" ? [generation.settings.markup_storage_path] : [];
+      const paths = [...new Set([...(generation.storage_paths || []), ...inputPaths, ...markupPath].filter((path: any) =>
         typeof path === "string" && path.startsWith(`${user.id}/image-studio/`)
       ))];
       if (paths.length) await db.storage.from(BUCKET).remove(paths);
@@ -394,6 +395,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const inputPaths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 20) : [];
+      const markupSourcePath = typeof body.markup_storage_path === "string" ? body.markup_storage_path : "";
       const inputDescriptor = supported.input_references;
       const maxReferences = inputDescriptor?.type === "range" ? Number(inputDescriptor.max) : 0;
       const minReferences = inputDescriptor?.type === "range" ? Number(inputDescriptor.min || 0) : 0;
@@ -402,6 +404,9 @@ Deno.serve(async (req: Request) => {
       }
       if (inputPaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/image-studio/`))) {
         return json({ error: "One of the uploaded reference images could not be verified. Remove it and upload it again." }, 400);
+      }
+      if (markupSourcePath && (!supported.markup || inputPaths.length === 0 || !markupSourcePath.startsWith(`${user.id}/image-studio/`))) {
+        return json({ error: "Markup overlays require a supported image-editing model and at least one reference image." }, 400);
       }
 
       const validSize = supported.size?.type === "boolean" && typeof settings.size === "string"
@@ -464,6 +469,7 @@ Deno.serve(async (req: Request) => {
       // Copy inputs into generation-scoped paths. This preserves each generation's
       // references even if the user later removes an upload or deletes its source image.
       const generationInputPaths: string[] = [];
+      let generationMarkupPath = "";
       try {
         for (const [index, sourcePath] of inputPaths.entries()) {
           const extension = String(sourcePath).split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "png";
@@ -481,8 +487,17 @@ Deno.serve(async (req: Request) => {
           }
           requestPayload.input_references = references;
         }
+        if (markupSourcePath) {
+          generationMarkupPath = `${user.id}/image-studio/${generationId}-markup.png`;
+          const { error } = await db.storage.from(BUCKET).copy(markupSourcePath, generationMarkupPath);
+          if (error) throw error;
+          const { data, error: signedError } = await db.storage.from(BUCKET).createSignedUrl(generationMarkupPath, 3600);
+          if (signedError || !data?.signedUrl) throw new Error("Could not securely access the markup overlay.");
+          requestPayload.markup = { type: "image_url", image_url: { url: data.signedUrl } };
+        }
       } catch (error) {
         if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
+        if (generationMarkupPath) await db.storage.from(BUCKET).remove([generationMarkupPath]);
         await releaseReservation(db, user.id, requestId);
         throw error;
       }
@@ -491,6 +506,7 @@ Deno.serve(async (req: Request) => {
         ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "provider", "user"].includes(key))),
         provider_options: settings.provider_options || {},
         input_storage_paths: generationInputPaths,
+        markup_storage_path: generationMarkupPath || null,
       };
       const { error: insertError } = await db.from("image_generations").insert({
         id: generationId,
@@ -506,6 +522,7 @@ Deno.serve(async (req: Request) => {
       if (insertError) {
         await releaseReservation(db, user.id, requestId);
         if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
+        if (generationMarkupPath) await db.storage.from(BUCKET).remove([generationMarkupPath]);
         throw insertError;
       }
 
@@ -604,6 +621,7 @@ Deno.serve(async (req: Request) => {
         if ((error as any)?.definitive && status >= 400) {
           await releaseReservation(db, user.id, requestId);
           if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
+          if (generationMarkupPath) await db.storage.from(BUCKET).remove([generationMarkupPath]);
           await updateGeneration(db, generationId, {
             status: "failed",
             error_message: safeError(error, "OpenRouter rejected the image request."),
