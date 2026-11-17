@@ -409,9 +409,6 @@ Deno.serve(async (req: Request) => {
         addEnum("resolution");
         addEnum("aspect_ratio");
       }
-      if (supported.size?.type === "boolean" && typeof settings.size === "string" && /^(\\d{2,5}x\\d{2,5}|512|768|1K|1\\.5K|2K|4K)$/i.test(settings.size)) {
-        requestPayload.size = settings.size;
-      }
 
       const allowedPassthrough = Array.isArray(endpoint.allowed_passthrough_parameters) ? endpoint.allowed_passthrough_parameters : [];
       if (settings.provider_options && typeof settings.provider_options === "object" && !Array.isArray(settings.provider_options)) {
