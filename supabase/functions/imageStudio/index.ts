@@ -259,7 +259,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "endpoints") {
       const modelId = String(body.model || "").trim();
-      const model = await getModel(modelId);
+      await getModel(modelId);
       const endpoints = await getEndpoints(modelId);
       return json({
         model: {
