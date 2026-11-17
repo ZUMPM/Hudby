@@ -157,12 +157,14 @@ export default function ImageStudio() {
   const [dataCollection, setDataCollection] = useState("deny");
   const [zdrOnly, setZdrOnly] = useState(false);
   const [references, setReferences] = useState([]);
+  const [markupReference, setMarkupReference] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
   const fileRef = useRef(null);
+  const markupFileRef = useRef(null);
   const previewUrlsRef = useRef([]);
   const referencePathsRef = useRef([]);
 
@@ -176,6 +178,7 @@ export default function ImageStudio() {
     : selectedModel?.supported_parameters || selectedEndpoint?.supported_parameters || {};
   const referenceRange = supported.input_references?.type === "range" ? supported.input_references : null;
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
+  const supportsMarkup = supported.markup?.type === "boolean";
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
   const estimated = providerSlug ? estimatePrice(selectedEndpoint, settings, multiplier, references.length) : null;
   const priceLine = providerSlug
@@ -238,8 +241,8 @@ export default function ImageStudio() {
   }, [providerSlug, selectedModel?.id]);
 
   useEffect(() => {
-    referencePathsRef.current = references.map((item) => item.path);
-  }, [references]);
+    referencePathsRef.current = [...references.map((item) => item.path), ...(markupReference?.path ? [markupReference.path] : [])];
+  }, [references, markupReference]);
 
   useEffect(() => {
     return () => {
@@ -287,6 +290,53 @@ export default function ImageStudio() {
     event.target.value = "";
   };
 
+  const onSelectMarkup = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.type !== "image/png" || file.size > 10 * 1024 * 1024) {
+      toast.error("Markup overlays must be transparent PNG files up to 10 MB.");
+      event.target.value = "";
+      return;
+    }
+    if (!references.length) {
+      toast.error("Upload a reference image before adding a markup overlay.");
+      event.target.value = "";
+      return;
+    }
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error("Sign in again before uploading a markup overlay.");
+      const path = `${authData.user.id}/image-studio/${crypto.randomUUID()}-markup.png`;
+      const { error } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: "image/png", upsert: false });
+      if (error) throw error;
+      const preview_url = URL.createObjectURL(file);
+      previewUrlsRef.current.push(preview_url);
+      if (markupReference) {
+        if (markupReference.preview_url?.startsWith("blob:")) {
+          URL.revokeObjectURL(markupReference.preview_url);
+          previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== markupReference.preview_url);
+        }
+        await supabase.storage.from("chat-attachments").remove([markupReference.path]);
+      }
+      setMarkupReference({ path, name: file.name, preview_url });
+    } catch (error) {
+      toast.error(error.message || "Could not upload the markup overlay.");
+    }
+    event.target.value = "";
+  };
+
+  const removeMarkup = async () => {
+    if (!markupReference) return;
+    if (markupReference.preview_url?.startsWith("blob:")) {
+      URL.revokeObjectURL(markupReference.preview_url);
+      previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== markupReference.preview_url);
+    }
+    const path = markupReference.path;
+    setMarkupReference(null);
+    const { error } = await supabase.storage.from("chat-attachments").remove([path]);
+    if (error) console.warn("[imageStudio] markup cleanup failed:", error.message);
+  };
+
   const removeReference = async (reference) => {
     setReferences((current) => current.filter((item) => item.path !== reference.path));
     if (reference.preview_url?.startsWith("blob:")) {
@@ -302,6 +352,9 @@ export default function ImageStudio() {
     if (loadingEndpoints || !selectedEndpoint) return toast.error("Model capabilities are still loading.");
     if (references.length < minReferences || references.length > maxReferences) {
       return toast.error(minReferences ? `This model requires at least ${minReferences} reference image(s).` : "This model does not accept reference images.");
+    }
+    if (markupReference && (!supportsMarkup || references.length === 0)) {
+      return toast.error("Remove the markup overlay or choose a supported image-editing model with a reference image.");
     }
     setSubmitting(true);
     try {
@@ -323,6 +376,7 @@ export default function ImageStudio() {
           routing: { sort: providerSort, data_collection: dataCollection, zdr: zdrOnly },
         },
         input_storage_paths: references.map((item) => item.path),
+        markup_storage_path: markupReference?.path || null,
       });
       const created = data.generation;
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
@@ -600,6 +654,33 @@ export default function ImageStudio() {
                         </div>
                       ))}
                     </div>}
+                    {supportsMarkup && (
+                      <div className="image-studio__markup">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-medium hudby-text-bright">Markup overlay</span>
+                          <span className="text-[9px] hudby-muted">Transparent PNG · edit guidance</span>
+                        </div>
+                        {markupReference ? (
+                          <div className="image-studio__markup-preview">
+                            <img src={markupReference.preview_url} alt="Markup overlay preview" />
+                            <span className="min-w-0 flex-1 truncate text-[9px] hudby-muted">{markupReference.name}</span>
+                            <button type="button" onClick={removeMarkup} title="Remove markup"><X size={12} /></button>
+                          </div>
+                        ) : (
+                          <button type="button" className="image-studio__markup-upload" disabled={!references.length} onClick={() => markupFileRef.current?.click()}>
+                            <Upload size={13} /> Upload transparent PNG overlay
+                          </button>
+                        )}
+                        <input ref={markupFileRef} type="file" accept="image/png" onChange={onSelectMarkup} className="hidden" />
+                        <p className="text-[9px] hudby-muted">Overlay dimensions should match the first reference image. Supported by select image-editing models.</p>
+                      </div>
+                    )}
+                    {markupReference && !supportsMarkup && (
+                      <div className="image-studio__notice">
+                        <AlertCircle size={13} /><span className="flex-1">The selected model does not support markup overlays.</span>
+                        <button type="button" onClick={removeMarkup} className="underline">Remove</button>
+                      </div>
+                    )}
                     {minReferences > 0 && <p className="mt-2 text-[9px] hudby-muted">This model requires at least {minReferences} reference image(s).</p>}
                   </>
                 ) : <p className="mt-2 rounded-lg bg-[rgba(var(--hudby-border-rgb),0.12)] p-3 text-[10px] hudby-muted">This model is text-to-image only and does not accept reference images.</p>}
@@ -693,7 +774,7 @@ export default function ImageStudio() {
                 {estimated?.label || (priceLine ? `Provider price: $${Number(priceLine.cost_usd).toFixed(6)} per ${priceLine.unit}. Final charge uses reported usage.` : "Final charge is calculated from OpenRouter's reported usage after generation.")}
               </p>
             </div>
-            <button type="button" onClick={createImage} disabled={loading || loadingEndpoints || submitting || !selectedModel || !selectedEndpoint || !prompt.trim() || references.length < minReferences || references.length > maxReferences}
+            <button type="button" onClick={createImage} disabled={loading || loadingEndpoints || submitting || !selectedModel || !selectedEndpoint || !prompt.trim() || references.length < minReferences || references.length > maxReferences || (markupReference && (!supportsMarkup || references.length === 0))}
               className="image-studio__generate mt-3">
               {submitting ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
               {submitting ? "Generating image…" : "Generate image"}
