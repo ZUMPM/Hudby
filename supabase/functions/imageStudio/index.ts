@@ -84,7 +84,7 @@ async function openRouter(path: string, init: RequestInit = {}) {
     const body = await response.text().catch(() => "");
     throw Object.assign(new Error(body.slice(0, 420) || `OpenRouter returned HTTP ${response.status}`), {
       status: response.status,
-      definitive: true,
+      definitive: response.status >= 400 && response.status < 500 && response.status !== 408,
     });
   }
   return response;
