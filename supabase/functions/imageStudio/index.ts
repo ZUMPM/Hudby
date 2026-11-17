@@ -404,11 +404,12 @@ Deno.serve(async (req: Request) => {
         return json({ error: "One of the uploaded reference images could not be verified. Remove it and upload it again." }, 400);
       }
 
-      const hasExplicitPixelSize = typeof settings.size === "string" && /^\\d{2,5}x\\d{2,5}$/i.test(settings.size);
-      if (!hasExplicitPixelSize) {
-        addEnum("resolution");
-        addEnum("aspect_ratio");
-      }
+      const validSize = supported.size?.type === "boolean" && typeof settings.size === "string"
+        && /^(\\d{2,5}x\\d{2,5}|512|768|1K|1\\.5K|2K|4K)$/i.test(settings.size);
+      const hasExplicitPixelSize = validSize && /^\\d{2,5}x\\d{2,5}$/i.test(settings.size);
+      if (!validSize) addEnum("resolution");
+      if (!hasExplicitPixelSize) addEnum("aspect_ratio");
+      if (validSize) requestPayload.size = settings.size;
 
       const allowedPassthrough = Array.isArray(endpoint.allowed_passthrough_parameters) ? endpoint.allowed_passthrough_parameters : [];
       if (settings.provider_options && typeof settings.provider_options === "object" && !Array.isArray(settings.provider_options)) {
