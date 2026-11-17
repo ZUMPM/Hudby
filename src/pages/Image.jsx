@@ -56,11 +56,19 @@ function formatCredits(value) {
   return new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
-function estimatePrice(endpoint, settings, multiplier) {
+function estimatePrice(endpoint, settings, multiplier, referenceCount = 0) {
   const line = (endpoint?.pricing || []).find((item) => item.billable === "output_image");
+  const inputLine = (endpoint?.pricing || []).find((item) => item.billable === "input_image");
   if (!line || !Number.isFinite(Number(line.cost_usd))) return null;
   const n = Math.max(1, Number(settings.n || 1));
-  if (line.unit === "image") return { credits: Number(line.cost_usd) * n * multiplier, label: "Estimated from per-image pricing" };
+  if (line.unit === "image") {
+    let providerCost = Number(line.cost_usd) * n;
+    if (referenceCount > 0) {
+      if (!inputLine || inputLine.unit !== "image" || !Number.isFinite(Number(inputLine.cost_usd))) return null;
+      providerCost += Number(inputLine.cost_usd) * referenceCount;
+    }
+    return { credits: providerCost * multiplier, label: "Estimated from per-image pricing; final charge uses actual provider usage" };
+  }
   if (line.unit === "megapixel") {
     const tier = String(settings.resolution || "1K").toLowerCase();
     const megapixels = tier.includes("4k") ? 16 : tier.includes("2k") ? 4 : tier.includes("1.5k") ? 2.25 : tier.includes("768") ? 0.6 : 1;
@@ -149,20 +157,22 @@ export default function ImageStudio() {
 
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const selectedEndpoint = endpoints.find((item) => item.provider_slug === providerSlug) || endpoints[0] || null;
-  const activeGeneration = generations.find((item) => item.id === activeId) || generations[0] || null;
+  const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const activeImages = activeGeneration?.images || [];
   const activeImage = activeImages[activeImageIndex] || activeImages[0] || null;
   const supported = selectedEndpoint?.supported_parameters || {};
   const referenceRange = supported.input_references?.type === "range" ? supported.input_references : null;
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
-  const estimated = estimatePrice(selectedEndpoint, settings, multiplier);
+  const estimated = estimatePrice(selectedEndpoint, settings, multiplier, references.length);
   const priceLine = (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image");
 
   const loadHistory = useCallback(async () => {
     const data = await invokeImage({ action: "list" });
-    setGenerations(data.generations || []);
-    return data.generations || [];
+    const items = data.generations || [];
+    setGenerations(items);
+    setActiveId((current) => current && items.some((item) => item.id === current) ? current : items[0]?.id || null);
+    return items;
   }, []);
 
   const loadModels = useCallback(async () => {
@@ -339,15 +349,29 @@ export default function ImageStudio() {
 
   const useAsReference = async (image) => {
     if (!image?.path || references.length >= maxReferences) return;
-    if (references.some((item) => item.path === image.path)) return;
-    setReferences((current) => [...current, {
-      path: image.path,
-      name: image.path.split("/").pop() || "Generated image",
-      type: "image/*",
-      preview_url: image.url,
-    }]);
-    setShowReferences(true);
-    toast.success("Added to reference images.");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error("Sign in again before using a generated image as a reference.");
+      const extension = image.path.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "png";
+      const path = `${authData.user.id}/image-studio/${crypto.randomUUID()}-reference.${extension}`;
+      const { error: copyError } = await supabase.storage.from("chat-attachments").copy(image.path, path);
+      if (copyError) throw copyError;
+      const { data, error } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
+      if (error || !data?.signedUrl) {
+        await supabase.storage.from("chat-attachments").remove([path]);
+        throw new Error("Could not prepare this image as a reference.");
+      }
+      setReferences((current) => [...current, {
+        path,
+        name: path.split("/").pop() || "Generated image",
+        type: "image/*",
+        preview_url: data.signedUrl,
+      }]);
+      setShowReferences(true);
+      toast.success("Added to reference images.");
+    } catch (error) {
+      toast.error(error.message || "Could not use this image as a reference.");
+    }
   };
 
   const refreshAll = () => Promise.all([loadModels(), loadHistory()]).catch((error) => toast.error(error.message || "Refresh failed."));
