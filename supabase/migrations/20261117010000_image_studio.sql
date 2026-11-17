@@ -30,6 +30,7 @@ create index if not exists image_generations_status_idx
 
 alter table public.image_generations enable row level security;
 revoke all on public.image_generations from anon, authenticated;
+grant all on public.image_generations to service_role;
 grant select, delete on public.image_generations to authenticated;
 
 create policy "Users can read their own image generations"
