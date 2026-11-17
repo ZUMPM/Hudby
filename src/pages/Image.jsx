@@ -477,7 +477,7 @@ export default function ImageStudio() {
                     <button type="button" onClick={() => useAsReference(activeImage)} disabled={!maxReferences || references.length >= maxReferences}
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
                     <button type="button" onClick={() => downloadImage(activeImage)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
-                    {activeGeneration && ["completed", "completed_settlement_pending", "failed"].includes(activeGeneration.status) &&
+                    {activeGeneration && ["completed", "failed"].includes(activeGeneration.status) &&
                       <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Trash2 size={12} /> Remove</button>}
                   </div>
                 </div>
