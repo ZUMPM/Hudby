@@ -29,7 +29,7 @@ const statusLabels = {
 
 const providerName = (endpoint) => endpoint?.provider_name || endpoint?.provider_slug || "Default provider";
 const parameter = (endpoint, key) => endpoint?.supported_parameters?.[key] || null;
-const enumValues = (endpoint, key) => parameter(endpoint, key)?.type === "enum" ? parameter(endpoint, key).values || [] : [];
+const enumValues = (capabilities, key) => capabilities?.[key]?.type === "enum" ? capabilities[key].values || [] : [];
 
 function defaultsFor(endpoint) {
   const values = endpoint?.supported_parameters || {};
@@ -57,7 +57,10 @@ function formatCredits(value) {
 }
 
 function estimatePrice(endpoint, settings, multiplier, referenceCount = 0) {
-  const line = (endpoint?.pricing || []).find((item) => item.billable === "output_image");
+  const outputLines = (endpoint?.pricing || []).filter((item) => item.billable === "output_image");
+  const resolution = String(settings.resolution || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const line = outputLines.find((item) => item.variant && String(item.variant).toLowerCase().replace(/[^a-z0-9]/g, "").includes(resolution))
+    || outputLines.find((item) => !item.variant);
   const inputLine = (endpoint?.pricing || []).find((item) => item.billable === "input_image");
   if (!line || !Number.isFinite(Number(line.cost_usd))) return null;
   const n = Math.max(1, Number(settings.n || 1));
@@ -146,6 +149,9 @@ export default function ImageStudio() {
   const [prompt, setPrompt] = useState("");
   const [settings, setSettings] = useState({});
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
+  const [providerSort, setProviderSort] = useState("price");
+  const [dataCollection, setDataCollection] = useState("deny");
+  const [zdrOnly, setZdrOnly] = useState(false);
   const [references, setReferences] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
@@ -160,12 +166,14 @@ export default function ImageStudio() {
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const activeImages = activeGeneration?.images || [];
   const activeImage = activeImages[activeImageIndex] || activeImages[0] || null;
-  const supported = selectedEndpoint?.supported_parameters || {};
+  const supported = providerSlug
+    ? selectedEndpoint?.supported_parameters || {}
+    : selectedModel?.supported_parameters || selectedEndpoint?.supported_parameters || {};
   const referenceRange = supported.input_references?.type === "range" ? supported.input_references : null;
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
-  const estimated = estimatePrice(selectedEndpoint, settings, multiplier, references.length);
-  const priceLine = (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image");
+  const estimated = providerSlug ? estimatePrice(selectedEndpoint, settings, multiplier, references.length) : null;
+  const priceLine = providerSlug ? (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image") : null;
 
   const loadHistory = useCallback(async () => {
     const data = await invokeImage({ action: "list" });
@@ -194,8 +202,7 @@ export default function ImageStudio() {
       const data = await invokeImage({ action: "endpoints", model: id });
       const available = data.endpoints || [];
       setEndpoints(available);
-      const nextProvider = available.find((item) => item.provider_tag)?.provider_slug || "";
-      setProviderSlug((current) => available.some((item) => item.provider_slug === current && item.provider_tag) ? current : nextProvider);
+      setProviderSlug((current) => current && available.some((item) => item.provider_slug === current && item.provider_tag) ? current : "");
     } catch (error) {
       setEndpoints([]);
       toast.error(error.message || "Could not load model capabilities.");
@@ -295,7 +302,11 @@ export default function ImageStudio() {
         model: modelId,
         provider_slug: providerSlug,
         prompt: prompt.trim(),
-        settings: { ...settings, provider_options },
+        settings: {
+          ...settings,
+          provider_options,
+          routing: { sort: providerSort, data_collection: dataCollection, zdr: zdrOnly },
+        },
         input_storage_paths: references.map((item) => item.path),
       });
       const created = data.generation;
@@ -377,7 +388,7 @@ export default function ImageStudio() {
   const refreshAll = () => Promise.all([loadModels(), loadHistory()]).catch((error) => toast.error(error.message || "Refresh failed."));
 
   const renderEnum = (key, label) => {
-    const options = enumValues(selectedEndpoint, key);
+    const options = enumValues(supported, key);
     if (!options.length) return null;
     return (
       <label className="image-control" key={key}>
@@ -589,12 +600,30 @@ export default function ImageStudio() {
               <label className="image-control">
                 <span>Provider</span>
                 <select value={providerSlug} onChange={(event) => setProviderSlug(event.target.value)}>
-                  {endpoints.some((item) => item.provider_tag)
-                    ? endpoints.filter((item) => item.provider_tag).map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}</option>)
-                    : <option value="">Automatic routing</option>}
+                  <option value="">Automatic routing</option>
+                  {endpoints.filter((item) => item.provider_tag).map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}</option>)}
                 </select>
               </label>
-              {allowedPassthrough.length > 0 && (
+              <label className="image-control">
+                <span>Route preference</span>
+                <select value={providerSort} onChange={(event) => setProviderSort(event.target.value)}>
+                  <option value="price">Lowest price</option>
+                  <option value="throughput">Fastest throughput</option>
+                  <option value="latency">Lowest latency</option>
+                </select>
+              </label>
+              <label className="image-control">
+                <span>Data policy</span>
+                <select value={dataCollection} onChange={(event) => setDataCollection(event.target.value)}>
+                  <option value="deny">No model training</option>
+                  <option value="allow">Provider default</option>
+                </select>
+              </label>
+              <label className="image-control image-control--check">
+                <input type="checkbox" checked={zdrOnly} onChange={(event) => setZdrOnly(event.target.checked)} />
+                <span>Zero data retention providers only</span>
+              </label>
+              {allowedPassthrough.length > 0 && providerSlug && (
                 <label className="image-control">
                   <span>Provider-specific options · JSON</span>
                   <textarea value={providerOptionsText} onChange={(event) => setProviderOptionsText(event.target.value)} rows={3} spellCheck={false} />
