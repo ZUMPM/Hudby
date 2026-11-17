@@ -406,8 +406,8 @@ Deno.serve(async (req: Request) => {
       }
 
       const validSize = supported.size?.type === "boolean" && typeof settings.size === "string"
-        && /^(\\d{2,5}x\\d{2,5}|512|768|1K|1\\.5K|2K|4K)$/i.test(settings.size);
-      const hasExplicitPixelSize = validSize && /^\\d{2,5}x\\d{2,5}$/i.test(settings.size);
+        && /^([0-9]{2,5}x[0-9]{2,5}|512|768|1K|1[.]5K|2K|4K)$/i.test(settings.size);
+      const hasExplicitPixelSize = validSize && /^[0-9]{2,5}x[0-9]{2,5}$/i.test(settings.size);
       if (!validSize) addEnum("resolution");
       if (!hasExplicitPixelSize) addEnum("aspect_ratio");
       if (validSize) requestPayload.size = settings.size;
