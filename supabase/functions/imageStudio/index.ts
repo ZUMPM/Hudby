@@ -259,7 +259,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "endpoints") {
       const modelId = String(body.model || "").trim();
-      await getModel(modelId);
+      const model = await getModel(modelId);
       const endpoints = await getEndpoints(modelId);
       return json({
         model: {
@@ -502,10 +502,11 @@ Deno.serve(async (req: Request) => {
       }
 
       const initialSettings = {
-        ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "provider", "user"].includes(key))),
+        ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "markup", "provider", "user"].includes(key))),
         provider_options: settings.provider_options || {},
         input_storage_paths: generationInputPaths,
         markup_storage_path: generationMarkupPath || null,
+        routing: settings.routing || {},
       };
       const { error: insertError } = await db.from("image_generations").insert({
         id: generationId,
