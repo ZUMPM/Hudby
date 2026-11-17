@@ -28,7 +28,6 @@ const statusLabels = {
 };
 
 const providerName = (endpoint) => endpoint?.provider_name || endpoint?.provider_slug || "Default provider";
-const parameter = (endpoint, key) => endpoint?.supported_parameters?.[key] || null;
 const enumValues = (capabilities, key) => capabilities?.[key]?.type === "enum" ? capabilities[key].values || [] : [];
 
 function defaultsFor(endpoint) {
