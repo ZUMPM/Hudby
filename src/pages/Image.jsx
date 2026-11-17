@@ -109,8 +109,8 @@ function ImageModelSelect({ models, value, onChange, disabled, loading, error, o
     <div className="image-model-select" ref={rootRef}>
       <button type="button" disabled={disabled} className="image-model-select__trigger" onClick={() => setOpen((v) => !v)}>
         <span className="min-w-0 text-left">
-          <span className="block truncate text-[13px] font-semibold hudby-text-bright">{selected?.name || "Loading image models…"}</span>
-          <span className="block truncate text-[10px] hudby-muted">{selected?.id || "OpenRouter image catalogue"}</span>
+          <span className="block truncate text-[13px] font-semibold hudby-text-bright">{selected?.name || (error ? "Image models unavailable" : loading ? "Loading image models…" : "Choose an image model")}</span>
+          <span className="block truncate text-[10px] hudby-muted">{selected?.id || error || "OpenRouter image catalogue"}</span>
         </span>
         <ChevronDown size={15} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
       </button>
@@ -131,7 +131,12 @@ function ImageModelSelect({ models, value, onChange, disabled, loading, error, o
                 {item.id === value && <Check size={14} />}
               </button>
             ))}
-            {!filtered.length && <div className="p-4 text-center text-xs hudby-muted">{modelsError || (loading ? "Loading image models…" : "No matching image models.")}</div>}
+            {!filtered.length && (
+              <div className="p-4 text-center text-xs hudby-muted">
+                <div>{error || (loading ? "Loading image models…" : "No matching image models.")}</div>
+                {error && <button type="button" className="mt-2 underline" onClick={onRetry}>Retry model loading</button>}
+              </div>
+            )}
           </div>
           <div className="image-model-select__footer">{models.length} image models in the live OpenRouter catalogue</div>
         </div>
@@ -671,7 +676,7 @@ export default function ImageStudio() {
           </div>
 
           <label className="image-control-label">MODEL</label>
-          <ImageModelSelect models={models} value={modelId} onChange={setModelId} disabled={loading || !models.length} />
+          <ImageModelSelect models={models} value={modelId} onChange={setModelId} disabled={loading} loading={loading} error={modelsError} onRetry={loadModels} />
           {selectedModel?.description && <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
 
           <label className="image-control-label mt-4">PROMPT</label>
