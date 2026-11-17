@@ -285,6 +285,46 @@ Deno.serve(async (req: Request) => {
       return json({ generations });
     }
 
+    if (action === "reconcile") {
+      const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
+      if (generation.status !== "completed_settlement_pending") {
+        return json({ error: "This image does not need billing reconciliation." }, 409);
+      }
+      if (!generation.openrouter_generation_id) {
+        return json({ error: "OpenRouter has not supplied a generation reference yet. The reservation remains protected; try again later." }, 409);
+      }
+      const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
+      if (!Number.isFinite(cost) || cost < 0) {
+        return json({ error: "OpenRouter has not returned final usage yet. Reserved credits remain held safely." }, 409);
+      }
+      const multiplierValue = await getMultiplier(db);
+      try {
+        if (cost > 0) {
+          await settleImage(db, generation, cost, multiplierValue, new Date(generation.created_at).getTime(), generationId);
+        } else {
+          await releaseReservation(db, user.id, generation.request_id);
+        }
+      } catch {
+        return json({ error: "Final usage is available, but settlement is still pending. Reserved credits remain held safely." }, 202);
+      }
+      const providerCents = Math.ceil(cost * 100);
+      const customerCents = cost > 0 ? Math.ceil(providerCents * multiplierValue) : 0;
+      await updateGeneration(db, generation.id, {
+        provider_cost_cents: providerCents,
+        customer_charge_cents: customerCents,
+        status: generation.storage_paths?.length ? "completed" : "failed",
+        error_message: generation.storage_paths?.length ? null : "OpenRouter billed the completed request but no image output was saved.",
+        completed_at: new Date().toISOString(),
+      });
+      const fresh = await loadOwnedGeneration(db, user.id, generation.id);
+      return json({
+        generation: {
+          ...fresh,
+          images: await signedImagePaths(db, fresh.storage_paths),
+        },
+      });
+    }
+
     if (action === "delete") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
       if (!["completed", "failed"].includes(generation.status)) {
