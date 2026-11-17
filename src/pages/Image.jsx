@@ -178,7 +178,8 @@ export default function ImageStudio() {
     : selectedModel?.supported_parameters || selectedEndpoint?.supported_parameters || {};
   const referenceRange = supported.input_references?.type === "range" ? supported.input_references : null;
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
-  const supportsMarkup = supported.markup?.type === "boolean";
+  const supportsMarkup = supported.markup?.type === "boolean" || modelId.startsWith("openai/gpt-image-2.6");
+  const supportsGif = enumValues(supported, "output_format").includes("gif");
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
   const estimated = providerSlug ? estimatePrice(selectedEndpoint, settings, multiplier, references.length) : null;
   const priceLine = providerSlug
@@ -467,7 +468,10 @@ export default function ImageStudio() {
   const refreshAll = () => Promise.all([loadModels(), loadHistory()]).catch((error) => toast.error(error.message || "Refresh failed."));
 
   const renderEnum = (key, label) => {
-    const options = enumValues(supported, key);
+    let options = enumValues(supported, key);
+    if (key === "background" && !["png", "webp"].includes(String(settings.output_format || "").toLowerCase())) {
+      options = options.filter((value) => value !== "transparent");
+    }
     if (!options.length) return null;
     return (
       <label className="image-control" key={key}>
@@ -721,9 +725,9 @@ export default function ImageStudio() {
           {showAdvanced && (
             <div className="mt-2 space-y-3">
               {seedSupported && <label className="image-control"><span>Seed (optional)</span><input type="number" min="0" value={settings.seed || ""} onChange={(event) => updateSetting("seed", event.target.value)} placeholder="Random" /></label>}
-              {compressionRange && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /></label>}
-              {gifEnabled && supported.frame_count?.type === "range" && <label className="image-control"><span>Animation frames</span><input type="number" min={supported.frame_count.min} max={supported.frame_count.max} value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Number(event.target.value))} /></label>}
-              {gifEnabled && supported.frame_duration_ms?.type === "range" && <label className="image-control"><span>Frame duration (ms)</span><input type="number" min={supported.frame_duration_ms.min} max={supported.frame_duration_ms.max} value={settings.frame_duration_ms || 500} onChange={(event) => updateSetting("frame_duration_ms", Number(event.target.value))} /></label>}
+              {compressionRange && ["jpeg", "webp"].includes(String(settings.output_format || "").toLowerCase()) && <label className="image-control"><span>Output compression · {settings.output_compression ?? 90}</span><input type="range" min={compressionRange.min} max={compressionRange.max} value={settings.output_compression ?? 90} onChange={(event) => updateSetting("output_compression", Number(event.target.value))} /></label>}
+              {supportsGif && gifEnabled && <label className="image-control"><span>Animation frames</span><input type="number" min="2" max="64" value={settings.frame_count || 8} onChange={(event) => updateSetting("frame_count", Math.max(2, Math.min(64, Number(event.target.value) || 2)))} /></label>}
+              {supportsGif && gifEnabled && <label className="image-control"><span>Frame duration (ms)</span><input type="number" min="20" max="2000" value={settings.frame_duration_ms || 500} onChange={(event) => updateSetting("frame_duration_ms", Math.max(20, Math.min(2000, Number(event.target.value) || 20)))} /></label>}
               <label className="image-control">
                 <span>Provider</span>
                 <select value={providerSlug} onChange={(event) => setProviderSlug(event.target.value)}>
