@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, ArrowDownToLine, Check, ChevronDown, Download, Image as ImageIcon,
+  AlertCircle, Check, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus, RefreshCw, Search, SlidersHorizontal,
   Sparkles, Trash2, Upload, WandSparkles, X,
 } from "lucide-react";
@@ -128,6 +128,7 @@ function ImageModelSelect({ models, value, onChange, disabled }) {
 
 export default function ImageStudio() {
   const [models, setModels] = useState([]);
+  const [multiplier, setMultiplier] = useState(10);
   const [modelId, setModelId] = useState("");
   const [endpoints, setEndpoints] = useState([]);
   const [providerSlug, setProviderSlug] = useState("");
@@ -155,7 +156,7 @@ export default function ImageStudio() {
   const referenceRange = supported.input_references?.type === "range" ? supported.input_references : null;
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
-  const estimated = estimatePrice(selectedEndpoint, settings, 10);
+  const estimated = estimatePrice(selectedEndpoint, settings, multiplier);
   const priceLine = (selectedEndpoint?.pricing || []).find((item) => item.billable === "output_image");
 
   const loadHistory = useCallback(async () => {
@@ -168,6 +169,7 @@ export default function ImageStudio() {
     const data = await invokeImage({ action: "models" });
     const available = data.models || [];
     setModels(available);
+    setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
     const preferred = ["openai/gpt-image-2.6-flare", "bytedance-seed/seedream-5-0-flash", "google/gemini-nano-banana-2.1"];
     setModelId((current) => current && available.some((item) => item.id === current)
       ? current
@@ -182,8 +184,8 @@ export default function ImageStudio() {
       const data = await invokeImage({ action: "endpoints", model: id });
       const available = data.endpoints || [];
       setEndpoints(available);
-      const nextProvider = available[0]?.provider_slug || "";
-      setProviderSlug((current) => available.some((item) => item.provider_slug === current) ? current : nextProvider);
+      const nextProvider = available.find((item) => item.provider_tag)?.provider_slug || "";
+      setProviderSlug((current) => available.some((item) => item.provider_slug === current && item.provider_tag) ? current : nextProvider);
     } catch (error) {
       setEndpoints([]);
       toast.error(error.message || "Could not load model capabilities.");
@@ -563,7 +565,9 @@ export default function ImageStudio() {
               <label className="image-control">
                 <span>Provider</span>
                 <select value={providerSlug} onChange={(event) => setProviderSlug(event.target.value)}>
-                  {endpoints.map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}{item.provider_tag ? "" : " · auto route"}</option>)}
+                  {endpoints.some((item) => item.provider_tag)
+                    ? endpoints.filter((item) => item.provider_tag).map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}</option>)
+                    : <option value="">Automatic routing</option>}
                 </select>
               </label>
               {allowedPassthrough.length > 0 && (
