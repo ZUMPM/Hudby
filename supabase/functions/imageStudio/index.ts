@@ -384,14 +384,12 @@ Deno.serve(async (req: Request) => {
         if (Number.isInteger(value) && value >= 0) requestPayload.seed = value;
       }
       if (requestPayload.output_format === "gif") {
-        if (supported.frame_count?.type === "range") {
-          const value = Math.floor(Number(settings.frame_count || supported.frame_count.min || 2));
-          requestPayload.frame_count = Math.max(Number(supported.frame_count.min || 2), Math.min(Number(supported.frame_count.max || 64), value));
-        }
-        if (supported.frame_duration_ms?.type === "range") {
-          const value = Math.floor(Number(settings.frame_duration_ms || 500));
-          requestPayload.frame_duration_ms = Math.max(Number(supported.frame_duration_ms.min || 20), Math.min(Number(supported.frame_duration_ms.max || 2000), value));
-        }
+        const frameMin = Number(supported.frame_count?.min || 2);
+        const frameMax = Math.min(64, Number(supported.frame_count?.max || 64));
+        const durationMin = Number(supported.frame_duration_ms?.min || 20);
+        const durationMax = Math.min(2000, Number(supported.frame_duration_ms?.max || 2000));
+        requestPayload.frame_count = Math.max(frameMin, Math.min(frameMax, Math.floor(Number(settings.frame_count || 8))));
+        requestPayload.frame_duration_ms = Math.max(durationMin, Math.min(durationMax, Math.floor(Number(settings.frame_duration_ms || 500))));
       }
 
       const inputPaths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 20) : [];
@@ -405,7 +403,8 @@ Deno.serve(async (req: Request) => {
       if (inputPaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/image-studio/`))) {
         return json({ error: "One of the uploaded reference images could not be verified. Remove it and upload it again." }, 400);
       }
-      if (markupSourcePath && (!supported.markup || inputPaths.length === 0 || !markupSourcePath.startsWith(`${user.id}/image-studio/`))) {
+      const supportsMarkup = supported.markup?.type === "boolean" || modelId.startsWith("openai/gpt-image-2.6");
+      if (markupSourcePath && (!supportsMarkup || inputPaths.length === 0 || !markupSourcePath.startsWith(`${user.id}/image-studio/`))) {
         return json({ error: "Markup overlays require a supported image-editing model and at least one reference image." }, 400);
       }
 
