@@ -372,7 +372,7 @@ Deno.serve(async (req: Request) => {
       }
       if (supported.n?.type === "range") {
         const n = Math.floor(Number(settings.n ?? supported.n.min ?? 1));
-        requestPayload.n = Math.max(Number(supported.n.min || 1), Math.min(Number(supported.n.max || 1), n));
+        requestPayload.n = Math.max(Number(supported.n.min || 1), Math.min(10, Number(supported.n.max || 1), n));
       }
       if (supported.output_compression?.type === "range" && settings.output_compression !== "" && settings.output_compression != null) {
         const value = Number(settings.output_compression);
