@@ -195,7 +195,8 @@ async function persistImages(db: ReturnType<typeof getServiceClient>, userId: st
 }
 
 async function getFinalProviderCost(apiKey: string, payload: any) {
-  let cost = Number(payload?.usage?.cost ?? payload?.usage?.total_cost);
+  const rawCost = payload?.usage?.cost ?? payload?.usage?.total_cost;
+  let cost = rawCost == null ? Number.NaN : Number(rawCost);
   const generationId = String(payload?.id || payload?.generation_id || "");
   if ((!Number.isFinite(cost) || cost < 0) && generationId) {
     try {
@@ -205,7 +206,8 @@ async function getFinalProviderCost(apiKey: string, payload: any) {
       });
       if (response.ok) {
         const generation = await response.json();
-        cost = Number(generation?.data?.total_cost ?? generation?.total_cost ?? generation?.usage?.cost);
+        const rawGenerationCost = generation?.data?.total_cost ?? generation?.total_cost ?? generation?.usage?.cost;
+        cost = rawGenerationCost == null ? Number.NaN : Number(rawGenerationCost);
       }
     } catch { /* keep the request reserved until usage can be reconciled */ }
   }
@@ -507,7 +509,7 @@ Deno.serve(async (req: Request) => {
           } else {
             await releaseReservation(db, user.id, requestId);
           }
-        } catch (settlementError) {
+        } catch {
           await updateGeneration(db, generationId, {
             actual_model: actualModel,
             storage_paths: persisted.paths,
