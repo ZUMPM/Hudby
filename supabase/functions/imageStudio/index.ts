@@ -351,7 +351,7 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const inputPaths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 16) : [];
+      const inputPaths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 20) : [];
       const inputDescriptor = supported.input_references;
       const maxReferences = inputDescriptor?.type === "range" ? Number(inputDescriptor.max) : 0;
       const minReferences = inputDescriptor?.type === "range" ? Number(inputDescriptor.min || 0) : 0;
@@ -361,14 +361,17 @@ Deno.serve(async (req: Request) => {
       if (inputPaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/image-studio/`))) {
         return json({ error: "One of the uploaded reference images could not be verified. Remove it and upload it again." }, 400);
       }
-      if (inputPaths.length) {
-        const references = [];
-        for (const path of inputPaths) {
-          const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, 3600);
-          if (error || !data?.signedUrl) throw new Error("Could not securely access one of your reference images.");
-          references.push({ type: "image_url", image_url: { url: data.signedUrl } });
-        }
-        requestPayload.input_references = references;
+
+      const hasExplicitPixelSize = typeof settings.size === "string" && /^\\d{2,5}x\\d{2,5}$/i.test(settings.size);
+      if (!hasExplicitPixelSize) {
+        addEnum("resolution");
+        addEnum("aspect_ratio");
+      }
+      addEnum("quality");
+      addEnum("output_format");
+      addEnum("background");
+      if (supported.size?.type === "boolean" && typeof settings.size === "string" && /^(\\d{2,5}x\\d{2,5}|512|768|1K|1\\.5K|2K|4K)$/i.test(settings.size)) {
+        requestPayload.size = settings.size;
       }
 
       const allowedPassthrough = Array.isArray(endpoint.allowed_passthrough_parameters) ? endpoint.allowed_passthrough_parameters : [];
@@ -380,6 +383,9 @@ Deno.serve(async (req: Request) => {
         if (Object.keys(safeOptions).length) {
           requestPayload.provider = { options: { [endpoint.provider_slug]: safeOptions } };
         }
+      }
+      if (requestedProvider && !endpoint.provider_tag) {
+        return json({ error: "OpenRouter does not expose a direct provider route for this endpoint. Use automatic routing instead." }, 400);
       }
       if (requestedProvider && endpoint.provider_tag) {
         requestPayload.provider = {
@@ -411,10 +417,36 @@ Deno.serve(async (req: Request) => {
         }, 402);
       }
 
+      // Copy inputs into generation-scoped paths. This preserves each generation's
+      // references even if the user later removes an upload or deletes its source image.
+      const generationInputPaths: string[] = [];
+      try {
+        for (const [index, sourcePath] of inputPaths.entries()) {
+          const extension = String(sourcePath).split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "png";
+          const destinationPath = `${user.id}/image-studio/${generationId}-input-${index + 1}.${extension}`;
+          const { error } = await db.storage.from(BUCKET).copy(sourcePath, destinationPath);
+          if (error) throw error;
+          generationInputPaths.push(destinationPath);
+        }
+        if (generationInputPaths.length) {
+          const references = [];
+          for (const path of generationInputPaths) {
+            const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, 3600);
+            if (error || !data?.signedUrl) throw new Error("Could not securely access one of your reference images.");
+            references.push({ type: "image_url", image_url: { url: data.signedUrl } });
+          }
+          requestPayload.input_references = references;
+        }
+      } catch (error) {
+        if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
+        await releaseReservation(db, user.id, requestId);
+        throw error;
+      }
+
       const initialSettings = {
         ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "provider"].includes(key))),
         provider_options: settings.provider_options || {},
-        input_storage_paths: inputPaths,
+        input_storage_paths: generationInputPaths,
       };
       const { error: insertError } = await db.from("image_generations").insert({
         id: generationId,
@@ -429,6 +461,7 @@ Deno.serve(async (req: Request) => {
       });
       if (insertError) {
         await releaseReservation(db, user.id, requestId);
+        if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
         throw insertError;
       }
 
@@ -505,15 +538,9 @@ Deno.serve(async (req: Request) => {
         });
       } catch (error) {
         const status = Number((error as any)?.status || 0);
-        if ((error as any)?.definitive && status >= 400 && status < 500) {
+        if ((error as any)?.definitive && status >= 400) {
           await releaseReservation(db, user.id, requestId);
-          await updateGeneration(db, generationId, {
-            status: "failed",
-            error_message: safeError(error, "OpenRouter rejected the image request."),
-            completed_at: new Date().toISOString(),
-          });
-        } else if (status >= 400 && status < 500) {
-          await releaseReservation(db, user.id, requestId);
+          if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
           await updateGeneration(db, generationId, {
             status: "failed",
             error_message: safeError(error, "OpenRouter rejected the image request."),
