@@ -368,9 +368,6 @@ Deno.serve(async (req: Request) => {
       addEnum("output_format");
       addEnum("background");
 
-      if (supported.size?.type === "boolean" && typeof settings.size === "string" && /^(\d{2,5}x\d{2,5}|512|768|1K|1\.5K|2K|4K)$/i.test(settings.size)) {
-        requestPayload.size = settings.size;
-      }
       if (supported.n?.type === "range") {
         const n = Math.floor(Number(settings.n ?? supported.n.min ?? 1));
         requestPayload.n = Math.max(Number(supported.n.min || 1), Math.min(10, Number(supported.n.max || 1), n));
