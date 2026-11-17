@@ -323,3 +323,16 @@
   .image-studio__controls { gap: 8px; }
   .image-studio__reference-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
 }
+
+.image-control--check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .65);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.image-control--check input { accent-color: rgb(var(--hudby-accent-rgb)); }
+.image-control--check span { color: rgb(var(--hudby-muted-rgb)); font-size: 9px; }
