@@ -287,7 +287,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "delete") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
-      if (!["completed", "completed_settlement_pending", "failed"].includes(generation.status)) {
+      if (!["completed", "failed"].includes(generation.status)) {
         return json({ error: "Only finished generations can be removed from history." }, 409);
       }
       const inputPaths = Array.isArray(generation.settings?.input_storage_paths) ? generation.settings.input_storage_paths : [];
