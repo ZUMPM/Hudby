@@ -31,18 +31,11 @@ create index if not exists image_generations_status_idx
 alter table public.image_generations enable row level security;
 revoke all on public.image_generations from anon, authenticated;
 grant all on public.image_generations to service_role;
-grant select, delete on public.image_generations to authenticated;
+grant select on public.image_generations to authenticated;
 
 create policy "Users can read their own image generations"
   on public.image_generations for select to authenticated
   using ((select auth.uid())::text = user_id);
-
-create policy "Users can delete their own terminal image generations"
-  on public.image_generations for delete to authenticated
-  using (
-    (select auth.uid())::text = user_id
-    and status in ('completed','failed')
-  );
 
 -- Image-specific settlement mirrors the proven video settlement flow but records source=image.
 -- It is service-role only and idempotent by request_id.
