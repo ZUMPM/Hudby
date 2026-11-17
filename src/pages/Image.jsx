@@ -323,6 +323,16 @@ export default function ImageStudio() {
     }
   };
 
+  const reconcileGeneration = async (generation) => {
+    try {
+      const data = await invokeImage({ action: "reconcile", id: generation.id });
+      setGenerations((current) => current.map((item) => item.id === generation.id ? data.generation : item));
+      toast.success("Image billing has been reconciled.");
+    } catch (error) {
+      toast.error(error.message || "Billing is still being reconciled.");
+    }
+  };
+
   const deleteGeneration = async (generation) => {
     try {
       await invokeImage({ action: "delete", id: generation.id });
@@ -492,7 +502,11 @@ export default function ImageStudio() {
                   </div>
                 </div>
                 {activeGeneration?.status === "completed_settlement_pending" && (
-                  <div className="image-studio__notice"><AlertCircle size={14} /> Your image is ready, but final billing reconciliation is pending. Reserved credits remain held.</div>
+                  <div className="image-studio__notice">
+                    <AlertCircle size={14} />
+                    <span className="flex-1">Your image is ready, but final billing reconciliation is pending. Reserved credits remain held.</span>
+                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="underline">Check billing</button>
+                  </div>
                 )}
                 {activeGeneration?.status === "failed" && activeGeneration.error_message && (
                   <div className="image-studio__error">{activeGeneration.error_message}</div>
