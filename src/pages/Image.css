@@ -334,5 +334,14 @@
   border-radius: 8px;
   padding: 7px 9px;
 }
-.image-control--check input { accent-color: rgb(var(--hudby-accent-rgb)); }
+.image-control--check input {
+  width: 14px;
+  height: 14px;
+  min-height: 14px;
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  accent-color: rgb(var(--hudby-accent-rgb));
+}
 .image-control--check span { color: rgb(var(--hudby-muted-rgb)); font-size: 9px; }
