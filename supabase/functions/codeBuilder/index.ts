@@ -6164,8 +6164,6 @@ async function deepseekRequest(payload, opts = {}) {
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "low" : null;
-  const reservationFactorValue = Number(opts?.reservationFactor);
-  const reservationFactor = Number.isFinite(reservationFactorValue) ? Math.min(1.5, Math.max(0.25, reservationFactorValue)) : 1.5;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const providerSettings = await getAIProviderSettings(base44);
@@ -6225,7 +6223,7 @@ async function deepseekRequest(payload, opts = {}) {
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
         const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = requestHasPdfInput ? safeAvailableBalanceCents(wallet.balance) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * reservationFactor)) : safeAvailableBalanceCents(wallet.balance);
+        reservedCents = requestHasPdfInput ? safeAvailableBalanceCents(wallet.balance) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : safeAvailableBalanceCents(wallet.balance);
         if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
           return { ok: false, status: 402, error: "Hudby could not calculate a safe positive credit reservation for this request. No OpenRouter request was sent." };
         }
@@ -6458,7 +6456,7 @@ async function chatCompletion(messages, opts) {
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
   const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier, reservationFactor: opts.reservationFactor };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier };
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
@@ -6562,12 +6560,12 @@ async function callDeepSeek(prompt, opts = {}) {
       ...opts.json ? { response_format: { type: "json_object" } } : {},
       ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}
     };
-    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier, reservationFactor: opts.reservationFactor });
+    let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
     if (!r.ok && continuation > 0 && opts.source === "code" && r.retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15e3) {
         console.warn("[codeBuilder] retrying continuation after confirmed zero-usage provider response", { continuation, retryBudgetMs });
-        r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier, reservationFactor: opts.reservationFactor });
+        r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
       }
     }
     if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
@@ -7687,7 +7685,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (remainingBudgetMs < 5e3) {
       throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.");
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier, reservationFactor: opts.reservationFactor });
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier });
     if (!r.ok) {
       const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 300);
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || "Hudby Free could not complete this request. Please try again shortly.");
@@ -10359,13 +10357,13 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           const { dsTools, toolMap, context } = await buildConnectorContext(base44, user.id, activeIds, { request: body.prompt });
           const r = await deepSeekWithTools(base44, user.id, [{ role: "user", content: codeModePrompt(promptWithSources, files, context, promptOptions) + (botSuffix ? `
 
-${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code", reservationFactor: 0.35 });
+${botSuffix}` : "") }], { tools: { dsTools, toolMap }, model: modelKey, costTier, json: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 9e4, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
           res = parseCodeJsonContent(r.content);
           usage = r.usage;
         } else {
           const r = await callDeepSeek(codeModePrompt(promptWithSources, files, "", promptOptions) + (botSuffix ? `
 
-${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 12e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code", reservationFactor: 0.35 });
+${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: true, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 12e4, base44, userId: user.id, sessionId: (project?.id || user.id) + ":pareto:" + costTier, source: "code" });
           res = parseCodeJsonContent(r.result);
           usage = r.usage;
         }

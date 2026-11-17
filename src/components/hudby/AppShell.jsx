@@ -23,6 +23,7 @@ import {
   FileText,
   RefreshCw,
   Clapperboard,
+  Image as ImageIcon,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import LanguageSwitcher from "./LanguageSwitcher";
@@ -36,6 +37,7 @@ import { useT } from "@/lib/i18n";
 const mainNav = [
   { to: "/chat", key: "nav.chat", label: "Chat", icon: MessageSquare },
   { to: "/code", key: "nav.code", label: "Code", icon: Code2 },
+  { to: "/image", key: "nav.image", label: "Image", icon: ImageIcon },
   { to: "/video", key: "nav.video", label: "Video", icon: Clapperboard },
   { to: "/bots", key: "nav.bots", label: "Bots", icon: Bot },
   { to: "/api-keys", key: "nav.apiKeys", label: "API Keys", icon: KeyRound },
