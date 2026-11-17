@@ -276,7 +276,7 @@ export default function ImageStudio() {
       : selectedModel.supported_parameters || {};
     setSettings(defaultsFor(capabilities));
     setProviderOptionsText("{}");
-  }, [modelId, providerSlug, selectedEndpoint?.provider_slug]);
+  }, [modelId, providerSlug, selectedEndpoint]);
 
   useEffect(() => {
     referencePathsRef.current = [...references.map((item) => item.path), ...(markupReference?.path ? [markupReference.path] : [])];
