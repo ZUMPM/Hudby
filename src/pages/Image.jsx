@@ -10,10 +10,22 @@ import "./Image.css";
 
 const invokeImage = async (body) => {
   const { data, error } = await supabase.functions.invoke("imageStudio", { body });
-  if (error) throw new Error(error.message || "Image Studio request failed.");
+  if (error) {
+    let payload = null;
+    try {
+      const response = error.context;
+      if (response && typeof response.clone === "function") payload = await response.clone().json();
+    } catch { /* retain the SDK's original error */ }
+    const message = payload?.error?.message || payload?.error || payload?.message || error.message;
+    const failure = new Error(typeof message === "string" ? message : "Image Studio request failed.");
+    failure.code = payload?.code;
+    failure.status = payload?.status || error.context?.status;
+    throw failure;
+  }
   if (data?.error) {
     const failure = new Error(data.error);
     failure.code = data.code;
+    failure.status = data.status;
     throw failure;
   }
   return data;
