@@ -500,10 +500,29 @@ Deno.serve(async (req: Request) => {
           }, 202);
         }
 
-        if (providerCost > 0) {
-          await settleImage(db, { ...generation, actual_model: actualModel }, providerCost, await getMultiplier(db), startedAt, openrouterGenerationId);
-        } else {
-          await releaseReservation(db, user.id, requestId);
+        const multiplierValue = await getMultiplier(db);
+        try {
+          if (providerCost > 0) {
+            await settleImage(db, { ...generation, actual_model: actualModel }, providerCost, multiplierValue, startedAt, openrouterGenerationId);
+          } else {
+            await releaseReservation(db, user.id, requestId);
+          }
+        } catch (settlementError) {
+          await updateGeneration(db, generationId, {
+            actual_model: actualModel,
+            storage_paths: persisted.paths,
+            output_count: persisted.paths.length,
+            openrouter_generation_id: openrouterGenerationId || null,
+            status: "completed_settlement_pending",
+            error_message: "The image is ready, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
+          });
+          return json({
+            generation: {
+              id: generationId, model: modelId, actual_model: actualModel, prompt,
+              status: "completed_settlement_pending", images: await signedImagePaths(db, persisted.paths),
+              error_message: "Billing reconciliation is pending.",
+            },
+          }, 202);
         }
 
         const status = persisted.paths.length ? "completed" : "failed";
@@ -515,7 +534,7 @@ Deno.serve(async (req: Request) => {
           storage_paths: persisted.paths,
           output_count: persisted.paths.length,
           provider_cost_cents: Math.ceil(providerCost * 100),
-          customer_charge_cents: providerCost > 0 ? Math.ceil(Math.ceil(providerCost * 100) * await getMultiplier(db)) : 0,
+          customer_charge_cents: providerCost > 0 ? Math.ceil(Math.ceil(providerCost * 100) * multiplierValue) : 0,
           openrouter_generation_id: openrouterGenerationId || null,
           status,
           error_message: outputError,
