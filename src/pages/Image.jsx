@@ -164,6 +164,7 @@ export default function ImageStudio() {
   const [showReferences, setShowReferences] = useState(true);
   const fileRef = useRef(null);
   const previewUrlsRef = useRef([]);
+  const referencePathsRef = useRef([]);
 
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const selectedEndpoint = endpoints.find((item) => item.provider_slug === providerSlug) || endpoints[0] || null;
@@ -237,8 +238,15 @@ export default function ImageStudio() {
   }, [providerSlug, selectedModel?.id]);
 
   useEffect(() => {
+    referencePathsRef.current = references.map((item) => item.path);
+  }, [references]);
+
+  useEffect(() => {
     return () => {
       for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
+      if (referencePathsRef.current.length) {
+        supabase.storage.from("chat-attachments").remove(referencePathsRef.current).catch(() => {});
+      }
     };
   }, []);
 
@@ -519,6 +527,23 @@ export default function ImageStudio() {
                 {activeGeneration?.status === "failed" && activeGeneration.error_message && (
                   <div className="image-studio__error">{activeGeneration.error_message}</div>
                 )}
+              </div>
+            ) : activeGeneration ? (
+              <div className="image-studio__welcome">
+                <div className="image-studio__welcome-mark">
+                  {activeGeneration.status === "failed" ? <AlertCircle size={27} /> : <Loader2 size={27} className="animate-spin" />}
+                </div>
+                <div className="max-w-md text-center">
+                  <h2 className="hudby-text-bright text-lg font-semibold">{statusLabels[activeGeneration.status] || "Image request"}</h2>
+                  <p className="hudby-muted mt-2 text-xs leading-relaxed">{activeGeneration.error_message || "This image request has not returned a saved output yet."}</p>
+                  <p className="hudby-muted mt-3 line-clamp-3 text-[10px]">{activeGeneration.prompt}</p>
+                  {activeGeneration.status === "completed_settlement_pending" && (
+                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Check billing</button>
+                  )}
+                  {activeGeneration.status === "failed" && (
+                    <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Remove from history</button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="image-studio__welcome">
