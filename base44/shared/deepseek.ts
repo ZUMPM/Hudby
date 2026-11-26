@@ -1,4 +1,4 @@
-// Direct DeepSeek API caller for the Code builder — uses our own DEEPSEEK_API_KEY, no Base44 credits.
+// Legacy Code Builder helper name retained for compatibility; all requests now route through OpenRouter.
 import { addUsage, extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
