@@ -45,7 +45,7 @@ const integrations = {
   privateBucket: "public_base44_assets_private",
 };
 
-const sdkVirtual = "hudby:supabase-compat";
+const compatVirtual = "hudby:supabase-compat";
 const runtimeVirtual = "hudby:runtime";
 
 await mkdir(resolve(root, "supabase/functions/codeBuilder"), { recursive: true });
@@ -64,14 +64,14 @@ await build({
     name: "hudby-supabase-compatibility",
     setup(build) {
       build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({
-        path: sdkVirtual, namespace: "hudby-virtual",
+        path: compatVirtual, namespace: "hudby-virtual",
       }));
       build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
         if (args.path === runtimeVirtual) return {
           loader: "js",
           contents: 'export const secrets = { get: (name) => Deno.env.get(name) };',
         };
-        if (args.path === sdkVirtual) return {
+        if (args.path === compatVirtual) return {
           loader: "js",
           contents: `
             import { createClient as createSupabase } from "https://esm.sh/@supabase/supabase-js@2";
