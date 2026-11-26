@@ -51,7 +51,7 @@ function isLegacyDeepSeekModel(model: string): boolean {
   return ['hudby-flash', 'hudby-pro', 'deepseek-flash', 'deepseek-v4-pro'].includes(model);
 }
 
-// Makes any stored chat history acceptable to DeepSeek:
+// Makes stored chat history acceptable to OpenRouter:
 // every assistant tool call gets exactly one reply, stray tool replies are dropped,
 // null/empty contents are removed, and tool names are made valid.
 export function normalizeMessages(messages: any[]): any[] {
@@ -278,8 +278,8 @@ export async function deepseekRequest(payload, opts = {}) {
   const providerName = "OpenRouter";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
-  const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
-  const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
+  const isFreeRouter = resolvedModel === "openrouter/free";
+  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   const run = async () => {
     const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
