@@ -189,7 +189,7 @@ async function entry_default(req) {
       }
       const query = { visibility: "public", approval_status: "approved" };
       if (search) {
-        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, "\\$&");
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         query.$or = [
           { name: { $regex: escaped, $options: "i" } },
           { description: { $regex: escaped, $options: "i" } }
@@ -216,7 +216,7 @@ async function entry_default(req) {
       const cursor = typeof body.cursor === "string" && body.cursor.length <= 4096 ? body.cursor : null;
       const query = { user_id: user.id };
       if (search) {
-        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, "\\$&");
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         query.$or = [
           { name: { $regex: escaped, $options: "i" } },
           { description: { $regex: escaped, $options: "i" } }
@@ -243,7 +243,7 @@ async function entry_default(req) {
       }
       const query = { id: { $in: ids }, visibility: "public", approval_status: "approved" };
       if (search) {
-        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, "\\$&");
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         query.$or = [
           { name: { $regex: escaped, $options: "i" } },
           { description: { $regex: escaped, $options: "i" } }
