@@ -36,11 +36,6 @@ export default function Bots() {
     return [...current, ...incoming.filter((bot) => !seen.has(bot.id))];
   };
 
-  const appendUnique = (current, incoming) => {
-    const seen = new Set(current.map((bot) => bot.id));
-    return [...current, ...incoming.filter((bot) => !seen.has(bot.id))];
-  };
-
   const loadDiscover = useCallback(async (searchTerm, per, cursor = null, append = false) => {
     if (append && loadingMoreRef.current) return;
     if (append) { loadingMoreRef.current = true; setLoadingMore(true); }
