@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import { validateBotData, toPublicBot } from '../../shared/botUtils.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
