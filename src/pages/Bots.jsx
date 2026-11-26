@@ -28,6 +28,13 @@ export default function Bots() {
   const [likedCursor, setLikedCursor] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const initialSearchEffect = useRef(true);
+  const requestIds = useRef({ discover: 0, my: 0, liked: 0 });
+  const loadingMoreRef = useRef(false);
+
+  const appendUnique = (current, incoming) => {
+    const seen = new Set(current.map((bot) => bot.id));
+    return [...current, ...incoming.filter((bot) => !seen.has(bot.id))];
+  };
 
   const appendUnique = (current, incoming) => {
     const seen = new Set(current.map((bot) => bot.id));
@@ -35,36 +42,63 @@ export default function Bots() {
   };
 
   const loadDiscover = useCallback(async (searchTerm, per, cursor = null, append = false) => {
-    if (append) setLoadingMore(true); else setLoading(true);
+    if (append && loadingMoreRef.current) return;
+    if (append) { loadingMoreRef.current = true; setLoadingMore(true); }
+    else setLoading(true);
+    const requestId = ++requestIds.current.discover;
     try {
       const res = await base44.functions.invoke("botDirectory", { action: "discover", search: searchTerm, period: per, limit: 24, ...(cursor ? { cursor } : {}) });
+      if (requestId !== requestIds.current.discover) return;
       const data = res.data || {};
       setDiscoverBots((current) => append ? appendUnique(current, data.bots || []) : (data.bots || []));
       setDiscoverCursor(data.next_cursor || null); setDiscoverHasMore(Boolean(data.has_more));
-    } catch { if (!append) setDiscoverBots([]); setDiscoverHasMore(false); }
-    finally { setLoading(false); setLoadingMore(false); }
+    } catch {
+      if (requestId === requestIds.current.discover && !append) setDiscoverBots([]);
+      if (requestId === requestIds.current.discover) setDiscoverHasMore(false);
+    } finally {
+      if (requestId === requestIds.current.discover) setLoading(false);
+      if (append) { loadingMoreRef.current = false; setLoadingMore(false); }
+    }
   }, []);
 
   const loadMyBots = useCallback(async (searchTerm = "", cursor = null, append = false) => {
-    if (append) setLoadingMore(true); else setMyLoading(true);
+    if (append && loadingMoreRef.current) return;
+    if (append) { loadingMoreRef.current = true; setLoadingMore(true); }
+    else setMyLoading(true);
+    const requestId = ++requestIds.current.my;
     try {
       const res = await base44.functions.invoke("botDirectory", { action: "my", search: searchTerm, limit: 24, ...(cursor ? { cursor } : {}) });
+      if (requestId !== requestIds.current.my) return;
       const data = res.data || {};
       setMyBots((current) => append ? appendUnique(current, data.bots || []) : (data.bots || []));
       setMyCursor(data.next_cursor || null); setMyHasMore(Boolean(data.has_more));
-    } catch { if (!append) setMyBots([]); setMyHasMore(false); }
-    finally { setMyLoading(false); setLoadingMore(false); }
+    } catch {
+      if (requestId === requestIds.current.my && !append) setMyBots([]);
+      if (requestId === requestIds.current.my) setMyHasMore(false);
+    } finally {
+      if (requestId === requestIds.current.my) setMyLoading(false);
+      if (append) { loadingMoreRef.current = false; setLoadingMore(false); }
+    }
   }, []);
 
   const loadLiked = useCallback(async (searchTerm = "", cursor = null, append = false) => {
-    if (append) setLoadingMore(true); else setLikedLoading(true);
+    if (append && loadingMoreRef.current) return;
+    if (append) { loadingMoreRef.current = true; setLoadingMore(true); }
+    else setLikedLoading(true);
+    const requestId = ++requestIds.current.liked;
     try {
       const res = await base44.functions.invoke("botDirectory", { action: "liked", search: searchTerm, limit: 24, ...(cursor ? { cursor } : {}) });
+      if (requestId !== requestIds.current.liked) return;
       const data = res.data || {};
       setLikedBots((current) => append ? appendUnique(current, data.bots || []) : (data.bots || []));
       setLikedCursor(data.next_cursor || null); setLikedHasMore(Boolean(data.has_more));
-    } catch { if (!append) setLikedBots([]); setLikedHasMore(false); }
-    finally { setLikedLoading(false); setLoadingMore(false); }
+    } catch {
+      if (requestId === requestIds.current.liked && !append) setLikedBots([]);
+      if (requestId === requestIds.current.liked) setLikedHasMore(false);
+    } finally {
+      if (requestId === requestIds.current.liked) setLikedLoading(false);
+      if (append) { loadingMoreRef.current = false; setLoadingMore(false); }
+    }
   }, []);
 
   useEffect(() => { loadDiscover("", "all"); loadMyBots(""); loadLiked(""); }, [loadDiscover, loadMyBots, loadLiked]);
