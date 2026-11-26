@@ -6,7 +6,6 @@ import { codeBuilder } from "@/lib/codePipeline";
 import CodeConnectButton from "./CodeConnectButton";
 
 const PROVIDERS = [
-  { id: "netlify", name: "Netlify", domain: "netlify.com" },
   { id: "cloudflare", name: "Cloudflare Pages", domain: "cloudflare.com" },
 ];
 
@@ -18,8 +17,9 @@ export default function HostingSwitcher({ project, connections, onSwitched, onCo
   const [error, setError] = useState(null);
   const ref = useRef(null);
 
-  const current = project?.hosting_provider || "netlify";
-  const currentProvider = PROVIDERS.find((p) => p.id === current) || PROVIDERS[0];
+  const current = project?.hosting_provider || "cloudflare";
+  const currentProvider = PROVIDERS.find((p) => p.id === current);
+  const currentName = currentProvider?.name || "Legacy Netlify";
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +34,7 @@ export default function HostingSwitcher({ project, connections, onSwitched, onCo
     if (providerId === current || switching) return;
     const conn = connections?.[providerId];
     if (!conn) {
-      setError(`Connect ${providerId === "netlify" ? "Netlify" : "Cloudflare"} first.`);
+      setError("Connect Cloudflare Pages first.");
       return;
     }
     setSwitching(true);
@@ -60,9 +60,9 @@ export default function HostingSwitcher({ project, connections, onSwitched, onCo
         {switching ? (
           <Loader2 size={13} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
         ) : (
-          <Favicon domain={currentProvider.domain} size={14} />
+          {currentProvider ? <Favicon domain={currentProvider.domain} size={14} /> : <span className="hudby-muted text-[10px]">Legacy</span>}
         )}
-        <span>{currentProvider.name}</span>
+        <span>{currentName}</span>
         <ChevronDown size={12} className="hudby-muted" />
       </button>
 
