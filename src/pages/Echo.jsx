@@ -53,7 +53,7 @@ export default function Echo() {
     setStreaming("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
-      setActiveMessages(full.messages || []);
+      setActiveMessages((full?.messages || []) as any[]);
     } catch (e) {
       setActiveMessages([]);
     }
