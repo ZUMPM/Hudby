@@ -322,7 +322,7 @@ export default function Code() {
       syncMessages([]);
       setPreviewUrl(null);
       setDeployStatus(null);
-      setSelectedHosting(imported.hosting_provider || selectedHosting);
+      setSelectedHosting("cloudflare");
       setProjects((current) => [imported, ...current.filter((item) => item.id !== imported.id)]);
       loadProjects();
     } catch (error) {
@@ -699,9 +699,9 @@ export default function Code() {
       }
 
       if (!isNew && activeProject && activeProject.hosting_provider !== selectedHosting) {
-        const hostingUpdate = { hosting_provider: selectedHosting, hosting_connection_id: connections?.[selectedHosting]?.id || "" };
-        const updatedProject = await base44.entities.CodeProject.update(projectId, hostingUpdate);
-        setActiveProject((current) => current?.id === projectId ? { ...current, ...updatedProject, ...hostingUpdate } : current);
+        await codeBuilder("switch_hosting", { project_id: projectId, provider: selectedHosting });
+        const updatedProject = await base44.entities.CodeProject.get(projectId);
+        setActiveProject(updatedProject);
       }
       await persistMessages(projectId);
       const supabaseConnectionId = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
@@ -720,6 +720,12 @@ export default function Code() {
     const isCurrent = startRun();
     const projectId = activeProject.id;
     try {
+      if (activeProject.hosting_provider !== "cloudflare") {
+        if (!connections?.cloudflare) throw new Error("This project used legacy Netlify hosting. Connect Cloudflare Pages to migrate it before continuing.");
+        await codeBuilder("switch_hosting", { project_id: projectId, provider: "cloudflare" });
+        const updatedProject = await base44.entities.CodeProject.get(projectId);
+        setActiveProject(updatedProject);
+      }
       await runOrchestration({ projectId, isNew: !activeProject.current_task_id, resume: true, isCurrent });
     } catch (err) {
       await handleFailure(err, projectId, isCurrent);
@@ -769,8 +775,15 @@ export default function Code() {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
     const projectId = activeProject.id;
-    const providerName = activeProject.hosting_provider === "cloudflare" ? "Cloudflare Pages" : "legacy hosting";
+    const providerName = "Cloudflare Pages";
     try {
+      if (activeProject.hosting_provider !== "cloudflare") {
+        if (!connections?.cloudflare) throw new Error("This project used legacy Netlify hosting. Connect Cloudflare Pages to migrate it before restoring a commit.");
+        await codeBuilder("switch_hosting", { project_id: projectId, provider: "cloudflare" });
+        await codeBuilder("link_hosting", { project_id: projectId });
+        const updatedProject = await base44.entities.CodeProject.get(projectId);
+        setActiveProject(updatedProject);
+      }
       addMessage("progress", `Restoring to: ${commitMessage?.slice(0, 60) || commitSha.slice(0, 7)}`, "plan");
       addMessage("progress", `Publishing revert — ${providerName} deploys it automatically...`, "deploy");
       let failures = 0;
