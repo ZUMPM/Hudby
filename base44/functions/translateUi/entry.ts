@@ -1,6 +1,6 @@
 // Translates bounded static UI dictionaries using the app's existing provider.
-import { secrets } from "base44:runtime";
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from "hudby:runtime";
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import translateBatch from './translateBatch.ts';
 
 // The UI has 243 strings and the connector catalog has 267 descriptions.
