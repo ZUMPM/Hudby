@@ -70,7 +70,7 @@ export default async function(req) {
           bots = bots.filter(b => String(b.name || '').toLowerCase().includes(q) || String(b.description || '').toLowerCase().includes(q));
         }
         bots.sort((a, b) => (b.period_likes || 0) - (a.period_likes || 0) || String(a.id).localeCompare(String(b.id)));
-        const offsetMatch = cursor?.match(/^period:(\\d+)$/);
+        const offsetMatch = cursor?.match(/^period:(\d+)$/);
         const offset = offsetMatch ? Math.min(Math.max(Number(offsetMatch[1]) || 0, 0), 200) : 0;
         const pageBots = bots.slice(offset, offset + limit);
         const nextOffset = offset + pageBots.length;
