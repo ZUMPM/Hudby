@@ -43,7 +43,6 @@ const integrations = {
   // Preserve existing Supabase Storage buckets while disabling retired Staticbot AI relays.
   defaultBucket: "public_base44_assets",
   privateBucket: "public_base44_assets_private",
-  signFileFunction: "staticbot-file-signer",
 };
 
 const sdkVirtual = "hudby:base44-sdk";
@@ -62,7 +61,7 @@ await build({
   legalComments: "none",
   sourcemap: false,
   plugins: [{
-    name: "staticbot-base44-compatibility",
+    name: "hudby-supabase-compatibility",
     setup(build) {
       build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({
         path: sdkVirtual, namespace: "hudby-virtual",
