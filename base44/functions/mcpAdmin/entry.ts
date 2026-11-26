@@ -29,7 +29,7 @@ async function auditProvider(base44, p) {
   const { auth } = probe;
   const scoped = { ...base, issuer: auth.issuer, scopes: (probe.scope ? probe.scope.split(' ') : auth.scopes).slice(0, 25) };
 
-  // Check for pre-configured secrets (one-click OAuth) — e.g., GitHub, Netlify
+  // Check for the configured GitHub OAuth app used for one-click sign-in.
   if (p.id === 'github' || p.id === 'netlify') {
     const cid = secrets.get(p.id === 'github' ? 'GITHUB_CLIENT_ID' : 'NETLIFY_CLIENT_ID');
     const csec = secrets.get(p.id === 'github' ? 'GITHUB_CLIENT_SECRET' : 'NETLIFY_CLIENT_SECRET');
