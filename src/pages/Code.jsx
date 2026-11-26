@@ -33,7 +33,7 @@ export default function Code() {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [deployStatus, setDeployStatus] = useState(null);
   const [mobileTab, setMobileTab] = useState("chat");
-  const [selectedHosting, setSelectedHosting] = useState("netlify");
+  const [selectedHosting, setSelectedHosting] = useState("cloudflare");
   const [permissionRequest, setPermissionRequest] = useState(null);
   const [mode, setMode] = useState(() => window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
   const [codeProjects, setCodeProjects] = useState([]);
@@ -145,7 +145,6 @@ export default function Code() {
       setSelectedHosting((current) => {
         if (next[current]) return current;
         if (next.cloudflare) return "cloudflare";
-        if (next.netlify) return "netlify";
         return current;
       });
       return next;
@@ -165,7 +164,7 @@ export default function Code() {
       setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
-      setSelectedHosting(String(full.hosting_provider || "netlify"));
+      setSelectedHosting("cloudflare");
     } catch {}
   };
 
@@ -262,7 +261,7 @@ export default function Code() {
       syncMessages(full.messages || []);
       setPreviewUrl(full.deployment_url || null);
       setDeployStatus(full.deploy_status || null);
-      setSelectedHosting(String(full.hosting_provider || "netlify"));
+      setSelectedHosting("cloudflare");
     } catch {
       setActiveProject(proj);
       setSourceSelection(proj.source_settings && typeof proj.source_settings === "object" ? proj.source_settings : {});
@@ -340,7 +339,7 @@ export default function Code() {
     setSelectedHosting(providerId);
     const projectId = activeProject.id;
     const isCurrent = startRun();
-    const providerName = providerId === "cloudflare" ? "Cloudflare Pages" : "Netlify";
+    const providerName = "Cloudflare Pages";
     try {
       // Reset through the backend so a previous provider's site identity cannot be
       // mistaken for the selected provider's deployment.
@@ -490,7 +489,7 @@ export default function Code() {
       const updated = await base44.entities.CodeProject.update(projectId, { status: "error", error_message: message }).catch(() => null);
       if (updated) setActiveProject(updated);
     }
-    if (["netlify_reconnect", "github_reconnect", "cloudflare_reconnect"].includes(err.code)) loadConnections();
+    if (["github_reconnect", "cloudflare_reconnect"].includes(err.code)) loadConnections();
   };
 
   const finishRun = async (projectId, isCurrent) => {
@@ -625,7 +624,7 @@ export default function Code() {
     }
     const hostingConn = connections?.[selectedHosting];
     if (!hostingConn) {
-      addMessage("error", `Connect ${selectedHosting === "netlify" ? "Netlify" : "Cloudflare"} first — Code creates and links your project there.`, "needs_hosting");
+      addMessage("error", `Connect Cloudflare Pages first — Code creates and links your project there.`, "needs_hosting");
       return;
     }
 
@@ -770,7 +769,7 @@ export default function Code() {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
     const projectId = activeProject.id;
-    const providerName = activeProject.hosting_provider === "cloudflare" ? "Cloudflare" : "Netlify";
+    const providerName = activeProject.hosting_provider === "cloudflare" ? "Cloudflare Pages" : "legacy hosting";
     try {
       addMessage("progress", `Restoring to: ${commitMessage?.slice(0, 60) || commitSha.slice(0, 7)}`, "plan");
       addMessage("progress", `Publishing revert — ${providerName} deploys it automatically...`, "deploy");
