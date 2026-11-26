@@ -10,7 +10,7 @@ USING (
   EXISTS (
     SELECT 1
     FROM core.users AS u
-    WHERE u.id = auth.uid()::text
+    WHERE u.id = auth.uid()
       AND u.role = 'admin'
   )
 );
