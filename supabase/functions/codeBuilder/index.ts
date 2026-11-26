@@ -3,7 +3,7 @@
 // hudby-virtual:hudby:base44-sdk
 import { createClient as createSupabase } from "https://esm.sh/@supabase/supabase-js@2";
 import { createClient as createShim } from "npm:@staticbot/base44-supabase-shim";
-var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private", "signFileFunction": "staticbot-file-signer" } };
+var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private" } };
 function createClientFromRequest(req) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -510,13 +510,6 @@ async function emptyCommit(token, fullName, branch, message) {
   await gh(token, "PATCH", `/repos/${fullName}/git/refs/heads/${branch}`, { sha: commit.sha });
   return commit.sha;
 }
-async function addDeployKey(token, fullName, publicKey) {
-  try {
-    await gh(token, "POST", `/repos/${fullName}/keys`, { title: "Netlify Deploy Key", key: publicKey, read_only: true });
-  } catch (e) {
-    if (!/already in use/i.test(e.message)) throw e;
-  }
-}
 async function listCommits(token, fullName, branch, perPage = 20) {
   const data = await gh(token, "GET", `/repos/${fullName}/commits?sha=${encodeURIComponent(branch)}&per_page=${perPage}`);
   return (data || []).map((c) => ({
@@ -539,96 +532,6 @@ async function revertToCommit(token, fullName, branch, targetSha, message) {
   });
   await gh(token, "PATCH", `/repos/${fullName}/git/refs/heads/${branch}`, { sha: newCommit.sha });
   return newCommit.sha;
-}
-async function addWebhook(token, fullName, url) {
-  const hooks = await gh(token, "GET", `/repos/${fullName}/hooks?per_page=100`);
-  if ((hooks || []).some((h) => h.config?.url === url)) return;
-  try {
-    await gh(token, "POST", `/repos/${fullName}/hooks`, {
-      name: "web",
-      config: { url, content_type: "json" },
-      events: ["push", "pull_request", "delete"],
-      active: true
-    });
-  } catch (e) {
-    if (!/already exists/i.test(e.message)) throw e;
-  }
-}
-
-// base44/functions/codeBuilder/netlify.ts
-var NF = "https://api.netlify.com/api/v1";
-async function nf(token, method, path, body) {
-  const res = await fetch(`${NF}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "User-Agent": "echo-ai",
-      ...body !== void 0 ? { "Content-Type": "application/json" } : {}
-    },
-    body: body !== void 0 ? JSON.stringify(body) : void 0,
-    signal: AbortSignal.timeout(3e4)
-  });
-  const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
-  }
-  if (!res.ok) {
-    const msg = res.status === 401 ? "Netlify rejected the saved sign-in. Reconnect Netlify and try again." : `Netlify: ${data?.message || data?.error || `HTTP ${res.status}`}`;
-    const err = new Error(msg);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
-async function checkNetlifyToken(token) {
-  try {
-    await nf(token, "GET", "/user");
-    return true;
-  } catch (error) {
-    if ([401, 403].includes(Number(error?.status))) return false;
-    throw error;
-  }
-}
-async function createSite(token, name, projectId) {
-  const base = (name || "hudby-app").toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "hudby-app";
-  const suffix = String(projectId || "").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(-8) || Math.random().toString(36).slice(2, 6);
-  const candidate = `${base}-${suffix}`;
-  const findExisting = async () => {
-    const sites = await nf(token, "GET", `/sites?name=${encodeURIComponent(candidate)}&per_page=100`);
-    return (Array.isArray(sites) ? sites : []).find((site) => site.name === candidate) || null;
-  };
-  const existing = await findExisting();
-  if (existing) return existing;
-  try {
-    return await nf(token, "POST", "/sites", { name: candidate });
-  } catch (error) {
-    const recovered = await findExisting().catch(() => null);
-    if (recovered) return recovered;
-    throw error;
-  }
-}
-var getSite = (token, siteId) => nf(token, "GET", `/sites/${siteId}`);
-var createDeployKey = (token) => nf(token, "POST", "/deploy_keys", {});
-var listDeploys = (token, siteId) => nf(token, "GET", `/sites/${siteId}/deploys?per_page=100`);
-var getDeploy = (token, siteId, deployId) => nf(token, "GET", `/sites/${siteId}/deploys/${deployId}`);
-function linkRepo(token, siteId, opts) {
-  const { repo, deployKeyId, branch, cmd, dir } = opts;
-  return nf(token, "PATCH", `/sites/${siteId}`, {
-    repo: {
-      id: repo.id,
-      provider: "github",
-      repo_path: repo.full_name,
-      repo_branch: branch,
-      allowed_branches: [branch],
-      deploy_key_id: deployKeyId,
-      base: "",
-      dir: dir || "",
-      ...cmd ? { cmd } : {}
-    }
-  });
 }
 
 // base44/functions/codeBuilder/cloudflare.ts
@@ -9501,13 +9404,6 @@ async function githubAuth(base44, userId) {
   const [conn] = await userConnections(base44, userId, "github");
   return conn ? { conn, token: await tokenFor(base44, conn) } : { conn: null, token: null };
 }
-async function netlifyAuth(base44, userId) {
-  for (const conn of await userConnections(base44, userId, "netlify")) {
-    const token = await tokenFor(base44, conn);
-    if (token && await checkNetlifyToken(token)) return { conn, token };
-  }
-  return { conn: null, token: null };
-}
 async function cloudflareAuth(base44, userId) {
   for (const conn of await userConnections(base44, userId, "cloudflare")) {
     const token = await tokenFor(base44, conn);
@@ -9515,7 +9411,6 @@ async function cloudflareAuth(base44, userId) {
   }
   return { conn: null, token: null };
 }
-var NETLIFY_RECONNECT = "Netlify needs to be reconnected so Hudby can create and link projects in your account.";
 var CLOUDFLARE_RECONNECT = "Cloudflare needs to be reconnected so Hudby can create and link projects in your account.";
 async function entry_default(req) {
   try {
@@ -9541,11 +9436,9 @@ async function entry_default(req) {
         const conns = page.items || [];
         const summarize = (c) => c ? { id: c.id, name: c.provider_name, tools: (c.tools || []).map((t) => t.name) } : null;
         const github = conns.find((c) => c.provider_id === "github");
-        const hasNetlify = conns.some((c) => c.provider_id === "netlify");
         const hasCloudflare = conns.some((c) => c.provider_id === "cloudflare");
-        const netlify = hasNetlify ? (await netlifyAuth(base44, user.id)).conn : null;
         const cloudflare = hasCloudflare ? (await cloudflareAuth(base44, user.id)).conn : null;
-        const connected_connectors = conns.map((c) => {
+        const connected_connectors = conns.filter((c) => c.provider_id !== "netlify").map((c) => {
           const provider = getProviderById(c.provider_id);
           return {
             id: c.id,
@@ -9560,12 +9453,10 @@ async function entry_default(req) {
         return Response.json({
           connections: {
             github: summarize(github),
-            netlify: summarize(netlify),
             cloudflare: summarize(cloudflare),
             aws: summarize(conns.find((c) => c.provider_id === "aws"))
           },
           connected_connectors,
-          netlify_reconnect: hasNetlify && !netlify,
           cloudflare_reconnect: hasCloudflare && !cloudflare
         });
       }
@@ -9704,51 +9595,9 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         });
         return Response.json({ repo_full_name: repo.full_name, repo_url: repo.html_url });
       }
-      // Creates the Netlify project and connects it to the GitHub repo (deploy key + push webhook),
-      // same as `netlify init`. No build is started — from now on every GitHub push deploys on its own.
+      // Netlify hosting is retired. Preserve old project metadata but do not create new sites.
       case "link_netlify": {
-        const project = await loadProject();
-        if (!project) return fail("Project not found", 404);
-        if (!project.repo_full_name) return fail("The GitHub repository has not been created yet.");
-        if (isHostingTargetLinked(project, "netlify")) {
-          const target = hostingTargetMap(project).netlify || project;
-          return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
-        }
-        const nfAuth = await netlifyAuth(base44, user.id);
-        if (!nfAuth.token) return fail(NETLIFY_RECONNECT, 400, "netlify_reconnect");
-        const { token: ghToken } = await githubAuth(base44, user.id);
-        if (!ghToken) return fail("Connect GitHub first.", 400, "github_reconnect");
-        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title, project.id);
-        const siteUrl = site.ssl_url || site.url || "";
-        await updateProject(project.id, { site_id: site.id, site_name: site.name, hosting_connection_id: nfAuth.conn.id, deployment_url: siteUrl });
-        const isStatic = isStaticProject(project);
-        const repo = await getRepo(ghToken, project.repo_full_name);
-        const key = project.deploy_key_id && project.deploy_key_public ? { id: project.deploy_key_id, public_key: project.deploy_key_public } : await createDeployKey(nfAuth.token);
-        if (!project.deploy_key_id) {
-          await updateProject(project.id, { deploy_key_id: key.id, deploy_key_public: key.public_key });
-        }
-        await addDeployKey(ghToken, repo.full_name, key.public_key);
-        const linked = await linkRepo(nfAuth.token, site.id, {
-          repo,
-          deployKeyId: key.id,
-          branch: project.branch || "main",
-          cmd: isStatic ? "" : project.build_command || "",
-          dir: isStatic ? "" : project.output_dir || ""
-        });
-        if (linked.deploy_hook) await addWebhook(ghToken, repo.full_name, linked.deploy_hook);
-        await updateProject(project.id, {
-          netlify_linked: true,
-          integration_config: saveHostingTarget(project, "netlify", {
-            site_id: site.id,
-            site_name: site.name,
-            deployment_url: siteUrl,
-            hosting_connection_id: nfAuth.conn.id,
-            linked: true,
-            deploy_key_id: key.id,
-            deploy_key_public: key.public_key
-          })
-        });
-        return Response.json({ site_name: site.name, site_url: siteUrl });
+        return fail("Netlify hosting has been retired. Select Cloudflare Pages to migrate this project.", 410, "hosting_provider_retired");
       }
       // Creates a Cloudflare Pages project linked to the GitHub repo via the Cloudflare GitHub app.
       // The GitHub app must be installed on the user's account first (one-time setup in the Cloudflare dashboard).
@@ -9795,85 +9644,51 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         });
         return Response.json({ site_name: pagesProject.name, site_url: subdomain });
       }
-      // Generic: routes to link_netlify or link_cloudflare based on the project's hosting_provider.
+      // Generic hosting route: Cloudflare Pages is the only supported destination.
       case "link_hosting": {
         const project = await loadProject();
         if (!project) return fail("Project not found", 404);
-        if (project.hosting_provider === "cloudflare") {
-          body.project_id = project.id;
-          const cfAuth = await cloudflareAuth(base44, user.id);
-          if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, "cloudflare_reconnect");
-          const { token: ghToken2 } = await githubAuth(base44, user.id);
-          if (!ghToken2) return fail("Connect GitHub first.", 400, "github_reconnect");
-          if (isHostingTargetLinked(project, "cloudflare")) {
-            const target = hostingTargetMap(project).cloudflare || project;
-            return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
-          }
-          if (!project.repo_full_name) return fail("The GitHub repository has not been created yet.");
-          const accountId = await getAccountId(cfAuth.conn.provider_url, cfAuth.token);
-          const repo2 = await getRepo(ghToken2, project.repo_full_name);
-          const [owner, repoName] = repo2.full_name.split("/");
-          const isStatic2 = isStaticProject(project);
-          const pagesProject = await createPagesProject(cfAuth.conn.provider_url, cfAuth.token, accountId, {
-            name: project.repo_name || project.title,
-            owner,
-            repoName,
-            branch: project.branch || "main",
-            projectId: project.id,
-            buildCommand: isStatic2 ? "" : project.build_command || "",
-            outputDir: isStatic2 ? "" : project.output_dir || ""
-          });
-          const subdomain = pagesProject.subdomain ? `https://${pagesProject.subdomain}` : "";
-          await updateProject(project.id, {
+        if (project.hosting_provider !== "cloudflare") {
+          return fail("This project is marked as legacy Netlify hosting. Switch it to Cloudflare Pages before publishing.", 409, "hosting_provider_retired");
+        }
+        const cfAuth = await cloudflareAuth(base44, user.id);
+        if (!cfAuth.token) return fail(CLOUDFLARE_RECONNECT, 400, "cloudflare_reconnect");
+        const { token: ghToken } = await githubAuth(base44, user.id);
+        if (!ghToken) return fail("Connect GitHub first.", 400, "github_reconnect");
+        if (isHostingTargetLinked(project, "cloudflare")) {
+          const target = hostingTargetMap(project).cloudflare || project;
+          return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
+        }
+        if (!project.repo_full_name) return fail("The GitHub repository has not been created yet.");
+        const accountId = await getAccountId(cfAuth.conn.provider_url, cfAuth.token);
+        const repo = await getRepo(ghToken, project.repo_full_name);
+        const [owner, repoName] = repo.full_name.split("/");
+        const isStatic = isStaticProject(project);
+        const pagesProject = await createPagesProject(cfAuth.conn.provider_url, cfAuth.token, accountId, {
+          name: project.repo_name || project.title,
+          owner,
+          repoName,
+          branch: project.branch || "main",
+          projectId: project.id,
+          buildCommand: isStatic ? "" : project.build_command || "",
+          outputDir: isStatic ? "" : project.output_dir || ""
+        });
+        const subdomain = pagesProject.subdomain ? `https://${pagesProject.subdomain}` : "";
+        await updateProject(project.id, {
+          site_id: accountId,
+          site_name: pagesProject.name,
+          hosting_connection_id: cfAuth.conn.id,
+          deployment_url: subdomain,
+          netlify_linked: true,
+          integration_config: saveHostingTarget(project, "cloudflare", {
             site_id: accountId,
             site_name: pagesProject.name,
             hosting_connection_id: cfAuth.conn.id,
             deployment_url: subdomain,
-            netlify_linked: true,
-            integration_config: saveHostingTarget(project, "cloudflare", {
-              site_id: accountId,
-              site_name: pagesProject.name,
-              hosting_connection_id: cfAuth.conn.id,
-              deployment_url: subdomain,
-              linked: true
-            })
-          });
-          return Response.json({ site_name: pagesProject.name, site_url: subdomain });
-        }
-        if (isHostingTargetLinked(project, "netlify")) {
-          const target = hostingTargetMap(project).netlify || project;
-          return Response.json({ site_name: target.site_name, site_url: target.deployment_url || project.deployment_url });
-        }
-        const nfAuth = await netlifyAuth(base44, user.id);
-        if (!nfAuth.token) return fail(NETLIFY_RECONNECT, 400, "netlify_reconnect");
-        const { token: ghToken } = await githubAuth(base44, user.id);
-        if (!ghToken) return fail("Connect GitHub first.", 400, "github_reconnect");
-        if (!project.repo_full_name) return fail("The GitHub repository has not been created yet.");
-        const site = project.site_id ? await getSite(nfAuth.token, project.site_id) : await createSite(nfAuth.token, project.repo_name || project.title, project.id);
-        const siteUrl = site.ssl_url || site.url || "";
-        await updateProject(project.id, {
-          site_id: site.id,
-          site_name: site.name,
-          hosting_connection_id: nfAuth.conn.id,
-          deployment_url: siteUrl
+            linked: true
+          })
         });
-        const isStatic = isStaticProject(project);
-        const repo = await getRepo(ghToken, project.repo_full_name);
-        const key = project.deploy_key_id && project.deploy_key_public ? { id: project.deploy_key_id, public_key: project.deploy_key_public } : await createDeployKey(nfAuth.token);
-        if (!project.deploy_key_id) {
-          await updateProject(project.id, { deploy_key_id: key.id, deploy_key_public: key.public_key });
-        }
-        await addDeployKey(ghToken, repo.full_name, key.public_key);
-        const linked = await linkRepo(nfAuth.token, site.id, {
-          repo,
-          deployKeyId: key.id,
-          branch: project.branch || "main",
-          cmd: isStatic ? "" : project.build_command || "",
-          dir: isStatic ? "" : project.output_dir || ""
-        });
-        if (linked.deploy_hook) await addWebhook(ghToken, repo.full_name, linked.deploy_hook);
-        await updateProject(project.id, { netlify_linked: true });
-        return Response.json({ site_name: site.name, site_url: siteUrl });
+        return Response.json({ site_name: pagesProject.name, site_url: subdomain });
       }
       case "provision_project_integration": {
         const project = await loadProject();
@@ -9912,16 +9727,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
             resource_url: project.deployment_url || "https://" + project.site_name + ".pages.dev",
             message: "The existing Cloudflare Pages project for this app is already connected. I will reuse it."
           };
-        } else if ((mode === "create" || !resourceReference) && providerId === "netlify" && project.hosting_provider === "netlify" && project.site_id) {
-          hostedResource = {
-            status: "ready",
-            resource_type: "netlify_site",
-            resource_name: project.site_name || project.title,
-            resource_id: project.site_id,
-            resource_url: project.deployment_url || "",
-            message: "The existing Netlify site for this app is already connected. I will reuse it."
-          };
-        } else if ((providerId === "cloudflare" || providerId === "netlify") && project.hosting_provider && project.hosting_provider !== providerId) {
+        } else if (providerId === "cloudflare" && project.hosting_provider && project.hosting_provider !== providerId) {
           hostedResource = {
             status: "unsupported",
             message: "This app is already hosted on " + project.hosting_provider + ". I will not create a second hosting site. Change the hosting provider in the project settings if you want to move it."
@@ -10141,7 +9947,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build \u2014 ${project.title}`);
         return Response.json(result);
       }
-      // One commit without [skip netlify] — this GitHub push is what the hosting provider deploys.
+      // One commit triggers the connected Cloudflare Pages deployment.
       case "publish": {
         const project = await loadProject();
         if (!project) return fail("Project not found", 404);
@@ -10247,20 +10053,20 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
             const hash = String(x.deployment_trigger?.metadata?.commit_hash || "");
             return hash && hash.toLowerCase() === String(sha).toLowerCase();
           });
-          const d2 = matched;
-          if (!d2) return Response.json({ status: "waiting", reason: "waiting_for_matching_commit" });
-          const stage = String(d2.latest_stage?.status || "").toLowerCase();
+          const d = matched;
+          if (!d) return Response.json({ status: "waiting", reason: "waiting_for_matching_commit" });
+          const stage = String(d.latest_stage?.status || "").toLowerCase();
           if (stage === "success") {
-            const url = d2.url || `https://${project.site_name}.pages.dev`;
-            await updateProject(project.id, { status: "deployed", deploy_status: "published", deploy_id: d2.id, deployment_url: url, error_message: "" });
+            const url = d.url || `https://${project.site_name}.pages.dev`;
+            await updateProject(project.id, { status: "deployed", deploy_status: "published", deploy_id: d.id, deployment_url: url, error_message: "" });
             if (project.current_task_id) {
               await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: "completed", deploy_status: "published", deploy_url: url });
             }
             return Response.json({ status: "published", url });
           }
-          if (stage === "failure" || stage === "canceled" || stage === "skipped" || d2.is_skipped) {
-            const msg = d2.is_skipped || stage === "skipped" ? `Cloudflare skipped this deployment (${d2.skip_reason || "no reason supplied"}). Check the Pages project deployment settings and try again.` : "The Cloudflare build failed or was canceled. Check the Cloudflare dashboard for build logs, then click Continue.";
-            await updateProject(project.id, { status: "error", deploy_status: "failed", deploy_id: d2.id, error_message: msg });
+          if (stage === "failure" || stage === "canceled" || stage === "skipped" || d.is_skipped) {
+            const msg = d.is_skipped || stage === "skipped" ? `Cloudflare skipped this deployment (${d.skip_reason || "no reason supplied"}). Check the Pages project deployment settings and try again.` : "The Cloudflare build failed or was canceled. Check the Cloudflare dashboard for build logs, then click Continue.";
+            await updateProject(project.id, { status: "error", deploy_status: "failed", deploy_id: d.id, error_message: msg });
             if (project.current_task_id) {
               await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: "error", deploy_status: "failed", error: msg });
             }
@@ -10268,29 +10074,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           }
           return Response.json({ status: "building", state: stage });
         }
-        if (!project.site_id) return fail("Nothing has been published yet.");
-        const { token } = await netlifyAuth(base44, user.id);
-        if (!token) return fail(NETLIFY_RECONNECT, 400, "netlify_reconnect");
-        const d = (await listDeploys(token, project.site_id) || []).find((x) => x.commit_ref === sha);
-        if (!d) return Response.json({ status: "waiting" });
-        const state = String(d.state || "").toLowerCase();
-        if (state === "ready") {
-          const url = d.ssl_url || d.url || project.deployment_url;
-          await updateProject(project.id, { status: "deployed", deploy_status: "published", deploy_id: d.id, deployment_url: url, error_message: "" });
-          if (project.current_task_id) {
-            await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: "completed", deploy_status: "published", deploy_url: url });
-          }
-          return Response.json({ status: "published", url });
-        }
-        if (["error", "rejected", "skipped"].includes(state)) {
-          const msg = state === "skipped" ? `Netlify skipped the build, which usually means your Netlify account is out of build minutes. Check your Netlify plan, then click Continue. (Netlify: ${d.error_message || "no details"})` : `The Netlify build failed: ${d.error_message || "no details from Netlify"}`;
-          await updateProject(project.id, { status: "error", deploy_status: "failed", deploy_id: d.id, error_message: msg });
-          if (project.current_task_id) {
-            await base44.asServiceRole.entities.CodeTask.update(project.current_task_id, { status: "error", deploy_status: "failed", error: msg });
-          }
-          return Response.json({ status: "failed", error: msg });
-        }
-        return Response.json({ status: "building", state });
+        return fail("This project is marked as legacy Netlify hosting. Switch it to Cloudflare Pages before checking deployments.", 409, "hosting_provider_retired");
       }
       // ─── Code mode (pure code, no deploy) ───
       case "code_chat": {
@@ -10414,12 +10198,12 @@ ${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: 
           repo_full_name: project?.repo_full_name || void 0
         });
       }
-      // Switch a project's hosting provider (e.g. from Netlify to Cloudflare or vice versa).
+      // Switch a legacy project to Cloudflare Pages; historical Netlify metadata is retained.
       // Resets the linking state so the pipeline re-links to the new provider on the next run.
       case "switch_hosting": {
         const project = await loadProject();
         if (!project) return fail("Project not found", 404);
-        if (!["netlify", "cloudflare"].includes(body.provider)) return fail("Invalid hosting provider");
+        if (body.provider !== "cloudflare") return fail("Cloudflare Pages is the only supported hosting provider.");
         const targets = { ...hostingTargetMap(project) };
         const currentProvider = project.hosting_provider || "netlify";
         const savedCurrent = targets[currentProvider] || {};
@@ -10511,18 +10295,7 @@ ${botSuffix}` : ""), { model: modelKey, costTier, json: true, deferJsonParsing: 
           }).join(String.fromCharCode(10)) : typeof logs === "string" ? logs : JSON.stringify(logs || "");
           return Response.json({ logs: text || "No logs available." });
         }
-        if (!project.site_id) return fail("Nothing has been published yet.");
-        const { token } = await netlifyAuth(base44, user.id);
-        if (!token) return fail(NETLIFY_RECONNECT, 400, "netlify_reconnect");
-        const deploy = await getDeploy(token, project.site_id, project.deploy_id);
-        const logUrl = deploy.admin_url || `https://app.netlify.com/sites/${encodeURIComponent(project.site_name || project.site_id)}/deploys/${encodeURIComponent(project.deploy_id)}`;
-        const logText = [
-          `Netlify deploy state: ${deploy.state || "unknown"}`,
-          `Build error: ${deploy.error_message || "Netlify did not provide an error message."}`,
-          "Netlify does not expose the full historical build log body through its public REST API. Open the deploy dashboard for the complete build output.",
-          `Deploy log: ${logUrl}`
-        ].join("\n");
-        return Response.json({ logs: logText });
+        return fail("This project is marked as legacy Netlify hosting. Switch it to Cloudflare Pages to view deployment logs.", 409, "hosting_provider_retired");
       }
       case "list_projects": {
         const query = body.mode === "code" ? { mode: "code" } : { mode: { $ne: "code" } };
