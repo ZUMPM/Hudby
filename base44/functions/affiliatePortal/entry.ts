@@ -1,7 +1,7 @@
 // Affiliate portal: verifies a Whop user (via their OAuth access token), enrolls them as
 // a 50% recurring rev-share affiliate for the business, and returns their portal data.
-import { secrets } from "base44:runtime";
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from "hudby:runtime";
+import { createClientFromRequest } from 'hudby:supabase-compat';
 
 const WHOP_API = "https://api.whop.com/api/v1";
 const WHOP_OAUTH = "https://api.whop.com/oauth";
