@@ -1,5 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-import { secrets } from 'base44:runtime';
+import { createClientFromRequest } from 'hudby:supabase-compat';
+import { secrets } from 'hudby:runtime';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
