@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
