@@ -70,7 +70,15 @@ export default async function(req) {
           bots = bots.filter(b => String(b.name || '').toLowerCase().includes(q) || String(b.description || '').toLowerCase().includes(q));
         }
         bots.sort((a, b) => (b.period_likes || 0) - (a.period_likes || 0) || String(a.id).localeCompare(String(b.id)));
-        return Response.json({ bots: await attachVotes(base44, user.id, bots.slice(0, 200)), next_cursor: null, has_more: false });
+        const offsetMatch = cursor?.match(/^period:(\\d+)$/);
+        const offset = offsetMatch ? Math.min(Math.max(Number(offsetMatch[1]) || 0, 0), 200) : 0;
+        const pageBots = bots.slice(offset, offset + limit);
+        const nextOffset = offset + pageBots.length;
+        return Response.json({
+          bots: await attachVotes(base44, user.id, pageBots),
+          next_cursor: nextOffset < Math.min(bots.length, 200) ? `period:${nextOffset}` : null,
+          has_more: nextOffset < Math.min(bots.length, 200),
+        });
       }
 
       const query: any = { visibility: 'public', approval_status: 'approved' };
