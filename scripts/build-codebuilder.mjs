@@ -40,9 +40,7 @@ const entityMap = {
   ConnectorCredentials: { table: "connector_credentialses", schema: "public" },
 };
 const integrations = {
-  invokeLlmFunction: "staticbot-llm-relay",
-  extractDataFunction: "staticbot-llm-relay",
-  generateImageFunction: "staticbot-image-relay",
+  // Preserve existing Supabase Storage buckets while disabling retired Staticbot AI relays.
   defaultBucket: "public_base44_assets",
   privateBucket: "public_base44_assets_private",
   signFileFunction: "staticbot-file-signer",
