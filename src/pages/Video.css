@@ -401,3 +401,73 @@
 .video-model-picker__option .video-model-picker__logo { width: 25px; height: 25px; flex-basis: 25px; }
 .video-model-picker__check { flex: 0 0 auto; color: var(--video-accent); }
 .video-model-picker__empty { padding: 30px 12px; color: var(--video-muted); text-align: center; font-size: 11px; }
+
+
+/* Geist-aligned Video Studio layout refinement.
+   Existing buttons are intentionally excluded from this stylesheet layer. */
+.video-studio {
+  gap: 18px;
+  color: rgb(var(--hudby-text-rgb));
+}
+.video-studio__header {
+  align-items: flex-end;
+  padding: 4px 2px 18px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .58);
+}
+.video-studio__header h1 {
+  letter-spacing: -.035em;
+  line-height: 1.12;
+}
+.video-studio__header p {
+  max-width: 58ch;
+  line-height: 1.55;
+}
+.video-studio__layout {
+  align-items: start;
+  gap: 16px;
+}
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  min-width: 0;
+  border-color: rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 13px;
+  background: rgb(var(--hudby-surface-rgb));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .025), 0 8px 28px rgb(0 0 0 / .025);
+}
+.video-studio__history { padding: 14px; }
+.video-studio__preview { padding: 16px; }
+.video-studio__composer { padding: 16px; }
+.video-studio__stage {
+  border-radius: 10px;
+}
+.video-studio__composer select,
+.video-studio__composer textarea {
+  border-color: rgb(var(--hudby-border-rgb) / .8);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.video-studio__composer select:focus,
+.video-studio__composer textarea:focus {
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .24);
+  outline-offset: 1px;
+}
+@media (min-width: 1280px) {
+  .video-studio__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 360px);
+  }
+  .video-studio__layout > div:first-child {
+    grid-template-columns: minmax(190px, 220px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .video-studio__layout { gap: 12px; }
+}
+@media (max-width: 680px) {
+  .video-studio__header { align-items: flex-start; }
+  .video-studio__history,
+  .video-studio__preview,
+  .video-studio__composer { border-radius: 11px; }
+  .video-studio__preview,
+  .video-studio__composer { padding: 12px; }
+}
