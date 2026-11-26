@@ -28,7 +28,7 @@ export default async function (req: Request): Promise<Response> {
       return Response.json({ error: "Invalid language or strings" }, { status: 400 });
     }
     const apiKey = secrets.get("OPENROUTER_API_KEY");
-    if (!apiKey) return Response.json({ error: "Translation unavailable" }, { status: 500 });
+    if (!apiKey) return Response.json({ error: "Translation unavailable" }, { status: 503 });
 
     const keys = Object.keys(strings);
     if (!keys.length) return Response.json({ translations: {} });
