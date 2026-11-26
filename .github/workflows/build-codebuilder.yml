@@ -88,6 +88,10 @@ jobs:
           cd /tmp/codebuilder-check
           deno cache index.ts
           cd "$GITHUB_WORKSPACE"
+          if grep -R -nE 'NETLIFY_CLIENT_(ID|SECRET)|DEEPSEEK_API_KEY|api\\.deepseek\\.com|STATICBOT_AI_(BASE_URL|API_KEY|MODEL)' base44 src scripts supabase/functions; then
+            echo "Retired provider/hosting secret references remain in application source or generated Edge Functions."
+            exit 1
+          fi
           for function in deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback staticbot-llm-relay staticbot-image-relay; do
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
