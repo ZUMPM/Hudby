@@ -45,7 +45,7 @@ const integrations = {
   privateBucket: "public_base44_assets_private",
 };
 
-const sdkVirtual = "hudby:supabase-compat";
+const compatVirtual = "hudby:supabase-compat";
 const runtimeVirtual = "hudby:runtime";
 const functions = ["deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory", "mcpConnect", "mcpCallback", "mcpAdmin", "translateUi"];
 
@@ -99,14 +99,14 @@ for (const name of functions) {
     plugins: [{
       name: "hudby-supabase-compatibility",
       setup(build) {
-        build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({ path: sdkVirtual, namespace: "hudby-virtual" }));
+        build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({ path: compatVirtual, namespace: "hudby-virtual" }));
         build.onResolve({ filter: /^hudby:runtime$/ }, () => ({ path: runtimeVirtual, namespace: "hudby-virtual" }));
         build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
           if (args.path === runtimeVirtual) return {
             loader: "js",
             contents: 'export const secrets = { get: (name) => Deno.env.get(name) };',
           };
-          if (args.path === sdkVirtual) return {
+          if (args.path === compatVirtual) return {
             loader: "js",
             contents: `
               import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
