@@ -80,7 +80,7 @@ jobs:
           cd /tmp/codebuilder-check
           deno cache index.ts
           cd "$GITHUB_WORKSPACE"
-          for function in deepseekChat adminAction apiChat messages v1 botDirectory; do
+          for function in deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect; do
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
             cp "/tmp/provider-check/$function/index.ts" "/tmp/provider-check/$function/index.mjs"
