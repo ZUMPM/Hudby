@@ -47,7 +47,7 @@ const integrations = {
 
 const sdkVirtual = "hudby:base44-sdk";
 const runtimeVirtual = "hudby:base44-runtime";
-const functions = ["deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory", "mcpConnect"];
+const functions = ["deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory", "mcpConnect", "mcpCallback"];
 
 function wrapper(name) {
   return `
