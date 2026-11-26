@@ -83,7 +83,7 @@ export default async function(req) {
 
       const query: any = { visibility: 'public', approval_status: 'approved' };
       if (search) {
-        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, '\\$&');
+        const escaped = search.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, '\\$&');');
         query.$or = [
           { name: { $regex: escaped, $options: 'i' } },
           { description: { $regex: escaped, $options: 'i' } },
@@ -112,7 +112,7 @@ export default async function(req) {
       const cursor = typeof body.cursor === 'string' && body.cursor.length <= 4096 ? body.cursor : null;
       const query: any = { user_id: user.id };
       if (search) {
-        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, '\\$&');
+        const escaped = search.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, '\\$&');');
         query.$or = [
           { name: { $regex: escaped, $options: 'i' } },
           { description: { $regex: escaped, $options: 'i' } },
@@ -141,7 +141,7 @@ export default async function(req) {
       }
       const query: any = { id: { $in: ids }, visibility: 'public', approval_status: 'approved' };
       if (search) {
-        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, '\\$&');
+        const escaped = search.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\        const escaped = search.replace(/[.*+?^$\u007b\u007d()|[\\]\\\\]/g, '\\$&');');
         query.$or = [
           { name: { $regex: escaped, $options: 'i' } },
           { description: { $regex: escaped, $options: 'i' } },
