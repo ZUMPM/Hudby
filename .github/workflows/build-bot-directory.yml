@@ -1,15 +1,6 @@
 name: Build Bot Directory Edge Function
 
 on:
-  push:
-    branches:
-      - design/geist-studio-polish
-    paths:
-      - base44/functions/botDirectory/**
-      - base44/shared/botUtils.ts
-      - base44/shared/rateLimiter.ts
-      - scripts/build-provider-functions.mjs
-      - .github/workflows/build-bot-directory.yml
   pull_request:
     branches:
       - main
