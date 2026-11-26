@@ -54,7 +54,7 @@ export default function Bots() {
       setDiscoverCursor(data.next_cursor || null); setDiscoverHasMore(Boolean(data.has_more));
     } catch {
       if (requestId === requestIds.current.discover && !append) setDiscoverBots([]);
-      if (requestId === requestIds.current.discover) setDiscoverHasMore(false);
+      if (requestId === requestIds.current.discover && !append) setDiscoverHasMore(false);
     } finally {
       if (requestId === requestIds.current.discover) setLoading(false);
       if (append) { loadingMoreRef.current = false; setLoadingMore(false); }
@@ -74,7 +74,7 @@ export default function Bots() {
       setMyCursor(data.next_cursor || null); setMyHasMore(Boolean(data.has_more));
     } catch {
       if (requestId === requestIds.current.my && !append) setMyBots([]);
-      if (requestId === requestIds.current.my) setMyHasMore(false);
+      if (requestId === requestIds.current.my && !append) setMyHasMore(false);
     } finally {
       if (requestId === requestIds.current.my) setMyLoading(false);
       if (append) { loadingMoreRef.current = false; setLoadingMore(false); }
@@ -94,7 +94,7 @@ export default function Bots() {
       setLikedCursor(data.next_cursor || null); setLikedHasMore(Boolean(data.has_more));
     } catch {
       if (requestId === requestIds.current.liked && !append) setLikedBots([]);
-      if (requestId === requestIds.current.liked) setLikedHasMore(false);
+      if (requestId === requestIds.current.liked && !append) setLikedHasMore(false);
     } finally {
       if (requestId === requestIds.current.liked) setLikedLoading(false);
       if (append) { loadingMoreRef.current = false; setLoadingMore(false); }
