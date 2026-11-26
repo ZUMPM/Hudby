@@ -636,7 +636,7 @@
 /* Geist-aligned Image Studio layout refinement.
    Deliberately does not target buttons or alter control dimensions/interactions. */
 .image-studio {
-  color: var(--hudby-text-rgb);
+  color: rgb(var(--hudby-text-rgb));
   gap: 18px;
 }
 .image-studio__header {
