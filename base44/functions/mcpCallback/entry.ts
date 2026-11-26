@@ -46,6 +46,11 @@ export default async function(req) {
       return Response.json({ error: 'Authorization session expired. Please try connecting again.' }, { status: 400 });
     }
 
+    if (session.provider_id === 'netlify') {
+      await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: 'failed' });
+      return Response.json({ error: 'Netlify integration has been retired.' }, { status: 410 });
+    }
+
     const catalogId = getProviderById(session.provider_id)?.id;
     const clientInfo = session.auth_metadata?._client || {};
 
@@ -69,7 +74,7 @@ export default async function(req) {
       return Response.json({ error: 'No access token received from provider' }, { status: 400 });
     }
 
-    // Direct-OAuth providers (e.g. Netlify) use the token with their REST API, not MCP tools,
+    // Legacy direct-OAuth providers may use tokens with their REST API rather than MCP tools,
     // so tool discovery is skipped and the connection is marked connected regardless.
     const directOAuth = !!clientInfo.direct_oauth;
     let tools = [];
