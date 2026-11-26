@@ -36,18 +36,18 @@ const safeProviderError = (value: any) => String(value || '')
 let providerSettingsCache: { value: { provider: string; openrouterDefaultModel: string }; at: number } | null = null;
 export async function getAIProviderSettings(base44: any): Promise<{ provider: string; openrouterDefaultModel: string }> {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15000) return providerSettingsCache.value;
-  let value = { provider: 'deepseek', openrouterDefaultModel: 'openrouter/auto' };
+  let value = { provider: 'openrouter', openrouterDefaultModel: 'openrouter/auto' };
   if (base44) {
     try {
       const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
       const settings = page.items?.[0] || {};
       value = {
-        provider: settings.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek',
+        provider: 'openrouter',
         openrouterDefaultModel: typeof settings.openrouter_default_model === 'string' && settings.openrouter_default_model.trim()
           ? settings.openrouter_default_model.trim() : 'openrouter/auto',
       };
     } catch (error: any) {
-      console.warn('[aiProvider] settings read failed; retaining DeepSeek:', error?.message || error);
+      console.warn('[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:', error?.message || error);
     }
   }
   providerSettingsCache = { value, at: Date.now() };
@@ -279,7 +279,7 @@ export async function deepseekRequest(payload, opts = {}) {
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || '')).filter((type) => type.startsWith('openrouter:')));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'file'));
   const providerSettings = await getAIProviderSettings(base44);
-  const useOpenRouter = providerSettings.provider === "openrouter";
+  // OpenRouter is the only supported AI provider. Never fall back to a retired provider\n  // when settings are missing or temporarily unavailable.\n  const useOpenRouter = true;
   const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
@@ -287,9 +287,9 @@ export async function deepseekRequest(payload, opts = {}) {
   const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   if (source === "code" && requestedModel === PARETO_CODE_MODEL && !useOpenRouter) return { ok: false, status: 503, code: "openrouter_required", error: "Hudby Code requires the OpenRouter provider to be enabled for Pareto Code routing. No generation was sent." };
   const run = async () => {
-    const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
+    const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
-    const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
+    const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]) : (Array.isArray(payload?.models) ? payload.models : []);
     if (isFreeRouter) {
