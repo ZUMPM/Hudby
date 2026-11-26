@@ -16,7 +16,7 @@ const LANGUAGES = new Set([
 
 export default async function (req: Request): Promise<Response> {
   try {
-    // Require authentication — prevents anonymous unbounded DeepSeek spending.
+    // Require authentication — prevents anonymous unbounded OpenRouter spending.
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -27,7 +27,7 @@ export default async function (req: Request): Promise<Response> {
     if (!LANGUAGES.has(language) || !strings || typeof strings !== "object" || Array.isArray(strings)) {
       return Response.json({ error: "Invalid language or strings" }, { status: 400 });
     }
-    const apiKey = secrets.get("DEEPSEEK_API_KEY");
+    const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return Response.json({ error: "Translation unavailable" }, { status: 500 });
 
     const keys = Object.keys(strings);
