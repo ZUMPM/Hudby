@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Bot as BotIcon, Flame, Clock, CalendarDays, Heart } from "lucide-react";
@@ -20,42 +20,64 @@ export default function Bots() {
   const [likedLoading, setLikedLoading] = useState(true);
   const [voting, setVoting] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [discoverHasMore, setDiscoverHasMore] = useState(false);
+  const [myHasMore, setMyHasMore] = useState(false);
+  const [likedHasMore, setLikedHasMore] = useState(false);
+  const [discoverCursor, setDiscoverCursor] = useState(null);
+  const [myCursor, setMyCursor] = useState(null);
+  const [likedCursor, setLikedCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const initialSearchEffect = useRef(true);
 
-  const loadDiscover = useCallback(async (searchTerm, per) => {
-    setLoading(true);
+  const appendUnique = (current, incoming) => {
+    const seen = new Set(current.map((bot) => bot.id));
+    return [...current, ...incoming.filter((bot) => !seen.has(bot.id))];
+  };
+
+  const loadDiscover = useCallback(async (searchTerm, per, cursor = null, append = false) => {
+    if (append) setLoadingMore(true); else setLoading(true);
     try {
-      const res = await base44.functions.invoke("botDirectory", { action: "discover", search: searchTerm, period: per });
-      setDiscoverBots(res.data?.bots || []);
-    } catch { setDiscoverBots([]); }
-    finally { setLoading(false); }
+      const res = await base44.functions.invoke("botDirectory", { action: "discover", search: searchTerm, period: per, limit: 24, ...(cursor ? { cursor } : {}) });
+      const data = res.data || {};
+      setDiscoverBots((current) => append ? appendUnique(current, data.bots || []) : (data.bots || []));
+      setDiscoverCursor(data.next_cursor || null); setDiscoverHasMore(Boolean(data.has_more));
+    } catch { if (!append) setDiscoverBots([]); setDiscoverHasMore(false); }
+    finally { setLoading(false); setLoadingMore(false); }
   }, []);
 
-  const loadMyBots = useCallback(async () => {
-    setMyLoading(true);
+  const loadMyBots = useCallback(async (searchTerm = "", cursor = null, append = false) => {
+    if (append) setLoadingMore(true); else setMyLoading(true);
     try {
-      const res = await base44.functions.invoke("botDirectory", { action: "my" });
-      setMyBots(res.data?.bots || []);
-    } catch { setMyBots([]); }
-    finally { setMyLoading(false); }
+      const res = await base44.functions.invoke("botDirectory", { action: "my", search: searchTerm, limit: 24, ...(cursor ? { cursor } : {}) });
+      const data = res.data || {};
+      setMyBots((current) => append ? appendUnique(current, data.bots || []) : (data.bots || []));
+      setMyCursor(data.next_cursor || null); setMyHasMore(Boolean(data.has_more));
+    } catch { if (!append) setMyBots([]); setMyHasMore(false); }
+    finally { setMyLoading(false); setLoadingMore(false); }
   }, []);
 
-  const loadLiked = useCallback(async () => {
-    setLikedLoading(true);
+  const loadLiked = useCallback(async (searchTerm = "", cursor = null, append = false) => {
+    if (append) setLoadingMore(true); else setLikedLoading(true);
     try {
-      const res = await base44.functions.invoke("botDirectory", { action: "liked" });
-      setLikedBots(res.data?.bots || []);
-    } catch { setLikedBots([]); }
-    finally { setLikedLoading(false); }
+      const res = await base44.functions.invoke("botDirectory", { action: "liked", search: searchTerm, limit: 24, ...(cursor ? { cursor } : {}) });
+      const data = res.data || {};
+      setLikedBots((current) => append ? appendUnique(current, data.bots || []) : (data.bots || []));
+      setLikedCursor(data.next_cursor || null); setLikedHasMore(Boolean(data.has_more));
+    } catch { if (!append) setLikedBots([]); setLikedHasMore(false); }
+    finally { setLikedLoading(false); setLoadingMore(false); }
   }, []);
 
-  useEffect(() => { loadDiscover("", "all"); loadMyBots(); loadLiked(); }, [loadDiscover, loadMyBots, loadLiked]);
+  useEffect(() => { loadDiscover("", "all"); loadMyBots(""); loadLiked(""); }, [loadDiscover, loadMyBots, loadLiked]);
 
   useEffect(() => {
-    if (tab !== "discover") return;
-    const t = setTimeout(() => loadDiscover(search, period), 300);
-    return () => clearTimeout(t);
-  }, [search, period, tab, loadDiscover]);
-
+    if (initialSearchEffect.current) { initialSearchEffect.current = false; return; }
+    const timer = setTimeout(() => {
+      if (tab === "discover") loadDiscover(search, period);
+      else if (tab === "your") loadMyBots(search);
+      else loadLiked(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, period, tab, loadDiscover, loadMyBots, loadLiked]);
   const handleVote = async (bot, vote) => {
     setVoting(bot.id);
     try {
@@ -88,13 +110,8 @@ export default function Bots() {
     } catch {} finally { setConfirmDelete(null); }
   };
 
-  const myBotsFiltered = search
-    ? myBots.filter(b => b.name.toLowerCase().includes(search.toLowerCase()))
-    : myBots;
-
-  const likedBotsFiltered = search
-    ? likedBots.filter(b => b.name.toLowerCase().includes(search.toLowerCase()))
-    : likedBots;
+  const myBotsFiltered = myBots;
+  const likedBotsFiltered = likedBots;
 
   const tabs = [
     { key: "discover", label: t("bots.discover") },
@@ -181,6 +198,7 @@ export default function Bots() {
                   ))}
                 </div>
               )}
+              {discoverHasMore && <LoadMoreButton loading={loadingMore} onClick={() => loadDiscover(search, period, discoverCursor, true)} />}
             </motion.div>
           ) : tab === "your" ? (
             <motion.div key="your" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -205,6 +223,7 @@ export default function Bots() {
                   ))}
                 </div>
               )}
+              {myHasMore && <LoadMoreButton loading={loadingMore} onClick={() => loadMyBots(search, myCursor, true)} />}
             </motion.div>
           ) : (
             <motion.div key="liked" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -219,6 +238,7 @@ export default function Bots() {
                   ))}
                 </div>
               )}
+              {likedHasMore && <LoadMoreButton loading={loadingMore} onClick={() => loadLiked(search, likedCursor, true)} />}
             </motion.div>
           )}
         </AnimatePresence>
@@ -247,6 +267,16 @@ export default function Bots() {
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+function LoadMoreButton({ loading, onClick }) {
+  return (
+    <div className="flex justify-center py-6">
+      <button onClick={onClick} disabled={loading} className="hudby-glass-btn px-5 py-2 text-[13px] disabled:opacity-50">
+        {loading ? "Loading…" : "Load more"}
+      </button>
     </div>
   );
 }
