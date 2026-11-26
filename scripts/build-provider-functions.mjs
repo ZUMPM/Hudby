@@ -45,8 +45,8 @@ const integrations = {
   privateBucket: "public_base44_assets_private",
 };
 
-const sdkVirtual = "hudby:base44-sdk";
-const runtimeVirtual = "hudby:base44-runtime";
+const sdkVirtual = "hudby:supabase-compat";
+const runtimeVirtual = "hudby:runtime";
 const functions = ["deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory", "mcpConnect", "mcpCallback", "mcpAdmin", "translateUi"];
 
 function wrapper(name) {
@@ -100,7 +100,7 @@ for (const name of functions) {
       name: "hudby-supabase-compatibility",
       setup(build) {
         build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({ path: sdkVirtual, namespace: "hudby-virtual" }));
-        build.onResolve({ filter: /^base44:runtime$/ }, () => ({ path: runtimeVirtual, namespace: "hudby-virtual" }));
+        build.onResolve({ filter: /^hudby:runtime$/ }, () => ({ path: runtimeVirtual, namespace: "hudby-virtual" }));
         build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
           if (args.path === runtimeVirtual) return {
             loader: "js",
