@@ -18,6 +18,8 @@ on:
       - supabase/functions/botDirectory/deno.json
       - supabase/functions/mcpConnect/index.ts
       - supabase/functions/mcpConnect/deno.json
+      - supabase/functions/mcpCallback/index.ts
+      - supabase/functions/mcpCallback/deno.json
   pull_request:
     branches:
       - main
