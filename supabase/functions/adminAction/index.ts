@@ -4,7 +4,7 @@
 // hudby-virtual:hudby:base44-sdk
 import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
 import { createClient as createShim } from "npm:@staticbot/base44-supabase-shim";
-var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "invokeLlmFunction": "staticbot-llm-relay", "extractDataFunction": "staticbot-llm-relay", "generateImageFunction": "staticbot-image-relay", "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private", "signFileFunction": "staticbot-file-signer" } };
+var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private", "signFileFunction": "staticbot-file-signer" } };
 function createClientFromRequest(req) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -237,7 +237,7 @@ async function getSettings(base44) {
     payment_multiplier: settings?.payment_multiplier ?? 10,
     maintenance_mode: settings?.maintenance_mode ?? false,
     maintenance_message: settings?.maintenance_message || "",
-    ai_provider: settings?.ai_provider === "openrouter" ? "openrouter" : "deepseek",
+    ai_provider: "openrouter",
     openrouter_default_model: settings?.openrouter_default_model || "openrouter/auto",
     settings_id: settings?.id
   });
@@ -257,11 +257,10 @@ async function updateSettings(base44, body) {
   if (typeof body.maintenance_message === "string") {
     updates.maintenance_message = body.maintenance_message.slice(0, 500);
   }
-  if (body.ai_provider !== void 0) {
-    if (!["deepseek", "openrouter"].includes(body.ai_provider))
-      return Response.json({ error: "ai_provider must be deepseek or openrouter" }, { status: 400 });
-    updates.ai_provider = body.ai_provider;
+  if (body.ai_provider !== void 0 && body.ai_provider !== "openrouter") {
+    return Response.json({ error: "OpenRouter is the only supported AI provider." }, { status: 400 });
   }
+  updates.ai_provider = "openrouter";
   if (typeof body.openrouter_default_model === "string") {
     const model = body.openrouter_default_model.trim();
     if (!/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(model))
@@ -275,7 +274,7 @@ async function updateSettings(base44, body) {
       payment_multiplier: updates.payment_multiplier ?? 10,
       maintenance_mode: updates.maintenance_mode ?? false,
       maintenance_message: updates.maintenance_message || "",
-      ai_provider: updates.ai_provider || "deepseek",
+      ai_provider: "openrouter",
       openrouter_default_model: updates.openrouter_default_model || "openrouter/auto"
     });
   }
@@ -285,14 +284,8 @@ var openRouterCatalogCache = null;
 async function getAIProviderConfig(base44) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
-  const provider = settings.ai_provider === "openrouter" ? "openrouter" : "deepseek";
+  const provider = "openrouter";
   const defaultModel = settings.openrouter_default_model || "openrouter/auto";
-  if (provider !== "openrouter") {
-    return Response.json({ provider, default_model: "hudby-flash", models: [
-      { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
-      { id: "hudby-pro", name: "Pro", provider: "DeepSeek" }
-    ] });
-  }
   const auto = {
     id: "openrouter/auto",
     name: "Hudby Auto",

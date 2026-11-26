@@ -4,7 +4,7 @@
 // hudby-virtual:hudby:base44-sdk
 import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
 import { createClient as createShim } from "npm:@staticbot/base44-supabase-shim";
-var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "invokeLlmFunction": "staticbot-llm-relay", "extractDataFunction": "staticbot-llm-relay", "generateImageFunction": "staticbot-image-relay", "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private", "signFileFunction": "staticbot-file-signer" } };
+var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private", "signFileFunction": "staticbot-file-signer" } };
 function createClientFromRequest(req) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -943,7 +943,6 @@ function getParetoCodePricingCeiling(tier) {
 }
 
 // base44/shared/deepseekRequest.ts
-var DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
 var TRANSIENT = /* @__PURE__ */ new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 var AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a moment.";
 var toText = (v) => typeof v === "string" ? v : v == null ? "" : JSON.stringify(v);
@@ -954,17 +953,17 @@ var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z
 var providerSettingsCache = null;
 async function getAIProviderSettings(base44) {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15e3) return providerSettingsCache.value;
-  let value = { provider: "deepseek", openrouterDefaultModel: "openrouter/auto" };
+  let value = { provider: "openrouter", openrouterDefaultModel: "openrouter/auto" };
   if (base44) {
     try {
       const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
       const settings = page.items?.[0] || {};
       value = {
-        provider: settings.ai_provider === "openrouter" ? "openrouter" : "deepseek",
+        provider: "openrouter",
         openrouterDefaultModel: typeof settings.openrouter_default_model === "string" && settings.openrouter_default_model.trim() ? settings.openrouter_default_model.trim() : "openrouter/auto"
       };
     } catch (error) {
-      console.warn("[aiProvider] settings read failed; retaining DeepSeek:", error?.message || error);
+      console.warn("[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:", error?.message || error);
     }
   }
   providerSettingsCache = { value, at: Date.now() };
@@ -1173,7 +1172,6 @@ async function deepseekRequest(payload, opts = {}) {
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const providerSettings = await getAIProviderSettings(base44);
-  const useOpenRouter = providerSettings.provider === "openrouter";
   const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
@@ -1181,9 +1179,9 @@ async function deepseekRequest(payload, opts = {}) {
   const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   if (source === "code" && requestedModel === PARETO_CODE_MODEL && !useOpenRouter) return { ok: false, status: 503, code: "openrouter_required", error: "Hudby Code requires the OpenRouter provider to be enabled for Pareto Code routing. No generation was sent." };
   const run = async () => {
-    const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
+    const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
-    const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
+    const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
     if (isFreeRouter) {
@@ -1557,7 +1555,6 @@ var VERIFIED_ENDPOINTS = {
   zapier: { url: "https://mcp.zapier.com/api/mcp/mcp" },
   egnyte: { url: null },
   github: { url: "https://api.githubcopilot.com/mcp/", token_ok: true },
-  netlify: { url: "https://netlify-mcp.netlify.app/mcp", token_ok: true },
   buildkite: { url: "https://mcp.buildkite.com/mcp", token_ok: true },
   fireflies: { url: "https://api.fireflies.ai/mcp", token_ok: true },
   render: { url: "https://mcp.render.com/mcp", token_ok: true },
@@ -1650,7 +1647,6 @@ var BASE_CATALOG = [
   // Remote MCP servers — API key / PAT
   // ═══════════════════════════════════════════════════════════
   { id: "github", name: "GitHub", description: "Manage repos, issues, PRs, and code search via GitHub MCP.", category: "Developer Tools", domain: "github.com", mcp_url: "https://api.githubcopilot.com/mcp/", auth_type: "oauth", docs_url: "https://github.com/github/github-mcp-server", setup_instructions: "Create a GitHub Personal Access Token at Settings \u2192 Developer settings \u2192 Personal access tokens \u2192 Fine-grained tokens. Select the repo and org scopes you need." },
-  { id: "netlify", name: "Netlify", description: "Manage sites and deployments via Netlify MCP.", category: "Developer Tools", domain: "netlify.com", mcp_url: "https://netlify-mcp.netlify.app/mcp", auth_type: "api_key", docs_url: "https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/", setup_instructions: "Create a Netlify Personal Access Token at app.netlify.com/user/settings#applications." },
   { id: "buildkite", name: "Buildkite", description: "Manage builds, pipelines, and agents via Buildkite MCP.", category: "Developer Tools", domain: "buildkite.com", mcp_url: "https://mcp.buildkite.com/mcp", auth_type: "api_key", docs_url: "https://buildkite.com/docs/apis/mcp-server", setup_instructions: "Create an API token at Buildkite \u2192 Settings \u2192 API Access Tokens." },
   { id: "fireflies", name: "Fireflies.ai", description: "Access meeting transcripts and summaries via Fireflies MCP.", category: "Productivity", domain: "fireflies.ai", mcp_url: "https://mcp.fireflies.ai/mcp", auth_type: "api_key", docs_url: "https://fireflies.ai/blog/fireflies-mcp-server", setup_instructions: "Get your Fireflies API key from Settings \u2192 Integrations \u2192 API." },
   { id: "prisma", name: "Prisma", description: "Manage Prisma Postgres databases and schemas via Prisma MCP.", category: "Databases", domain: "prisma.io", mcp_url: "https://mcp.prisma.io/mcp", auth_type: "api_key", docs_url: "https://www.prisma.io/docs/ai/tools/mcp-server", setup_instructions: "Get your Prisma Postgres API key from the Prisma Data Platform." },
