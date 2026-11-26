@@ -471,3 +471,36 @@
   .video-studio__preview,
   .video-studio__composer { padding: 12px; }
 }
+
+
+/* Final responsive column sizing: keep the canvas flexible and prevent the
+   history/composer rails from forcing the workspace wider than its viewport. */
+.video-studio,
+.video-studio__layout,
+.video-studio__layout > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.video-studio__layout {
+  width: 100%;
+  overflow-x: clip !important;
+}
+@media (min-width: 1280px) {
+  .video-studio__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 320px) !important;
+    gap: 14px !important;
+  }
+  .video-studio__layout > div:first-child {
+    grid-template-columns: minmax(180px, 200px) minmax(0, 1fr) !important;
+    gap: 14px !important;
+  }
+}
+@media (min-width: 1600px) {
+  .video-studio__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(310px, 340px) !important;
+  }
+  .video-studio__layout > div:first-child {
+    grid-template-columns: minmax(195px, 215px) minmax(0, 1fr) !important;
+  }
+}
