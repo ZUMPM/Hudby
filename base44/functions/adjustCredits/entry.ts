@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 
 // Admin-only wallet adjustments. Wallet changes and their transaction record are
 // performed together by a row-locking Postgres RPC to avoid shim retry timeouts.
