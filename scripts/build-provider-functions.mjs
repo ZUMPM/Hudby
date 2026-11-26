@@ -99,7 +99,7 @@ for (const name of functions) {
     plugins: [{
       name: "hudby-supabase-compatibility",
       setup(build) {
-        build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({ path: compatVirtual, namespace: "hudby-virtual" }));
+        build.onResolve({ filter: /^hudby:supabase-compat$/ }, () => ({ path: compatVirtual, namespace: "hudby-virtual" }));
         build.onResolve({ filter: /^hudby:runtime$/ }, () => ({ path: runtimeVirtual, namespace: "hudby-virtual" }));
         build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
           if (args.path === runtimeVirtual) return {
