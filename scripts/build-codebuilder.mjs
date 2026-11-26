@@ -63,7 +63,7 @@ await build({
   plugins: [{
     name: "hudby-supabase-compatibility",
     setup(build) {
-      build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({
+      build.onResolve({ filter: /^hudby:supabase-compat$/ }, () => ({
         path: compatVirtual, namespace: "hudby-virtual",
       }));
       build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
