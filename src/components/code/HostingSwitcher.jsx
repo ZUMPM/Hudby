@@ -60,7 +60,7 @@ export default function HostingSwitcher({ project, connections, onSwitched, onCo
         {switching ? (
           <Loader2 size={13} className="animate-spin" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
         ) : (
-          currentProvider ? <Favicon domain={currentProvider.domain} size={14} /> : <span className="hudby-muted text-[10px]">Legacy</span>
+          currentProvider ? <Favicon domain={currentProvider.domain} url={undefined} size={14} style={{}} /> : <span className="hudby-muted text-[10px]">Legacy</span>
         )}
         <span>{currentName}</span>
         <ChevronDown size={12} className="hudby-muted" />
