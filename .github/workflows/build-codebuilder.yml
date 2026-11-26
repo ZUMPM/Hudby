@@ -16,6 +16,8 @@ on:
       - supabase/functions/v1/index.ts
       - supabase/functions/botDirectory/index.ts
       - supabase/functions/botDirectory/deno.json
+      - supabase/functions/mcpConnect/index.ts
+      - supabase/functions/mcpConnect/deno.json
   pull_request:
     branches:
       - main
