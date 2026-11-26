@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
 import { deepseekRequest, getAIProviderSettings } from './deepseekRequest.ts';
-import { secrets } from 'hudby:runtime';
+import { secrets } from './runtime.ts';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage,
 } from './billing.ts';
