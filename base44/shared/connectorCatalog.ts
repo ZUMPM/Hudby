@@ -40,7 +40,6 @@ const VERIFIED_ENDPOINTS: Record<string, { url: string | null; token_ok?: boolea
   zapier: { url: 'https://mcp.zapier.com/api/mcp/mcp' },
   egnyte: { url: null },
   github: { url: 'https://api.githubcopilot.com/mcp/', token_ok: true },
-  netlify: { url: 'https://netlify-mcp.netlify.app/mcp', token_ok: true },
   buildkite: { url: 'https://mcp.buildkite.com/mcp', token_ok: true },
   fireflies: { url: 'https://api.fireflies.ai/mcp', token_ok: true },
   render: { url: 'https://mcp.render.com/mcp', token_ok: true },
@@ -139,7 +138,6 @@ const BASE_CATALOG: CatalogProvider[] = [
   // Remote MCP servers — API key / PAT
   // ═══════════════════════════════════════════════════════════
   { id: 'github', name: 'GitHub', description: 'Manage repos, issues, PRs, and code search via GitHub MCP.', category: 'Developer Tools', domain: 'github.com', mcp_url: 'https://api.githubcopilot.com/mcp/', auth_type: 'oauth', docs_url: 'https://github.com/github/github-mcp-server', setup_instructions: 'Create a GitHub Personal Access Token at Settings → Developer settings → Personal access tokens → Fine-grained tokens. Select the repo and org scopes you need.' },
-  { id: 'netlify', name: 'Netlify', description: 'Manage sites and deployments via Netlify MCP.', category: 'Developer Tools', domain: 'netlify.com', mcp_url: 'https://netlify-mcp.netlify.app/mcp', auth_type: 'api_key', docs_url: 'https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/', setup_instructions: 'Create a Netlify Personal Access Token at app.netlify.com/user/settings#applications.' },
   { id: 'buildkite', name: 'Buildkite', description: 'Manage builds, pipelines, and agents via Buildkite MCP.', category: 'Developer Tools', domain: 'buildkite.com', mcp_url: 'https://mcp.buildkite.com/mcp', auth_type: 'api_key', docs_url: 'https://buildkite.com/docs/apis/mcp-server', setup_instructions: 'Create an API token at Buildkite → Settings → API Access Tokens.' },
   { id: 'fireflies', name: 'Fireflies.ai', description: 'Access meeting transcripts and summaries via Fireflies MCP.', category: 'Productivity', domain: 'fireflies.ai', mcp_url: 'https://mcp.fireflies.ai/mcp', auth_type: 'api_key', docs_url: 'https://fireflies.ai/blog/fireflies-mcp-server', setup_instructions: 'Get your Fireflies API key from Settings → Integrations → API.' },
   { id: 'prisma', name: 'Prisma', description: 'Manage Prisma Postgres databases and schemas via Prisma MCP.', category: 'Databases', domain: 'prisma.io', mcp_url: 'https://mcp.prisma.io/mcp', auth_type: 'api_key', docs_url: 'https://www.prisma.io/docs/ai/tools/mcp-server', setup_instructions: 'Get your Prisma Postgres API key from the Prisma Data Platform.' },
