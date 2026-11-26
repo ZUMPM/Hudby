@@ -631,3 +631,111 @@
     font-size: 11px;
   }
 }
+
+
+/* Geist-aligned Image Studio layout refinement.
+   Deliberately does not target buttons or alter control dimensions/interactions. */
+.image-studio {
+  color: rgb(var(--hudby-text-rgb));
+  gap: 18px;
+}
+.image-studio__header {
+  align-items: flex-end;
+  padding: 4px 2px 18px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .58);
+}
+.image-studio__header h1 {
+  letter-spacing: -.035em;
+  line-height: 1.12;
+}
+.image-studio__header p {
+  max-width: 58ch;
+  line-height: 1.55;
+}
+.image-studio__layout {
+  align-items: start;
+  gap: 16px;
+}
+.image-studio__history,
+.image-studio__workspace,
+.image-studio__composer {
+  min-width: 0;
+  border-color: rgb(var(--hudby-border-rgb) / .68);
+  border-radius: 13px;
+  background: rgb(var(--hudby-surface-rgb));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .025), 0 8px 28px rgb(0 0 0 / .025);
+}
+.image-studio__history {
+  padding: 14px;
+}
+.image-studio__history-list {
+  gap: 5px;
+}
+.image-studio__history-item {
+  border-radius: 8px;
+}
+.image-studio__workspace {
+  padding: 16px;
+}
+.image-studio__canvas {
+  border-radius: 10px;
+  background-color: rgb(var(--hudby-bg-rgb));
+}
+.image-studio__main-image {
+  border-radius: 9px;
+}
+.image-studio__composer {
+  padding: 16px;
+}
+.image-studio__prompt,
+.image-studio__composer .image-control select,
+.image-studio__composer .image-control input:not([type="range"]),
+.image-studio__composer .image-control textarea {
+  border-color: rgb(var(--hudby-border-rgb) / .8);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.image-studio__prompt:focus,
+.image-studio__composer .image-control select:focus,
+.image-studio__composer .image-control input:focus,
+.image-studio__composer .image-control textarea:focus {
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .24);
+  outline-offset: 1px;
+}
+@media (min-width: 1280px) {
+  .image-studio__layout {
+    grid-template-columns: minmax(190px, 220px) minmax(0, 1fr) minmax(310px, 350px);
+  }
+}
+@media (max-width: 639px) {
+  .image-studio__header { align-items: flex-start; }
+  .image-studio__history,
+  .image-studio__workspace,
+  .image-studio__composer { border-radius: 11px; }
+  .image-studio__workspace,
+  .image-studio__composer { padding: 12px; }
+}
+
+
+/* Keep the image canvas flexible while bounding the two side rails. */
+.image-studio,
+.image-studio__layout {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.image-studio__layout {
+  width: 100%;
+  overflow-x: clip;
+}
+@media (min-width: 1280px) {
+  .image-studio__layout {
+    grid-template-columns: minmax(180px, 205px) minmax(0, 1fr) minmax(280px, 320px) !important;
+    gap: 14px !important;
+  }
+}
+@media (min-width: 1600px) {
+  .image-studio__layout {
+    grid-template-columns: minmax(195px, 220px) minmax(0, 1fr) minmax(310px, 350px) !important;
+  }
+}

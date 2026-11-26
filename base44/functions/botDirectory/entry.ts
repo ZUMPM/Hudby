@@ -35,13 +35,15 @@ export default async function(req) {
     const body = await req.json().catch(() => ({}));
     const { action } = body;
 
-    // ─── Discover: public leaderboard, optionally filtered by vote recency ───
+    // ─── Discover: cursor-paginated public leaderboard ───
     if (action === 'discover') {
-      const search = (body.search || '').trim();
-      const period = body.period || 'all';
-      const limit = Math.min(body.limit || 50, 100);
+      const search = String(body.search || '').trim().slice(0, 100);
+      const period = ['all', 'week', 'today'].includes(body.period) ? body.period : 'all';
+      const limit = Math.min(Math.max(Number(body.limit) || 24, 1), 50);
+      const cursor = typeof body.cursor === 'string' && body.cursor.length <= 4096 ? body.cursor : null;
 
-      // Time-filtered leaderboard: rank by upvotes received in the window.
+      // Time-filtered leaderboards are deliberately bounded to the top 200 ranked bots.
+      // Their ranking is computed from vote aggregates rather than a sortable Bot column.
       if (period === 'today' || period === 'week') {
         const start = periodStart(period);
         const agg = await base44.asServiceRole.entities.BotVote.aggregate({
@@ -51,7 +53,7 @@ export default async function(req) {
           limit: 200,
         });
         const ranked = (agg.rows || []).map(r => ({ id: r.bot_id, likes: r.count }));
-        if (!ranked.length) return Response.json({ bots: [] });
+        if (!ranked.length) return Response.json({ bots: [], next_cursor: null, has_more: false });
 
         const page = await base44.asServiceRole.entities.Bot.filter(
           { id: { $in: ranked.map(r => r.id) }, visibility: 'public', approval_status: 'approved' },
@@ -65,18 +67,22 @@ export default async function(req) {
         });
         if (search) {
           const q = search.toLowerCase();
-          bots = bots.filter(b => b.name.toLowerCase().includes(q) || (b.description || '').toLowerCase().includes(q));
+          bots = bots.filter(b => String(b.name || '').toLowerCase().includes(q) || String(b.description || '').toLowerCase().includes(q));
         }
-        bots.sort((a, b) => (b.period_likes || 0) - (a.period_likes || 0));
-        bots = bots.slice(0, limit);
-        bots = await attachVotes(base44, user.id, bots);
-        return Response.json({ bots });
+        bots.sort((a, b) => (b.period_likes || 0) - (a.period_likes || 0) || String(a.id).localeCompare(String(b.id)));
+        const offsetMatch = cursor?.match(/^period:(\d+)$/);
+        const offset = offsetMatch ? Math.min(Math.max(Number(offsetMatch[1]) || 0, 0), 200) : 0;
+        const pageBots = bots.slice(offset, offset + limit);
+        const nextOffset = offset + pageBots.length;
+        return Response.json({
+          bots: await attachVotes(base44, user.id, pageBots),
+          next_cursor: nextOffset < Math.min(bots.length, 200) ? `period:${nextOffset}` : null,
+          has_more: nextOffset < Math.min(bots.length, 200),
+        });
       }
 
-      // All-time: rank by the cumulative upvotes field.
       const query: any = { visibility: 'public', approval_status: 'approved' };
       if (search) {
-        // Escape regex metacharacters so user input is treated as literal text, not a live regex.
         const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         query.$or = [
           { name: { $regex: escaped, $options: 'i' } },
@@ -84,52 +90,77 @@ export default async function(req) {
         ];
       }
       const page = await base44.asServiceRole.entities.Bot.filter(
-        query, { sort: '-upvotes', limit, fields: [...PUBLIC_FIELDS, 'user_id'] }
-      );
-      let bots = (page.items || []).map(b => {
-        const pub = toPublicBot(b);
-        pub.is_owner = b.user_id === user.id;
-        return pub;
-      });
-      bots = await attachVotes(base44, user.id, bots);
-      return Response.json({ bots, next_cursor: page.next_cursor, has_more: page.has_more });
-    }
-
-    // ─── My: only the bots this user created (private or public) ───
-    if (action === 'my') {
-      const page = await base44.asServiceRole.entities.Bot.filter(
-        { user_id: user.id }, { sort: '-created_date', limit: 100, fields: [...PUBLIC_FIELDS, 'user_id', 'visibility', 'approval_status'] }
+        query,
+        { sort: '-upvotes', limit, ...(cursor ? { cursor } : {}), fields: [...PUBLIC_FIELDS, 'user_id'] }
       );
       const bots = (page.items || []).map(b => {
         const pub = toPublicBot(b);
-        pub.is_owner = true;
+        pub.is_owner = b.user_id === user.id;
         return pub;
       });
-      return Response.json({ bots });
+      return Response.json({
+        bots: await attachVotes(base44, user.id, bots),
+        next_cursor: page.next_cursor || null,
+        has_more: Boolean(page.has_more),
+      });
     }
 
-    // ─── Liked: bots this user has upvoted ───
+    // ─── My: cursor-paginated bots belonging only to this user ───
+    if (action === 'my') {
+      const search = String(body.search || '').trim().slice(0, 100);
+      const limit = Math.min(Math.max(Number(body.limit) || 24, 1), 50);
+      const cursor = typeof body.cursor === 'string' && body.cursor.length <= 4096 ? body.cursor : null;
+      const query: any = { user_id: user.id };
+      if (search) {
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query.$or = [
+          { name: { $regex: escaped, $options: 'i' } },
+          { description: { $regex: escaped, $options: 'i' } },
+        ];
+      }
+      const page = await base44.asServiceRole.entities.Bot.filter(
+        query,
+        { sort: '-created_date', limit, ...(cursor ? { cursor } : {}), fields: [...PUBLIC_FIELDS, 'user_id', 'visibility', 'approval_status'] }
+      );
+      const bots = (page.items || []).map(b => ({ ...toPublicBot(b), is_owner: true }));
+      return Response.json({ bots, next_cursor: page.next_cursor || null, has_more: Boolean(page.has_more) });
+    }
+
+    // ─── Liked: cursor-paginated votes, then hydrate visible public bots ───
     if (action === 'liked') {
+      const search = String(body.search || '').trim().slice(0, 100);
+      const limit = Math.min(Math.max(Number(body.limit) || 24, 1), 50);
+      const cursor = typeof body.cursor === 'string' && body.cursor.length <= 4096 ? body.cursor : null;
       const votePage = await base44.asServiceRole.entities.BotVote.filter(
         { user_id: user.id, vote: 'up' },
-        { sort: '-created_date', limit: 100, fields: ['bot_id'] }
+        { sort: '-created_date', limit, ...(cursor ? { cursor } : {}), fields: ['bot_id'] }
       );
       const ids = (votePage.items || []).map(v => v.bot_id);
-      if (!ids.length) return Response.json({ bots: [] });
-
+      if (!ids.length) {
+        return Response.json({ bots: [], next_cursor: votePage.next_cursor || null, has_more: Boolean(votePage.has_more) });
+      }
+      const query: any = { id: { $in: ids }, visibility: 'public', approval_status: 'approved' };
+      if (search) {
+        const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query.$or = [
+          { name: { $regex: escaped, $options: 'i' } },
+          { description: { $regex: escaped, $options: 'i' } },
+        ];
+      }
       const page = await base44.asServiceRole.entities.Bot.filter(
-        { id: { $in: ids }, visibility: 'public', approval_status: 'approved' },
-        { limit: 100, fields: [...PUBLIC_FIELDS, 'user_id'] }
+        query, { limit, fields: [...PUBLIC_FIELDS, 'user_id'] }
       );
       const order = new Map(ids.map((id, i) => [id, i]));
-      let bots = (page.items || []).map(b => {
-        const pub = toPublicBot(b);
-        pub.is_owner = b.user_id === user.id;
-        pub.my_vote = 'up';
-        return pub;
+      const bots = (page.items || []).map(b => ({
+        ...toPublicBot(b),
+        is_owner: b.user_id === user.id,
+        my_vote: 'up',
+      })).sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+      return Response.json({
+        bots,
+        next_cursor: votePage.next_cursor || null,
+        has_more: Boolean(votePage.has_more),
       });
-      bots.sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
-      return Response.json({ bots });
     }
 
     // ─── Get: single bot (public fields for public, full for owner) ───

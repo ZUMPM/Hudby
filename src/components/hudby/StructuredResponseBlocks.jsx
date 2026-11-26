@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import {
   ArrowRight, Check, CheckCircle2, Circle, ListChecks,
   ListTodo, AlertCircle, ChevronDown, ExternalLink, ClipboardList, MessageSquareText,
@@ -29,7 +31,7 @@ function PlanBlock({ payload }) {
   const running = steps.some((step) => step?.status === "running");
   const [open, setOpen] = useState(true);
   return (
-    <section className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface">
+    <Card className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface shadow-none">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><ListChecks size={16} /></span>
         <span className="min-w-0 flex-1">
@@ -51,12 +53,12 @@ function PlanBlock({ payload }) {
                 <span className={"block text-[11.5px] font-medium " + (step.status === "completed" ? "hudby-muted" : "hudby-text")}>{text(step.title, "Step " + (index + 1))}</span>
                 {text(step.description) && <span className="hudby-muted mt-0.5 block text-[10.5px] leading-relaxed">{step.description}</span>}
               </span>
-              <span className="hudby-muted shrink-0 text-[9px]">{statusLabel(step.status)}</span>
+              <Badge variant={step.status === "error" ? "destructive" : step.status === "completed" ? "secondary" : "outline"} className="shrink-0 px-1.5 py-0 text-[9px] font-medium">{statusLabel(step.status)}</Badge>
             </div>
           ))}
         </div>}
       </div>}
-    </section>
+    </Card>
   );
 }
 
@@ -65,12 +67,12 @@ function TaskBlock({ payload }) {
   const steps = array(payload.steps);
   const [open, setOpen] = useState(status === "running" || status === "error");
   return (
-    <section className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface">
+    <Card className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface shadow-none">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><ClipboardList size={16} /></span>
         <span className="min-w-0 flex-1">
           <span className="hudby-text block text-[11.5px] font-semibold">{text(payload.title, "Task update")}</span>
-          <span className="hudby-muted mt-0.5 block text-[10px]">{statusLabel(status)}</span>
+          <span className="mt-0.5 block"><Badge variant={status === "error" ? "destructive" : status === "completed" ? "secondary" : "outline"} className="px-1.5 py-0 text-[9px] font-medium">{statusLabel(status)}</Badge></span>
         </span>
         <StatusIcon status={status} />
         {steps.length > 0 && <ChevronDown size={14} className={"hudby-muted transition-transform " + (open ? "rotate-180" : "")} />}
@@ -81,7 +83,7 @@ function TaskBlock({ payload }) {
           <StatusIcon status={step.status} /><span className="hudby-text">{text(step.title, "Step " + (index + 1))}</span>
         </div>)}
       </div>}
-    </section>
+    </Card>
   );
 }
 
@@ -90,7 +92,7 @@ function QueueBlock({ payload }) {
   const completed = array(payload.completed);
   const [showDone, setShowDone] = useState(false);
   return (
-    <section className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface">
+    <Card className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface shadow-none">
       <div className="mb-3 flex items-center gap-2.5">
         <ListTodo size={15} className="hudby-muted" />
         <span className="hudby-text text-[11.5px] font-semibold">{text(payload.title, "Next steps")}</span>
@@ -103,7 +105,7 @@ function QueueBlock({ payload }) {
         <button type="button" onClick={() => setShowDone((value) => !value)} className="hudby-muted flex items-center gap-2 text-[10px]"><Check size={12} /> {completed.length} completed <ChevronDown size={12} className={showDone ? "rotate-180" : ""} /></button>
         {showDone && <div className="mt-2 space-y-2">{completed.map((item,index) => <div key={index} className="flex items-start gap-2.5"><CheckCircle2 size={13} style={{ color: "rgb(var(--hudby-success-rgb))" }} /><span className="hudby-muted text-[11px] line-through">{text(item, String(item))}</span></div>)}</div>}
       </div>}
-    </section>
+    </Card>
   );
 }
 
@@ -165,7 +167,7 @@ function ConfirmationBlock({ payload, onAction }) {
     onAction?.(message);
   };
   return (
-    <section className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface">
+    <Card className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface shadow-none">
       <div className="flex items-start gap-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
         <div className="min-w-0 flex-1">
@@ -178,7 +180,7 @@ function ConfirmationBlock({ payload, onAction }) {
         <button type="button" disabled={Boolean(choice)} onClick={() => choose("cancel")} className="hudby-muted rounded-lg border px-3 py-2 text-[11px] hudby-border hover:hudby-text disabled:opacity-50">{text(payload.cancelLabel, "Not now")}</button>
       </div>
       {choice && <p className="hudby-muted mt-2 text-[9.5px]">Added to the chat composer. Review and send when ready.</p>}
-    </section>
+    </Card>
   );
 }
 
@@ -186,7 +188,7 @@ function SourcesBlock({ payload, onOpenLink }) {
   const sources = array(payload.sources).map((source) => ({ ...source, href: safeUrl(source.url) })).filter((source) => source.href);
   if (!sources.length) return null;
   return (
-    <section className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface">
+    <Card className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface shadow-none">
       <div className="flex items-center gap-2 border-b px-3.5 py-2.5 hudby-border"><ExternalLink size={13} className="hudby-muted" /><span className="hudby-text text-[10.5px] font-semibold">Sources used</span><span className="hudby-muted ml-auto text-[9.5px]">{sources.length} links</span></div>
       <div className="divide-y hudby-border">
         {sources.map((source,index) => {
@@ -199,7 +201,7 @@ function SourcesBlock({ payload, onOpenLink }) {
           </a>;
         })}
       </div>
-    </section>
+    </Card>
   );
 }
 
