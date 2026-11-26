@@ -4,7 +4,7 @@
 // network outcomes are not automatically replayed, preventing duplicate paid requests.
 // Concurrency + queueing is enforced server-side across all instances via
 // rateLimiter.ts (atomic counters in the RateLimitState entity — no in-memory state).
-import { secrets } from 'hudby:runtime';
+import { secrets } from './runtime.ts';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
