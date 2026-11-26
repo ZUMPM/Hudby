@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import { exchangeCodeForToken, mcpListTools } from '../../shared/mcpClient.ts';
 import { getProviderById } from '../../shared/connectorCatalog.ts';
 import { forgetDcrClient, markVerified, recordFailure } from '../../shared/oauthApps.ts';
