@@ -715,3 +715,27 @@
   .image-studio__workspace,
   .image-studio__composer { padding: 12px; }
 }
+
+
+/* Keep the image canvas flexible while bounding the two side rails. */
+.image-studio,
+.image-studio__layout {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.image-studio__layout {
+  width: 100%;
+  overflow-x: clip;
+}
+@media (min-width: 1280px) {
+  .image-studio__layout {
+    grid-template-columns: minmax(180px, 205px) minmax(0, 1fr) minmax(280px, 320px) !important;
+    gap: 14px !important;
+  }
+}
+@media (min-width: 1600px) {
+  .image-studio__layout {
+    grid-template-columns: minmax(195px, 220px) minmax(0, 1fr) minmax(310px, 350px) !important;
+  }
+}
