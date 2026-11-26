@@ -246,7 +246,7 @@ async function updateSettings(base44, body) {
       payment_multiplier: updates.payment_multiplier ?? 10,
       maintenance_mode: updates.maintenance_mode ?? false,
       maintenance_message: updates.maintenance_message || '',
-      ai_provider: updates.ai_provider || 'deepseek',
+      ai_provider: 'openrouter',
       openrouter_default_model: updates.openrouter_default_model || 'openrouter/auto',
     });
   }
@@ -257,14 +257,8 @@ let openRouterCatalogCache: { models: any[]; at: number } | null = null;
 async function getAIProviderConfig(base44: any) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
-  const provider = settings.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek';
+  const provider = 'openrouter';
   const defaultModel = settings.openrouter_default_model || 'openrouter/auto';
-  if (provider !== 'openrouter') {
-    return Response.json({ provider, default_model: 'hudby-flash', models: [
-      { id: 'hudby-flash', name: 'Flash', provider: 'DeepSeek' },
-      { id: 'hudby-pro', name: 'Pro', provider: 'DeepSeek' },
-    ] });
-  }
   const auto = {
     id: 'openrouter/auto', name: 'Hudby Auto',
     description: 'Hudby selects a suitable model through OpenRouter Auto Router.',
