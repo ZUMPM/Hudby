@@ -45,8 +45,8 @@ const integrations = {
   privateBucket: "public_base44_assets_private",
 };
 
-const sdkVirtual = "hudby:base44-sdk";
-const runtimeVirtual = "hudby:base44-runtime";
+const sdkVirtual = "hudby:supabase-compat";
+const runtimeVirtual = "hudby:runtime";
 
 await mkdir(resolve(root, "supabase/functions/codeBuilder"), { recursive: true });
 await build({
@@ -97,7 +97,7 @@ await build({
         };
         throw new Error("Unexpected virtual compatibility module: " + args.path);
       });
-      build.onResolve({ filter: /^base44:runtime$/ }, () => ({
+      build.onResolve({ filter: /^hudby:runtime$/ }, () => ({
         path: runtimeVirtual, namespace: "hudby-virtual",
       }));
     },
