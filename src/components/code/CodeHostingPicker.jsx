@@ -4,7 +4,6 @@ import Favicon from "@/components/connectors/Favicon";
 import CodeConnectButton from "./CodeConnectButton";
 
 const PROVIDERS = [
-  { id: "netlify", name: "Netlify", domain: "netlify.com", description: "Global edge network with automatic builds from Git" },
   { id: "cloudflare", name: "Cloudflare Pages", domain: "cloudflare.com", description: "Global CDN with Git-integrated deploys" },
 ];
 
