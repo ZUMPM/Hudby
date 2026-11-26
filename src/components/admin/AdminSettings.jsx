@@ -10,8 +10,7 @@ export default function AdminSettings() {
   const [originalMaintenance, setOriginalMaintenance] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState("");
   const [originalMessage, setOriginalMessage] = useState("");
-  const aiProvider = "openrouter";
-    const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [savingMultiplier, setSavingMultiplier] = useState(false);
   const [savingMaintenance, setSavingMaintenance] = useState(false);
   const [flash, setFlash] = useState(null);
