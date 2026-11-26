@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
 import {
   MessageSquare,
   Code2,
@@ -33,6 +34,10 @@ import { base44 } from "@/api/base44Client";
 import { supabase } from "@/lib/supabaseClient";
 import { dicebearAvatarUrl, randomAvatarSeed } from "@/lib/dicebearAvatars";
 import { useT } from "@/lib/i18n";
+import { preloadRoute } from "@/lib/routePreload";
+
+const SIDEBAR_STORAGE_KEY = "hudby:sidebar-collapsed";
+const EMPTY_COMMAND_DATA = { chats: [], projects: [], sources: [], connectors: [] };
 
 const mainNav = [
   { to: "/chat", key: "nav.chat", label: "Chat", icon: MessageSquare },
@@ -53,13 +58,22 @@ const accountNav = [
   { to: "/docs", key: "nav.docs", label: "Docs", icon: BookOpen },
 ];
 
+function readStoredCollapsed() {
+  try {
+    const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (stored === "1") return true;
+    if (stored === "0") return false;
+  } catch { /* storage unavailable */ }
+  return window.innerWidth < 1100;
+}
+
 export default function AppShell({ children }) {
-  const [collapsed, setCollapsed] = useState(window.innerWidth < 1100);
+  // The user's own sidebar choice is remembered across sessions; until they choose, it follows screen width.
+  const [collapsed, setCollapsed] = useState(readStoredCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandActiveIndex, setCommandActiveIndex] = useState(0);
-  const [commandData, setCommandData] = useState({ chats: [], projects: [], sources: [], connectors: [] });
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -68,6 +82,38 @@ export default function AppShell({ children }) {
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [walletBalance, setWalletBalance] = useState(null);
   const [walletLoaded, setWalletLoaded] = useState(false);
+
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try { localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ }
+  };
+
+  // Personal records for the Command-K overlay. Loaded only while it is open and cached for a minute,
+  // so reopening it no longer re-runs five queries. The cache is keyed by user id so one account's
+  // chat titles can never be shown to another account in the same tab.
+  const { data: commandData = EMPTY_COMMAND_DATA } = useQuery({
+    queryKey: ["hudby-command-data", user?.id],
+    enabled: commandOpen && !!user?.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [chats, projects, sources, linkProjects, connectors] = await Promise.all([
+        base44.entities.Conversation.filter({ status: { $ne: "deleted" } }, { sort: "-updated_date", limit: 100, fields: ["title"] }).catch(() => ({ items: [] })),
+        base44.entities.CodeProject.filter({}, { sort: "-updated_date", limit: 200, fields: ["title", "mode", "status"] }).catch(() => ({ items: [] })),
+        supabase.from("user_sources").select("id,title,source_type,source_url").order("created_at", { ascending: false }).limit(500).then((result) => result.data || []).catch(() => []),
+        base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 }).catch(() => ({ items: [] })),
+        base44.entities.ConnectorConnection.filter({ status: { $ne: "deleted" } }, { sort: "-created_date", limit: 100 }).catch(() => ({ items: [] })),
+      ]);
+      const legacySources = (linkProjects.items || []).flatMap((project) => (project.links || []).filter((link) => link.url).map((link) => ({
+        id: "legacy-link:" + project.id + ":" + link.url,
+        title: link.title || link.label || link.url,
+        source_type: "link",
+        source_url: link.url,
+      })));
+      return { chats: chats.items || [], projects: projects.items || [], sources: [...(sources || []), ...legacySources], connectors: connectors.items || [] };
+    },
+  });
+
   const commandItems = [...mainNav, ...accountNav, { to: "/settings?section=sources", label: "Sources", icon: FileText }]
     .filter((item) => !item.adminOnly || user?.role === "admin")
     .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()));
@@ -81,11 +127,14 @@ export default function AppShell({ children }) {
   ] : [];
   const selectableCount = commandItems.length + commandResults.length;
 
+  // Resolve the profile first so role-based navigation (Admin) is never held up by the avatar lookup.
   useEffect(() => {
     let active = true;
-    Promise.all([base44.auth.me(), supabase.auth.getUser()]).then(async ([currentUser, authResult]) => {
+    base44.auth.me().then((currentUser) => {
+      if (active) setUser(currentUser);
+    }).catch(() => {});
+    supabase.auth.getUser().then(async (authResult) => {
       if (!active) return;
-      setUser(currentUser);
       const authUser = authResult.data?.user;
       let avatarUrl = authUser?.user_metadata?.avatar_url;
       if (!avatarUrl) {
@@ -118,6 +167,8 @@ export default function AppShell({ children }) {
   useEffect(() => {
     let mounted = true;
     const refreshWallet = async () => {
+      // Skip background polling while the tab is hidden; it refreshes again when the user returns.
+      if (document.visibilityState === "hidden") return;
       try {
         const page = await base44.entities.Wallet.filter({}, { limit: 1 });
         if (!mounted) return;
@@ -139,39 +190,18 @@ export default function AppShell({ children }) {
     refreshWallet();
     window.addEventListener("hudby-wallet-updated", handleWalletUpdate);
     window.addEventListener("focus", refreshWallet);
+    document.addEventListener("visibilitychange", refreshWallet);
     const refreshInterval = window.setInterval(refreshWallet, 60000);
     return () => {
       mounted = false;
       window.removeEventListener("hudby-wallet-updated", handleWalletUpdate);
       window.removeEventListener("focus", refreshWallet);
+      document.removeEventListener("visibilitychange", refreshWallet);
       window.clearInterval(refreshInterval);
     };
   }, []);
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
-
-  // Load personal records only while the global Command-K overlay is open.
-  useEffect(() => {
-    if (!commandOpen) return;
-    let active = true;
-    Promise.all([
-      base44.entities.Conversation.filter({ status: { $ne: "deleted" } }, { sort: "-updated_date", limit: 100, fields: ["title"] }).catch(() => ({ items: [] })),
-      base44.entities.CodeProject.filter({}, { sort: "-updated_date", limit: 200, fields: ["title", "mode", "status"] }).catch(() => ({ items: [] })),
-      supabase.from("user_sources").select("id,title,source_type,source_url").order("created_at", { ascending: false }).limit(500).then((result) => result.data || []).catch(() => []),
-      base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 }).catch(() => ({ items: [] })),
-      base44.entities.ConnectorConnection.filter({ status: { $ne: "deleted" } }, { sort: "-created_date", limit: 100 }).catch(() => ({ items: [] })),
-    ]).then(([chats, projects, sources, linkProjects, connectors]) => {
-      if (!active) return;
-      const legacySources = (linkProjects.items || []).flatMap((project) => (project.links || []).filter((link) => link.url).map((link) => ({
-        id: "legacy-link:" + project.id + ":" + link.url,
-        title: link.title || link.label || link.url,
-        source_type: "link",
-        source_url: link.url,
-      })));
-      setCommandData({ chats: chats.items || [], projects: projects.items || [], sources: [...(sources || []), ...legacySources], connectors: connectors.items || [] });
-    });
-    return () => { active = false; };
-  }, [commandOpen]);
 
   // Global command search is available on every authenticated page.
   useEffect(() => {
@@ -182,24 +212,27 @@ export default function AppShell({ children }) {
         setCommandActiveIndex(0);
         setCommandOpen(true);
       }
-      if (event.key === "Escape") setCommandOpen(false);
+      if (event.key === "Escape") {
+        setCommandOpen(false);
+        setMobileOpen(false);
+      }
     };
     window.addEventListener("keydown", handleGlobalSearch);
     return () => window.removeEventListener("keydown", handleGlobalSearch);
   }, []);
 
   return (
-    <div className="hudby-bg flex h-screen w-screen overflow-hidden">
+    // 100dvh tracks the visible viewport on mobile browsers (100vh hides the bottom under the address bar);
+    // h-screen stays as the fallback for browsers without dvh support.
+    <div className="hudby-bg flex h-screen w-full overflow-hidden" style={{ height: "100dvh" }}>
       <LanguageInitializer />
       {/* Desktop sidebar */}
-      <motion.aside
-        initial={false}
-        animate={{ width: collapsed ? 64 : 240 }}
-        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="hudby-aside relative z-30 hidden h-full shrink-0 flex-col border-r hudby-border md:flex"
+      <aside
+        style={{ width: collapsed ? 64 : 240, transition: "width 300ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+        className="hudby-aside relative z-30 hidden h-full shrink-0 flex-col border-r hudby-border motion-reduce:!transition-none md:flex"
       >
-        <SidebarContent collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} theme={theme} toggleTheme={toggle} user={user} profileAvatarUrl={profileAvatarUrl} onRegenerateAvatar={regenerateProfileAvatar} avatarSaving={avatarSaving} />
-      </motion.aside>
+        <SidebarContent collapsed={collapsed} onToggle={toggleCollapsed} theme={theme} toggleTheme={toggle} user={user} profileAvatarUrl={profileAvatarUrl} onRegenerateAvatar={regenerateProfileAvatar} avatarSaving={avatarSaving} />
+      </aside>
 
       {/* Mobile sidebar */}
       <AnimatePresence>
@@ -211,6 +244,7 @@ export default function AppShell({ children }) {
               className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden"
             />
             <motion.aside
+              role="dialog" aria-modal="true" aria-label="Navigation"
               initial={{ x: -280 }} animate={{ x: 0 }} exit={{ x: -280 }}
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="hudby-aside fixed left-0 top-0 z-50 flex h-full w-[240px] flex-col border-r hudby-border md:hidden"
@@ -225,14 +259,14 @@ export default function AppShell({ children }) {
       <div className="relative flex h-full min-w-0 flex-1 flex-col">
         {/* Mobile top bar */}
         <div className="hudby-glass hudby-border flex items-center justify-between border-b px-4 py-3 md:hidden">
-          <button onClick={() => setMobileOpen(true)} className="hudby-muted hover:hudby-text transition-colors">
+          <button onClick={() => setMobileOpen(true)} aria-label="Open navigation menu" className="hudby-muted hover:hudby-text transition-colors">
             <Menu size={20} />
           </button>
           <div className="flex items-center gap-2">
             <HudbyLogo size={22} />
             <span className="hudby-text-bright text-[15px] font-semibold tracking-tight">HUDby</span>
           </div>
-          <button onClick={toggle} className="hudby-muted hover:hudby-text transition-colors">
+          <button onClick={toggle} aria-label="Toggle theme" className="hudby-muted hover:hudby-text transition-colors">
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         </div>
@@ -294,7 +328,7 @@ export default function AppShell({ children }) {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-4 pt-[12vh] backdrop-blur-sm"
             onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}>
-            <motion.div initial={{ opacity: 0, y: -10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.985 }}
+            <motion.div role="dialog" aria-modal="true" aria-label="Search" initial={{ opacity: 0, y: -10, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.985 }}
               transition={{ duration: 0.16 }} className="hudby-border hudby-surface w-full max-w-[560px] overflow-hidden rounded-2xl border shadow-2xl">
               <div className="flex items-center gap-3 border-b px-4 py-3.5 hudby-border">
                 <Search size={17} className="hudby-muted shrink-0" />
@@ -314,7 +348,7 @@ export default function AppShell({ children }) {
                 {commandItems.length > 0 && <>
                   <div className="px-2 pb-2 pt-1 text-[9px] font-semibold uppercase tracking-[0.12em] hudby-muted">Navigate</div>
                   {commandItems.map((item, index) => (
-                    <NavLink key={item.to} to={item.to} onClick={() => setCommandOpen(false)} onMouseEnter={() => setCommandActiveIndex(index)}
+                    <NavLink key={item.to} to={item.to} onClick={() => setCommandOpen(false)} onMouseEnter={() => { setCommandActiveIndex(index); preloadRoute(item.to); }}
                       className={"group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12.5px] transition-colors " + (commandActiveIndex === index ? "bg-[rgb(var(--hudby-surface-2-rgb))]" : "hover:bg-[rgb(var(--hudby-surface-2-rgb))]")}>
                       <span className="flex h-8 w-8 items-center justify-center rounded-lg hudby-surface-2 hudby-muted"><item.icon size={15} /></span>
                       <span className="hudby-text min-w-0 flex-1 font-medium">{item.label}</span>
@@ -389,11 +423,15 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profile
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 space-y-1 px-2.5 pt-4">
+      <nav aria-label="Main" className="flex-1 space-y-1 px-2.5 pt-4">
         {mainNav.filter((it) => !it.adminOnly || user?.role === "admin").map((it) => (
           <NavLink
             key={it.to}
             to={it.to}
+            title={collapsed ? t(it.key) : undefined}
+            aria-label={collapsed ? t(it.key) : undefined}
+            onMouseEnter={() => preloadRoute(it.to)}
+            onFocus={() => preloadRoute(it.to)}
             className={({ isActive }) =>
               `group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors ${
                 isActive ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
@@ -428,13 +466,16 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profile
                 onClick={toggleTheme}
                 className="hudby-muted hover:hudby-text hudby-surface-3 hudby-border flex h-8 w-full items-center justify-center rounded-lg border transition-colors"
                 title="Theme"
+                aria-label="Toggle theme"
               >
                 {theme === "dark" ? <Moon size={14} /> : <Sun size={14} />}
               </button>
               <NavLink
                 to="/billing"
+                onMouseEnter={() => preloadRoute("/billing")}
                 className="hudby-glass-btn flex h-8 w-full items-center justify-center px-0 py-0"
                 title={t("nav.billing")}
+                aria-label={t("nav.billing")}
               >
                 <Wallet size={14} />
               </NavLink>
@@ -442,12 +483,14 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profile
                 <NavLink
                   key={it.to}
                   to={it.to}
+                  onMouseEnter={() => preloadRoute(it.to)}
                   className={({ isActive }) =>
                     `flex h-8 w-full items-center justify-center rounded-lg transition-colors ${
                       isActive ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
                     }`
                   }
                   title={t(it.key)}
+                  aria-label={t(it.key)}
                 >
                   {({ isActive }) => (
                     <it.icon size={14} style={isActive ? { color: "rgb(var(--hudby-accent-rgb))" } : undefined} />
@@ -465,12 +508,14 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profile
                   onClick={toggleTheme}
                   className="hudby-muted hover:hudby-text hudby-surface-3 hudby-border flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors"
                   title="Theme"
+                  aria-label="Toggle theme"
                 >
                   {theme === "dark" ? <Moon size={14} /> : <Sun size={14} />}
                 </button>
               </div>
               <NavLink
                 to="/billing"
+                onMouseEnter={() => preloadRoute("/billing")}
                 className="hudby-glass-btn flex w-full items-center justify-center gap-1.5 px-3 py-2 text-[12.5px]"
               >
                 <Wallet size={14} /> <span>{t("nav.billing")}</span>
@@ -479,6 +524,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profile
                 <NavLink
                   key={it.to}
                   to={it.to}
+                  onMouseEnter={() => preloadRoute(it.to)}
                   className={({ isActive }) =>
                     `flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition-colors ${
                       isActive ? "hudby-text-bright" : "hudby-muted hover:hudby-text"
