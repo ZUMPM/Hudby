@@ -20,6 +20,10 @@ on:
       - supabase/functions/mcpConnect/deno.json
       - supabase/functions/mcpCallback/index.ts
       - supabase/functions/mcpCallback/deno.json
+      - supabase/functions/staticbot-llm-relay/index.ts
+      - supabase/functions/staticbot-llm-relay/deno.json
+      - supabase/functions/staticbot-image-relay/index.ts
+      - supabase/functions/staticbot-image-relay/deno.json
   pull_request:
     branches:
       - main
@@ -84,7 +88,7 @@ jobs:
           cd /tmp/codebuilder-check
           deno cache index.ts
           cd "$GITHUB_WORKSPACE"
-          for function in deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback; do
+          for function in deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback staticbot-llm-relay staticbot-image-relay; do
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
             cp "/tmp/provider-check/$function/index.ts" "/tmp/provider-check/$function/index.mjs"
