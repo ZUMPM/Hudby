@@ -21,7 +21,9 @@ export async function processWhopCreditEvent(
   client: RpcClient,
   input: WhopCreditEventInput,
 ): Promise<Record<string, unknown>> {
-  if (!input.userId.trim()) throw new Error("Whop credit event requires a user ID");
+  if (!input.userId.trim()) {
+    throw new Error("Whop credit event requires a user ID");
+  }
   if (!input.eventReference.trim()) {
     throw new Error("Whop credit event requires an event reference");
   }
