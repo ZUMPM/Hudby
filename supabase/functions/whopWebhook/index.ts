@@ -30,7 +30,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 // base44/shared/whopBilling.ts
 async function processWhopCreditEvent(client, input) {
-  if (!input.userId.trim()) throw new Error("Whop credit event requires a user ID");
+  if (!input.userId.trim()) {
+    throw new Error("Whop credit event requires a user ID");
+  }
   if (!input.eventReference.trim()) {
     throw new Error("Whop credit event requires an event reference");
   }
