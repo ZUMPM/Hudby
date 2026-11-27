@@ -31,6 +31,11 @@ on:
   pull_request:
     branches:
       - main
+    # Generated Supabase function bundles are committed by this workflow.
+    # Source changes still trigger validation; bundle-only follow-up commits do not
+    # create redundant runs that require approval for the GitHub Actions bot.
+    paths-ignore:
+      - 'supabase/functions/**'
   workflow_dispatch:
 
 permissions:
