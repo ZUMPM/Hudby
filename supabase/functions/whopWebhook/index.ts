@@ -64,6 +64,7 @@ async function processWhopCreditEvent(client, input) {
   }
   return result;
 }
+
 // base44/functions/whopWebhook/entry.ts
 async function verifySignature(rawBody, headers, secret) {
   const sigHeader = headers.get("webhook-signature");
@@ -130,7 +131,7 @@ async function refundCredits(userId, refundAmountCents, refundId) {
     eventType: "refund.created",
     eventReference: `refund_${refundId}`,
     amountCents: refundAmountCents,
-    description: `Whop refund — ${refundId}`
+    description: `Whop refund \u2014 ${refundId}`
   });
 }
 async function entry_default(req) {
