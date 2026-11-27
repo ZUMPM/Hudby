@@ -169,22 +169,63 @@ async function tokenFor(base44, conn: any) {
   const page = await base44.asServiceRole.entities.ConnectorCredentials.filter({ connection_id: conn.id }, { limit: 1 });
   let cred = page.items?.[0];
   if (!cred) return null;
-  if (cred.token_expires_at && cred.refresh_token && new Date(cred.token_expires_at).getTime() - Date.now() < 5 * 60 * 1000) {
+
+  const expiresAt = cred.token_expires_at ? new Date(cred.token_expires_at).getTime() : Number.NaN;
+  if (Number.isFinite(expiresAt) && expiresAt - Date.now() < 5 * 60 * 1000) {
+    const markReconnectRequired = async () => {
+      await base44.asServiceRole.entities.ConnectorConnection.update(conn.id, {
+        status: 'error',
+        error_message: 'This integration authorization expired or was revoked. Reconnect it to continue.',
+      }).catch(() => {});
+    };
+
+    if (!cred.refresh_token) {
+      await markReconnectRequired();
+      return null;
+    }
+
+    const attemptedAccessToken = cred.access_token;
+    const attemptedRefreshToken = cred.refresh_token;
+    const attemptedExpiry = cred.token_expires_at;
     try {
-      const r = await refreshAccessToken(cred.auth_metadata, cred.refresh_token, cred.client_id, cred.client_secret);
+      const r = await refreshAccessToken(cred.auth_metadata, attemptedRefreshToken, cred.client_id, cred.client_secret);
+      const nextRefreshToken = r.refresh_token || attemptedRefreshToken;
+      const nextExpiry = r.expires_in ? new Date(Date.now() + r.expires_in * 1000).toISOString() : null;
       await base44.asServiceRole.entities.ConnectorCredentials.update(cred.id, {
         access_token: r.access_token,
-        refresh_token: r.refresh_token || cred.refresh_token,
-        token_expires_at: r.expires_in ? new Date(Date.now() + r.expires_in * 1000).toISOString() : null,
+        refresh_token: nextRefreshToken,
+        token_expires_at: nextExpiry,
       });
-      cred = { ...cred, access_token: r.access_token };
-    } catch (e) {
-      console.warn('[codeBuilder] token refresh failed:', e.message);
+      cred = { ...cred, access_token: r.access_token, refresh_token: nextRefreshToken, token_expires_at: nextExpiry };
+    } catch (e: any) {
+      const message = String(e?.message || e);
+      if (/\binvalid_grant\b|grant not found|\binvalid_token\b|revoked/i.test(message)) {
+        // Two requests can race a rotating refresh token. Re-read before marking
+        // the connection stale: another request may already have stored a newer token.
+        const latestPage = await base44.asServiceRole.entities.ConnectorCredentials
+          .filter({ connection_id: conn.id }, { limit: 1 })
+          .catch(() => ({ items: [] }));
+        const latest = latestPage.items?.[0];
+        const latestExpiry = latest?.token_expires_at ? new Date(latest.token_expires_at).getTime() : Number.NaN;
+        const latestIsUsable = !!latest?.access_token &&
+          (!Number.isFinite(latestExpiry) || latestExpiry > Date.now() + 30 * 1000);
+        const changedDuringRefresh = latest &&
+          (latest.access_token !== attemptedAccessToken ||
+            latest.refresh_token !== attemptedRefreshToken ||
+            latest.token_expires_at !== attemptedExpiry);
+        if (latestIsUsable && changedDuringRefresh) {
+          return latest.access_token || String(latest.auth_header || '').replace(/^Bearer\s+/i, '') || null;
+        }
+
+        await markReconnectRequired();
+        console.warn('[codeBuilder] connector authorization needs reconnect:', conn.provider_id || 'integration');
+        return null;
+      }
+      console.warn('[codeBuilder] token refresh failed:', message);
     }
   }
   return cred.access_token || String(cred.auth_header || '').replace(/^Bearer\s+/i, '') || null;
 }
-
 async function userConnections(base44, userId: string, providerId: string) {
   const page = await base44.entities.ConnectorConnection.filter(
     { user_id: userId, provider_id: providerId, status: 'connected' },
