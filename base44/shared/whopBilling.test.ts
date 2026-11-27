@@ -7,7 +7,7 @@ function assert(condition: boolean, message: string): void {
 Deno.test("Whop successful payment calls the atomic RPC with exact payment details", async () => {
   let called = false;
   const client = {
-    async rpc(name: string, args: Record<string, unknown>) {
+    rpc(name: string, args: Record<string, unknown>) {
       called = true;
       assert(name === "process_whop_credit_event", "Expected the atomic Whop RPC");
       assert(args.p_user_id === "user-1", "Expected the verified account ID");
@@ -16,7 +16,10 @@ Deno.test("Whop successful payment calls the atomic RPC with exact payment detai
       assert(args.p_amount_cents === 500, "Expected the exact credit amount");
       assert(args.p_checkout_configuration_id === "checkout-1", "Expected checkout configuration ID");
       assert(args.p_payment_id === "pay-1", "Expected payment ID");
-      return { data: { success: true, already_processed: false, new_balance: 700 }, error: null };
+      return Promise.resolve({
+        data: { success: true, already_processed: false, new_balance: 700 },
+        error: null,
+      });
     },
   };
 
@@ -36,8 +39,11 @@ Deno.test("Whop successful payment calls the atomic RPC with exact payment detai
 
 Deno.test("Whop duplicate events return the RPC idempotency result without local mutation", async () => {
   const client = {
-    async rpc() {
-      return { data: { success: true, already_processed: true, new_balance: 700 }, error: null };
+    rpc() {
+      return Promise.resolve({
+        data: { success: true, already_processed: true, new_balance: 700 },
+        error: null,
+      });
     },
   };
   const result = await processWhopCreditEvent(client, {
@@ -52,11 +58,14 @@ Deno.test("Whop duplicate events return the RPC idempotency result without local
 
 Deno.test("Whop refund uses a distinct refund event reference and positive input amount", async () => {
   const client = {
-    async rpc(_name: string, args: Record<string, unknown>) {
+    rpc(_name: string, args: Record<string, unknown>) {
       assert(args.p_event_type === "refund.created", "Expected refund event type");
       assert(args.p_event_reference === "refund_ref-1", "Expected refund-specific reference");
       assert(args.p_amount_cents === 125, "RPC receives positive refund amount");
-      return { data: { success: true, already_processed: false, new_balance: 575 }, error: null };
+      return Promise.resolve({
+        data: { success: true, already_processed: false, new_balance: 575 },
+        error: null,
+      });
     },
   };
   const result = await processWhopCreditEvent(client, {
@@ -72,9 +81,9 @@ Deno.test("Whop refund uses a distinct refund event reference and positive input
 Deno.test("Whop credit event rejects invalid amounts before calling the database", async () => {
   let called = false;
   const client = {
-    async rpc() {
+    rpc() {
       called = true;
-      return { data: { success: true }, error: null };
+      return Promise.resolve({ data: { success: true }, error: null });
     },
   };
   let rejected = false;
@@ -94,8 +103,8 @@ Deno.test("Whop credit event rejects invalid amounts before calling the database
 
 Deno.test("Whop credit event propagates database failures", async () => {
   const client = {
-    async rpc() {
-      return { data: null, error: new Error("database unavailable") };
+    rpc() {
+      return Promise.resolve({ data: null, error: new Error("database unavailable") });
     },
   };
   let message = "";
