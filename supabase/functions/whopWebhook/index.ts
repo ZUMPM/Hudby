@@ -64,6 +64,7 @@ async function processWhopCreditEvent(client, input) {
   }
   return result;
 }
+// base44/functions/whopWebhook/entry.ts
 async function verifySignature(rawBody, headers, secret) {
   const sigHeader = headers.get("webhook-signature");
   const msgId = headers.get("webhook-id");
