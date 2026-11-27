@@ -116,7 +116,9 @@ function resolveAppOrigin(options) {
   const allowedOrigins = /* @__PURE__ */ new Set([DEFAULT_APP_URL, configuredOrigin]);
   for (const candidate of [options.origin, options.referer]) {
     const candidateOrigin = httpsOrigin(candidate);
-    if (candidateOrigin && allowedOrigins.has(candidateOrigin)) return candidateOrigin;
+    if (candidateOrigin && allowedOrigins.has(candidateOrigin)) {
+      return candidateOrigin;
+    }
   }
   return configuredOrigin;
 }
