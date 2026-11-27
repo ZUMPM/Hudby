@@ -37,7 +37,7 @@ begin
   if nullif(btrim(p_event_reference), '') is null then
     raise exception 'Whop credit event requires an event reference';
   end if;
-  if p_event_type not in ('payment.succeeded', 'refund.created') then
+  if p_event_type is null or p_event_type not in ('payment.succeeded', 'refund.created') then
     raise exception 'Unsupported Whop credit event type';
   end if;
   if p_amount_cents is null

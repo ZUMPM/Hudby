@@ -26,6 +26,42 @@ function createClientFromRequest(req) {
 var secrets = { get: (name) => Deno.env.get(name) };
 
 // base44/functions/whopWebhook/entry.ts
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+// base44/shared/whopBilling.ts
+async function processWhopCreditEvent(client, input) {
+  if (!input.userId.trim()) throw new Error("Whop credit event requires a user ID");
+  if (!input.eventReference.trim()) {
+    throw new Error("Whop credit event requires an event reference");
+  }
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new Error("Whop credit event amount must be a positive safe integer");
+  }
+  if (input.eventType !== "payment.succeeded" && input.eventType !== "refund.created") {
+    throw new Error("Unsupported Whop credit event type");
+  }
+  const { data, error } = await client.rpc("process_whop_credit_event", {
+    p_user_id: input.userId,
+    p_event_type: input.eventType,
+    p_event_reference: input.eventReference,
+    p_amount_cents: input.amountCents,
+    p_description: input.description,
+    p_checkout_configuration_id: input.checkoutConfigurationId ?? null,
+    p_payment_id: input.paymentId ?? null
+  });
+  if (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Whop credit event could not be committed: ${detail}`);
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Whop credit event returned an invalid database response");
+  }
+  const result = data;
+  if (result.success !== true) {
+    throw new Error("Whop credit event was not committed successfully");
+  }
+  return result;
+}
 async function verifySignature(rawBody, headers, secret) {
   const sigHeader = headers.get("webhook-signature");
   const msgId = headers.get("webhook-id");
@@ -64,68 +100,35 @@ async function verifySignature(rawBody, headers, secret) {
   if (diff !== 0) return null;
   return JSON.parse(rawBody);
 }
-async function isAlreadyProcessed(base44, paymentId) {
-  const page = await base44.asServiceRole.entities.Transaction.filter(
-    { reference: paymentId },
-    { limit: 1 }
-  );
-  return (page.items?.length || 0) > 0;
-}
-async function getOrCreateWallet(base44, userId) {
-  const page = await base44.asServiceRole.entities.Wallet.filter(
-    { user_id: userId },
-    { limit: 1 }
-  );
-  if (page.items?.[0]) return page.items[0];
-  const wallet = await base44.asServiceRole.entities.Wallet.create({
-    user_id: userId,
-    balance: 0,
-    reserved: 0,
-    currency: "USD",
-    total_credits: 0,
-    total_spent: 0
-  });
-  return wallet;
-}
-async function awardCredits(base44, userId, creditCents, paymentId, description, checkoutConfigurationId) {
-  if (await isAlreadyProcessed(base44, paymentId)) {
-    return { already_processed: true };
+function createServiceRoleClient() {
+  const supabaseUrl = secrets.get("SUPABASE_URL");
+  const serviceRoleKey = secrets.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Supabase service-role configuration is missing");
   }
-  const wallet = await getOrCreateWallet(base44, userId);
-  const newBalance = (wallet.balance || 0) + creditCents;
-  await base44.asServiceRole.entities.Wallet.updateMany(
-    { user_id: userId },
-    { $inc: { balance: creditCents, total_credits: creditCents } }
-  );
-  await base44.asServiceRole.entities.Transaction.create({
-    user_id: userId,
-    amount: creditCents,
-    type: "top_up",
-    status: "completed",
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  });
+}
+async function awardCredits(userId, creditCents, paymentId, description, checkoutConfigurationId) {
+  return processWhopCreditEvent(createServiceRoleClient(), {
+    userId,
+    eventType: "payment.succeeded",
+    eventReference: paymentId,
+    amountCents: creditCents,
     description,
-    provider: "whop",
-    reference: paymentId,
-    balance_after: newBalance
+    checkoutConfigurationId,
+    paymentId
   });
-  const cfgId = checkoutConfigurationId || paymentId;
-  let payPage = await base44.asServiceRole.entities.Payment.filter(
-    { provider_order_id: cfgId },
-    { limit: 1 }
-  );
-  if (!payPage.items?.[0]) {
-    payPage = await base44.asServiceRole.entities.Payment.filter(
-      { user_id: userId, amount_cents: creditCents, status: "pending" },
-      { sort: "-created_date", limit: 1 }
-    );
-  }
-  if (payPage.items?.[0]) {
-    await base44.asServiceRole.entities.Payment.update(payPage.items[0].id, {
-      status: "succeeded",
-      provider_transaction_id: paymentId,
-      transaction_id: paymentId
-    });
-  }
-  return { already_processed: false, new_balance: newBalance };
+}
+async function refundCredits(userId, refundAmountCents, refundId) {
+  return processWhopCreditEvent(createServiceRoleClient(), {
+    userId,
+    eventType: "refund.created",
+    eventReference: `refund_${refundId}`,
+    amountCents: refundAmountCents,
+    description: `Whop refund — ${refundId}`
+  });
 }
 async function entry_default(req) {
   try {
@@ -170,7 +173,6 @@ async function entry_default(req) {
           return Response.json({ error: "Missing metadata" }, { status: 400 });
         }
         const result = await awardCredits(
-          base44,
           userId,
           creditCents,
           paymentId,
@@ -199,30 +201,14 @@ async function entry_default(req) {
       case "refund.created": {
         const metadata = data.metadata || {};
         const userId = metadata.user_id;
-        const paymentId = data.id;
+        const refundId = data.id;
         const refundAmountCents = data.amount || 0;
         if (userId && refundAmountCents > 0) {
-          if (await isAlreadyProcessed(base44, `refund_${paymentId}`)) {
-            return Response.json({ received: true, type, already_processed: true });
-          }
-          const wallet = await getOrCreateWallet(base44, userId);
-          const deduct = refundAmountCents;
-          await base44.asServiceRole.entities.Wallet.updateMany(
-            { user_id: userId },
-            { $inc: { balance: -deduct } }
-          );
-          await base44.asServiceRole.entities.Transaction.create({
-            user_id: userId,
-            amount: -deduct,
-            type: "refund",
-            status: "completed",
-            description: `Whop refund \u2014 ${paymentId}`,
-            provider: "whop",
-            reference: `refund_${paymentId}`,
-            balance_after: (wallet.balance || 0) - deduct
-          });
+          const result = await refundCredits(userId, refundAmountCents, refundId);
+          console.log("[whopWebhook] refund.created", { refundId, userId, result });
+          return Response.json({ received: true, type, ...result });
         }
-        console.log("[whopWebhook] refund.created", { paymentId, userId });
+        console.log("[whopWebhook] refund.created without credit metadata", { refundId });
         return Response.json({ received: true, type });
       }
       default:
