@@ -990,10 +990,6 @@ async function entry_default(req) {
       const name = s?.display_name || "The service";
       if (s) {
         await base44.asServiceRole.entities.OAuthSession.update(s.id, { status: "failed" });
-        const clientInfo2 = s.auth_metadata?._client || {};
-        if (clientInfo2.source === "dcr" && /invalid_client|unauthorized_client|unrecognized client[_ ]id/i.test(`${providerError} ${error_description || ""}`)) {
-          await forgetDcrClient(base44, clientInfo2.app_key);
-        }
         const id = getProviderById(s.provider_id)?.id;
         if (id) await recordFailure(base44, id, `Sign-in refused: ${providerError} ${error_description || ""}`.trim());
       }

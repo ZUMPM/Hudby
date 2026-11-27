@@ -1279,6 +1279,9 @@ async function entry_default(req) {
       }
     }
     if (reset_oauth_registration && provider?.id === "supabase") {
+      if (user.role !== "admin") {
+        return Response.json({ error: "Only an administrator can reset the shared Supabase OAuth registration." }, { status: 403 });
+      }
       await forgetDcrClient(base44, appKey);
     }
     if (!client) {
