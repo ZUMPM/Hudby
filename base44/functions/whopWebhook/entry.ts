@@ -4,14 +4,14 @@ import { secrets } from 'hudby:runtime';
 // ============================================================================
 // Whop webhook handler
 // ============================================================================
-// Webhook URL (deployed): https://echo-ai-copy-4a59f7b3.base44.app/functions/whopWebhook
+// Webhook URL: https://vtbxidqshrkbeewpqeaq.supabase.co/functions/v1/whopWebhook
 //
 // Configure in Whop dashboard → Developers → Webhooks:
-//   URL: the deployed URL above
+//   URL: the Supabase Edge Function URL above
 //   Events: payment.succeeded, payment.failed, refund.created
 //
-// Until WHOP_WEBHOOK_SECRET is set, signature verification is skipped
-// (a warning is logged). Set the secret before going live.
+// Signature verification is mandatory. If WHOP_WEBHOOK_SECRET is missing,
+// the handler rejects events with 503; never disable signature verification.
 // ============================================================================
 
 // Verify Whop webhook signature using Web Crypto API.
@@ -34,9 +34,11 @@ async function verifySignature(rawBody, headers, secret) {
   }
   if (!sig) return null;
 
-  // Reject timestamps older than 5 minutes to prevent replay attacks
-  const ageSeconds = Math.floor(Date.now() / 1000) - parseInt(timestamp, 10);
-  if (isNaN(ageSeconds) || ageSeconds > 300) return null;
+  // Reject stale timestamps and timestamps more than 60 seconds in the future.
+  const timestampSeconds = Number(timestamp);
+  if (!Number.isInteger(timestampSeconds)) return null;
+  const ageSeconds = Math.floor(Date.now() / 1000) - timestampSeconds;
+  if (ageSeconds > 300 || ageSeconds < -60) return null;
 
   // Compute HMAC-SHA256
   const signedContent = `${msgId}.${timestamp}.${rawBody}`;

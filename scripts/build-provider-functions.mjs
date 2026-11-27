@@ -47,7 +47,11 @@ const integrations = {
 
 const compatVirtual = "hudby:supabase-compat";
 const runtimeVirtual = "hudby:runtime";
-const functions = ["deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory", "mcpConnect", "mcpCallback", "mcpAdmin", "translateUi"];
+const functions = [
+  "adjustCredits", "affiliatePortal", "botVote", "createCheckout",
+  "deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory",
+  "mcpConnect", "mcpCallback", "mcpAdmin", "mcpManage", "translateUi", "whopWebhook",
+];
 
 function wrapper(name) {
   return `
