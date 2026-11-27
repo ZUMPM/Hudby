@@ -215,10 +215,12 @@ export default async function(req) {
       }
 
       case 'payment.failed': {
-        const metadata = data.metadata || {};
         const paymentId = data.id;
+        // createCheckout stores the checkout configuration ID as provider_order_id.
+        // Whop includes it on payment events; fall back to the payment ID for older rows.
+        const checkoutConfigurationId = data.checkout_configuration_id || data.checkout_configuration?.id;
         const payPage = await base44.asServiceRole.entities.Payment.filter(
-          { provider_order_id: paymentId },
+          { provider_order_id: checkoutConfigurationId || paymentId },
           { limit: 1 }
         );
         if (payPage.items?.[0]) {

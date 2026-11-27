@@ -41,7 +41,7 @@ export default async function(req) {
       return Response.json({ error: 'Server wallet adjustment credentials are unavailable.' }, { status: 503 });
     }
 
-    const response = await fetch(`${supabaseUrl.replace(/\\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
+    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
       method: 'POST',
       headers: {
         apikey: serviceRoleKey,
