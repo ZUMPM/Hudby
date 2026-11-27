@@ -1,7 +1,9 @@
 import { DEFAULT_APP_URL, resolveAppOrigin } from "./appOrigin.ts";
 
 function assertEquals(actual: string, expected: string, message: string): void {
-  if (actual !== expected) throw new Error(`${message}: expected ${expected}, got ${actual}`);
+  if (actual !== expected) {
+    throw new Error(`${message}: expected ${expected}, got ${actual}`);
+  }
 }
 
 Deno.test("checkout return origin defaults to the verified Vercel production app", () => {
@@ -38,12 +40,16 @@ Deno.test("checkout return origin supports an explicitly configured HTTPS app or
 
 Deno.test("checkout return origin ignores insecure or credential-bearing configuration", () => {
   assertEquals(
-    resolveAppOrigin({ configuredAppUrl: "http://attacker.example" }),
+    resolveAppOrigin({
+      configuredAppUrl: "http://attacker.example",
+    }),
     DEFAULT_APP_URL,
     "HTTP configuration must not be trusted",
   );
   assertEquals(
-    resolveAppOrigin({ configuredAppUrl: "https://user:pass@attacker.example" }),
+    resolveAppOrigin({
+      configuredAppUrl: "https://user:pass@attacker.example",
+    }),
     DEFAULT_APP_URL,
     "Credential-bearing configuration must not be trusted",
   );

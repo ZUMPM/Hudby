@@ -21,12 +21,15 @@ export function resolveAppOrigin(options: {
   referer?: string | null;
   configuredAppUrl?: string | null;
 }): string {
-  const configuredOrigin = httpsOrigin(options.configuredAppUrl) || DEFAULT_APP_URL;
+  const configuredOrigin = httpsOrigin(options.configuredAppUrl) ||
+    DEFAULT_APP_URL;
   const allowedOrigins = new Set([DEFAULT_APP_URL, configuredOrigin]);
 
   for (const candidate of [options.origin, options.referer]) {
     const candidateOrigin = httpsOrigin(candidate);
-    if (candidateOrigin && allowedOrigins.has(candidateOrigin)) return candidateOrigin;
+    if (candidateOrigin && allowedOrigins.has(candidateOrigin)) {
+      return candidateOrigin;
+    }
   }
 
   return configuredOrigin;
