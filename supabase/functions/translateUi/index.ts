@@ -73,6 +73,149 @@ async function translateBatch(apiKey, language, strings, keys) {
   return output;
 }
 
+// base44/shared/rateLimiter.ts
+var LIMITS = {
+  perUserConcurrency: 2,
+  perUserRpm: 10,
+  global: {
+    "deepseek-flash": 200,
+    "deepseek-v4-pro": 80
+  }
+};
+var STALE_MS = 18e4;
+var RPM_WINDOW_MS = 6e4;
+var RateLimitError = class extends Error {
+  code;
+  status;
+  constructor(code, message, status = 429) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+};
+var nowIso = () => (/* @__PURE__ */ new Date()).toISOString();
+async function checkRpm(base44, userId) {
+  const scope = `rpm:${userId}`;
+  const winStart = new Date(Date.now() - RPM_WINDOW_MS).toISOString();
+  await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope, window_start: { $lt: winStart } },
+    { $set: { count: 0, window_start: nowIso() } }
+  ).catch(() => {
+  });
+  await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope },
+    { $inc: { count: 1 } }
+  ).catch(() => {
+  });
+  const page = await base44.asServiceRole.entities.RateLimitState.filter(
+    { scope },
+    { limit: 1, fields: ["count"] }
+  ).catch(() => ({ items: [] }));
+  const state = page.items?.[0];
+  if (!state) {
+    await base44.asServiceRole.entities.RateLimitState.create({
+      scope,
+      active: 0,
+      waiting: 0,
+      count: 1,
+      window_start: nowIso(),
+      updated_at: nowIso()
+    }).catch(() => {
+    });
+    return;
+  }
+  if ((state.count ?? 0) > LIMITS.perUserRpm) {
+    await base44.asServiceRole.entities.RateLimitState.updateMany(
+      { scope },
+      { $inc: { count: -1 } }
+    ).catch(() => {
+    });
+    throw new RateLimitError(
+      "rate_limit",
+      `You've reached the limit of ${LIMITS.perUserRpm} requests per minute. Please wait a moment and try again.`
+    );
+  }
+}
+var FREE_MODEL_SLOT_INTERVAL_MS = 3100;
+var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function withConcurrency(base44, userId, model, fn, options = {}) {
+  const uc = `uc:${userId}`;
+  const isFreeModel = String(model || "") === "openrouter/free";
+  const globalScope = "global:openrouter";
+  const queueWaitMs = Math.max(0, Math.min(6e4, Number(options.queueWaitMs ?? 6e4)));
+  const queueDeadline = Date.now() + queueWaitMs;
+  let providerAcquired = false;
+  let userAcquired = false;
+  try {
+    if (isFreeModel) {
+      do {
+        providerAcquired = await tryAcquire(base44, globalScope, 4);
+        if (providerAcquired || Date.now() >= queueDeadline) break;
+        await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+      } while (Date.now() < queueDeadline);
+      if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
+    }
+    userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
+    if (!userAcquired) throw new RateLimitError("user_concurrency", "You already have the maximum number of AI requests running. Wait for one to finish, then try again.");
+    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
+    return await fn();
+  } finally {
+    if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
+    });
+    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
+    });
+  }
+}
+async function reserveOpenRouterFreeSlot(base44, scope, deadline) {
+  while (Date.now() < deadline) {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
+    const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
+    if (claim.updated > 0) return;
+    const page = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1, fields: ["window_start"] }).catch(() => ({ items: [] }));
+    const scheduled = new Date(page.items?.[0]?.window_start || 0).getTime();
+    if (!page.items?.length) {
+      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {
+      });
+      continue;
+    }
+    await sleep(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250);
+  }
+  throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
+}
+async function tryAcquire(base44, scope, limit) {
+  const result = await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope, active: { $lt: limit } },
+    { $inc: { active: 1 }, $set: { updated_at: nowIso() } }
+  ).catch(() => ({ updated: 0 }));
+  if (result.updated > 0) return true;
+  const staleCutoff = new Date(Date.now() - STALE_MS).toISOString();
+  await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope, updated_at: { $lt: staleCutoff } },
+    { $set: { active: 0 } }
+  ).catch(() => {
+  });
+  const retry = await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope, active: { $lt: limit } },
+    { $inc: { active: 1 }, $set: { updated_at: nowIso() } }
+  ).catch(() => ({ updated: 0 }));
+  if (retry.updated > 0) return true;
+  await base44.asServiceRole.entities.RateLimitState.create({
+    scope,
+    active: 0,
+    waiting: 0,
+    count: 0,
+    window_start: nowIso(),
+    updated_at: nowIso()
+  }).catch(() => {
+  });
+  const last = await base44.asServiceRole.entities.RateLimitState.updateMany(
+    { scope, active: { $lt: limit } },
+    { $inc: { active: 1 }, $set: { updated_at: nowIso() } }
+  ).catch(() => ({ updated: 0 }));
+  return last.updated > 0;
+}
+
 // base44/functions/translateUi/entry.ts
 var MAX_TOTAL_CHARS = 4e4;
 var MAX_KEYS = 400;
@@ -133,14 +276,33 @@ async function entry_default(req) {
       return Response.json({ error: "Too many strings to translate" }, { status: 413 });
     }
     if (language === "English") return Response.json({ translations: strings, complete: true, missing_keys: [] });
+    try {
+      await checkRpm(base44, user.id);
+    } catch (error) {
+      if (Number(error?.status) === 429) {
+        return Response.json({ error: error.message, code: error.code || "rate_limit" }, { status: 429 });
+      }
+      throw error;
+    }
     const batches = [];
     for (let index = 0; index < keys.length; index += 30) batches.push(keys.slice(index, index + 30));
-    const translations = /* @__PURE__ */ Object.create(null);
-    for (let index = 0; index < batches.length; index += 5) {
-      const results = await Promise.allSettled(batches.slice(index, index + 5).map((batch) => translateBatch(apiKey, language, strings, batch)));
-      for (const result of results) {
-        if (result.status === "fulfilled") Object.assign(translations, result.value);
+    let translations;
+    try {
+      translations = await withConcurrency(base44, user.id, "openrouter/auto", async () => {
+        const output = /* @__PURE__ */ Object.create(null);
+        for (let index = 0; index < batches.length; index += 5) {
+          const results = await Promise.allSettled(batches.slice(index, index + 5).map((batch) => translateBatch(apiKey, language, strings, batch)));
+          for (const result of results) {
+            if (result.status === "fulfilled") Object.assign(output, result.value);
+          }
+        }
+        return output;
+      });
+    } catch (error) {
+      if (Number(error?.status) === 429) {
+        return Response.json({ error: error.message, code: error.code || "rate_limit" }, { status: 429 });
       }
+      throw error;
     }
     const missingKeys = keys.filter((key) => !translations[key]);
     if (missingKeys.length === keys.length) {
