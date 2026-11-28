@@ -24,7 +24,18 @@
 }
 .hudby-overlay-surface,
 .hudby-popover-panel,
-.hudby-model-picker__panel {
+.hudby-model-picker__panel,
+.hudby-menu-content,
+.hudby-select-content,
+.hudby-popover-content,
+.hudby-command,
+.hudby-tooltip-content,
+[data-radix-menu-content],
+[data-radix-menubar-content],
+[data-radix-context-menu-content],
+[data-radix-select-content],
+[data-radix-popover-content],
+[data-radix-tooltip-content] {
   animation: none !important;
   transition: none !important;
   transform: none !important;
