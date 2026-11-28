@@ -251,3 +251,19 @@
 @media (prefers-reduced-motion:reduce) {
   .billing-page .billing-purchase-panel :where(button,a) { transition-duration:.01ms !important; }
 }
+
+
+/* The custom connector dialog uses the same surface as the catalog's other dialogs. */
+.connectors-page .connector-modal-panel {
+  border-color: rgb(var(--hudby-border-rgb) / .94) !important;
+  border-radius: 14px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 28px 90px -38px rgb(0 0 0 / .72);
+}
+.connectors-page .connector-modal-panel :where(button, input, textarea, select):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .84);
+  outline-offset: 2px;
+}
+@media (max-width: 639px) {
+  .connectors-page .connector-modal-panel { max-height: calc(100dvh - 20px); }
+}
