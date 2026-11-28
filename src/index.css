@@ -820,3 +820,39 @@ input[placeholder*="Search" i]:focus { border-color: rgb(var(--hudby-accent-rgb)
   border-color: rgb(var(--hudby-accent-rgb) / .62);
 }
 
+
+
+/* HUDBY popup refinement — preserve existing button, input and action styling. */
+:where([role="dialog"], [data-radix-dialog-content]) {
+  color: rgb(var(--hudby-text-rgb));
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 17px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 28px 90px -38px rgba(0,0,0,.78), 0 10px 30px -20px rgba(0,0,0,.42), inset 0 1px 0 rgb(255 255 255 / .035) !important;
+}
+:where([role="menu"], [role="listbox"], .hudby-popover-panel, .image-model-select__menu, .video-model-picker__menu) {
+  color: rgb(var(--hudby-text-rgb));
+  border-color: rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 13px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 22px 68px -30px rgba(0,0,0,.78), 0 6px 20px -14px rgba(0,0,0,.45), inset 0 1px 0 rgb(255 255 255 / .035) !important;
+  backdrop-filter: blur(22px) saturate(140%);
+}
+:where([role="dialog"], [data-radix-dialog-content]) :where(h1,h2,h3) {
+  color: rgb(var(--hudby-text-bright-rgb));
+  letter-spacing: -.025em;
+}
+:where([role="dialog"], [data-radix-dialog-content]) :where(p) {
+  line-height: 1.6;
+}
+@media (max-width: 640px) {
+  :where([role="dialog"], [data-radix-dialog-content]) {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    border-radius: 15px !important;
+  }
+  :where([role="menu"], [role="listbox"], .hudby-popover-panel, .image-model-select__menu, .video-model-picker__menu) {
+    max-width: calc(100vw - 20px);
+  }
+}
