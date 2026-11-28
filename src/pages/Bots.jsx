@@ -289,7 +289,7 @@ export default function Bots() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {likedBotsFiltered.map(bot => (
-                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} />
+                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} onEdit={editBot} />
                   ))}
                 </div>
               )}
