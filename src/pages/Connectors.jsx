@@ -14,6 +14,7 @@ import GlassButton from "@/components/connectors/GlassButton";
 import { openAuthUrl, prepareAuthWindow, closeAuthWindow } from "@/lib/openAuthUrl";
 import { useT } from "@/lib/i18n";
 import "./AccountHub.css";
+import "./Connectors.css";
 
 // The curated one-click catalog: exactly the connectors that were live and working.
 // Any connector not in this set is hidden from Discover.
@@ -738,7 +739,7 @@ function Switcher({ tab, setTab, yoursCount }) {
     { key: "yours", label: t("connectors.yours"), count: yoursCount },
   ];
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-1">
+    <div className="connectors-switcher inline-flex items-center gap-1 rounded-xl border border-[rgb(var(--hudby-surface-3-rgb))] bg-[rgb(var(--hudby-surface-rgb))] p-1">
       {items.map((it) => {
         const active = tab === it.key;
         return (

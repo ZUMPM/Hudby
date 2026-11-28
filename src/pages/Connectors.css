@@ -1,0 +1,44 @@
+/* Connectors workspace — visual-only polish, preserving catalog, OAuth and permission flows. */
+.connectors-page { background:rgb(var(--hudby-bg-rgb)); }
+.connectors-page > div:first-child { max-width:1240px; }
+.connectors-page h1 { letter-spacing:-.035em; }
+.connectors-page .hudby-data-card {
+ min-width:0; border-color:rgb(var(--hudby-border-rgb) / .82) !important; border-radius:12px !important;
+ background:linear-gradient(180deg,rgb(var(--hudby-surface-rgb)),rgb(var(--hudby-surface-rgb) / .92)) !important;
+ box-shadow:0 7px 24px -24px rgb(0 0 0 / .5),inset 0 1px 0 rgb(255 255 255 / .025);
+ transition:border-color var(--hudby-motion-fast,120ms) ease,background-color var(--hudby-motion-fast,120ms) ease,box-shadow var(--hudby-motion-fast,120ms) ease,transform var(--hudby-motion-fast,120ms) ease !important;
+}
+.connectors-page .hudby-data-card:hover { border-color:rgb(var(--hudby-accent-rgb) / .3) !important; background:rgb(var(--hudby-surface-2-rgb)) !important; box-shadow:0 12px 28px -24px rgb(0 0 0 / .52); transform:translateY(-2px); }
+.connectors-page .hudby-data-card h3 { letter-spacing:-.015em; }
+.connectors-page .hudby-data-card [class*="rounded-full"] { white-space:nowrap; }
+.connectors-page input,.connectors-page select { min-height:38px; border-color:rgb(var(--hudby-border-rgb) / .9) !important; border-radius:8px !important; background-color:rgb(var(--hudby-surface-2-rgb)) !important; }
+.connectors-page input::placeholder { color:rgb(var(--hudby-muted-rgb) / .78); }
+.connectors-page :where(button,a,input,select,textarea):focus-visible { outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .84); outline-offset:2px; }
+.connectors-page > div:first-child > div.mb-5 { align-items:center; }
+.connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 { min-width:0; }
+.connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 > :first-child { min-width:0; }
+.connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 > select { max-width:190px; }
+.connectors-page .connectors-switcher { border:1px solid rgb(var(--hudby-border-rgb) / .88); border-radius:10px; background:rgb(var(--hudby-surface-rgb)); padding:4px; }
+.connector-modal-overlay { padding:16px; }
+.connector-modal-panel { border:1px solid rgb(var(--hudby-border-rgb) / .94) !important; border-radius:15px !important; background:rgb(var(--hudby-surface-rgb)) !important; box-shadow:0 28px 90px -34px rgb(0 0 0 / .72),inset 0 1px 0 rgb(255 255 255 / .035); }
+.connector-modal-panel :where(button,input,textarea,select):focus-visible { outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .84); outline-offset:2px; }
+.connector-modal-panel input,.connector-modal-panel textarea,.connector-modal-panel select { border-color:rgb(var(--hudby-border-rgb) / .9) !important; border-radius:8px !important; }
+.connector-modal-panel :where(header,.border-b) { border-color:rgb(var(--hudby-border-rgb) / .82) !important; }
+@media (max-width:767px) {
+ .connectors-page > div:first-child { padding:22px 16px 30px; }
+ .connectors-page > div:first-child > div.mb-5 { align-items:stretch; }
+ .connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 { flex-wrap:wrap; }
+ .connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 > :first-child { flex:1 1 100%; }
+ .connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 > select { flex:1 1 120px; max-width:none; }
+ .connectors-page .hudby-data-card { padding:14px; }
+ .connector-modal-overlay { align-items:flex-end; padding:10px; }
+ .connector-modal-panel { max-height:calc(100dvh - 20px); border-radius:14px !important; }
+}
+@media (max-width:420px) {
+ .connectors-page .connectors-switcher { width:100%; display:flex; }
+ .connectors-page .connectors-switcher > button { flex:1; padding-inline:9px; }
+ .connectors-page > div:first-child > div.mb-5 > div.flex.items-center.gap-2 > button { width:100%; justify-content:center; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .connectors-page *,.connectors-page *::before,.connectors-page *::after,.connector-modal-panel *,.connector-modal-panel *::before,.connector-modal-panel *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
+}
