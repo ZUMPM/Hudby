@@ -13,6 +13,7 @@ import ConnectorAuthModal from "@/components/connectors/ConnectorAuthModal";
 import GlassButton from "@/components/connectors/GlassButton";
 import { openAuthUrl, prepareAuthWindow, closeAuthWindow } from "@/lib/openAuthUrl";
 import { useT } from "@/lib/i18n";
+import "./AccountHub.css";
 
 // The curated one-click catalog: exactly the connectors that were live and working.
 // Any connector not in this set is hidden from Discover.
@@ -542,7 +543,7 @@ export default function Connectors() {
   };
 
   return (
-    <div className="hudby-scroll h-full overflow-y-auto">
+    <div className="connectors-page hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
         <div className="mb-6">
           <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("connectors.title")}</h1>

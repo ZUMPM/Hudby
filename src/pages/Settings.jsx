@@ -17,6 +17,7 @@ import SettingsBillingPanel from "@/components/settings/SettingsBillingPanel";
 import SettingsTransactionHistory from "@/components/settings/SettingsTransactionHistory";
 import DeleteAccountSection from "@/components/settings/DeleteAccountSection";
 import { useT } from "@/lib/i18n";
+import "./AccountHub.css";
 
 const SECTIONS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, description: "Balance and usage" },
@@ -61,7 +62,7 @@ export default function Settings() {
   const visibleSections = SECTIONS.filter((section) => `${section.label} ${section.description}`.toLowerCase().includes(sectionSearch.toLowerCase()));
 
   return (
-    <div className="hudby-scroll h-full overflow-y-auto">
+    <div className="settings-page hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-5 py-7 sm:px-6 lg:px-8">
         <motion.header initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} className="mb-6">
           <div className="flex flex-wrap items-end justify-between gap-4">

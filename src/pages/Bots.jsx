@@ -7,6 +7,7 @@ import { base44 } from "@/api/base44Client";
 import BotCard from "@/components/bots/BotCard";
 import { useT } from "@/lib/i18n";
 import "./Bots.css";
+import "./AccountHub.css";
 
 export default function Bots() {
   const t = useT();
