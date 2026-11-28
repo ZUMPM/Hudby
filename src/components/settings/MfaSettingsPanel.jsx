@@ -84,6 +84,21 @@ export default function MfaSettingsPanel() {
     }
   };
 
+  const cancelPendingFactor = async (factorId) => {
+    setBusy(true);
+    setError("");
+    try {
+      const { error: unenrollError } = await supabase.auth.mfa.unenroll({ factorId });
+      if (unenrollError) throw unenrollError;
+      await loadFactors();
+      setNotice("Unfinished authenticator setup cancelled.");
+    } catch (cancelError) {
+      setError(cancelError?.message || "Unable to cancel the unfinished authenticator setup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const cancelEnrollment = async () => {
     if (!pendingFactor?.id) return;
     setBusy(true);
@@ -199,8 +214,11 @@ export default function MfaSettingsPanel() {
             </div>
           ))}
           {pendingFactors.map((factor) => (
-            <div key={factor.id} className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200">
-              An unfinished authenticator setup is present. Complete or cancel that setup before adding another device.
+            <div key={factor.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2">
+              <p className="min-w-0 flex-1 text-[11px] text-amber-200">An unfinished authenticator setup is present. Complete it or cancel it before adding another device.</p>
+              <button type="button" disabled={busy} onClick={() => cancelPendingFactor(factor.id)} className={secondaryButtonClass}>
+                {busy ? <Loader2 size={12} className="animate-spin" /> : "Cancel setup"}
+              </button>
             </div>
           ))}
         </div>
