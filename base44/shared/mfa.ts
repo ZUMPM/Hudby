@@ -23,7 +23,7 @@ export class MfaRequiredError extends Error {
 
 export async function requireMfaForRequest(userId: string, req: Request): Promise<void> {
   const authorization = req.headers.get("Authorization") || "";
-  const match = /^Bearer\\s+(\\S+)$/i.exec(authorization);
+  const match = /^Bearer\s+(\S+)$/i.exec(authorization);
   if (!match?.[1]) {
     throw httpError("Authentication required.", 401, "unauthorized");
   }
