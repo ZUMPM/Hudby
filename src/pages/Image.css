@@ -1087,3 +1087,134 @@
 @media(min-width:1024px) and (max-width:1199px){.image-studio__layout{grid-template-columns:minmax(175px,190px) minmax(0,1fr)!important;grid-template-rows:minmax(390px,auto) auto}.image-studio__history{grid-column:1;grid-row:1}.image-studio__workspace{grid-column:2;grid-row:1;min-height:390px}.image-studio__composer{grid-column:1/-1;grid-row:2;overflow:visible!important}}
 @media(min-width:760px) and (max-width:1023px){.image-studio__layout{grid-template-columns:minmax(175px,.72fr) minmax(0,2fr)!important;grid-template-rows:minmax(390px,auto) auto;overflow-y:auto!important}.image-studio__history{grid-column:1;grid-row:1;min-height:0;max-height:430px}.image-studio__workspace{grid-column:2;grid-row:1;min-height:390px}.image-studio__composer{grid-column:1/-1;grid-row:2;min-height:0;overflow:visible!important}}
 @media(max-width:759px){.image-studio__layout{display:flex!important;flex-direction:column;gap:11px!important;overflow-y:auto!important}.image-studio__history{width:100%;min-height:140px;max-height:220px}.image-studio__workspace{width:100%;min-height:340px}.image-studio__composer{width:100%;min-height:0;overflow:visible!important}}
+
+
+/* Shared full-height studio grid: Image and Video use the same rails, spacing and surfaces. */
+.image-studio,
+.video-studio {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+}
+.image-studio__layout,
+.video-studio__layout {
+  display: grid !important;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-items: stretch;
+  grid-template-columns: minmax(190px, 210px) minmax(0, 1fr) minmax(320px, 350px) !important;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+.image-studio__history,
+.image-studio__workspace,
+.image-studio__composer,
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.image-studio__history,
+.video-studio__history { padding: 12px !important; }
+.image-studio__workspace,
+.video-studio__preview { padding: 14px !important; }
+.image-studio__composer,
+.video-studio__composer { padding: 15px !important; overflow-y: auto; }
+.image-studio__history > div:first-child,
+.image-studio__workspace > div:first-child,
+.image-studio__composer > div:first-child,
+.video-studio__history > div:first-child,
+.video-studio__preview > div:first-child,
+.video-studio__composer > div:first-child {
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .8) !important;
+  padding-bottom: 11px !important;
+  margin-bottom: 12px !important;
+}
+.image-studio__history-list,
+.video-studio__history-list { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+.image-studio__canvas,
+.video-studio__stage { min-height: 0; flex: 1 1 auto; }
+@media (min-width: 1600px) {
+  .image-studio__layout,
+  .video-studio__layout {
+    grid-template-columns: minmax(205px, 225px) minmax(0, 1fr) minmax(350px, 380px) !important;
+    gap: 16px !important;
+  }
+  .image-studio__history,
+  .video-studio__history { padding: 14px !important; }
+  .image-studio__workspace,
+  .video-studio__preview { padding: 16px !important; }
+  .image-studio__composer,
+  .video-studio__composer { padding: 17px !important; }
+}
+@media (min-width: 1200px) and (max-width: 1599px) {
+  .image-studio__layout,
+  .video-studio__layout {
+    grid-template-columns: minmax(185px, 200px) minmax(0, 1fr) minmax(300px, 325px) !important;
+    gap: 12px !important;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .image-studio__layout,
+  .video-studio__layout {
+    grid-template-columns: minmax(175px, 190px) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(390px, auto) auto;
+    overflow-y: auto !important;
+  }
+  .image-studio__history,
+  .video-studio__history { grid-column: 1; grid-row: 1; }
+  .image-studio__workspace,
+  .video-studio__preview { grid-column: 2; grid-row: 1; min-height: 390px; }
+  .image-studio__composer,
+  .video-studio__composer { grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: visible !important; }
+}
+@media (min-width: 760px) and (max-width: 1023px) {
+  .image-studio,
+  .video-studio { height: auto !important; min-height: 100%; overflow: visible !important; }
+  .image-studio__layout,
+  .video-studio__layout {
+    grid-template-columns: minmax(175px, .72fr) minmax(0, 2fr) !important;
+    grid-template-rows: minmax(390px, auto) auto;
+    overflow: visible !important;
+  }
+  .image-studio__history,
+  .video-studio__history { grid-column: 1; grid-row: 1; max-height: 430px; }
+  .image-studio__workspace,
+  .video-studio__preview { grid-column: 2; grid-row: 1; min-height: 390px; }
+  .image-studio__composer,
+  .video-studio__composer { grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: visible !important; }
+}
+@media (max-width: 759px) {
+  .image-studio,
+  .video-studio { height: auto !important; min-height: 100%; overflow: visible !important; }
+  .image-studio__layout,
+  .video-studio__layout {
+    display: flex !important;
+    height: auto;
+    flex-direction: column;
+    gap: 11px !important;
+    overflow: visible !important;
+  }
+  .image-studio__history,
+  .video-studio__history { width: 100%; min-height: 140px; max-height: 220px; }
+  .image-studio__workspace,
+  .video-studio__preview { width: 100%; min-height: 340px; }
+  .image-studio__composer,
+  .video-studio__composer { width: 100%; min-height: 0; overflow: visible !important; }
+}
