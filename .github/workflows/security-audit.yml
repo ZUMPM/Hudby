@@ -33,6 +33,38 @@ jobs:
           cache: npm
       - name: Install exact locked dependencies
         run: npm ci
+      - name: Inventory Zod imports and runtime usage
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import path from "node:path";
+          const ignored = new Set([".git", "node_modules", "dist", "build", "coverage", ".next"]);
+          const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
+          const matches = [];
+          function walk(directory) {
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+              if (entry.isDirectory()) {
+                if (!ignored.has(entry.name)) walk(path.join(directory, entry.name));
+                continue;
+              }
+              if (!extensions.has(path.extname(entry.name))) continue;
+              const file = path.join(directory, entry.name);
+              const lines = fs.readFileSync(file, "utf8").split(/\\r?\\n/);
+              lines.forEach((line, index) => {
+                if (/\\b(?:from\\s*|import\\s*\\(|require\\s*\\()\\s*["']zod(?:\\/[^"']*)?["']|\\bz\\.(?:object|string|number|boolean|array|enum|union|record|literal|date|coerce|preprocess|custom|lazy|discriminatedUnion)\\b/.test(line)) {
+                  matches.push(`${file}:${index + 1}: ${line.trim()}`);
+                }
+              });
+            }
+          }
+          for (const directory of ["src", "base44", "supabase", "scripts"]) {
+            if (fs.existsSync(directory)) walk(directory);
+          }
+          fs.writeFileSync("zod-usage-report.txt", matches.length ? matches.join("\\n") + "\\n" : "No Zod imports or common Zod schema API references found in scanned source directories.\\n");
+          console.log(fs.readFileSync("zod-usage-report.txt", "utf8"));
+          NODE
+          npm ls zod --all > zod-dependency-tree.txt 2>&1 || true
       - name: Build production bundle
         run: npm run build
       - name: Capture complete dependency audit
@@ -70,5 +102,7 @@ jobs:
           path: |
             npm-audit-all.json
             npm-audit-production.json
+            zod-usage-report.txt
+            zod-dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
