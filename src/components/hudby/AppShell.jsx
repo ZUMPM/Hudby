@@ -189,7 +189,7 @@ export default function AppShell({ children }) {
   }, []);
 
   return (
-    <div className="hudby-bg flex h-screen w-screen overflow-hidden">
+    <div className="hudby-app-shell hudby-bg flex h-screen w-screen overflow-hidden">
       <LanguageInitializer />
       {/* Desktop sidebar */}
       <motion.aside
@@ -222,7 +222,7 @@ export default function AppShell({ children }) {
       </AnimatePresence>
 
       {/* Main */}
-      <div className="relative flex h-full min-w-0 flex-1 flex-col">
+      <div className="hudby-app-main relative flex h-full min-w-0 flex-1 flex-col">
         {/* Mobile top bar */}
         <div className="hudby-glass hudby-border flex items-center justify-between border-b px-4 py-3 md:hidden">
           <button onClick={() => setMobileOpen(true)} className="hudby-muted hover:hudby-text transition-colors">
@@ -287,7 +287,7 @@ export default function AppShell({ children }) {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="hudby-scroll min-h-0 flex-1 overflow-hidden">{children}</div>
+        <div className="hudby-app-content hudby-scroll min-h-0 flex-1 overflow-hidden">{children}</div>
       </div>
       <AnimatePresence>
         {commandOpen && (
