@@ -406,3 +406,18 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 @media (prefers-reduced-motion: reduce) {
   .bots-page .bot-card { transition: none; }
 }
+
+/* Global HUDBY finish: no glow, sheen, glass blur, or hover motion. */
+.hudby-glass,.hudby-aside,.hudby-glass-card,.hudby-data-card,.hudby-popover-panel,.api-surface,.api-surface-hover,.settings-card,.affiliate-card,.affiliate-portal-card{background:rgb(var(--hudby-surface-rgb))!important;background-image:none!important;border-color:rgb(var(--hudby-border-rgb)/.9)!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.hudby-glass-btn,.hudby-glass-btn-ghost{border:1px solid rgb(var(--hudby-border-rgb)/.95)!important;border-radius:8px!important;background:rgb(var(--hudby-accent-rgb))!important;color:#fff!important;box-shadow:none!important;transition:none!important;transform:none!important}
+.hudby-glass-btn-ghost{background:rgb(var(--hudby-surface-2-rgb))!important;color:rgb(var(--hudby-text-rgb))!important}
+.hudby-glass-btn:hover:not(:disabled),.hudby-glass-btn-ghost:hover:not(:disabled){border-color:rgb(var(--hudby-border-rgb))!important;background:rgb(var(--hudby-accent-deep-rgb))!important;color:#fff!important;box-shadow:none!important;transform:none!important}
+.hudby-glass-btn-ghost:hover:not(:disabled){background:rgb(var(--hudby-surface-3-rgb))!important;color:rgb(var(--hudby-text-bright-rgb))!important}
+.hudby-glass-btn::before,.hudby-glass-btn::after,.hudby-glass-btn-ghost::before,.hudby-glass-btn-ghost::after,.hudby-liquid-border::before{display:none!important;animation:none!important}
+.hudby-liquid-border{animation:none!important}
+:where(button,a,[role="button"],[role="menuitem"],.bot-card,.hudby-data-card,.api-surface-hover,.affiliate-perk,.settings-tab,.hudby-switcher-item){transition:none!important}
+:where(button,a,[role="button"],[role="menuitem"],.bot-card,.hudby-data-card,.api-surface-hover,.affiliate-perk):hover{transform:none!important;filter:none!important}
+:where(button,a,[role="button"]):active{transform:none!important}
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select){box-shadow:none!important;transition:none!important}
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select):focus-visible{border-color:rgb(var(--hudby-accent-rgb)/.72)!important;outline:2px solid rgb(var(--hudby-accent-rgb)/.16)!important;outline-offset:1px;box-shadow:none!important}
+:where([role="dialog"],[data-radix-dialog-content],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]>div){border-color:rgb(var(--hudby-border-rgb)/.95)!important;background:rgb(var(--hudby-surface-rgb))!important;background-image:none!important;box-shadow:0 16px 42px rgb(0 0 0/.22)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

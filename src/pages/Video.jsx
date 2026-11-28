@@ -7,6 +7,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import VideoModelPicker from "@/components/hudby/VideoModelPicker";
+import "./Video.css";
 
 const invokeVideo = async (body) => {
   const { data, error } = await supabase.functions.invoke("videoStudio", { body });
@@ -358,7 +359,7 @@ export default function Video() {
   
 
   return (
-    <div className="video-studio h-full min-h-0 flex flex-col gap-5 overflow-hidden">
+    <div className="video-studio h-full min-h-0 flex flex-col gap-4 overflow-hidden">
       <div className="video-studio__header flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl flex items-center justify-center border border-[rgba(var(--hudby-accent-rgb),0.22)] bg-[rgba(var(--hudby-accent-rgb),0.09)]">
@@ -377,8 +378,8 @@ export default function Video() {
         </div>
       </div>
 
-      <div className="video-studio__layout grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 flex-1 min-h-0 overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(190px,0.72fr)_minmax(0,1.8fr)] gap-4 min-h-0 overflow-hidden">
+      <div className="video-studio__layout flex-1 min-h-0">
+        <div className="video-studio__workarea min-h-0">
           <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
             <div className="flex items-center justify-between px-1 pb-3">
               <div className="text-sm font-semibold hudby-text-bright">Your creations</div>

@@ -467,7 +467,7 @@ export default function ImageStudio() {
         </div>
       </header>
 
-      <div className="image-studio__layout grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden xl:grid-cols-[230px_minmax(0,1fr)_360px]">
+      <div className="image-studio__layout grid min-h-0 flex-1 gap-4">
         <aside className="image-studio__history hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3">
           <div className="flex items-center justify-between px-1 pb-3">
             <div>
