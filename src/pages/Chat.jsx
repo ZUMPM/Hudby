@@ -9,6 +9,7 @@ import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ChatComposer, { providerLogo } from "@/components/hudby/ChatComposer";
 import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
+import "./Chat.css";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
 import Typewriter from "@/components/hudby/Typewriter";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
