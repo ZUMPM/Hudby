@@ -106,7 +106,7 @@ begin
   if auth_method = 'token_refresh' and exists (
     select 1
     from jsonb_array_elements(authentication_methods) as method
-    where method->>'method' not in ('otp', 'totp', 'email/signup', 'email_change')
+    where method->>'method' not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh')
   ) then
     return jsonb_build_object(
       'error',
@@ -143,11 +143,12 @@ array[(select auth.jwt()->>'aal')] <@ (
   end
   from auth.mfa_factors
   where (select auth.uid()) = user_id
+    and factor_type = 'totp'
     and status = 'verified'
 )
 ```
 
-This allows users who have not enrolled MFA to continue at AAL1, while requiring AAL2 for users who have enrolled a verified factor. Production currently has RLS enabled on all 35 public tables, with 131 existing policies and no restrictive policies. Apply only after classifying user-accessible tables and reviewing every service-role Edge Function that acts on behalf of a user. Service-role requests bypass RLS and must independently verify the JWT, inspect verified MFA factors, and require `aal2` when a factor exists. The feature branch now performs this server-side check in `imageStudio` and `videoStudio` via `supabase/functions/_shared/mfa.ts`; remaining user-scoped service-role functions still require review. Do not add a blanket policy to the service-role-only `openrouter_credit_reservations` table.
+This allows users who have not enrolled a TOTP factor to continue at AAL1, while requiring AAL2 for users who have enrolled a verified TOTP factor. HUDBY currently exposes TOTP only; if phone or another factor type is added later, update the frontend challenge flow and this policy together. Production currently has RLS enabled on all 35 public tables, with 131 existing policies and no restrictive policies. Apply only after classifying user-accessible tables and reviewing every service-role Edge Function that acts on behalf of a user. Service-role requests bypass RLS and must independently verify the JWT, inspect verified TOTP factors, and require `aal2` when a factor exists. The feature branch now performs this server-side check in `imageStudio` and `videoStudio` via `supabase/functions/_shared/mfa.ts`; remaining user-scoped service-role functions still require review. Do not add a blanket policy to the service-role-only `openrouter_credit_reservations` table.
 
 Supabase TOTP does not currently provide built-in recovery codes. The Settings UI supports multiple authenticator factors; users should register a second device before relying on MFA as their only additional factor. Unenrollment requires a fresh authenticator challenge.
 
