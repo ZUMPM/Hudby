@@ -41,7 +41,11 @@ export default async function(req) {
     }
   } catch (error) {
     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
-    return Response.json({ error: error?.message || 'Request failed.', ...(error?.code ? { code: error.code } : {}) }, { status });
+    return Response.json({
+      error: error?.message || 'Request failed.',
+      ...(error?.code ? { code: error.code } : {}),
+      ...(Array.isArray(error?.failed_operations) ? { failed_operations: error.failed_operations } : {}),
+    }, { status });
   }
 }
 
@@ -136,26 +140,49 @@ async function exportUserData(base44, userId) {
 
 // ─── Delete a user's personal data (keeps payment/usage records) ───
 async function deleteUserData(base44, userId) {
-  // Delete personal entities — chats, bots, projects, keys, settings, etc.
-  // Financial records (Wallet, Transaction, UsageRecord, ApiRequest, Payment) are kept.
-  const ops = [
-    base44.asServiceRole.entities.Conversation.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.Message.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.Bot.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.BotVote.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.CodeProject.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.CodeTask.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.ApiKey.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.ConnectorConnection.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.UserSettings.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.AffiliateLink.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.AffiliateClick.deleteMany({ affiliate_user_id: userId }),
-    base44.asServiceRole.entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId }),
+  if (typeof userId !== 'string' || !userId.trim()) {
+    return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
+  }
+
+  // Keep financial, usage, payment and audit records. Each operation is independently
+  // retryable: if one fails, successful deletions remain complete and the next request
+  // safely retries the remaining entities. Never soft-delete the account on partial work.
+  const entities = base44.asServiceRole.entities;
+  const operations = [
+    ['conversations', () => entities.Conversation.deleteMany({ created_by_id: userId })],
+    ['messages', () => entities.Message.deleteMany({ created_by_id: userId })],
+    ['bots', () => entities.Bot.deleteMany({ user_id: userId })],
+    ['bot_votes', () => entities.BotVote.deleteMany({ user_id: userId })],
+    ['code_projects', () => entities.CodeProject.deleteMany({ created_by_id: userId })],
+    ['code_tasks', () => entities.CodeTask.deleteMany({ user_id: userId })],
+    ['api_keys', () => entities.ApiKey.deleteMany({ created_by_id: userId })],
+    ['connector_connections', () => entities.ConnectorConnection.deleteMany({ user_id: userId })],
+    ['user_settings', () => entities.UserSettings.deleteMany({ created_by_id: userId })],
+    ['affiliate_links', () => entities.AffiliateLink.deleteMany({ user_id: userId })],
+    ['affiliate_clicks', () => entities.AffiliateClick.deleteMany({ affiliate_user_id: userId })],
+    ['affiliate_signups', () => entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId })],
   ];
-  await Promise.all(ops).catch(() => {});
-  // Mark the user account as deleted — blocks future logins until an admin restores it.
-  try { await base44.asServiceRole.entities.User.update(userId, { deleted: true }); } catch {}
-  return Response.json({ success: true, user_id: userId, message: 'Personal data deleted. Account marked as deleted. Payment and usage records retained.' });
+
+  const results = await Promise.allSettled(operations.map(([, run]) => Promise.resolve().then(run)));
+  const failedOperations = results.flatMap((result, index) =>
+    result.status === 'rejected' ? [operations[index][0]] : []
+  );
+
+  if (failedOperations.length) {
+    const error = new Error('Some personal data could not be deleted. No account deletion was finalized; please retry.');
+    error.status = 503;
+    error.code = 'account_deletion_incomplete';
+    error.failed_operations = failedOperations;
+    throw error;
+  }
+
+  // This is deliberately last. A failure leaves the account active so cleanup can be retried.
+  await entities.User.update(userId, { deleted: true });
+  return Response.json({
+    success: true,
+    user_id: userId,
+    message: 'Personal data deleted. Account marked as deleted. Payment and usage records retained.',
+  });
 }
 
 // ─── Toggle a user's deleted status (admin restore / soft-delete) ───
