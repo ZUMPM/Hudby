@@ -90,6 +90,12 @@ jobs:
             echo "Retired provider/hosting secret references remain in application source or generated Edge Functions."
             exit 1
           fi
+          # The public legacy relays are retired. Prevent frontend code from reintroducing
+          # calls through the compatibility shim or directly to either legacy relay endpoint.
+          if grep -R -nE 'base44\\.integrations|staticbot-(llm|image)-relay' src; then
+            echo "Legacy Staticbot AI/image relay references remain in frontend source."
+            exit 1
+          fi
           for function in adjustCredits affiliatePortal botVote createCheckout deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback mcpAdmin mcpManage translateUi whopWebhook staticbot-llm-relay staticbot-image-relay; do
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
