@@ -1102,7 +1102,7 @@
 }
 @media (min-width: 760px) and (max-width: 1023px) {
   .video-studio { height: auto !important; min-height: 0; overflow: visible !important; }
-  .video-studio__layout { grid-template-columns: minmax(175px, .72fr) minmax(0, 2fr) !important; grid-template-rows: minmax(390px, auto) auto !important; overflow: visible !important; }
+  .video-studio__layout { display: grid !important; grid-template-columns: minmax(175px, .72fr) minmax(0, 2fr) !important; grid-template-rows: minmax(390px, auto) auto !important; overflow: visible !important; }
   .video-studio__history { grid-column: 1; grid-row: 1; min-height: 0; max-height: 430px; }
   .video-studio__preview { grid-column: 2; grid-row: 1; min-height: 390px; }
   .video-studio__composer { grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: visible !important; }
