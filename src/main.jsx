@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
 import '@/index.css'
 import '@/hudby-visual-system.css'
+import '@/hudby-overlay-system.css'
 
 // Canonicalize the old team-scoped production alias before Supabase initializes.
 // This preserves magic-link query/hash parameters while ensuring auth storage,

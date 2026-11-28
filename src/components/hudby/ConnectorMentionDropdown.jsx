@@ -21,7 +21,7 @@ export default function ConnectorMentionDropdown({ items, activeIndex, onSelect,
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.96 }}
           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute bottom-full left-0 z-50 mb-3 w-[min(360px,calc(100vw-28px))] max-h-[min(70vh,520px)] overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-2xl"
+          className="hudby-overlay-surface absolute bottom-full left-0 z-50 mb-3 w-[min(360px,calc(100vw-28px))] max-h-[min(70vh,520px)] overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-2xl"
           style={{
             background: "linear-gradient(145deg, rgba(39,29,58,0.97) 0%, rgba(25,21,35,0.96) 58%, rgba(19,17,27,0.98) 100%)",
             borderColor: "rgba(167,139,250,0.38)",

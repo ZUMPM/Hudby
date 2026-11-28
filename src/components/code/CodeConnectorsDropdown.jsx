@@ -90,7 +90,7 @@ export default function CodeConnectorsDropdown() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.15 }}
-            className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-overlay-surface hudby-surface hudby-border absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
             style={{ boxShadow: "0 12px 40px rgba(0,0,0,0.3)" }}
           >
             {/* Search */}
