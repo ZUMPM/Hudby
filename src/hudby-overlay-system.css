@@ -22,25 +22,8 @@
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-.hudby-overlay-surface,
-.hudby-popover-panel,
-.hudby-model-picker__panel,
-.hudby-menu-content,
-.hudby-select-content,
-.hudby-popover-content,
-.hudby-command,
-.hudby-tooltip-content,
-[data-radix-menu-content],
-[data-radix-menubar-content],
-[data-radix-context-menu-content],
-[data-radix-select-content],
-[data-radix-popover-content],
-[data-radix-tooltip-content] {
-  animation: none !important;
-  transition: none !important;
-  transform: none !important;
-  opacity: 1 !important;
-}
+/* Keep overlay entry/exit animations supplied by Radix and component states.
+   Only surface and option transitions are standardized below. */
 .hudby-menu-content,
 .hudby-select-content,
 .hudby-popover-content {
@@ -58,7 +41,7 @@
   font-size: 12.5px;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  transition: none !important;
+  transition: color var(--hudby-motion-fast, 120ms) ease, background-color var(--hudby-motion-fast, 120ms) ease, border-color var(--hudby-motion-fast, 120ms) ease;
 }
 .hudby-menu-item:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]),
 .hudby-select-item:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]),
@@ -89,11 +72,11 @@
 .hudby-select-trigger {
   min-height: 36px;
   border-color: rgb(var(--hudby-border-rgb) / .95) !important;
-  border-radius: 8px !important;
+  border-radius: var(--hudby-radius-control, 0.625rem) !important;
   background: rgb(var(--hudby-surface-2-rgb)) !important;
   color: rgb(var(--hudby-text-rgb)) !important;
   box-shadow: none !important;
-  transition: none !important;
+  transition: color var(--hudby-motion-fast, 120ms) ease, background-color var(--hudby-motion-fast, 120ms) ease, border-color var(--hudby-motion-fast, 120ms) ease;
 }
 .hudby-select-trigger:hover:not(:disabled),
 .hudby-select-trigger[data-state="open"] {
@@ -187,7 +170,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   font-size: 12px;
-  transition: none !important;
+  transition: color var(--hudby-motion-fast, 120ms) ease, background-color var(--hudby-motion-fast, 120ms) ease, border-color var(--hudby-motion-fast, 120ms) ease;
 }
 .hudby-overlay-surface .hudby-popup-tabs > button[aria-selected="true"],
 .hudby-popover-panel .hudby-popup-tabs > button[aria-selected="true"],
@@ -207,7 +190,7 @@
   background: transparent;
   color: rgb(var(--hudby-text-rgb));
   text-align: left;
-  transition: none !important;
+  transition: color var(--hudby-motion-fast, 120ms) ease, background-color var(--hudby-motion-fast, 120ms) ease, border-color var(--hudby-motion-fast, 120ms) ease;
 }
 .hudby-overlay-surface .hudby-scroll > button:hover,
 .hudby-popover-panel .hudby-scroll > button:hover,
