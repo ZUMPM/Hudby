@@ -31,7 +31,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install exact locked dependencies
+      - name: Regenerate lockfile for reviewed dependency changes
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install exact candidate dependencies
         run: npm ci
       - name: Inventory Zod imports and runtime usage
         shell: bash
@@ -104,5 +106,7 @@ jobs:
             npm-audit-production.json
             zod-usage-report.txt
             zod-dependency-tree.txt
+            package.json
+            package-lock.json
           if-no-files-found: error
           retention-days: 30
