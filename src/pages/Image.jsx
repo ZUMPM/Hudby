@@ -453,14 +453,8 @@ export default function ImageStudio() {
     <div className="image-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
       <div className="image-studio__layout grid min-h-0 flex-1 gap-4">
         <aside className="image-studio__history hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3">
-          <div className="flex items-center justify-between px-1 pb-3">
-            <div>
-              <div className="text-sm font-semibold hudby-text-bright">Your creations</div>
-              <div className="hudby-muted mt-0.5 text-[10px]">{generations.length} saved generations</div>
-            </div>
-            <button type="button" title="New image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
-              className="image-studio__icon-button"><Plus size={15} /></button>
-          </div>
+          <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
+            className="image-studio__icon-button image-studio__new-button"><Plus size={15} /></button>
           <div className="image-studio__history-list hudby-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
             {loading && <div className="hudby-muted p-3 text-xs">Loading your gallery…</div>}
             {!loading && historyError && <div className="image-studio__error">{historyError}</div>}
@@ -487,10 +481,7 @@ export default function ImageStudio() {
         </aside>
 
         <section className="image-studio__workspace hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3 sm:p-4">
-          <div className="flex shrink-0 items-center justify-between gap-2 pb-3">
-            <div className="flex items-center gap-2 text-sm font-semibold hudby-text-bright"><Images size={15} /> Canvas</div>
-            {activeGeneration && <span className="image-studio__status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-          </div>
+          {activeGeneration && <span className="image-studio__status image-studio__floating-status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
           <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
             {activeImages.length > 0 ? (
               <div className="image-studio__result-wrap">
@@ -564,11 +555,6 @@ export default function ImageStudio() {
         </section>
 
         <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="text-sm font-semibold hudby-text-bright">Create image</div>
-            <Sparkles size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-          </div>
-
           <label className="image-control-label">MODEL</label>
           <ModelPicker kind="image" models={models} value={modelId} onChange={setModelId} disabled={loading} loading={loading} error={modelsError} onRetry={loadModels} />
           {selectedModel?.description && <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}

@@ -1233,3 +1233,115 @@
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+
+/* Studio edge-to-edge refinement: the work surfaces own the available page height. */
+.image-studio,
+.video-studio {
+  box-sizing: border-box;
+  padding: 10px 12px 12px !important;
+  overflow: hidden !important;
+}
+.image-studio__layout,
+.video-studio__layout {
+  height: 100%;
+  min-height: 0;
+  gap: 12px !important;
+}
+.image-studio__history,
+.video-studio__history,
+.image-studio__workspace,
+.video-studio__preview,
+.image-studio__composer,
+.video-studio__composer {
+  position: relative;
+  border-radius: 13px !important;
+}
+.image-studio__history,
+.video-studio__history { padding: 12px !important; }
+.image-studio__workspace,
+.video-studio__preview { padding: 12px !important; }
+.image-studio__composer,
+.video-studio__composer { padding: 14px !important; }
+.image-studio__new-button,
+.video-studio__new-button {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  width: 30px !important;
+  height: 30px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.image-studio__history-list,
+.video-studio__history-list { padding-top: 2px; }
+.image-studio__floating-status,
+.video-studio__floating-status {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 48px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  border-radius: 7px;
+  background: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+}
+.image-studio__canvas,
+.video-studio__stage { margin-top: 0; }
+@media (max-width: 1199px) {
+  .image-studio,
+  .video-studio { padding: 8px !important; }
+}
+@media (max-width: 759px) {
+  .image-studio,
+  .video-studio { padding: 8px !important; }
+  .image-studio__new-button,
+  .video-studio__new-button { top: 8px; right: 8px; }
+}
+
+
+/* Responsive rules follow the shared desktop grid so they win the cascade. */
+@media (min-width: 760px) and (max-width: 1199px) {
+  .image-studio,
+  .video-studio { height: auto !important; min-height: 100%; overflow: visible !important; }
+  .image-studio__layout,
+  .video-studio__layout {
+    height: auto !important;
+    grid-template-columns: minmax(175px, .72fr) minmax(0, 2fr) !important;
+    grid-template-rows: minmax(390px, auto) auto !important;
+    overflow: visible !important;
+  }
+  .image-studio__history,
+  .video-studio__history { grid-column: 1; grid-row: 1; max-height: 430px; }
+  .image-studio__workspace,
+  .video-studio__preview { grid-column: 2; grid-row: 1; min-height: 390px; }
+  .image-studio__composer,
+  .video-studio__composer { grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: visible !important; }
+}
+@media (max-width: 759px) {
+  .image-studio,
+  .video-studio { height: auto !important; min-height: 100%; overflow: visible !important; }
+  .image-studio__layout,
+  .video-studio__layout {
+    display: flex !important;
+    height: auto !important;
+    flex-direction: column;
+    gap: 10px !important;
+    overflow: visible !important;
+  }
+  .image-studio__history,
+  .video-studio__history { width: 100%; min-height: 140px; max-height: 220px; }
+  .image-studio__workspace,
+  .video-studio__preview { width: 100%; min-height: 340px; }
+  .image-studio__composer,
+  .video-studio__composer { width: 100%; min-height: 0; overflow: visible !important; }
+  .image-studio__new-button,
+  .video-studio__new-button { top: 8px; right: 8px; }
+}
