@@ -1,5 +1,5 @@
 name: Dependency security audit
-# Dependency lockfiles are committed only after the candidate build and both audits pass.
+# Audit the committed dependency tree on every branch update and scheduled run.
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
@@ -32,11 +32,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Regenerate lockfile for reviewed dependency changes
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Install exact candidate dependencies
+      - name: Install exact locked dependencies
         run: npm ci
-      - name: Inventory Zod imports and runtime usage
+      - name: Inventory vulnerable dependency usage
         shell: bash
         run: |
           node --input-type=module <<'NODE'
@@ -64,10 +62,10 @@ jobs:
           for (const directory of ["src", "base44", "supabase", "scripts"]) {
             if (fs.existsSync(directory)) walk(directory);
           }
-          fs.writeFileSync("zod-usage-report.txt", matches.length ? matches.join("\n") + "\n" : "No Zod, resolver, Quill or Monaco package imports/API references found in scanned source directories.\n");
-          console.log(fs.readFileSync("zod-usage-report.txt", "utf8"));
+          fs.writeFileSync("dependency-usage-report.txt", matches.length ? matches.join("\n") + "\n" : "No vulnerable dependency imports or common API references found in scanned source directories.\n");
+          console.log(fs.readFileSync("dependency-usage-report.txt", "utf8"));
           NODE
-          npm ls zod --all > zod-dependency-tree.txt 2>&1 || true
+          npm ls zod react-quill-new quill @hookform/resolvers react-router-dom monaco-editor --all > dependency-tree.txt 2>&1 || true
       - name: Build production bundle
         run: npm run build
       - name: Capture complete dependency audit
@@ -97,7 +95,7 @@ jobs:
             }
           }
           NODE
-      - name: Require a clean candidate dependency audit
+      - name: Fail if any dependency vulnerabilities remain
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
@@ -109,18 +107,6 @@ jobs:
             if (total > 0) process.exitCode = 1;
           }
           NODE
-      - name: Commit validated dependency lockfile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/security/reliability-hardening'
-        run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "Candidate lockfile already matches the branch."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "chore(deps): commit validated security lockfile"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
       - name: Upload audit reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -129,9 +115,7 @@ jobs:
           path: |
             npm-audit-all.json
             npm-audit-production.json
-            zod-usage-report.txt
-            zod-dependency-tree.txt
-            package.json
-            package-lock.json
+            dependency-usage-report.txt
+            dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
