@@ -7,6 +7,7 @@ on:
       - feature/app-builder-reliability
       - feature/openrouter-provider
       - main
+      - security/reliability-hardening
   pull_request:
     branches:
       - main
