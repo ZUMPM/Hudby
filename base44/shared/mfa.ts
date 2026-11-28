@@ -1,0 +1,64 @@
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+
+type MfaFactor = { factor_type?: string; status?: string };
+
+type HttpError = Error & { status?: number; code?: string };
+
+function httpError(message: string, status: number, code?: string): HttpError {
+  const error = new Error(message) as HttpError;
+  error.status = status;
+  if (code) error.code = code;
+  return error;
+}
+
+export class MfaRequiredError extends Error {
+  status = 403;
+  code = "mfa_required";
+
+  constructor() {
+    super("Complete your authenticator verification before continuing.");
+    this.name = "MfaRequiredError";
+  }
+}
+
+export async function requireMfaForRequest(userId: string, req: Request): Promise<void> {
+  const authorization = req.headers.get("Authorization") || "";
+  const match = /^Bearer\\s+(\\S+)$/i.exec(authorization);
+  if (!match?.[1]) {
+    throw httpError("Authentication required.", 401, "unauthorized");
+  }
+  await requireMfaIfEnrolled(userId, match[1]);
+}
+
+export async function requireMfaIfEnrolled(userId: string, accessToken: string): Promise<void> {
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  if (!url || !anonKey || !serviceRoleKey) {
+    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+  }
+
+  const userClient = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(accessToken);
+  if (claimsError || !claimsData?.claims?.sub || claimsData.claims.sub !== userId) {
+    throw httpError("Unable to verify the current account session.", 401, "unauthorized");
+  }
+
+  const adminClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: factorData, error: factorError } = await adminClient.auth.admin.mfa.listFactors({ userId });
+  if (factorError || !Array.isArray(factorData?.factors)) {
+    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+  }
+
+  const hasVerifiedFactor = (factorData.factors as MfaFactor[]).some(
+    (factor) => factor.factor_type === "totp" && factor.status === "verified",
+  );
+  if (hasVerifiedFactor && claimsData.claims.aal !== "aal2") {
+    throw new MfaRequiredError();
+  }
+}
