@@ -18,7 +18,7 @@
 }
 
 html { text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
-body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 ::selection { color: rgb(var(--hudby-text-bright-rgb)); background: rgb(var(--hudby-accent-rgb) / .22); }
 
 /* App chrome: refined separation without changing sidebar or page dimensions. */
