@@ -16,6 +16,7 @@ import ApiKeysPanel from "@/components/settings/ApiKeysPanel";
 import SettingsBillingPanel from "@/components/settings/SettingsBillingPanel";
 import SettingsTransactionHistory from "@/components/settings/SettingsTransactionHistory";
 import DeleteAccountSection from "@/components/settings/DeleteAccountSection";
+import MfaSettingsPanel from "@/components/settings/MfaSettingsPanel";
 import { useT } from "@/lib/i18n";
 import "./AccountHub.css";
 
@@ -26,6 +27,7 @@ const SECTIONS = [
   { id: "connectors", label: "Connectors", icon: Plug, description: "Connected services" },
   { id: "projects", label: "Projects", icon: Folder, description: "Webapps and code" },
   { id: "developer", label: "Developer", icon: KeyRound, description: "API access" },
+  { id: "security", label: "Security", icon: ShieldCheck, description: "Two-factor authentication" },
   { id: "account", label: "Account", icon: UserRound, description: "Account controls" },
 ];
 
@@ -216,6 +218,11 @@ export default function Settings() {
                     <div className="mt-4 flex justify-end">
                       <Link to="/api-keys" className="hudby-glass-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px]">Open API key manager <ArrowUpRight size={12} /></Link>
                     </div>
+                  </Panel>
+                )}
+                {activeSection === "security" && (
+                  <Panel title="Two-factor authentication" description="Protect sign-ins with an authenticator app and a rotating verification code." icon={ShieldCheck}>
+                    <MfaSettingsPanel />
                   </Panel>
                 )}
                 {activeSection === "account" && (
