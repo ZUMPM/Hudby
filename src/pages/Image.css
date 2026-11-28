@@ -774,11 +774,6 @@
   padding-bottom: 13px;
   border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .62);
 }
-.image-studio__history-item { border-radius: 10px; padding: 9px; }
-.image-studio__history-item.is-active {
-  border-color: rgb(var(--hudby-accent-rgb) / .38);
-  background: rgb(var(--hudby-accent-rgb) / .075);
-}
 .image-studio__canvas {
   border-color: rgb(var(--hudby-border-rgb) / .55);
   border-radius: 12px;
@@ -788,7 +783,6 @@
 .image-studio__composer .image-control-label { margin-top: 17px; }
 .image-studio__composer .image-control-label:first-of-type { margin-top: 0; }
 .image-studio__prompt { min-height: 132px; line-height: 1.7; }
-.image-studio__upload { min-height: 86px; border-radius: 12px; }
 .image-model-select__menu { border-radius: 14px; }
 @media (min-width: 1280px) and (max-width: 1599px) {
   .image-studio__layout {

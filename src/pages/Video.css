@@ -538,10 +538,8 @@
   border-radius: 12px !important;
   min-height: 320px !important;
 }
-.video-studio__history > div:nth-child(2) > button { border-radius: 10px !important; }
 .video-studio__composer textarea { min-height: 150px !important; line-height: 1.7 !important; }
 .video-studio__composer select { min-height: 43px; }
-.video-studio__model-picker .video-model-picker__trigger { border-radius: 12px !important; }
 @media (min-width: 1280px) and (max-width: 1599px) {
   .video-studio__layout { grid-template-columns: minmax(0, 1fr) minmax(310px, 335px) !important; }
   .video-studio__layout > div:first-child { grid-template-columns: minmax(185px, 205px) minmax(0, 1fr) !important; }
