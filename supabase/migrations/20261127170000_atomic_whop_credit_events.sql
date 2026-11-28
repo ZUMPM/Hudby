@@ -102,10 +102,12 @@ begin
     if not found
        or v_existing_user_id is distinct from p_user_id
        or v_existing_amount is distinct from v_delta
-       or v_existing_type is distinct from case
-         when p_event_type = 'payment.succeeded' then 'top_up'
-         else 'refund'
-       end then
+       or v_existing_type is distinct from (
+         case
+           when p_event_type = 'payment.succeeded' then 'top_up'
+           else 'refund'
+         end
+       ) then
       raise exception 'Whop event reference was already used with different payment details';
     end if;
 
