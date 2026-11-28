@@ -19,7 +19,7 @@ concurrency:
 jobs:
   quality:
     name: Compare baseline and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
@@ -125,10 +125,12 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Install Chromium smoke-test runner
+      - name: Install isolated Chromium smoke-test runner
         run: |
-          npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
+          mkdir -p /tmp/playwright-runner
+          npm install --prefix /tmp/playwright-runner --no-save --package-lock=false playwright@1.56.1
+          /tmp/playwright-runner/node_modules/.bin/playwright install --with-deps chromium
+          ln -s /tmp/playwright-runner/node_modules/playwright node_modules/playwright
 
       - name: Smoke-test deployed preview in Chromium
         env:
