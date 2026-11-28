@@ -471,3 +471,72 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
     transform: none;
   }
 }
+
+
+/* Production button language — match the live HUDBY treatment site-wide.
+   Keep destructive actions and compact selection controls semantically distinct. */
+.hudby-glass-btn,
+.hudby-glass-btn-ghost {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+.hudby-glass-btn {
+  background: rgb(var(--hudby-accent-rgb)) !important;
+  color: #fff !important;
+}
+.hudby-glass-btn-ghost {
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+}
+.hudby-glass-btn:hover:not(:disabled),
+.hudby-glass-btn-ghost:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+.hudby-glass-btn:hover:not(:disabled) {
+  background: rgb(var(--hudby-accent-deep-rgb)) !important;
+  color: #fff !important;
+}
+.hudby-glass-btn-ghost:hover:not(:disabled) {
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+.hudby-glass-btn::before,
+.hudby-glass-btn::after,
+.hudby-glass-btn-ghost::before,
+.hudby-glass-btn-ghost::after {
+  display: none !important;
+  animation: none !important;
+}
+.hudby-glass-btn:disabled,
+.hudby-glass-btn-ghost:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+/* Studio generation actions use the same live primary treatment. */
+.image-studio__generate.hudby-glass-btn,
+.video-studio__generate.hudby-glass-btn {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-accent-rgb)) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+.image-studio__generate.hudby-glass-btn:hover:not(:disabled),
+.video-studio__generate.hudby-glass-btn:hover:not(:disabled) {
+  background: rgb(var(--hudby-accent-deep-rgb)) !important;
+  transform: none !important;
+  filter: none !important;
+  box-shadow: none !important;
+}
+.image-studio__generate.hudby-glass-btn:disabled,
+.video-studio__generate.hudby-glass-btn:disabled {
+  opacity: .5 !important;
+  filter: none !important;
+}

@@ -700,7 +700,7 @@ export default function ImageStudio() {
 
           <div className="mt-auto pt-4">
             <button type="button" onClick={createImage} disabled={loading || loadingEndpoints || submitting || !selectedModel || !selectedEndpoint || !prompt.trim() || references.length < minReferences || references.length > maxReferences || (markupReference && (!supportsMarkup || references.length === 0))}
-              className="image-studio__generate mt-3">
+              className="image-studio__generate hudby-glass-btn mt-3">
               {submitting ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
               {submitting ? "Generating image…" : "Generate image"}
             </button>
