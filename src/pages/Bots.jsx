@@ -5,6 +5,7 @@ import { Search, Plus, Bot as BotIcon, Flame, Clock, CalendarDays, Heart } from 
 import { base44 } from "@/api/base44Client";
 import BotCard from "@/components/bots/BotCard";
 import { useT } from "@/lib/i18n";
+import "./Bots.css";
 
 export default function Bots() {
   const t = useT();
@@ -155,9 +156,9 @@ export default function Bots() {
   ];
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="bots-page flex h-full flex-col">
       {/* Top bar */}
-      <div className="hudby-border flex flex-wrap items-center gap-3 border-b px-5 py-4">
+      <div className="bots-page__toolbar hudby-border flex flex-wrap items-center gap-3 border-b px-5 py-4">
         <div className="relative w-full sm:w-56 sm:flex-none">
           <Search size={15} className="hudby-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -212,7 +213,7 @@ export default function Bots() {
       </div>
 
       {/* Content */}
-      <div className="hudby-scroll flex-1 overflow-y-auto px-5 py-5">
+      <div className="bots-page__content hudby-scroll flex-1 overflow-y-auto px-5 py-5">
         <AnimatePresence mode="wait">
           {tab === "discover" ? (
             <motion.div key="discover" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -284,7 +285,7 @@ export default function Bots() {
             <motion.div
               initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="hudby-surface hudby-border w-full max-w-sm rounded-2xl border p-5"
+              className="bots-page__confirm-dialog hudby-surface hudby-border w-full max-w-sm rounded-2xl border p-5"
             >
               <h3 className="hudby-text-bright text-[15px] font-semibold">{t("bots.deleteTitle")} "{confirmDelete.name}"?</h3>
               <p className="hudby-muted mt-1.5 text-[13px]">{t("bots.deleteConfirm")}</p>
