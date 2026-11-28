@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
-type MfaFactor = { status?: string };
+type MfaFactor = { factor_type?: string; status?: string };
 
 export class MfaRequiredError extends Error {
   status = 403;
@@ -43,7 +43,7 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
     throw error;
   }
 
-  const hasVerifiedFactor = (factorData.factors as MfaFactor[]).some((factor) => factor.status === "verified");
+  const hasVerifiedFactor = (factorData.factors as MfaFactor[]).some((factor) => factor.factor_type === "totp" && factor.status === "verified");
   if (hasVerifiedFactor && claimsData.claims.aal !== "aal2") {
     throw new MfaRequiredError();
   }
