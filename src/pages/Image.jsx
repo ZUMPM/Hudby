@@ -385,7 +385,7 @@ export default function ImageStudio() {
     }
   };
 
-  const addImageAsReference = async (image) => {
+  const useAsReference = async (image) => {
     if (!image?.path || references.length >= maxReferences) return;
     try {
       const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -504,7 +504,7 @@ export default function ImageStudio() {
                     <p className="mt-1 line-clamp-2 text-[10px] hudby-muted">{activeGeneration?.prompt}</p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={!maxReferences || references.length >= maxReferences}
+                    <button type="button" onClick={() => useAsReference(activeImage)} disabled={!maxReferences || references.length >= maxReferences}
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
                     <button type="button" onClick={() => downloadImage(activeImage)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
                     {activeGeneration && ["completed", "failed"].includes(activeGeneration.status) &&
