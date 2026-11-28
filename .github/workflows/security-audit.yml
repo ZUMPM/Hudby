@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
@@ -31,25 +31,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Refresh lockfile for reviewed safe patch updates
-        run: npm install --package-lock-only --ignore-scripts --no-audit
-      - name: Install locked dependencies
+      - name: Install exact locked dependencies
         run: npm ci
-      - name: Build production bundle with patched dependency tree
+      - name: Build production bundle
         run: npm run build
-
-      - name: Commit reviewed lockfile update to security branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/security/reliability-hardening'
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: apply reviewed dependency security patches"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
-
       - name: Capture complete dependency audit
         shell: bash
         run: |
@@ -85,6 +70,5 @@ jobs:
           path: |
             npm-audit-all.json
             npm-audit-production.json
-            package-lock.json
           if-no-files-found: error
           retention-days: 30
