@@ -1,0 +1,72 @@
+name: Dependency security audit
+
+on:
+  push:
+    branches:
+      - security/reliability-hardening
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "23 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit production and development dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Capture complete dependency audit
+        shell: bash
+        run: |
+          npm audit --json > npm-audit-all.json || true
+          npm audit --omit=dev --json > npm-audit-production.json || true
+      - name: Summarize dependency advisories
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          for (const file of ["npm-audit-all.json", "npm-audit-production.json"]) {
+            const report = JSON.parse(fs.readFileSync(file, "utf8"));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            console.log(file, JSON.stringify({
+              info: counts.info ?? 0, low: counts.low ?? 0,
+              moderate: counts.moderate ?? 0, high: counts.high ?? 0,
+              critical: counts.critical ?? 0, total: counts.total ?? 0,
+            }));
+            for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(JSON.stringify({
+                package: name, severity: item.severity, direct: item.isDirect,
+                range: item.range, fixAvailable: item.fixAvailable,
+                via: (item.via ?? []).map((entry) => typeof entry === "string"
+                  ? entry : { title: entry.title, url: entry.url, range: entry.range }),
+              }));
+            }
+          }
+          NODE
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-security-audit
+          path: |
+            npm-audit-all.json
+            npm-audit-production.json
+          if-no-files-found: error
+          retention-days: 30
