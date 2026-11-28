@@ -164,7 +164,7 @@ export default function BotBuilder() {
             </div>
 
             {/* Visibility */}
-            <div className="hudby-border hudby-surface rounded-xl border p-4">
+            <div className="bot-builder-section bot-builder-visibility hudby-border hudby-surface rounded-xl border p-4">
               <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Visibility</h3>
               <div className="grid grid-cols-2 gap-3">
                 <button

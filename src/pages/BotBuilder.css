@@ -26,6 +26,11 @@
 .bot-builder-accordion > div { padding:15px 16px; }
 .bot-builder-section button,.bot-builder-accordion button { transition:border-color var(--hudby-motion-fast,120ms) ease,background-color var(--hudby-motion-fast,120ms) ease,color var(--hudby-motion-fast,120ms) ease; }
 .bot-builder-section button:focus-visible,.bot-builder-accordion button:focus-visible,.bot-builder-page :where(input,textarea):focus-visible { outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .82); outline-offset:2px; }
+.bot-builder-visibility { padding:16px !important; }
+.bot-builder-visibility > div.grid { gap:10px; }
+.bot-builder-visibility > div.grid > button { min-height:86px; border-color:rgb(var(--hudby-border-rgb) / .9) !important; background:rgb(var(--hudby-surface-2-rgb) / .48); }
+.bot-builder-visibility > div.grid > button:hover { background:rgb(var(--hudby-surface-2-rgb)); }
+.bot-builder-visibility > div.grid > button[style*="border-color"] { border-color:rgb(var(--hudby-accent-rgb) / .42) !important; background:rgb(var(--hudby-accent-rgb) / .065); }
 .bot-builder-preview { min-width:0; background:rgb(var(--hudby-surface-rgb)); }
 .bot-builder-preview-inner { min-width:0; }
 .bot-builder-preview-inner > div:first-child { min-height:61px; border-bottom-color:rgb(var(--hudby-border-rgb) / .88) !important; background:rgb(var(--hudby-surface-rgb)); }
@@ -33,6 +38,5 @@
 .bot-builder-preview-inner > div:last-child { border-top-color:rgb(var(--hudby-border-rgb) / .88) !important; background:rgb(var(--hudby-surface-rgb)); }
 .bot-builder-preview-inner > div:last-child > div { border-color:rgb(var(--hudby-border-rgb) / .9) !important; border-radius:12px !important; background:rgb(var(--hudby-surface-2-rgb)) !important; }
 .bot-builder-preview-inner textarea { border:0 !important; background:transparent !important; box-shadow:none !important; }
-@media (min-width:768px) { .bot-builder-config { flex:0 0 52%; } .bot-builder-preview { flex:1 1 48%; } }
 @media (max-width:767px) { .bot-builder-config > div { padding:14px; gap:13px; } .bot-builder-identity > div.flex.items-start { gap:12px; } .bot-builder-preview-inner > div:first-child { min-height:56px; } }
 @media (prefers-reduced-motion:reduce) { .bot-builder-page *,.bot-builder-page *::before,.bot-builder-page *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
