@@ -14,6 +14,9 @@ export const AuthProvider = ({ children }) => {
   const [appPublicSettings, setAppPublicSettings] = useState(null);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState('');
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaFactors, setMfaFactors] = useState([]);
+  const [mfaCheckError, setMfaCheckError] = useState('');
 
   useEffect(() => {
     checkAppState();
@@ -49,6 +52,9 @@ export const AuthProvider = ({ children }) => {
       } else {
         setUser(null);
         setIsAuthenticated(false);
+        setMfaRequired(false);
+        setMfaFactors([]);
+        setMfaCheckError('');
         setIsLoadingAuth(false);
         setAuthChecked(true);
       }
@@ -56,6 +62,9 @@ export const AuthProvider = ({ children }) => {
       console.error('Supabase session restoration failed:', error);
       setUser(null);
       setIsAuthenticated(false);
+      setMfaRequired(false);
+      setMfaFactors([]);
+      setMfaCheckError('');
       setIsLoadingAuth(false);
       setAuthChecked(true);
       setAuthError({
@@ -87,6 +96,27 @@ export const AuthProvider = ({ children }) => {
         base44.auth.logout();
         return;
       }
+      // Check Supabase MFA state before releasing the authenticated application.
+      // A failed security check is fail-closed: the user remains signed in, but the
+      // app shell stays blocked until the assurance/factor state can be confirmed.
+      try {
+        const [{ data: factorData, error: factorError }, { data: assuranceData, error: assuranceError }] = await Promise.all([
+          supabase.auth.mfa.listFactors(),
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+        ]);
+        if (factorError) throw factorError;
+        if (assuranceError) throw assuranceError;
+        const verifiedFactors = (factorData?.totp || []).filter((factor) => factor.status === 'verified');
+        setMfaFactors(verifiedFactors);
+        setMfaRequired(verifiedFactors.length > 0 && assuranceData?.currentLevel !== 'aal2');
+        setMfaCheckError('');
+      } catch (mfaError) {
+        console.error('Supabase MFA assurance check failed:', mfaError);
+        setMfaFactors([]);
+        setMfaRequired(false);
+        setMfaCheckError(mfaError?.message || 'Unable to verify multi-factor authentication status.');
+      }
+
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthError(null);
@@ -115,6 +145,9 @@ export const AuthProvider = ({ children }) => {
   const logout = (shouldRedirect = true) => {
     setUser(null);
     setIsAuthenticated(false);
+    setMfaRequired(false);
+    setMfaFactors([]);
+    setMfaCheckError('');
     setAuthError(null);
     if (shouldRedirect) {
       base44.auth.logout(window.location.href);
@@ -138,6 +171,9 @@ export const AuthProvider = ({ children }) => {
       authChecked,
       maintenanceMode,
       maintenanceMessage,
+      mfaRequired,
+      mfaFactors,
+      mfaCheckError,
       logout,
       navigateToLogin,
       checkUserAuth,
