@@ -103,7 +103,6 @@
 }
 .hudby-code-chat-panel .hudby-glass-btn {
   min-height: 32px;
-  border-radius: 8px !important;
 }
 .hudby-code-chat-panel :where(button, textarea, input):focus-visible {
   outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .8);

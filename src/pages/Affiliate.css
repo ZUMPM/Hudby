@@ -6,7 +6,8 @@
 .affiliate-card { max-width:540px; border-color:rgb(var(--hudby-border-rgb) / .88) !important; border-radius:22px !important; background:rgb(var(--hudby-surface-rgb) / .94) !important; box-shadow:0 26px 80px -42px rgb(0 0 0 / .62),0 1px 0 rgb(255 255 255 / .025) inset !important; }
 .affiliate-card h1 { letter-spacing:-.045em; }
 .affiliate-perk { min-height:82px; justify-content:center; border-color:rgb(var(--hudby-border-rgb) / .9) !important; border-radius:11px !important; background:rgb(var(--hudby-surface-2-rgb) / .72) !important; }
-.affiliate-card > button,.affiliate-page .hudby-glass-btn,.affiliate-page .hudby-glass-btn-ghost { min-height:38px; border-radius:9px; }
+.affiliate-card > button { min-height:38px; border-radius:9px; }
+.affiliate-page .hudby-glass-btn,.affiliate-page .hudby-glass-btn-ghost { min-height:38px; }
 .affiliate-portal-card { border-color:rgb(var(--hudby-border-rgb) / .9) !important; border-radius:18px !important; background:rgb(var(--hudby-surface-rgb) / .96) !important; box-shadow:0 24px 72px -42px rgb(0 0 0 / .6) !important; }
 .affiliate-portal-card > div:first-child { padding-bottom:10px !important; border-bottom:1px solid rgb(var(--hudby-border-rgb) / .72); }
 .affiliate-referral-card { border-radius:13px !important; box-shadow:0 8px 28px -26px rgb(var(--hudby-accent-rgb) / .65); }

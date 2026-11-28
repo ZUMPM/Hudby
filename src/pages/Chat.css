@@ -41,19 +41,8 @@
 .hudby-chat-sidebar > div:first-child > .hudby-glass-btn {
   min-height: 37px;
   justify-content: center;
-  border: 1px solid rgb(var(--hudby-accent-rgb) / .28);
-  border-radius: 8px !important;
-  background: rgb(var(--hudby-accent-rgb) / .09);
-  color: rgb(var(--hudby-text-bright-rgb));
-  box-shadow: none !important;
   font-size: 12px;
   font-weight: 600;
-  transition: border-color var(--hudby-motion-fast, 120ms) ease,
-    background-color var(--hudby-motion-fast, 120ms) ease;
-}
-.hudby-chat-sidebar > div:first-child > .hudby-glass-btn:hover {
-  border-color: rgb(var(--hudby-accent-rgb) / .48);
-  background: rgb(var(--hudby-accent-rgb) / .14);
 }
 .hudby-chat-sidebar .hudby-search-wrap > input {
   min-height: 37px;

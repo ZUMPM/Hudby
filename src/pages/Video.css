@@ -1675,10 +1675,6 @@
 }
 .video-studio__preview .hudby-glass-btn {
   min-height: 34px;
-  border-radius: 7px !important;
-  transition: border-color var(--hudby-motion-fast, 120ms) ease,
-    background-color var(--hudby-motion-fast, 120ms) ease,
-    color var(--hudby-motion-fast, 120ms) ease !important;
 }
 
 /* Consistent focus and reduced-motion support. */

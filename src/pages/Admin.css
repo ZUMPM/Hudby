@@ -34,7 +34,7 @@
 .hudby-admin-page .hudby-surface { border-color:rgb(var(--hudby-border-rgb) / .88); }
 .hudby-admin-page .hudby-surface:hover { border-color:rgb(var(--hudby-border-rgb)); }
 .hudby-admin-page .hudby-glass-btn,
-.hudby-admin-page .hudby-glass-btn-ghost { min-height:34px; border-radius:8px; }
+.hudby-admin-page .hudby-glass-btn-ghost { min-height:34px; }
 @media (max-width:639px) {
   .hudby-admin-page { padding:18px 14px; }
   .hudby-admin-tabs { width:100%; }

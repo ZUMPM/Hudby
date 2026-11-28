@@ -67,16 +67,6 @@
 
 .hudby-aside .hudby-glass-btn {
   min-height: 34px;
-  border: 1px solid rgb(var(--hudby-accent-rgb) / .24);
-  border-radius: 7px !important;
-  background: rgb(var(--hudby-accent-rgb) / .085);
-  color: rgb(var(--hudby-text-bright-rgb));
-  box-shadow: none !important;
-}
-
-.hudby-aside .hudby-glass-btn:hover {
-  border-color: rgb(var(--hudby-accent-rgb) / .42);
-  background: rgb(var(--hudby-accent-rgb) / .13);
 }
 
 .hudby-aside > div:last-child > div:last-child img {
