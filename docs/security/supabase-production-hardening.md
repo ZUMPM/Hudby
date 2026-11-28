@@ -92,7 +92,7 @@ declare
 begin
   -- HUDBY first-factor authentication is email OTP only. TOTP is permitted
   -- as the enrolled second factor; email signup/change and refresh are allowed.
-  if auth_method not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh') then
+  if auth_method is null or auth_method not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh') then
     return jsonb_build_object(
       'error',
       jsonb_build_object(
@@ -103,10 +103,17 @@ begin
   end if;
 
   -- A refresh must not keep a legacy password/OAuth/recovery session alive.
-  if auth_method = 'token_refresh' and exists (
-    select 1
-    from jsonb_array_elements(authentication_methods) as method
-    where method->>'method' not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh')
+  if auth_method in ('token_refresh', 'email_change') and (
+    not exists (
+      select 1
+      from jsonb_array_elements(authentication_methods) as method
+      where method->>'method' in ('otp', 'totp', 'email/signup')
+    )
+    or exists (
+      select 1
+      from jsonb_array_elements(authentication_methods) as method
+      where method->>'method' not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh')
+    )
   ) then
     return jsonb_build_object(
       'error',
