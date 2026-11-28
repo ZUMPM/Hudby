@@ -379,7 +379,7 @@ export default function Video() {
       </div>
 
       <div className="video-studio__layout flex-1 min-h-0">
-        <div className="video-studio__workarea min-h-0">
+        
           <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
             <div className="flex items-center justify-between px-1 pb-3">
               <div className="text-sm font-semibold hudby-text-bright">Your creations</div>
@@ -387,11 +387,11 @@ export default function Video() {
                 <Plus className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-2 overflow-y-auto pr-1 min-h-0">
+            <div className="video-studio__history-list space-y-2 overflow-y-auto pr-1 min-h-0">
               {loading && <div className="hudby-muted text-xs p-3">Loading your videos…</div>}
               {!loading && generations.length === 0 && <div className="rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.7)] p-4 text-center"><Film className="h-6 w-6 mx-auto hudby-muted mb-2"/><p className="hudby-muted text-xs">Your generated videos will appear here.</p></div>}
               {generations.map((item) => (
-                <button key={item.id} onClick={() => setActiveId(item.id)} className={`w-full text-left rounded-xl p-3 border transition-colors ${activeId === item.id ? "border-[rgba(var(--hudby-accent-rgb),0.55)] bg-[rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:bg-[rgba(var(--hudby-border-rgb),0.16)]"}`}>
+                <button key={item.id} onClick={() => setActiveId(item.id)} className={`video-studio__history-item w-full text-left rounded-xl p-3 border transition-colors ${activeId === item.id ? "is-active border-[rgba(var(--hudby-accent-rgb),0.55)] bg-[rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:bg-[rgba(var(--hudby-border-rgb),0.16)]"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium hudby-text-bright truncate">{item.prompt || "Untitled video"}</span>
                     <span className={`h-2 w-2 rounded-full shrink-0 ${item.status === "completed" ? "bg-emerald-500" : ["failed","expired"].includes(item.status) ? "bg-red-400" : "bg-amber-400"}`}/>
@@ -428,7 +428,6 @@ export default function Video() {
               </div>
             </div>
           </section>
-        </div>
 
         <aside className="video-studio__composer hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
           <div className="flex items-center justify-between mb-4">

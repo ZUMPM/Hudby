@@ -996,3 +996,122 @@
   .video-studio__stage { min-height: 230px !important; }
   .video-studio__composer { width: 100%; min-height: 0; overflow: visible !important; }
 }
+
+
+/* Match Image Studio's proven direct-child three-column grid.
+   History, preview and composer are direct grid children in Video.jsx. */
+.video-studio__layout {
+  display: grid !important;
+  grid-template-columns: minmax(190px, 210px) minmax(0, 1fr) minmax(320px, 350px) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden !important;
+}
+.video-studio__history { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+.video-studio__preview { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; }
+.video-studio__composer { grid-column: 3; grid-row: 1; min-width: 0; min-height: 0; }
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.video-studio__history { padding: 12px !important; overflow: hidden; }
+.video-studio__preview { padding: 14px !important; }
+.video-studio__composer { padding: 15px !important; overflow-x: hidden; overflow-y: auto; }
+.video-studio__history > div:first-child,
+.video-studio__preview > div:first-child,
+.video-studio__composer > div:first-child {
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .8);
+  padding-bottom: 11px;
+  margin-bottom: 12px;
+}
+.video-studio__history-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.video-studio__history-item {
+  min-height: 62px;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+.video-studio__history-item:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .75) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  transform: none !important;
+}
+.video-studio__history-item.is-active {
+  border-color: rgb(var(--hudby-accent-rgb) / .42) !important;
+  background: rgb(var(--hudby-accent-rgb) / .075) !important;
+  box-shadow: inset 2px 0 0 rgb(var(--hudby-accent-rgb)) !important;
+}
+.video-studio__stage { min-width: 0; min-height: 0 !important; flex: 1 1 auto; }
+.video-studio__composer label {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: .065em !important;
+}
+.video-studio__composer :is(select, textarea, .video-studio__prompt) {
+  min-width: 0;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+.video-studio__composer textarea { min-height: 128px !important; padding: 12px 13px !important; line-height: 1.65 !important; }
+.video-studio__composer :is(select, textarea):focus {
+  border-color: rgb(var(--hudby-accent-rgb) / .75) !important;
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .16) !important;
+  outline-offset: 1px;
+  box-shadow: none !important;
+}
+.video-studio__estimate {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 9px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  box-shadow: none !important;
+}
+.video-studio__generate { box-shadow: none !important; transition: none !important; }
+.video-studio__generate:hover:not(:disabled) { transform: none !important; filter: none !important; box-shadow: none !important; }
+@media (min-width: 1600px) {
+  .video-studio__layout { grid-template-columns: minmax(205px, 225px) minmax(0, 1fr) minmax(350px, 380px) !important; gap: 16px !important; }
+  .video-studio__history { padding: 14px !important; }
+  .video-studio__preview { padding: 16px !important; }
+  .video-studio__composer { padding: 17px !important; }
+}
+@media (min-width: 1200px) and (max-width: 1599px) {
+  .video-studio__layout { grid-template-columns: minmax(185px, 200px) minmax(0, 1fr) minmax(300px, 325px) !important; gap: 12px !important; }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .video-studio { height: auto !important; overflow: visible !important; }
+  .video-studio__layout { grid-template-columns: minmax(175px, 190px) minmax(0, 1fr) !important; grid-template-rows: minmax(390px, auto) auto !important; overflow: visible !important; }
+  .video-studio__history { grid-column: 1; grid-row: 1; }
+  .video-studio__preview { grid-column: 2; grid-row: 1; min-height: 390px; }
+  .video-studio__composer { grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: visible !important; }
+}
+@media (min-width: 760px) and (max-width: 1023px) {
+  .video-studio { height: auto !important; min-height: 0; overflow: visible !important; }
+  .video-studio__layout { display: grid !important; grid-template-columns: minmax(175px, .72fr) minmax(0, 2fr) !important; grid-template-rows: minmax(390px, auto) auto !important; overflow: visible !important; }
+  .video-studio__history { grid-column: 1; grid-row: 1; min-height: 0; max-height: 430px; }
+  .video-studio__preview { grid-column: 2; grid-row: 1; min-height: 390px; }
+  .video-studio__composer { grid-column: 1 / -1; grid-row: 2; min-height: 0; overflow: visible !important; }
+}
+@media (max-width: 759px) {
+  .video-studio { height: auto !important; min-height: 0; overflow: visible !important; gap: 12px !important; }
+  .video-studio__layout { display: flex !important; flex-direction: column; gap: 11px !important; overflow: visible !important; }
+  .video-studio__history { width: 100%; min-height: 140px; max-height: 220px; }
+  .video-studio__preview { width: 100%; min-height: 340px; }
+  .video-studio__stage { min-height: 230px !important; }
+  .video-studio__composer { width: 100%; min-height: 0; overflow: visible !important; }
+}
