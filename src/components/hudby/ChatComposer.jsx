@@ -420,7 +420,7 @@ export default function ChatComposer({
     : [];
 
   return (
-    <div className={`relative mx-auto w-full max-w-3xl ${draggingFiles ? "hudby-drop-active" : ""}`}
+    <div className={`hudby-chat-composer relative mx-auto w-full max-w-3xl ${draggingFiles ? "hudby-drop-active" : ""}`}
       onDragEnter={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
       onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDraggingFiles(true); } }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDraggingFiles(false); }}

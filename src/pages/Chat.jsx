@@ -656,7 +656,7 @@ export default function Chat() {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="hudby-chat-page flex h-full">
       {/* Conversation sidebar */}
       <div className="hudby-border hidden w-[260px] shrink-0 border-r md:block lg:w-[280px]">
         <ChatSidebar
