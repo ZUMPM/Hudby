@@ -9,7 +9,8 @@ function constantTimeEqual(actual: string, expected: string): boolean {
 
 /**
  * Verify a Whop Standard Webhooks/Svix signature.
- * Svix signing secrets are "whsec_" followed by a Base64-encoded HMAC key.
+ * Whop issues ws_ secrets that are used as literal UTF-8 HMAC keys.
+ * Standard Webhooks/Svix whsec_ secrets instead contain a Base64-encoded key.
  * The request body must be the exact raw body received from the provider.
  */
 export async function verifyWhopWebhookSignature(
@@ -27,22 +28,26 @@ export async function verifyWhopWebhookSignature(
   const ageSeconds = Math.floor(Date.now() / 1000) - timestampSeconds;
   if (ageSeconds > 300 || ageSeconds < -60) return null;
 
-  const prefix = "whsec_";
-  if (!secret.startsWith(prefix)) return null;
-
-  let keyBuffer: ArrayBuffer | null = null;
-  try {
-    const decoded = atob(secret.slice(prefix.length));
-    if (!decoded) return null;
-    keyBuffer = new ArrayBuffer(decoded.length);
-    const keyBytes = new Uint8Array(keyBuffer);
-    for (let index = 0; index < decoded.length; index++) {
-      keyBytes[index] = decoded.charCodeAt(index);
+  let keyBuffer: ArrayBuffer;
+  if (secret.startsWith("ws_")) {
+    // Whop's ws_ signing secret is the literal HMAC key, including its prefix.
+    keyBuffer = new TextEncoder().encode(secret).buffer;
+  } else if (secret.startsWith("whsec_")) {
+    // Generic Standard Webhooks/Svix secrets encode the HMAC key after whsec_.
+    try {
+      const decoded = atob(secret.slice("whsec_".length));
+      if (!decoded) return null;
+      const bytes = new Uint8Array(decoded.length);
+      for (let index = 0; index < decoded.length; index++) {
+        bytes[index] = decoded.charCodeAt(index);
+      }
+      keyBuffer = bytes.buffer;
+    } catch {
+      return null;
     }
-  } catch {
+  } else {
     return null;
   }
-  if (!keyBuffer) return null;
 
   const signedContent = `${messageId}.${timestamp}.${rawBody}`;
   const key = await crypto.subtle.importKey(

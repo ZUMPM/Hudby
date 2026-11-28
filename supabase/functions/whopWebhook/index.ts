@@ -83,21 +83,24 @@ async function verifyWhopWebhookSignature(rawBody, headers, secret) {
   if (!Number.isInteger(timestampSeconds)) return null;
   const ageSeconds = Math.floor(Date.now() / 1e3) - timestampSeconds;
   if (ageSeconds > 300 || ageSeconds < -60) return null;
-  const prefix = "whsec_";
-  if (!secret.startsWith(prefix)) return null;
-  let keyBuffer = null;
-  try {
-    const decoded = atob(secret.slice(prefix.length));
-    if (!decoded) return null;
-    keyBuffer = new ArrayBuffer(decoded.length);
-    const keyBytes = new Uint8Array(keyBuffer);
-    for (let index = 0; index < decoded.length; index++) {
-      keyBytes[index] = decoded.charCodeAt(index);
+  let keyBuffer;
+  if (secret.startsWith("ws_")) {
+    keyBuffer = new TextEncoder().encode(secret).buffer;
+  } else if (secret.startsWith("whsec_")) {
+    try {
+      const decoded = atob(secret.slice("whsec_".length));
+      if (!decoded) return null;
+      const bytes = new Uint8Array(decoded.length);
+      for (let index = 0; index < decoded.length; index++) {
+        bytes[index] = decoded.charCodeAt(index);
+      }
+      keyBuffer = bytes.buffer;
+    } catch {
+      return null;
     }
-  } catch {
+  } else {
     return null;
   }
-  if (!keyBuffer) return null;
   const signedContent = `${messageId}.${timestamp}.${rawBody}`;
   const key = await crypto.subtle.importKey(
     "raw",
