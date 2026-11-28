@@ -1246,3 +1246,18 @@
   .image-studio__composer,
   .video-studio__composer { width: 100%; min-height: 0; overflow: visible !important; }
 }
+
+
+/* Higher-specificity reset prevents legacy glass rules from reintroducing top-edge tinting. */
+.image-studio .image-studio__history,
+.image-studio .image-studio__workspace,
+.image-studio .image-studio__composer,
+.video-studio .video-studio__history,
+.video-studio .video-studio__preview,
+.video-studio .video-studio__composer {
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
