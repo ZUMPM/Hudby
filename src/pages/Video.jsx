@@ -363,12 +363,9 @@ export default function Video() {
       <div className="video-studio__layout grid flex-1 min-h-0">
         
           <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
-            <div className="flex items-center justify-between px-1 pb-3">
-              <div className="text-sm font-semibold hudby-text-bright">Your creations</div>
-              <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} className="hudby-glass-btn h-7 w-7 rounded-lg flex items-center justify-center" title="New video">
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
+            <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} aria-label="Start a new video" className="video-studio__new-button hudby-glass-btn h-8 w-8 rounded-lg flex items-center justify-center" title="New video">
+              <Plus className="h-4 w-4" />
+            </button>
             <div className="video-studio__history-list space-y-2 overflow-y-auto pr-1 min-h-0">
               {loading && <div className="hudby-muted text-xs p-3">Loading your videos…</div>}
               {!loading && generations.length === 0 && <div className="rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.7)] p-4 text-center"><Film className="h-6 w-6 mx-auto hudby-muted mb-2"/><p className="hudby-muted text-xs">Your generated videos will appear here.</p></div>}
@@ -388,10 +385,7 @@ export default function Video() {
           </aside>
 
           <section className="video-studio__preview hudby-glass-card rounded-2xl p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden">
-            <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
-              <div className="text-sm font-semibold hudby-text-bright flex items-center gap-2"><VideoIcon className="h-4 w-4"/> Preview</div>
-              {activeGeneration && <span className="hudby-muted text-xs">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-            </div>
+            {activeGeneration && <span className="video-studio__floating-status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
             <div className="video-studio__stage flex-1 min-h-[180px] rounded-xl overflow-hidden bg-black/90 flex items-center justify-center relative">
               {previewUrl ? <video src={previewUrl} controls playsInline className="w-full h-full object-contain" /> :
                 previewLoading ? <Loader2 className="h-8 w-8 animate-spin text-white/70"/> :
@@ -412,11 +406,6 @@ export default function Video() {
           </section>
 
         <aside className="video-studio__composer hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
-          <div className="flex items-center justify-between mb-4">
-            <div className="text-sm font-semibold hudby-text-bright">Create video</div>
-            <WandSparkles className="h-4 w-4" style={{ color: "rgb(var(--hudby-accent-rgb))" }}/>
-          </div>
-
           <div className="video-studio__model-picker mb-4">
             <VideoModelPicker value={modelId} options={models} onChange={setModelId} disabled={loading || !models.length} />
           </div>
