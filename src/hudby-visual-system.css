@@ -183,3 +183,32 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
     transition-duration: .01ms !important;
   }
 }
+
+/* Authenticated workspace hierarchy: typography and chrome, not geometry. */
+.hudby-app-shell { isolation: isolate; }
+.hudby-app-main { background: rgb(var(--hudby-bg-rgb)); }
+.hudby-app-content {
+  min-width: 0;
+  background-image: radial-gradient(ellipse at 50% -18%, rgb(var(--hudby-accent-rgb) / .035), transparent 58%);
+}
+.hudby-app-content :where(h1, h2, h3) {
+  color: rgb(var(--hudby-text-bright-rgb));
+  text-wrap: pretty;
+}
+.hudby-app-content :where(h1) { letter-spacing: -.035em; }
+.hudby-app-content :where(h2) { letter-spacing: -.025em; }
+.hudby-app-content :where(p) { text-wrap: pretty; }
+.hudby-app-shell .hudby-aside nav a[aria-current="page"] {
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+.hudby-data-card {
+  min-width: 0;
+  border-color: rgb(var(--hudby-border-rgb) / .82) !important;
+  background: linear-gradient(155deg, rgb(255 255 255 / .022), transparent 58%), rgb(var(--hudby-surface-rgb));
+  box-shadow: var(--hudby-shadow-card);
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.hudby-data-card:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .28) !important;
+  box-shadow: 0 12px 30px -26px rgb(var(--hudby-accent-rgb) / .48), var(--hudby-shadow-card);
+}
