@@ -91,7 +91,9 @@ async function verifyWhopWebhookSignature(rawBody, headers, secret) {
       const decoded = atob(secret.slice("whsec_".length));
       if (!decoded) return null;
       const bytes = new Uint8Array(decoded.length);
-      for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
+      for (let index = 0; index < decoded.length; index++) {
+        bytes[index] = decoded.charCodeAt(index);
+      }
       keyBuffer = bytes.buffer;
     } catch {
       return null;
@@ -100,10 +102,22 @@ async function verifyWhopWebhookSignature(rawBody, headers, secret) {
     return null;
   }
   const signedContent = `${messageId}.${timestamp}.${rawBody}`;
-  const key = await crypto.subtle.importKey("raw", keyBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signatureBytes = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedContent));
-  const expectedSignature = btoa(String.fromCharCode(...new Uint8Array(signatureBytes)));
-  const signatures = signatureHeader.trim().split(/\\s+/);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyBuffer,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signatureBytes = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(signedContent)
+  );
+  const expectedSignature = btoa(
+    String.fromCharCode(...new Uint8Array(signatureBytes))
+  );
+  const signatures = signatureHeader.trim().split(/\s+/);
   const valid = signatures.some((entry) => {
     const comma = entry.indexOf(",");
     if (comma < 0 || entry.slice(0, comma) !== "v1") return false;
