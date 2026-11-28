@@ -42,7 +42,15 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
   const userClient = createClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(accessToken);
+  let claimsData: Awaited<ReturnType<typeof userClient.auth.getClaims>>["data"];
+  let claimsError: Awaited<ReturnType<typeof userClient.auth.getClaims>>["error"];
+  try {
+    const result = await userClient.auth.getClaims(accessToken);
+    claimsData = result.data;
+    claimsError = result.error;
+  } catch {
+    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+  }
   if (claimsError || !claimsData?.claims?.sub || claimsData.claims.sub !== userId) {
     throw httpError("Unable to verify the current account session.", 401, "unauthorized");
   }
@@ -50,7 +58,15 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: factorData, error: factorError } = await adminClient.auth.admin.mfa.listFactors({ userId });
+  let factorData: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["data"];
+  let factorError: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["error"];
+  try {
+    const result = await adminClient.auth.admin.mfa.listFactors({ userId });
+    factorData = result.data;
+    factorError = result.error;
+  } catch {
+    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+  }
   if (factorError || !Array.isArray(factorData?.factors)) {
     throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
   }
