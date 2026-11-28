@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
@@ -96,6 +96,30 @@ jobs:
             }
           }
           NODE
+      - name: Require a clean candidate dependency audit
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          for (const file of ["npm-audit-all.json", "npm-audit-production.json"]) {
+            const report = JSON.parse(fs.readFileSync(file, "utf8"));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            const total = counts.total ?? 0;
+            console.log(`${file}: ${total} vulnerabilities`);
+            if (total > 0) process.exitCode = 1;
+          }
+          NODE
+      - name: Commit validated dependency lockfile
+        if: github.event_name == 'push' && github.ref == 'refs/heads/security/reliability-hardening'
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "Candidate lockfile already matches the branch."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore(deps): commit validated security lockfile"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Upload audit reports
         if: always()
         uses: actions/upload-artifact@v4
