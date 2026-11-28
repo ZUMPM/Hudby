@@ -1,4 +1,5 @@
 name: Dependency security audit
+# Dependency lockfiles are committed only after the candidate build and both audits pass.
 
 on:
   push:
