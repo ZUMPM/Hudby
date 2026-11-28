@@ -1,0 +1,51 @@
+/* Internal admin console presentation only. Existing Base44-backed actions are intentionally untouched. */
+.hudby-admin-page { background:rgb(var(--hudby-bg-rgb)); }
+.hudby-admin-container { min-width:0; }
+.hudby-admin-tabs {
+  min-height:44px;
+  gap:3px !important;
+  border-color:rgb(var(--hudby-border-rgb) / .86) !important;
+  border-radius:10px !important;
+  background:rgb(var(--hudby-surface-2-rgb) / .68) !important;
+  box-shadow:0 1px 2px rgb(0 0 0 / .025);
+}
+.hudby-admin-tabs button {
+  min-height:34px;
+  border:1px solid transparent;
+  border-radius:7px !important;
+  padding:0 13px !important;
+  font-size:12px !important;
+  transition:background-color var(--hudby-motion-fast,120ms) ease,border-color var(--hudby-motion-fast,120ms) ease,color var(--hudby-motion-fast,120ms) ease;
+}
+.hudby-admin-tabs button:focus-visible,
+.hudby-admin-page :where(button,input,textarea,select):focus-visible {
+  outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .84);
+  outline-offset:2px;
+}
+.hudby-admin-page :where(input,textarea,select) {
+  border-radius:8px;
+  transition:border-color var(--hudby-motion-fast,120ms) ease,box-shadow var(--hudby-motion-fast,120ms) ease,background-color var(--hudby-motion-fast,120ms) ease;
+}
+.hudby-admin-page :where(input,textarea,select):focus {
+  border-color:rgb(var(--hudby-accent-rgb) / .48);
+  box-shadow:0 0 0 3px rgb(var(--hudby-accent-rgb) / .07);
+}
+.hudby-admin-page :where(button):disabled { cursor:not-allowed; }
+.hudby-admin-page .hudby-surface { border-color:rgb(var(--hudby-border-rgb) / .88); }
+.hudby-admin-page .hudby-surface:hover { border-color:rgb(var(--hudby-border-rgb)); }
+.hudby-admin-page .hudby-glass-btn,
+.hudby-admin-page .hudby-glass-btn-ghost { min-height:34px; border-radius:8px; }
+@media (max-width:639px) {
+  .hudby-admin-page { padding:18px 14px; }
+  .hudby-admin-tabs { width:100%; }
+  .hudby-admin-tabs button { flex:1 1 auto; padding-inline:9px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .hudby-admin-page *,
+  .hudby-admin-page *::before,
+  .hudby-admin-page *::after {
+    transition-duration:.01ms !important;
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+  }
+}
