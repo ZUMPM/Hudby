@@ -85,17 +85,7 @@ export default function ModelPicker({
     });
   }, [models, search]);
 
-  const groups = useMemo(() => {
-    const grouped = new Map();
-    filtered.forEach((item) => {
-      const provider = providerFor(item);
-      if (!grouped.has(provider.name)) grouped.set(provider.name, []);
-      grouped.get(provider.name).push(item);
-    });
-    return [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right));
-  }, [filtered]);
-
-  const groupedModels = useMemo(() => groups.flatMap(([, items]) => items), [groups]);
+  const groupedModels = filtered;
 
   const closePicker = useCallback((restoreFocus = false) => {
     setOpen(false);
@@ -212,7 +202,6 @@ export default function ModelPicker({
     }
   };
 
-  let flatIndex = 0;
   const triggerTitle = selected?.name || (error
     ? (isVideo ? "Video models unavailable" : "Image models unavailable")
     : loading ? "Loading " + noun + " models…" : "Choose a " + noun + " model");
@@ -256,16 +245,6 @@ export default function ModelPicker({
             zIndex: 100000,
           }}
         >
-          <div className="hudby-model-picker__heading">
-            <div className="hudby-model-picker__heading-copy">
-              <div className="hudby-model-picker__heading-title">{isVideo ? "Video models" : "Image models"}</div>
-              <div className="hudby-model-picker__heading-subtitle">
-                {isVideo ? "Verified, priced video configurations" : "Live OpenRouter image catalogue"}
-              </div>
-            </div>
-            <span className="hudby-model-picker__count">{filtered.length}</span>
-          </div>
-
           <div className="hudby-model-picker__search">
             <Search size={15} aria-hidden="true" />
             <input
@@ -293,42 +272,36 @@ export default function ModelPicker({
             aria-label={"Available " + noun + " models"}
             className="hudby-model-picker__list"
           >
-            {groups.map(([providerName, items]) => (
-              <div key={providerName} role="group" aria-label={providerName} className="hudby-model-picker__group">
-                <div className="hudby-model-picker__group-label">{providerName}</div>
-                {items.map((item) => {
-                  const index = flatIndex++;
-                  const active = index === activeIndex;
-                  const selectedOption = item.id === value;
-                  return (
-                    <div
-                      key={item.id}
-                      id={listId + "-option-" + index}
-                      role="option"
-                      aria-selected={selectedOption}
-                      data-option-index={index}
-                      data-active={active ? "true" : "false"}
-                      className={[
-                        "hudby-model-picker__option",
-                        selectedOption ? "is-selected" : "",
-                        active ? "is-active" : "",
-                      ].filter(Boolean).join(" ")}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => choose(item)}
-                    >
-                      <ModelMark model={item} kind={kind} />
-                      <span className="hudby-model-picker__copy">
-                        <span className="hudby-model-picker__name">{item.name || item.id}</span>
-                        <span className="hudby-model-picker__subtitle">
-                          {isVideo ? (item.selectorSubtitle || item.id) : item.id}
-                        </span>
-                      </span>
-                      {selectedOption && <Check size={16} className="hudby-model-picker__check" aria-hidden="true" />}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+            {groupedModels.map((item, index) => {
+              const active = index === activeIndex;
+              const selectedOption = item.id === value;
+              return (
+                <div
+                  key={item.id}
+                  id={listId + "-option-" + index}
+                  role="option"
+                  aria-selected={selectedOption}
+                  data-option-index={index}
+                  data-active={active ? "true" : "false"}
+                  className={[
+                    "hudby-model-picker__option",
+                    selectedOption ? "is-selected" : "",
+                    active ? "is-active" : "",
+                  ].filter(Boolean).join(" ")}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => choose(item)}
+                >
+                  <ModelMark model={item} kind={kind} />
+                  <span className="hudby-model-picker__copy">
+                    <span className="hudby-model-picker__name">{item.name || item.id}</span>
+                    <span className="hudby-model-picker__subtitle">
+                      {isVideo ? (item.selectorSubtitle || item.id) : item.id}
+                    </span>
+                  </span>
+                  {selectedOption && <Check size={16} className="hudby-model-picker__check" aria-hidden="true" />}
+                </div>
+              );
+            })}
           </div>
 
           {!filtered.length && (
@@ -343,10 +316,6 @@ export default function ModelPicker({
             </div>
           )}
 
-          <div className="hudby-model-picker__footer">
-            <span>{models.length} {noun} models available</span>
-            <span>{isVideo ? "Pricing verified" : "OpenRouter"}</span>
-          </div>
         </div>,
         document.body
       )}

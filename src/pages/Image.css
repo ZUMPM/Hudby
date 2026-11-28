@@ -1345,3 +1345,75 @@
   .image-studio__new-button,
   .video-studio__new-button { top: 8px; right: 8px; }
 }
+
+
+/* Final studio control polish: clear, quiet controls with consistent hit areas. */
+.image-studio .image-studio__history > .image-studio__new-button,
+.video-studio .video-studio__history > .video-studio__new-button {
+  position: absolute !important;
+  top: 10px !important;
+  right: 10px !important;
+  display: inline-flex !important;
+  width: 30px !important;
+  height: 30px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  box-shadow: none !important;
+}
+.image-studio .image-studio__history > .image-studio__new-button:hover,
+.video-studio .video-studio__history > .video-studio__new-button:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .42) !important;
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+.image-studio__history-list,
+.video-studio__history-list { padding-top: 38px !important; }
+.image-studio__history-item,
+.video-studio__history-list > button {
+  min-height: 62px !important;
+  padding: 9px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background .12s ease, border-color .12s ease !important;
+}
+.image-studio__history-item:hover,
+.video-studio__history-list > button:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .8) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  transform: none !important;
+}
+.image-studio__history-item.is-active,
+.video-studio__history-list > button[class*="border-[rgba"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .36) !important;
+  background: rgb(var(--hudby-accent-rgb) / .065) !important;
+}
+.image-studio__composer,
+.video-studio__composer { gap: 0; }
+.image-studio .image-control-label,
+.video-studio__composer label {
+  margin-bottom: 7px;
+  font-size: 9px !important;
+  font-weight: 650 !important;
+  letter-spacing: .085em !important;
+}
+.image-studio__composer :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select),
+.video-studio__composer :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  border-radius: 7px !important;
+  box-shadow: none !important;
+}
+.image-studio__composer :is(input, textarea, select):focus-visible,
+.video-studio__composer :is(input, textarea, select):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .22) !important;
+  outline-offset: 1px;
+  border-color: rgb(var(--hudby-accent-rgb) / .62) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-studio *, .video-studio * { scroll-behavior: auto !important; }
+}
