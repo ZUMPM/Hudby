@@ -53,3 +53,59 @@
   .bots-page .bot-card { transition: none; }
   .bots-page .bot-card:hover { transform: none; }
 }
+
+/* Bots directory — richer editorial cards, with the existing grid and controls intact. */
+.bots-page__toolbar {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--hudby-accent-rgb) / .045), transparent 54%),
+    linear-gradient(145deg, rgb(var(--hudby-surface-rgb) / .94), rgb(var(--hudby-bg-rgb) / .78));
+  box-shadow: inset 0 -1px 0 rgb(var(--hudby-border-rgb) / .16);
+}
+.bots-page__content > div > .grid { row-gap: 17px; }
+.bots-page .bot-card {
+  position: relative;
+  isolation: isolate;
+  border-color: rgb(var(--hudby-border-rgb) / .84);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--hudby-accent-rgb) / .055), transparent 58%),
+    linear-gradient(155deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-2-rgb) / .62));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .035), 0 16px 38px -34px rgb(0 0 0 / .46), inset 0 1px 0 rgb(255 255 255 / .07);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s cubic-bezier(.2,.7,.2,1);
+}
+.bots-page .bot-card::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 18px;
+  width: 54px;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(var(--hudby-accent-rgb) / .62), transparent);
+  content: "";
+  opacity: .7;
+  transition: width .2s ease, opacity .2s ease;
+}
+.bots-page .bot-card:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .34);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--hudby-accent-rgb) / .085), transparent 60%),
+    linear-gradient(155deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-2-rgb) / .78));
+  box-shadow: 0 14px 34px -28px rgb(var(--hudby-accent-rgb) / .24), 0 1px 2px rgb(0 0 0 / .035), inset 0 1px 0 rgb(255 255 255 / .08);
+  transform: translateY(-2px);
+}
+.bots-page .bot-card:hover::before { width: 92px; opacity: 1; }
+.bots-page .bot-card h3 { letter-spacing: -.025em; }
+.bots-page .bot-card > div:last-child {
+  padding-top: 11px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .52);
+}
+.bots-page .bot-card img { transition: filter .2s ease; }
+.bots-page .bot-card:hover img { filter: saturate(1.06); }
+@media (max-width: 640px) {
+  .bots-page .bot-card { border-radius: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bots-page .bot-card,
+  .bots-page .bot-card::before,
+  .bots-page .bot-card img { transition: none; }
+}
