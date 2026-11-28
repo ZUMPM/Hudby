@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown,
   Film, Loader2, Plus, RefreshCw,
-  Sparkles, Trash2, Upload, Video as VideoIcon, WandSparkles, X
+  Sparkles, Trash2, Upload, X
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
