@@ -1,0 +1,39 @@
+/* API key workspace: clearer credential hierarchy, developer guide and responsive panels. */
+.api-keys-page { background:rgb(var(--hudby-bg-rgb)); }
+.api-keys-page > div:first-child { max-width:1160px; }
+.api-keys-page h1 { letter-spacing:-.035em; }
+.api-keys-page .api-stat-pill { min-height:37px; gap:8px; border-color:rgb(var(--hudby-border-rgb) / .86); border-radius:8px; background:linear-gradient(180deg,rgb(var(--hudby-surface-rgb)),rgb(var(--hudby-surface-2-rgb) / .72)); }
+.api-keys-page .api-stat-pill svg { color:rgb(var(--hudby-accent-bright-rgb)); }
+.api-keys-page .api-surface { border:1px solid rgb(var(--hudby-border-rgb) / .88); border-radius:13px !important; background:rgb(var(--hudby-surface-rgb)) !important; box-shadow:0 12px 36px -32px rgb(0 0 0 / .45),inset 0 1px 0 rgb(255 255 255 / .025); }
+.api-keys-page .api-surface > div:first-child { padding-bottom:12px; border-bottom:1px solid rgb(var(--hudby-border-rgb) / .72); }
+.api-keys-page .api-surface > div:first-child h3 { letter-spacing:-.02em; }
+.api-keys-page .api-surface-hover { border-color:rgb(var(--hudby-border-rgb) / .84) !important; border-radius:10px !important; background:rgb(var(--hudby-surface-2-rgb) / .5) !important; box-shadow:0 1px 2px rgb(0 0 0 / .025); transition:border-color var(--hudby-motion-fast,120ms) ease,background-color var(--hudby-motion-fast,120ms) ease,box-shadow var(--hudby-motion-fast,120ms) ease,transform var(--hudby-motion-fast,120ms) ease !important; }
+.api-keys-page .api-surface-hover:hover { border-color:rgb(var(--hudby-accent-rgb) / .3) !important; background:rgb(var(--hudby-surface-2-rgb)) !important; box-shadow:0 8px 22px -20px rgb(0 0 0 / .45) !important; transform:translateY(-1px); }
+.api-keys-page .api-surface-hover code { color:rgb(var(--hudby-muted-rgb)); }
+.api-keys-page .api-guide-panel { min-width:0; }
+.api-keys-page .api-guide-panel .hudby-code-panel { border-color:rgb(var(--hudby-border-rgb) / .82); border-radius:9px; background:rgb(var(--hudby-bg-rgb) / .72); }
+.api-keys-page .api-guide-panel :where(input,button,a):focus-visible,.api-keys-page :where(button,a,input,textarea,select):focus-visible { outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .84); outline-offset:2px; }
+.api-keys-page .api-guide-panel :where(button,a) { border-radius:7px; }
+.api-keys-page .api-guide-panel pre { max-width:100%; overflow-x:auto; scrollbar-width:thin; }
+.api-keys-page .api-dialog { border:1px solid rgb(var(--hudby-border-rgb) / .94); border-radius:15px !important; background:rgb(var(--hudby-surface-rgb)) !important; box-shadow:0 28px 90px -34px rgb(0 0 0 / .72),inset 0 1px 0 rgb(255 255 255 / .035); }
+.api-keys-page .api-dialog-header { border-bottom-color:rgb(var(--hudby-border-rgb) / .82); }
+.api-keys-page .api-dialog > .api-divider:last-child { border-top-color:rgb(var(--hudby-border-rgb) / .82); }
+.api-keys-page .api-soft-inset { border-color:rgb(var(--hudby-border-rgb) / .9) !important; border-radius:9px !important; background:rgb(var(--hudby-bg-rgb) / .72) !important; }
+.api-keys-page .api-dialog :where(input,button,textarea,select):focus-visible { outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .84); outline-offset:2px; }
+@media (max-width:1023px) {
+ .api-keys-page > div:first-child { padding-top:24px; padding-bottom:32px; }
+ .api-keys-page .api-surface { min-height:0; }
+ .api-keys-page .api-guide-panel { max-height:none; }
+}
+@media (max-width:639px) {
+ .api-keys-page > div:first-child { padding-left:15px; padding-right:15px; }
+ .api-keys-page .api-stat-pill { flex:1 1 auto; justify-content:center; padding-inline:9px; font-size:11px; }
+ .api-keys-page .api-surface { padding:15px !important; border-radius:11px !important; }
+ .api-keys-page .api-dialog { max-height:calc(100dvh - 24px); border-radius:12px !important; }
+ .api-keys-page .api-dialog-header { padding:13px 15px; }
+ .api-keys-page .api-dialog > .hudby-scroll { padding:15px; }
+ .api-keys-page .api-dialog > .api-divider:last-child { padding:11px 15px; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .api-keys-page *,.api-keys-page *::before,.api-keys-page *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
+}
