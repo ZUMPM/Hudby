@@ -166,16 +166,16 @@ Read-only review of the canonical Base44-compatibility source and generated Supa
 
 | Function | Authentication / privileged work | MFA follow-up |
 | --- | --- | --- |
-| `createCheckout` | Resolves the signed-in user, creates Whop checkout configuration, and writes a pending Payment using the service-role shim. | Require enrolled-user AAL2 immediately after resolving the user and before rate-limit or checkout work. |
-| `affiliatePortal` | `get_config` is public configuration; authenticated actions create/exchange/refresh/retrieve/logout the current user's Whop OAuth session using service-role access. | Keep `get_config` public; require enrolled-user AAL2 in every authenticated action before reading or mutating OAuthSession records. |
-| `adminAction` | Authenticated self-service export/subscription/delete actions and admin-only account, wallet-adjacent, platform and bot management use service-role access. | Require enrolled-user AAL2 after authentication before all self-service and admin actions. Keep role checks in place; MFA does not replace authorization. |
-| `adjustCredits` | Admin-only user listing and wallet adjustment through a service-role RPC. | Require enrolled-user AAL2 after authentication and before admin role/action processing. |
+| `createCheckout` | Resolves the signed-in user, creates Whop checkout configuration, and writes a pending Payment using the service-role shim. | Implemented in canonical source: require enrolled-user AAL2 immediately after resolving the user and before rate-limit or checkout work. |
+| `affiliatePortal` | `get_config` is public configuration; authenticated actions create/exchange/refresh/retrieve/logout the current user's Whop OAuth session using service-role access. | Implemented in canonical source for every authenticated action; `get_config` remains public. |
+| `adminAction` | Authenticated self-service export/subscription/delete actions and admin-only account, wallet-adjacent, platform and bot management use service-role access. | Implemented in canonical source before self-service/admin action dispatch. Existing role checks remain; MFA does not replace authorization. |
+| `adjustCredits` | Admin-only user listing and wallet adjustment through a service-role RPC. | Implemented in canonical source after authentication and before admin role/action processing. |
 
 Production currently has these functions deployed with the following gateway JWT settings: `createCheckout` v141 (gateway verification off), `affiliatePortal` v123 (off), `adminAction` v130 (on), and `adjustCredits` v123 (off). The code still calls the compatibility layer's authenticated-user lookup; gateway verification being off is not itself proof of unauthenticated access, but the in-function authentication must remain mandatory. No production function was changed during this audit.
 
 Additional reliability issue to address separately: `adminAction.self_delete_data` currently swallows individual delete failures and can return success after partial deletion. Do not combine that cleanup behavior change with MFA enforcement without dedicated tests and a clear user-facing partial-failure contract.
 
-The canonical sources are under `base44/functions/<name>/entry.ts`; generated files under `supabase/functions/<name>/index.ts` must be rebuilt with `scripts/build-provider-functions.mjs`, never hand-edited. The existing CI bundle workflow can validate the regenerated outputs. Keep all four endpoint guards, their generated outputs, the shared helper, and documentation in one batched branch commit to avoid a series of Vercel preview builds.
+The canonical sources are under `base44/functions/<name>/entry.ts`. The branch now has a shared request-aware guard at `base44/shared/mfa.ts`, re-exported through `supabase/functions/_shared/mfa.ts` for the native Image/Video functions. The four migrated endpoint sources now call the guard; error handling preserves the helper's 401/403/503 statuses and `mfa_required` code. Generated files under `supabase/functions/<name>/index.ts` must be rebuilt with `scripts/build-provider-functions.mjs`, never hand-edited. This source-only batch is awaiting generated bundle output and CI validation before it is ready for the PR branch.
 
 ## Feature branch implementation status
 
@@ -184,6 +184,6 @@ The canonical sources are under `base44/functions/<name>/entry.ts`; generated fi
 - Added a Security section in Settings with Supabase TOTP enrollment, QR/manual setup key, verification, factor listing and challenged unenrollment.
 - Added a session-level MFA assurance check and a fail-closed challenge gate for users with verified TOTP factors.
 - Production password authentication is not yet disabled; the Custom Access Token Hook above is pending migration creation and dashboard activation.
-- Added a shared server-side optional-MFA check and applied it to `imageStudio` and `videoStudio`, which use service-role database clients.
-- Remaining user-scoped service-role Edge Functions (checkout, affiliate, admin actions and credit adjustments) have now been reviewed; their server-side MFA guards and generated bundles are still pending.
+- Added a shared server-side optional-MFA check for native and migrated functions. It is applied to `imageStudio`, `videoStudio`, `createCheckout`, `affiliatePortal`, `adminAction`, and `adjustCredits` in their canonical sources.
+- The checkout, affiliate, admin-action and credit-adjustment canonical sources now enforce enrolled-user AAL2; regenerated Edge Function bundles and CI validation remain pending.
 - Database AAL2 policies remain pending a reviewed migration.
