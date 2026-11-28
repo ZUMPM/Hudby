@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const BUCKET = "chat-attachments";
@@ -50,8 +51,10 @@ async function getUser(req: Request) {
     global: { headers: { Authorization: authorization } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data, error } = await client.auth.getUser(authorization.slice(7));
+  const token = authorization.slice(7);
+  const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) throw new Error("Authentication required.");
+  await requireMfaIfEnrolled(data.user.id, token);
   return data.user;
 }
 
