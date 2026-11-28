@@ -30,7 +30,7 @@ export default function DocsSearch({ className = "" }) {
   };
 
   return (
-    <div ref={ref} className={`relative w-full max-w-md ${className}`}>
+    <div ref={ref} className={`hudby-docs-search relative w-full max-w-md ${className}`}>
       <div className="hudby-surface-2 hudby-border flex items-center gap-2 rounded-lg border px-3">
         <Search size={14} className="hudby-muted shrink-0" />
         <input

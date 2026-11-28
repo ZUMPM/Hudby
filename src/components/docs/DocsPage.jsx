@@ -26,7 +26,7 @@ export default function DocsPage({ title, description, category, slug, sections,
   }, [sections, location.pathname]);
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10 lg:px-8 lg:py-12">
+    <div className="hudby-docs-article mx-auto max-w-3xl px-6 py-10 lg:px-8 lg:py-12">
       {/* Breadcrumbs */}
       <nav className="mb-6 flex items-center gap-1 text-[12px]">
         <Link to="/docs" className="hudby-muted hover:hudby-text transition-colors">Docs</Link>

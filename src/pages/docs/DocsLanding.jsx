@@ -22,7 +22,7 @@ const POPULAR = [
 
 export default function DocsLanding() {
   return (
-    <div>
+    <div className="hudby-docs-landing">
       {/* Hero */}
       <div className="hudby-border border-b">
         <div className="mx-auto max-w-3xl px-6 py-16 text-center lg:py-20">
