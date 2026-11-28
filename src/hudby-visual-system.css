@@ -214,3 +214,98 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   background-image: linear-gradient(155deg, rgb(255 255 255 / .022), transparent 58%);
   box-shadow: var(--hudby-shadow-card);
 }
+
+
+/* Product workspaces: consistent layered surfaces across chat, code and tools. */
+.settings-shell,
+.settings-nav,
+.settings-content,
+.billing-purchase-panel,
+.assistant-task-card,
+.hudby-code-panel,
+.hudby-search-wrap,
+.hudby-drop-overlay {
+  border-color: rgb(var(--hudby-border-rgb) / .82);
+}
+.settings-shell {
+  background: rgb(var(--hudby-surface-rgb));
+  box-shadow: var(--hudby-shadow-card);
+}
+.settings-nav {
+  background: linear-gradient(180deg, rgb(var(--hudby-surface-2-rgb) / .78), rgb(var(--hudby-surface-rgb) / .94));
+}
+.settings-content {
+  min-width: 0;
+  background: rgb(var(--hudby-bg-rgb) / .36);
+}
+.settings-content .settings-card,
+.settings-content .settings-panel {
+  border-color: rgb(var(--hudby-border-rgb) / .78);
+  box-shadow: var(--hudby-shadow-card);
+}
+.settings-content .settings-metric {
+  background: linear-gradient(145deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-2-rgb) / .66));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .035);
+}
+.billing-page { min-width: 0; }
+.billing-purchase-panel {
+  background-image: linear-gradient(145deg, rgb(var(--hudby-accent-rgb) / .045), transparent 52%);
+  box-shadow: var(--hudby-shadow-card);
+}
+.assistant-task-card {
+  background: linear-gradient(150deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-2-rgb) / .68));
+  box-shadow: var(--hudby-shadow-card);
+}
+.hudby-code-panel {
+  background: rgb(var(--hudby-surface-rgb));
+  box-shadow: 0 14px 36px -30px rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .035);
+}
+.hudby-code-header {
+  background: linear-gradient(180deg, rgb(var(--hudby-surface-2-rgb)), rgb(var(--hudby-surface-2-rgb) / .72));
+}
+.hudby-code-pre {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+.hudby-search-wrap {
+  background: rgb(var(--hudby-surface-2-rgb) / .74);
+  box-shadow: inset 0 1px 1px rgb(0 0 0 / .025);
+}
+.hudby-search-input {
+  min-width: 0;
+  color: rgb(var(--hudby-text-rgb));
+}
+.hudby-drop-overlay {
+  background: rgb(var(--hudby-accent-rgb) / .075);
+  backdrop-filter: blur(8px);
+}
+.bots-page__toolbar {
+  background: linear-gradient(180deg, rgb(var(--hudby-surface-rgb) / .96), rgb(var(--hudby-bg-rgb) / .82));
+  border-color: rgb(var(--hudby-border-rgb) / .82);
+}
+.bots-page__content {
+  min-width: 0;
+  scrollbar-gutter: stable;
+}
+.api-keys-page .api-surface {
+  background: linear-gradient(155deg, rgb(255 255 255 / .02), transparent 52%), rgb(var(--hudby-surface-rgb));
+}
+.hudby-app-content :where(.settings-content-eyebrow) {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+/* Consistent data-density affordances; no row structure or pagination changes. */
+:where(.settings-content, .api-surface, .billing-page) :where(.tabular-nums, [data-numeric="true"]) {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+:where(.settings-content, .api-surface, .billing-page) :where(.overflow-y-auto, .overflow-auto) {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+:where(.image-studio__history, .video-studio__history, .bots-page__content, .settings-content) {
+  min-width: 0;
+}
