@@ -42,7 +42,7 @@ export default function AffiliateTraffic({ traffic, signups }) {
   const maxCountry = Math.max(1, ...byCountry.map((c) => c.count));
 
   return (
-    <div className="space-y-3">
+    <div className="affiliate-traffic space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <Stat icon={<MousePointerClick size={13} />} label="Total clicks" value={total} />
         <Stat icon={<Users size={13} />} label="Free accounts" value={signups || 0} />
@@ -96,7 +96,7 @@ export default function AffiliateTraffic({ traffic, signups }) {
 
 function Panel({ title, hint, children }) {
   return (
-    <div className="hudby-surface-2 hudby-border rounded-xl border p-3">
+    <div className="affiliate-traffic-panel hudby-surface-2 hudby-border rounded-xl border p-3">
       <div className="mb-2 flex items-center justify-between">
         <span className="hudby-text-bright text-[12px] font-semibold">{title}</span>
         {hint && <span className="hudby-muted text-[10.5px]">{hint}</span>}
@@ -121,7 +121,7 @@ function Row({ lead, label, value, pct }) {
 
 function Stat({ icon, label, value }) {
   return (
-    <div className="hudby-surface-2 hudby-border rounded-xl border px-3.5 py-2.5">
+    <div className="affiliate-traffic-stat hudby-surface-2 hudby-border rounded-xl border px-3.5 py-2.5">
       <div className="hudby-muted flex items-center gap-1.5 text-[10.5px] font-medium">{icon} {label}</div>
       <p className="hudby-text-bright mt-0.5 text-[20px] font-semibold leading-tight tracking-tight">{value}</p>
     </div>

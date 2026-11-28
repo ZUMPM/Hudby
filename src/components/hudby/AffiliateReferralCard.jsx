@@ -7,7 +7,7 @@ export default function AffiliateReferralCard({ link }) {
 
   if (!link) {
     return (
-      <div className="hudby-surface-2 hudby-border hudby-muted rounded-2xl border px-4 py-3 text-[12px]">
+      <div className="affiliate-referral-card affiliate-referral-empty hudby-surface-2 hudby-border hudby-muted rounded-2xl border px-4 py-3 text-[12px]">
         Your referral link will appear here once it's configured.
       </div>
     );
@@ -23,7 +23,7 @@ export default function AffiliateReferralCard({ link }) {
 
   return (
     <div
-      className="rounded-2xl border p-4"
+      className="affiliate-referral-card rounded-2xl border p-4"
       style={{
         borderColor: "rgb(var(--hudby-accent-rgb) / 0.35)",
         background: "linear-gradient(135deg, rgb(var(--hudby-accent-rgb) / 0.14), rgb(var(--hudby-accent-deep-rgb) / 0.04))",
