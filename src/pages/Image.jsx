@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle, Check, ChevronDown, Download, Image as ImageIcon,
-  ImagePlus, Images, Loader2, Plus, RefreshCw, Search, SlidersHorizontal,
+  ImagePlus, Images, Loader2, Plus, RefreshCw, SlidersHorizontal,
   Sparkles, Trash2, Upload, WandSparkles, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
+import ModelPicker from "@/components/hudby/ModelPicker";
 import "./Image.css";
 
 const invokeImage = async (body) => {
@@ -60,91 +61,6 @@ function defaultsFor(values = {}) {
     frame_count: values.frame_count?.type === "range" ? Math.max(2, Number(values.frame_count.min || 2)) : 8,
     frame_duration_ms: values.frame_duration_ms?.type === "range" ? 500 : 500,
   };
-}
-
-const MODEL_FAVICON_DOMAINS = {
-  openai: "openai.com", google: "google.com", "black-forest-labs": "blackforestlabs.ai",
-  "bytedance-seed": "bytedance.com", stabilityai: "stability.ai", ideogram: "ideogram.ai",
-  "x-ai": "x.ai", recraft: "recraft.ai", runway: "runwayml.com", minimax: "minimax.io",
-  qwen: "qwen.ai", alibaba: "alibaba.com", deepseek: "deepseek.com", meta: "meta.com",
-  microsoft: "microsoft.com",
-};
-
-function modelFavicon(model) {
-  const provider = String(model?.id || "").split("/")[0].toLowerCase();
-  const domain = MODEL_FAVICON_DOMAINS[provider] || `${provider.replace(/[^a-z0-9-]/g, "")}.com`;
-  return `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(`https://${domain}`)}&sz=64`;
-}
-
-function ImageModelSelect({ models, value, onChange, disabled, loading, error, onRetry }) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const rootRef = useRef(null);
-  const selected = models.find((item) => item.id === value);
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return models.filter((item) => !term || [item.name, item.id, item.description].join(" ").toLowerCase().includes(term));
-  }, [models, search]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (event) => { if (!rootRef.current?.contains(event.target)) setOpen(false); };
-    const key = (event) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-
-  return (
-    <div className="image-model-select" ref={rootRef}>
-      <button type="button" disabled={disabled} className="image-model-select__trigger" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
-        <span className="image-model-select__selected">
-          <span className="image-model-select__avatar">
-            {selected && <img src={modelFavicon(selected)} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
-            {!selected && <ImageIcon size={17} />}
-          </span>
-          <span className="min-w-0 text-left">
-            <span className="block truncate text-[13px] font-semibold hudby-text-bright">{selected?.name || (error ? "Image models unavailable" : loading ? "Loading image models…" : "Choose an image model")}</span>
-            <span className="block truncate text-[10px] hudby-muted">{selected?.id || error || "OpenRouter image catalogue"}</span>
-          </span>
-        </span>
-        <ChevronDown size={15} className={open ? "rotate-180 transition-transform" : "transition-transform"} />
-      </button>
-      {open && (
-        <div className="image-model-select__menu hudby-popover-panel">
-          <div className="image-model-select__search">
-            <Search size={14} />
-            <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search models or providers…" />
-          </div>
-          <div className="image-model-select__list">
-            {filtered.map((item) => (
-              <button key={item.id} type="button" role="option" aria-selected={item.id === value} className={item.id === value ? "image-model-select__option is-active" : "image-model-select__option"}
-                onClick={() => { onChange(item.id); setOpen(false); setSearch(""); }}>
-                <span className="image-model-select__avatar image-model-select__avatar--option">
-                  <img src={modelFavicon(item)} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-semibold">{item.name}</span>
-                  <span className="block truncate text-[10px] opacity-60">{item.id}</span>
-                </span>
-                {item.id === value && <Check size={15} className="shrink-0" />}
-              </button>
-            ))}
-            {!filtered.length && (
-              <div className="p-4 text-center text-xs hudby-muted">
-                <div>{error || (loading ? "Loading image models…" : "No matching image models.")}</div>
-                {error && <button type="button" className="mt-2 underline" onClick={onRetry}>Retry model loading</button>}
-              </div>
-            )}
-          </div>
-          <div className="image-model-select__footer">{models.length} image models in the live OpenRouter catalogue</div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 export default function ImageStudio() {
@@ -670,7 +586,7 @@ export default function ImageStudio() {
           </div>
 
           <label className="image-control-label">MODEL</label>
-          <ImageModelSelect models={models} value={modelId} onChange={setModelId} disabled={loading} loading={loading} error={modelsError} onRetry={loadModels} />
+          <ModelPicker kind="image" models={models} value={modelId} onChange={setModelId} disabled={loading} loading={loading} error={modelsError} onRetry={loadModels} />
           {selectedModel?.description && <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
 
           <label className="image-control-label mt-4">PROMPT</label>

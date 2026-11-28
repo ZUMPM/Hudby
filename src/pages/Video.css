@@ -573,3 +573,60 @@
   .video-studio__stage { min-height: 230px !important; }
   .video-studio__composer { padding: 15px !important; }
 }
+
+
+/* Fine-detail finish: consistent control surfaces and clear states without changing the studio layout. */
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  border-color: rgb(var(--hudby-border-rgb) / .82) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .025), 0 14px 36px -30px rgba(0,0,0,.38), inset 0 1px 0 rgb(255 255 255 / .045) !important;
+}
+.video-studio__composer label {
+  color: rgb(var(--hudby-muted-rgb));
+  font-weight: 700;
+  letter-spacing: .075em;
+}
+.video-studio__composer .video-studio__prompt,
+.video-studio__composer select {
+  border-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .68) !important;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.video-studio__composer .video-studio__prompt:hover,
+.video-studio__composer select:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .92) !important;
+}
+.video-studio__composer .video-studio__prompt:focus-visible,
+.video-studio__composer select:focus-visible {
+  outline: none !important;
+  border-color: rgb(var(--hudby-accent-rgb) / .62) !important;
+  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .1) !important;
+}
+.video-studio__composer .video-studio__prompt::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .76);
+}
+.video-studio__history > div:nth-child(2) > button {
+  border-color: transparent !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .42) !important;
+}
+.video-studio__history > div:nth-child(2) > button:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .78) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .88) !important;
+}
+.video-studio__history > div:nth-child(2) > button[class*="border-[rgba"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .36) !important;
+  background: linear-gradient(110deg, rgb(var(--hudby-accent-rgb) / .11), rgb(var(--hudby-accent-rgb) / .045)) !important;
+  box-shadow: inset 2px 0 0 rgb(var(--hudby-accent-bright-rgb) / .72);
+}
+.video-studio__composer input[type="checkbox"] {
+  accent-color: rgb(var(--hudby-accent-rgb));
+}
+.video-studio__estimate {
+  border-color: rgb(var(--hudby-accent-rgb) / .23) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .04) !important;
+}
+.video-studio__stage {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 16px 42px rgb(0 0 0 / .18) !important;
+}
