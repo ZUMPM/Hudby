@@ -286,3 +286,118 @@
   .hudby-model-picker__option,
   .hudby-model-picker__search { transition: none; }
 }
+
+/* Shared Image + Video model selector: one polished, consistent surface system.
+   Model catalogues, provider identity and selection behaviour remain independent. */
+.hudby-model-picker__trigger {
+  min-height: 60px;
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--hudby-accent-rgb) / .055), transparent 68%),
+    linear-gradient(145deg, rgb(var(--hudby-surface-rgb) / .98), rgb(var(--hudby-surface-2-rgb) / .8));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .075), 0 2px 8px -6px rgb(0 0 0 / .24);
+}
+.hudby-model-picker__trigger:hover:not(:disabled),
+.hudby-model-picker__trigger[aria-expanded="true"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .52);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--hudby-accent-rgb) / .095), transparent 68%),
+    linear-gradient(145deg, rgb(var(--hudby-surface-rgb)), rgb(var(--hudby-surface-2-rgb) / .9));
+  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .075), inset 0 1px 0 rgb(255 255 255 / .09);
+}
+.hudby-model-picker__mark {
+  border-color: rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgb(var(--hudby-surface-2-rgb)), rgb(var(--hudby-bg-rgb)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .06);
+}
+.hudby-model-picker__mark img { background: rgb(var(--hudby-surface-rgb) / .96); }
+.hudby-model-picker__panel {
+  position: relative;
+  border-color: rgb(var(--hudby-border-rgb) / .96) !important;
+  border-radius: 16px !important;
+  padding: 10px;
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--hudby-accent-rgb) / .07), transparent 52%),
+    linear-gradient(155deg, rgb(var(--hudby-surface-rgb) / .99), rgb(var(--hudby-surface-2-rgb) / .96)) !important;
+  box-shadow: 0 30px 90px -34px rgb(0 0 0 / .62), 0 10px 28px -18px rgb(0 0 0 / .34), inset 0 1px 0 rgb(255 255 255 / .085) !important;
+  backdrop-filter: blur(18px) saturate(138%);
+  -webkit-backdrop-filter: blur(18px) saturate(138%);
+}
+.hudby-model-picker__panel::before {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(var(--hudby-accent-bright-rgb) / .5), transparent);
+  content: "";
+  pointer-events: none;
+}
+.hudby-model-picker__heading {
+  min-height: 54px;
+  padding: 6px 8px 11px;
+}
+.hudby-model-picker__heading-title { font-size: 12.5px; letter-spacing: -.025em; }
+.hudby-model-picker__heading-subtitle { font-size: 10px; }
+.hudby-model-picker__count {
+  min-width: 30px;
+  height: 25px;
+  border-radius: 8px;
+  background: rgb(var(--hudby-surface-2-rgb) / .9);
+  color: rgb(var(--hudby-text-rgb));
+}
+.hudby-model-picker__search {
+  min-height: 41px;
+  margin: 9px 2px 7px;
+  border-radius: 10px;
+  background: rgb(var(--hudby-bg-rgb) / .64);
+}
+.hudby-model-picker__group-label {
+  padding: 8px 9px 6px;
+  font-size: 9px;
+  letter-spacing: .115em;
+}
+.hudby-model-picker__group + .hudby-model-picker__group {
+  margin-top: 7px;
+  padding-top: 8px;
+  border-color: rgb(var(--hudby-border-rgb) / .68);
+}
+.hudby-model-picker__option {
+  min-height: 54px;
+  border-radius: 10px;
+  padding: 8px 10px;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.hudby-model-picker__option:hover,
+.hudby-model-picker__option.is-active {
+  border-color: rgb(var(--hudby-border-rgb) / .84);
+  background: linear-gradient(100deg, rgb(var(--hudby-surface-2-rgb) / .92), rgb(var(--hudby-surface-2-rgb) / .5));
+}
+.hudby-model-picker__option.is-selected {
+  border-color: rgb(var(--hudby-accent-rgb) / .34);
+  background: linear-gradient(100deg, rgb(var(--hudby-accent-rgb) / .115), rgb(var(--hudby-accent-rgb) / .045));
+  box-shadow: inset 2px 0 0 rgb(var(--hudby-accent-bright-rgb) / .78);
+}
+.hudby-model-picker__option.is-selected.is-active {
+  border-color: rgb(var(--hudby-accent-rgb) / .48);
+  background: linear-gradient(100deg, rgb(var(--hudby-accent-rgb) / .15), rgb(var(--hudby-accent-rgb) / .065));
+}
+.hudby-model-picker__option .hudby-model-picker__mark {
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-rgb) / .92);
+}
+.hudby-model-picker__name { font-size: 12.5px; letter-spacing: -.02em; }
+.hudby-model-picker__subtitle { font-size: 10px; }
+.hudby-model-picker__footer {
+  margin-top: 7px;
+  padding: 10px 8px 3px;
+  border-color: rgb(var(--hudby-border-rgb) / .72);
+}
+@media (max-width: 480px) {
+  .hudby-model-picker__panel { border-radius: 14px !important; }
+  .hudby-model-picker__option { min-height: 51px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hudby-model-picker__option { transition: none; }
+}
