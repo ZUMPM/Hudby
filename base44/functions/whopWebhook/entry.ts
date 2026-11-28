@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'hudby:supabase-compat';
 import { secrets } from 'hudby:runtime';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { processWhopCreditEvent } from '../../shared/whopBilling.ts';
+import { verifyWhopWebhookSignature } from '../../shared/whopSignature.ts';
 
 // ============================================================================
 // Whop webhook handler
@@ -15,56 +16,6 @@ import { processWhopCreditEvent } from '../../shared/whopBilling.ts';
 // Signature verification is mandatory. If WHOP_WEBHOOK_SECRET is missing,
 // the handler rejects events with 503; never disable signature verification.
 // ============================================================================
-
-// Verify Whop webhook signature using Web Crypto API.
-// Whop uses Svix: the signed content is `${webhook-id}.${webhook-timestamp}.${rawBody}`
-// and the signature is HMAC-SHA256, base64-encoded, in the `webhook-signature`
-// header after the `v1,` prefix.
-async function verifySignature(rawBody, headers, secret) {
-  const sigHeader = headers.get('webhook-signature');
-  const msgId = headers.get('webhook-id');
-  const timestamp = headers.get('webhook-timestamp');
-
-  if (!sigHeader || !msgId || !timestamp) return null;
-
-  // Extract the v1 signature
-  const sigVersions = sigHeader.split(' ');
-  let sig = null;
-  for (const sv of sigVersions) {
-    const [version, value] = sv.split(',');
-    if (version === 'v1' && value) { sig = value; break; }
-  }
-  if (!sig) return null;
-
-  // Reject stale timestamps and timestamps more than 60 seconds in the future.
-  const timestampSeconds = Number(timestamp);
-  if (!Number.isInteger(timestampSeconds)) return null;
-  const ageSeconds = Math.floor(Date.now() / 1000) - timestampSeconds;
-  if (ageSeconds > 300 || ageSeconds < -60) return null;
-
-  // Compute HMAC-SHA256
-  const signedContent = `${msgId}.${timestamp}.${rawBody}`;
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(signedContent));
-  const expectedSig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
-
-  // Constant-time comparison
-  if (sig.length !== expectedSig.length) return null;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) {
-    diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
-  }
-  if (diff !== 0) return null;
-
-  return JSON.parse(rawBody);
-}
 
 // Award credits to a user's wallet.
 // `checkoutConfigurationId` is the Whop checkout configuration ID — we match
@@ -119,7 +70,7 @@ export default async function(req) {
       console.error('[whopWebhook] WHOP_WEBHOOK_SECRET not set — rejecting webhook (fail closed)');
       return Response.json({ error: 'Webhook secret not configured' }, { status: 503 });
     } else {
-      event = await verifySignature(rawBody, req.headers, webhookSecret);
+      event = await verifyWhopWebhookSignature(rawBody, req.headers, webhookSecret);
       if (!event) {
         return Response.json({ error: 'Invalid signature' }, { status: 401 });
       }

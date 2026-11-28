@@ -65,45 +65,71 @@ async function processWhopCreditEvent(client, input) {
   return result;
 }
 
-// base44/functions/whopWebhook/entry.ts
-async function verifySignature(rawBody, headers, secret) {
-  const sigHeader = headers.get("webhook-signature");
-  const msgId = headers.get("webhook-id");
-  const timestamp = headers.get("webhook-timestamp");
-  if (!sigHeader || !msgId || !timestamp) return null;
-  const sigVersions = sigHeader.split(" ");
-  let sig = null;
-  for (const sv of sigVersions) {
-    const [version, value] = sv.split(",");
-    if (version === "v1" && value) {
-      sig = value;
-      break;
-    }
+// base44/shared/whopSignature.ts
+function constantTimeEqual(actual, expected) {
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let index = 0; index < actual.length; index++) {
+    diff |= actual.charCodeAt(index) ^ expected.charCodeAt(index);
   }
-  if (!sig) return null;
+  return diff === 0;
+}
+async function verifyWhopWebhookSignature(rawBody, headers, secret) {
+  const signatureHeader = headers.get("webhook-signature");
+  const messageId = headers.get("webhook-id");
+  const timestamp = headers.get("webhook-timestamp");
+  if (!signatureHeader || !messageId || !timestamp) return null;
   const timestampSeconds = Number(timestamp);
   if (!Number.isInteger(timestampSeconds)) return null;
   const ageSeconds = Math.floor(Date.now() / 1e3) - timestampSeconds;
   if (ageSeconds > 300 || ageSeconds < -60) return null;
-  const signedContent = `${msgId}.${timestamp}.${rawBody}`;
-  const encoder = new TextEncoder();
+  const prefix = "whsec_";
+  if (!secret.startsWith(prefix)) return null;
+  let keyBuffer = null;
+  try {
+    const decoded = atob(secret.slice(prefix.length));
+    if (!decoded) return null;
+    keyBuffer = new ArrayBuffer(decoded.length);
+    const keyBytes = new Uint8Array(keyBuffer);
+    for (let index = 0; index < decoded.length; index++) {
+      keyBytes[index] = decoded.charCodeAt(index);
+    }
+  } catch {
+    return null;
+  }
+  if (!keyBuffer) return null;
+  const signedContent = `${messageId}.${timestamp}.${rawBody}`;
   const key = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(secret),
+    keyBuffer,
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
   );
-  const sigBuf = await crypto.subtle.sign("HMAC", key, encoder.encode(signedContent));
-  const expectedSig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
-  if (sig.length !== expectedSig.length) return null;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) {
-    diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
+  const signatureBytes = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(signedContent)
+  );
+  const expectedSignature = btoa(
+    String.fromCharCode(...new Uint8Array(signatureBytes))
+  );
+  const signatures = signatureHeader.trim().split(/\s+/);
+  const valid = signatures.some((entry) => {
+    const comma = entry.indexOf(",");
+    if (comma < 0 || entry.slice(0, comma) !== "v1") return false;
+    return constantTimeEqual(entry.slice(comma + 1), expectedSignature);
+  });
+  if (!valid) return null;
+  try {
+    const event = JSON.parse(rawBody);
+    return event && typeof event === "object" && !Array.isArray(event) ? event : null;
+  } catch {
+    return null;
   }
-  if (diff !== 0) return null;
-  return JSON.parse(rawBody);
 }
+
+// base44/functions/whopWebhook/entry.ts
 function createServiceRoleClient() {
   const supabaseUrl = secrets.get("SUPABASE_URL");
   const serviceRoleKey = secrets.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -144,7 +170,7 @@ async function entry_default(req) {
       console.error("[whopWebhook] WHOP_WEBHOOK_SECRET not set \u2014 rejecting webhook (fail closed)");
       return Response.json({ error: "Webhook secret not configured" }, { status: 503 });
     } else {
-      event = await verifySignature(rawBody, req.headers, webhookSecret);
+      event = await verifyWhopWebhookSignature(rawBody, req.headers, webhookSecret);
       if (!event) {
         return Response.json({ error: "Invalid signature" }, { status: 401 });
       }
