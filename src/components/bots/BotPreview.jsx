@@ -79,7 +79,7 @@ export default function BotPreview({ config }) {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="bot-builder-preview-inner flex h-full flex-col">
       {/* Bot identity header */}
       <div className="hudby-border flex items-center gap-3 border-b px-4 py-3">
         <BotAvatar image_url={config.image_url} name={config.name} size={36} />

@@ -7,6 +7,7 @@ import BotPromptBuilder from "@/components/bots/BotPromptBuilder";
 import BotKnowledgeSection from "@/components/bots/BotKnowledgeSection";
 import BotPreview from "@/components/bots/BotPreview";
 import { dicebearAvatarUrl, randomAvatarSeed } from "@/lib/dicebearAvatars";
+import "./BotBuilder.css";
 
 const inputCls = "hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[13px] placeholder:text-[rgba(var(--hudby-muted-rgb),0.5)] focus:outline-none focus:border-[rgba(var(--hudby-accent-rgb),0.4)]";
 
@@ -74,9 +75,9 @@ export default function BotBuilder() {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="bot-builder-page flex h-full flex-col">
       {/* Header */}
-      <div className="hudby-border flex items-center justify-between border-b px-5 py-3">
+      <div className="bot-builder-header hudby-border flex items-center justify-between border-b px-5 py-3">
         <div className="flex items-center gap-3">
           <button onClick={() => navigate("/bots")} className="hudby-muted hover:hudby-text flex items-center gap-1.5 text-[13px] font-medium">
             <ArrowLeft size={16} /> Back
@@ -92,7 +93,7 @@ export default function BotBuilder() {
       </div>
 
       {/* Mobile tab switcher */}
-      <div className="hudby-border flex border-b md:hidden">
+      <div className="bot-builder-mobile-tabs hudby-border flex border-b md:hidden">
         {["config", "preview"].map(t => (
           <button
             key={t}
@@ -106,12 +107,12 @@ export default function BotBuilder() {
       </div>
 
       {/* Split screen */}
-      <div className="flex min-h-0 flex-1">
+      <div className="bot-builder-workspace flex min-h-0 flex-1">
         {/* Config panel */}
-        <div className={`hudby-scroll hudby-border min-h-0 flex-1 overflow-y-auto border-r ${mobileTab !== "config" ? "hidden md:block" : ""}`}>
+        <div className={`bot-builder-config hudby-scroll hudby-border min-h-0 flex-1 overflow-y-auto border-r ${mobileTab !== "config" ? "hidden md:block" : ""}`}>
           <div className="mx-auto max-w-2xl space-y-5 p-5">
             {/* Identity */}
-            <div className="hudby-border hudby-surface rounded-xl border p-4">
+            <div className="bot-builder-section bot-builder-identity hudby-border hudby-surface rounded-xl border p-4">
               <h3 className="hudby-text-bright mb-3 text-[14px] font-semibold">Identity</h3>
               <div className="flex items-start gap-4">
                 <div className="shrink-0">
@@ -147,7 +148,7 @@ export default function BotBuilder() {
             <BotPromptBuilder config={config} update={update} />
 
             {/* Knowledge */}
-            <div className="hudby-border hudby-surface rounded-xl border p-3">
+            <div className="bot-builder-section bot-builder-knowledge hudby-border hudby-surface rounded-xl border p-3">
               <div className="mb-2.5 flex items-center justify-between"><h3 className="hudby-text-bright text-[13px] font-semibold">Knowledge & Documentation</h3><span className="hudby-muted text-[10px]">Sources · Language · Model</span></div>
               <BotKnowledgeSection
                 docs={config.knowledge_docs || []}
@@ -196,7 +197,7 @@ export default function BotBuilder() {
         </div>
 
         {/* Preview panel */}
-        <div className={`min-h-0 flex-1 ${mobileTab !== "preview" ? "hidden md:block" : ""}`}>
+        <div className={`bot-builder-preview min-h-0 flex-1 ${mobileTab !== "preview" ? "hidden md:block" : ""}`}>
           <BotPreview config={config} />
         </div>
       </div>
