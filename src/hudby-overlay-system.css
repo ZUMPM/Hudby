@@ -1,0 +1,252 @@
+
+/* HUDBY overlay system — Geist-informed precision, mapped to existing theme tokens.
+   Applies only to menus, selectors, command lists and anchored popovers. */
+ .hudby-overlay-surface,
+.hudby-popover-panel,
+.hudby-model-picker__panel,
+.hudby-menu-content,
+.hudby-select-content,
+.hudby-popover-content,
+.hudby-command,
+[data-radix-menu-content],
+[data-radix-menubar-content],
+[data-radix-context-menu-content],
+[data-radix-select-content],
+[data-radix-popover-content] {
+  color: rgb(var(--hudby-text-rgb)) !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .96) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 14px 36px -22px rgb(0 0 0 / .58), 0 4px 12px -8px rgb(0 0 0 / .28) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.hudby-overlay-surface,
+.hudby-popover-panel,
+.hudby-model-picker__panel,
+.hudby-menu-content,
+.hudby-select-content,
+.hudby-popover-content,
+.hudby-command,
+.hudby-tooltip-content,
+[data-radix-menu-content],
+[data-radix-menubar-content],
+[data-radix-context-menu-content],
+[data-radix-select-content],
+[data-radix-popover-content],
+[data-radix-tooltip-content] {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+}
+.hudby-menu-content,
+.hudby-select-content,
+.hudby-popover-content {
+  padding: 5px !important;
+}
+.hudby-menu-item,
+.hudby-select-item,
+.hudby-command-item,
+[role="menuitem"],
+[role="option"] {
+  min-width: 0;
+  min-height: 34px;
+  border-radius: 6px !important;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 12.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  transition: none !important;
+}
+.hudby-menu-item:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]),
+.hudby-select-item:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]),
+.hudby-command-item:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]),
+[role="menuitem"]:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]),
+[role="option"]:is(:hover,:focus,[data-highlighted],[data-selected="true"],[data-state="checked"]) {
+  color: rgb(var(--hudby-text-bright-rgb));
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+  outline: none;
+  box-shadow: none !important;
+}
+.hudby-menu-item:focus-visible,
+.hudby-select-item:focus-visible,
+.hudby-command-item:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="option"]:focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .52) !important;
+  outline-offset: -2px;
+}
+.hudby-menu-content :is([role="separator"],[data-orientation="horizontal"]),
+.hudby-select-content :is([role="separator"],[data-orientation="horizontal"]),
+.hudby-popover-content :is([role="separator"],[data-orientation="horizontal"]),
+.hudby-command :is([role="separator"],[data-orientation="horizontal"]) {
+  height: 1px;
+  margin: 5px 2px;
+  background: rgb(var(--hudby-border-rgb) / .9);
+}
+.hudby-select-trigger {
+  min-height: 36px;
+  border-color: rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+.hudby-select-trigger:hover:not(:disabled),
+.hudby-select-trigger[data-state="open"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .58) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.hudby-select-trigger:focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .2) !important;
+  outline-offset: 1px;
+  box-shadow: none !important;
+}
+.hudby-select-content {
+  max-height: min(340px,60vh) !important;
+  overflow: hidden !important;
+}
+.hudby-select-content [data-radix-select-viewport] {
+  padding: 4px !important;
+}
+.hudby-select-content [data-radix-select-item] {
+  min-height: 34px;
+  padding: 7px 32px 7px 9px;
+}
+.hudby-command [cmdk-input-wrapper] {
+  min-height: 42px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .9);
+}
+.hudby-command [cmdk-input] {
+  min-height: 40px;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 13px;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.hudby-command [cmdk-group-heading] {
+  padding: 8px 9px 5px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .065em;
+  text-transform: uppercase;
+}
+.hudby-command-list,.hudby-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--hudby-muted-rgb) / .35) transparent;
+}
+.hudby-command-list::-webkit-scrollbar,.hudby-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.hudby-command-list::-webkit-scrollbar-track,.hudby-scroll::-webkit-scrollbar-track { background: transparent; }
+.hudby-command-list::-webkit-scrollbar-thumb,.hudby-scroll::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgb(var(--hudby-muted-rgb) / .38);
+  background-clip: padding-box;
+}
+.hudby-overlay-surface .hudby-scroll,
+.hudby-popover-panel .hudby-scroll,
+.hudby-model-picker__panel .hudby-scroll {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.hudby-overlay-surface .hudby-popup-header,
+.hudby-popover-panel .hudby-popup-header {
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  background: rgb(var(--hudby-surface-rgb));
+}
+.hudby-overlay-surface .hudby-popup-search,
+.hudby-popover-panel .hudby-popup-search {
+  min-height: 40px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  background: rgb(var(--hudby-surface-rgb));
+}
+.hudby-overlay-surface .hudby-popup-search input,
+.hudby-popover-panel .hudby-popup-search input,
+.hudby-overlay-surface .hudby-search-input,
+.hudby-popover-panel .hudby-search-input {
+  min-width: 0;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 12px;
+}
+.hudby-overlay-surface .hudby-popup-tabs,
+.hudby-popover-panel .hudby-popup-tabs {
+  padding: 8px 8px 0;
+}
+.hudby-overlay-surface .hudby-popup-tabs > button,
+.hudby-popover-panel .hudby-popup-tabs > button {
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  transition: none !important;
+}
+.hudby-overlay-surface .hudby-popup-tabs > button[aria-selected="true"],
+.hudby-popover-panel .hudby-popup-tabs > button[aria-selected="true"],
+.hudby-overlay-surface .hudby-popup-tabs > button[aria-pressed="true"],
+.hudby-popover-panel .hudby-popup-tabs > button[aria-pressed="true"] {
+  border-color: rgb(var(--hudby-border-rgb) / .95);
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+.hudby-overlay-surface .hudby-scroll > button,
+.hudby-popover-panel .hudby-scroll > button,
+.hudby-overlay-surface .hudby-scroll [role="option"],
+.hudby-popover-panel .hudby-scroll [role="option"] {
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 6px !important;
+  padding: 8px 9px;
+  background: transparent;
+  color: rgb(var(--hudby-text-rgb));
+  text-align: left;
+  transition: none !important;
+}
+.hudby-overlay-surface .hudby-scroll > button:hover,
+.hudby-popover-panel .hudby-scroll > button:hover,
+.hudby-overlay-surface .hudby-scroll > button:focus-visible,
+.hudby-popover-panel .hudby-scroll > button:focus-visible,
+.hudby-overlay-surface .hudby-scroll [role="option"]:hover,
+.hudby-popover-panel .hudby-scroll [role="option"]:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .72);
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb));
+  outline: none;
+}
+.hudby-popup-search input:focus,
+.hudby-search-input:focus {
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+.hudby-overlay-surface :where(button,a,[role="button"]):focus-visible,
+.hudby-popover-panel :where(button,a,[role="button"]):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-rgb) / .52);
+  outline-offset: 1px;
+}
+.hudby-tooltip-content {
+  border-color: rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  box-shadow: 0 6px 18px -12px rgb(0 0 0 / .65) !important;
+}
+@media (max-width: 640px) {
+  .hudby-overlay-surface,
+  .hudby-popover-panel,
+  .hudby-model-picker__panel {
+    max-width: calc(100vw - 20px);
+    border-radius: 9px !important;
+  }
+  .hudby-overlay-surface .hudby-scroll > button,
+  .hudby-popover-panel .hudby-scroll > button {
+    min-height: 44px;
+  }
+}

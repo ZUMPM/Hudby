@@ -119,7 +119,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.15 }}
-            className="hudby-surface hudby-border absolute left-0 top-full z-50 mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl"
+            className="hudby-overlay-surface hudby-surface hudby-border absolute left-0 top-full z-50 mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl"
             style={{ boxShadow: "0 12px 40px rgba(0,0,0,0.3)" }}
           >
             <div className="hudby-border border-b p-2.5">
@@ -186,7 +186,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                       </div>
                       <AnimatePresence>
                         {menuId === p.id && !isEditing && (
-                          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="absolute right-2 top-10 z-20 w-36 rounded-lg border p-1 shadow-xl hudby-border hudby-surface">
+                          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="hudby-overlay-surface absolute right-2 top-10 z-20 w-36 rounded-lg border p-1 shadow-xl hudby-border hudby-surface">
                             <button type="button" onClick={() => beginRename(p)} className="hudby-text flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[11px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.12)]"><Pencil size={12} /> Rename</button>
                             <button type="button" onClick={() => { setDeleteConfirmId(p.id); setMenuId(null); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[11px] text-red-400 transition-colors hover:bg-red-400/10"><Trash2 size={12} /> Delete</button>
                           </motion.div>

@@ -71,7 +71,7 @@ export default function CodeRepositoryPicker({ connected, currentRepository, onS
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: .18, ease: [0.22, 1, 0.36, 1] }} className="hudby-surface hudby-border absolute right-0 top-full z-[90] mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl" style={{ boxShadow: "0 18px 55px rgba(0,0,0,.42)" }}>
+          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: .18, ease: [0.22, 1, 0.36, 1] }} className="hudby-overlay-surface hudby-surface hudby-border absolute right-0 top-full z-[90] mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl" style={{ boxShadow: "0 18px 55px rgba(0,0,0,.42)" }}>
             <div className="hudby-border border-b p-2.5">
               <div className="flex items-center justify-between gap-2 pb-2">
                 <div className="flex items-center gap-2 text-[12px] font-semibold hudby-text-bright"><Github size={14} /> GitHub repositories</div>

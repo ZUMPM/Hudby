@@ -96,7 +96,7 @@ export default function CommitHistoryDropdown({ project, onRevert, busy }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}
-            className="hudby-surface hudby-border absolute right-0 top-full z-50 mt-1 w-80 rounded-xl border p-1.5 shadow-xl"
+            className="hudby-overlay-surface hudby-surface hudby-border absolute right-0 top-full z-50 mt-1 w-80 rounded-xl border p-1.5 shadow-xl"
           >
             <div className="flex items-center justify-between px-2 py-1.5">
               <span className="hudby-muted text-[10px] font-semibold uppercase tracking-wider">Commit History</span>

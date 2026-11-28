@@ -45,7 +45,7 @@ export default function LanguageSwitcher({ collapsed = false }) {
       <LanguageLoadError collapsed={collapsed} />
 
       {open && (
-        <div className="hudby-border hudby-surface hudby-scroll absolute bottom-full left-0 z-50 mb-1.5 max-h-64 w-48 overflow-y-auto rounded-lg border p-1 shadow-xl">
+        <div className="hudby-overlay-surface hudby-border hudby-surface hudby-scroll absolute bottom-full left-0 z-50 mb-1.5 max-h-64 w-48 overflow-y-auto rounded-lg border p-1 shadow-xl">
           {LANGUAGES.map((l) => (
             <button
               key={l.code}
