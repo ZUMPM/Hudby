@@ -124,7 +124,8 @@ begin
     );
   end if;
 
-  return event;
+  -- Supabase's successful Custom Access Token Hook response is the claims object.
+  return jsonb_build_object('claims', event->'claims');
 end;
 $;
 
@@ -159,6 +160,23 @@ This allows users who have not enrolled a TOTP factor to continue at AAL1, while
 
 Supabase TOTP does not currently provide built-in recovery codes. The Settings UI supports multiple authenticator factors; users should register a second device before relying on MFA as their only additional factor. Unenrollment requires a fresh authenticator challenge.
 
+## Service-role endpoint audit (2026-11-28)
+
+Read-only review of the canonical Base44-compatibility source and generated Supabase function entrypoints found these authenticated endpoints still missing the shared server-side MFA check. The compatibility layer is retained intentionally; these are active migrated function sources, not permission to remove Base44 compatibility code.
+
+| Function | Authentication / privileged work | MFA follow-up |
+| --- | --- | --- |
+| `createCheckout` | Resolves the signed-in user, creates Whop checkout configuration, and writes a pending Payment using the service-role shim. | Require enrolled-user AAL2 immediately after resolving the user and before rate-limit or checkout work. |
+| `affiliatePortal` | `get_config` is public configuration; authenticated actions create/exchange/refresh/retrieve/logout the current user's Whop OAuth session using service-role access. | Keep `get_config` public; require enrolled-user AAL2 in every authenticated action before reading or mutating OAuthSession records. |
+| `adminAction` | Authenticated self-service export/subscription/delete actions and admin-only account, wallet-adjacent, platform and bot management use service-role access. | Require enrolled-user AAL2 after authentication before all self-service and admin actions. Keep role checks in place; MFA does not replace authorization. |
+| `adjustCredits` | Admin-only user listing and wallet adjustment through a service-role RPC. | Require enrolled-user AAL2 after authentication and before admin role/action processing. |
+
+Production currently has these functions deployed with the following gateway JWT settings: `createCheckout` v141 (gateway verification off), `affiliatePortal` v123 (off), `adminAction` v130 (on), and `adjustCredits` v123 (off). The code still calls the compatibility layer's authenticated-user lookup; gateway verification being off is not itself proof of unauthenticated access, but the in-function authentication must remain mandatory. No production function was changed during this audit.
+
+Additional reliability issue to address separately: `adminAction.self_delete_data` currently swallows individual delete failures and can return success after partial deletion. Do not combine that cleanup behavior change with MFA enforcement without dedicated tests and a clear user-facing partial-failure contract.
+
+The canonical sources are under `base44/functions/<name>/entry.ts`; generated files under `supabase/functions/<name>/index.ts` must be rebuilt with `scripts/build-provider-functions.mjs`, never hand-edited. The existing CI bundle workflow can validate the regenerated outputs. Keep all four endpoint guards, their generated outputs, the shared helper, and documentation in one batched branch commit to avoid a series of Vercel preview builds.
+
 ## Feature branch implementation status
 
 - Removed `src/pages/ForgotPassword.jsx` and `src/pages/ResetPassword.jsx`.
@@ -167,5 +185,5 @@ Supabase TOTP does not currently provide built-in recovery codes. The Settings U
 - Added a session-level MFA assurance check and a fail-closed challenge gate for users with verified TOTP factors.
 - Production password authentication is not yet disabled; the Custom Access Token Hook above is pending migration creation and dashboard activation.
 - Added a shared server-side optional-MFA check and applied it to `imageStudio` and `videoStudio`, which use service-role database clients.
-- Remaining user-scoped service-role Edge Functions (including checkout, affiliate, and admin actions) still need an endpoint-by-endpoint authorization review and MFA check where applicable.
+- Remaining user-scoped service-role Edge Functions (checkout, affiliate, admin actions and credit adjustments) have now been reviewed; their server-side MFA guards and generated bundles are still pending.
 - Database AAL2 policies remain pending a reviewed migration.
