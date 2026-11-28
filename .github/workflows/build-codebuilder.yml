@@ -435,6 +435,9 @@ jobs:
           name: generated-supabase-bundle-outputs
           path: |
             supabase/functions/adminAction/deno.json
+            supabase/functions/adminAction/index.ts
+            supabase/functions/adjustCredits/index.ts
+            supabase/functions/affiliatePortal/index.ts
             supabase/functions/apiChat/deno.json
             supabase/functions/deepseekChat/deno.json
             supabase/functions/messages/deno.json
