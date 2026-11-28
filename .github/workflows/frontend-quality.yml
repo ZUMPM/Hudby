@@ -1,4 +1,4 @@
-name: Frontend validation
+name: Frontend diagnostics and build
 
 on:
   push:
@@ -18,9 +18,9 @@ concurrency:
 
 jobs:
   quality:
-    name: Diagnostics and production build
+    name: Compare baseline and build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Capture ESLint diagnostics
+      - name: Capture branch ESLint diagnostics
         shell: bash
         run: |
           set +e
@@ -45,7 +45,7 @@ jobs:
           echo "ESLINT_EXIT_CODE=$status" >> validation-summary.txt
           exit 0
 
-      - name: Capture TypeScript diagnostics
+      - name: Capture branch TypeScript diagnostics
         shell: bash
         run: |
           set +e
@@ -54,6 +54,60 @@ jobs:
           cat typecheck.log
           echo "TYPECHECK_EXIT_CODE=$status" >> validation-summary.txt
           exit 0
+
+      - name: Compare diagnostics with main baseline
+        shell: bash
+        run: |
+          git fetch --no-tags origin main --depth=1
+          mkdir -p /tmp/hudby-main
+          git archive FETCH_HEAD | tar -x -C /tmp/hudby-main
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/hudby-main/node_modules
+          (cd /tmp/hudby-main && npm run lint > "$GITHUB_WORKSPACE/lint-main.log" 2>&1 || true)
+          (cd /tmp/hudby-main && npm run typecheck > "$GITHUB_WORKSPACE/typecheck-main.log" 2>&1 || true)
+          python - <<'PY'
+          import collections
+          import re
+          from pathlib import Path
+
+          def eslint_records(path, prefix):
+              current = ""
+              records = []
+              for line in Path(path).read_text(errors="replace").splitlines():
+                  if prefix in line and "/src/" in line:
+                      current = "src/" + line.split("/src/", 1)[1].strip()
+                      continue
+                  match = re.search(r"\d+:\d+\s+error\s+(.*?)\s{2,}([^\s]+)$", line)
+                  if match and current:
+                      records.append(f"{current}|{match.group(1)}|{match.group(2)}")
+              return collections.Counter(records)
+
+          def ts_records(path):
+              records = []
+              for line in Path(path).read_text(errors="replace").splitlines():
+                  match = re.match(r"^(src/.*?)(?:\(\d+,\d+\))?: error (TS\d+): (.*)$", line)
+                  if match:
+                      records.append("|".join(match.groups()))
+              return collections.Counter(records)
+
+          sections = [
+              ("ESLint", eslint_records("lint.log", "/home/runner/work/"), eslint_records("lint-main.log", "/tmp/hudby-main/")),
+              ("TypeScript", ts_records("typecheck.log"), ts_records("typecheck-main.log")),
+          ]
+          output = []
+          for name, branch, main in sections:
+              added, resolved = branch - main, main - branch
+              output.append(f"{name}: branch={sum(branch.values())}, main={sum(main.values())}, new={sum(added.values())}, resolved={sum(resolved.values())}")
+              if added:
+                  output.append("New diagnostics:")
+                  output.extend(f"  {item} (x{count})" for item, count in added.items())
+              if resolved:
+                  output.append("Resolved diagnostics:")
+                  output.extend(f"  {item} (x{count})" for item, count in resolved.items())
+          Path("baseline-diff.txt").write_text("\n".join(output) + "\n")
+          print("\n".join(output))
+          with Path("validation-summary.txt").open("a") as summary:
+              summary.write("\n".join(output) + "\n")
+          PY
 
       - name: Audit installed dependencies
         shell: bash
@@ -78,7 +132,10 @@ jobs:
           name: frontend-validation-reports
           path: |
             lint.log
+            lint-main.log
             typecheck.log
+            typecheck-main.log
+            baseline-diff.txt
             npm-audit.json
             validation-summary.txt
           if-no-files-found: warn
