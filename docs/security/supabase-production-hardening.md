@@ -85,23 +85,41 @@ create or replace function public.hudby_reject_password_auth(event jsonb)
 returns jsonb
 language plpgsql
 set search_path = ''
-as $$
+as $
 declare
   auth_method text := event->>'authentication_method';
+  authentication_methods jsonb := coalesce(event->'claims'->'amr', '[]'::jsonb);
 begin
-  if auth_method = 'password' then
+  -- HUDBY first-factor authentication is email OTP only. TOTP is permitted
+  -- as the enrolled second factor; email signup/change and refresh are allowed.
+  if auth_method not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh') then
     return jsonb_build_object(
       'error',
       jsonb_build_object(
         'http_code', 403,
-        'message', 'Password sign-in is disabled. Use your email one-time code.'
+        'message', 'HUDBY supports email one-time-code sign-in only.'
+      )
+    );
+  end if;
+
+  -- A refresh must not keep a legacy password/OAuth/recovery session alive.
+  if auth_method = 'token_refresh' and exists (
+    select 1
+    from jsonb_array_elements(authentication_methods) as method
+    where method->>'method' not in ('otp', 'totp', 'email/signup', 'email_change')
+  ) then
+    return jsonb_build_object(
+      'error',
+      jsonb_build_object(
+        'http_code', 403,
+        'message', 'This session used an unsupported sign-in method. Sign in again using your email one-time code.'
       )
     );
   end if;
 
   return event;
 end;
-$$;
+$;
 
 grant usage on schema public to supabase_auth_admin;
 grant execute on function public.hudby_reject_password_auth(jsonb) to supabase_auth_admin;
@@ -109,27 +127,27 @@ revoke all on function public.hudby_reject_password_auth(jsonb)
   from public, anon, authenticated;
 ```
 
-The function is intentionally a normal invoker function: it reads no tables and performs no privileged data access. Validate the hook in a staging project first, then enable it in production as a separately approved Auth configuration change. Test that OTP sign-in succeeds and password sign-in fails. Do not attempt to null or rewrite Supabase-managed password hashes.
+The function is intentionally a normal invoker function: it reads no tables and performs no privileged data access. The project organization is currently on Supabase Free; the Password Verification Attempt Hook is only available on Teams/Enterprise, so the Custom Access Token Hook is the supported lower-plan option. Supabase documents an `error` object as the rejection output for this hook. Validate OTP, TOTP, signup, email-change and token-refresh behavior before enabling it in production as a separately approved Auth configuration change. Test that password, recovery, magic-link and OAuth token issuance are rejected. Existing access tokens remain usable until expiry; password-derived refreshes are rejected after activation. Do not attempt to null or rewrite Supabase-managed password hashes.
 
 ## Optional TOTP MFA enforcement (pending reviewed migration)
 
 The branch adds authenticator enrollment, verification, removal and a sign-in gate using Supabase Auth MFA. Enrollment is optional. Supabase exposes verified factors and the session assurance level (`aal1` / `aal2`).
 
-Frontend gating is not sufficient on its own. Supabase's recommended opt-in RLS rule is restrictive so it applies in addition to existing permissive ownership policies. For each user-accessible public table with RLS enabled, add a restrictive policy with this condition for both `USING` and `WITH CHECK`:
+Frontend gating is not sufficient on its own. Supabase's recommended opt-in RLS rule is restrictive so it applies in addition to existing permissive ownership policies. For each user-accessible public table with RLS enabled, add a restrictive policy using the following expression for both `USING` and `WITH CHECK`:
 
 ```sql
-(
-  not exists (
-    select 1
-    from auth.mfa_factors
-    where user_id = (select auth.uid())
-      and status = 'verified'
-  )
-  or (select auth.jwt()->>'aal') = 'aal2'
+array[(select auth.jwt()->>'aal')] <@ (
+  select case
+    when count(id) > 0 then array['aal2']
+    else array['aal1', 'aal2']
+  end
+  from auth.mfa_factors
+  where (select auth.uid()) = user_id
+    and status = 'verified'
 )
 ```
 
-This allows users who have not enrolled MFA to continue at AAL1, while requiring AAL2 for users who have enrolled a verified factor. Apply only after reviewing every public table's current policies and every service-role Edge Function that acts on behalf of a user. Service-role requests bypass RLS and must independently validate the user's JWT and AAL where they expose user-scoped operations. Do not add a blanket policy to the service-role-only `openrouter_credit_reservations` table.
+This allows users who have not enrolled MFA to continue at AAL1, while requiring AAL2 for users who have enrolled a verified factor. Production currently has RLS enabled on all 35 public tables, with 131 existing policies and no restrictive policies. Apply only after classifying user-accessible tables and reviewing every service-role Edge Function that acts on behalf of a user. Service-role requests bypass RLS and must independently verify the JWT, inspect verified MFA factors, and require `aal2` when a factor exists. The feature branch now performs this server-side check in `imageStudio` and `videoStudio` via `supabase/functions/_shared/mfa.ts`; remaining user-scoped service-role functions still require review. Do not add a blanket policy to the service-role-only `openrouter_credit_reservations` table.
 
 Supabase TOTP does not currently provide built-in recovery codes. The Settings UI supports multiple authenticator factors; users should register a second device before relying on MFA as their only additional factor. Unenrollment requires a fresh authenticator challenge.
 
@@ -140,4 +158,6 @@ Supabase TOTP does not currently provide built-in recovery codes. The Settings U
 - Added a Security section in Settings with Supabase TOTP enrollment, QR/manual setup key, verification, factor listing and challenged unenrollment.
 - Added a session-level MFA assurance check and a fail-closed challenge gate for users with verified TOTP factors.
 - Production password authentication is not yet disabled; the Custom Access Token Hook above is pending migration creation and dashboard activation.
-- Database AAL2 policies and server-side AAL checks for user-scoped service-role Edge Functions remain pending review and migration.
+- Added a shared server-side optional-MFA check and applied it to `imageStudio` and `videoStudio`, which use service-role database clients.
+- Remaining user-scoped service-role Edge Functions (including checkout, affiliate, and admin actions) still need an endpoint-by-endpoint authorization review and MFA check where applicable.
+- Database AAL2 policies remain pending a reviewed migration.
