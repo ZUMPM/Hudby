@@ -61,7 +61,6 @@
     linear-gradient(145deg, rgb(var(--hudby-surface-rgb) / .94), rgb(var(--hudby-bg-rgb) / .78));
   box-shadow: inset 0 -1px 0 rgb(var(--hudby-border-rgb) / .16);
 }
-.bots-page__content > div > .grid { row-gap: 17px; }
 .bots-page .bot-card {
   position: relative;
   isolation: isolate;
