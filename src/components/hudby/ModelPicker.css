@@ -35,3 +35,54 @@
 .hudby-model-picker__footer{display:flex;justify-content:space-between;gap:8px;margin-top:5px;padding:9px 8px 3px;border-top:1px solid rgb(var(--hudby-border-rgb)/.8);color:rgb(var(--hudby-muted-rgb));font-size:9px}
 .hudby-model-picker :focus-visible{outline:2px solid rgb(var(--hudby-accent-rgb)/.5);outline-offset:2px}
 @media(max-width:480px){.hudby-model-picker__panel{border-radius:9px!important}.hudby-model-picker__option{min-height:50px}}
+
+
+/* Compact, shadcn-style model selector: search first, then a clean, continuous list. */
+.hudby-model-picker__panel {
+  gap: 0;
+  padding: 8px !important;
+  border-radius: 10px !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / .16) !important;
+}
+.hudby-model-picker__search {
+  flex: 0 0 auto;
+  min-height: 38px;
+  margin: 0 0 6px !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+}
+.hudby-model-picker__list {
+  flex: 1 1 auto;
+  padding: 2px 0 !important;
+  scrollbar-gutter: stable;
+}
+.hudby-model-picker__option {
+  min-height: 42px !important;
+  gap: 9px !important;
+  padding: 6px 8px !important;
+  border-radius: 6px !important;
+}
+.hudby-model-picker__option + .hudby-model-picker__option { margin-top: 1px; }
+.hudby-model-picker__option .hudby-model-picker__mark {
+  width: 25px !important;
+  height: 25px !important;
+  flex-basis: 25px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.hudby-model-picker__option .hudby-model-picker__mark > svg { display: none; }
+.hudby-model-picker__option .hudby-model-picker__mark img { inset: 2px !important; width: 21px !important; height: 21px !important; }
+.hudby-model-picker__option .hudby-model-picker__name { font-size: 12px; font-weight: 550; }
+.hudby-model-picker__option .hudby-model-picker__subtitle { font-size: 10px; }
+.hudby-model-picker__option.is-active:not(.is-selected) {
+  border-color: transparent !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.hudby-model-picker__option.is-selected {
+  border-color: rgb(var(--hudby-accent-rgb) / .28) !important;
+  background: rgb(var(--hudby-accent-rgb) / .075) !important;
+}
+.hudby-model-picker__empty { padding: 24px 12px; }
+.hudby-model-picker__trigger { min-height: 52px; border-radius: 8px !important; }
+.hudby-model-picker__trigger .hudby-model-picker__mark { width: 28px; height: 28px; flex-basis: 28px; }
+.hudby-model-picker__trigger .hudby-model-picker__name { font-size: 12px; }
