@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Bot as BotIcon, Flame, Clock, CalendarDays, Heart } from "lucide-react";
+import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import BotCard from "@/components/bots/BotCard";
 import { useT } from "@/lib/i18n";
@@ -97,7 +98,9 @@ export default function Bots() {
     }
   }, []);
 
-  useEffect(() => { loadDiscover("", "all"); loadMyBots(""); loadLiked(""); }, [loadDiscover, loadMyBots, loadLiked]);
+  // Load the visible directory first. The private and liked tabs fetch on demand
+  // when selected, avoiding three competing requests on every initial visit.
+  useEffect(() => { loadDiscover("", "all"); }, [loadDiscover]);
 
   useEffect(() => {
     if (initialSearchEffect.current) { initialSearchEffect.current = false; return; }
@@ -109,25 +112,47 @@ export default function Bots() {
     return () => clearTimeout(timer);
   }, [search, period, tab, loadDiscover, loadMyBots, loadLiked]);
   const handleVote = async (bot, vote) => {
+    if (voting === bot.id) return;
+    const previous = { ...bot };
+    const nextVote = bot.my_vote === vote ? null : vote;
+    const optimistic = {
+      ...bot,
+      upvotes: Math.max(0, Number(bot.upvotes || 0) + (nextVote === "up" ? 1 : 0) - (bot.my_vote === "up" ? 1 : 0)),
+      downvotes: Math.max(0, Number(bot.downvotes || 0) + (nextVote === "down" ? 1 : 0) - (bot.my_vote === "down" ? 1 : 0)),
+      my_vote: nextVote,
+    };
+    const updateBot = (current) => current.id === bot.id ? { ...current, ...optimistic } : current;
+    setDiscoverBots((current) => current.map(updateBot));
+    setMyBots((current) => current.map(updateBot));
+    setLikedBots((current) => nextVote === "up"
+      ? (current.some((item) => item.id === bot.id) ? current.map(updateBot) : [optimistic, ...current])
+      : current.filter((item) => item.id !== bot.id));
     setVoting(bot.id);
     try {
       const res = await base44.functions.invoke("botVote", { bot_id: bot.id, vote });
       const data = res.data;
-      const upd = (b) => b.id === bot.id ? { ...b, upvotes: data.upvotes, downvotes: data.downvotes, my_vote: data.my_vote } : b;
-      setDiscoverBots(prev => prev.map(upd));
-      setMyBots(prev => prev.map(upd));
-      setLikedBots(prev => {
-        // Removed a like → drop it from the Liked tab.
-        if (data.my_vote !== "up") return prev.filter(b => b.id !== bot.id);
-        // Added a like → ensure it appears in the Liked tab immediately.
-        const exists = prev.some(b => b.id === bot.id);
-        if (exists) return prev.map(upd);
-        return [{ ...bot, upvotes: data.upvotes, downvotes: data.downvotes, my_vote: "up" }, ...prev];
-      });
-    } catch {} finally { setVoting(null); }
+      const confirmed = { ...optimistic, upvotes: data.upvotes, downvotes: data.downvotes, my_vote: data.my_vote };
+      const applyConfirmed = (current) => current.id === bot.id ? { ...current, ...confirmed } : current;
+      setDiscoverBots((current) => current.map(applyConfirmed));
+      setMyBots((current) => current.map(applyConfirmed));
+      setLikedBots((current) => data.my_vote === "up"
+        ? (current.some((item) => item.id === bot.id) ? current.map(applyConfirmed) : [confirmed, ...current])
+        : current.filter((item) => item.id !== bot.id));
+    } catch (error) {
+      const restore = (current) => current.id === bot.id ? { ...current, ...previous } : current;
+      setDiscoverBots((current) => current.map(restore));
+      setMyBots((current) => current.map(restore));
+      setLikedBots((current) => previous.my_vote === "up"
+        ? (current.some((item) => item.id === bot.id) ? current.map(restore) : [previous, ...current])
+        : current.filter((item) => item.id !== bot.id));
+      toastVoteError(error);
+    } finally {
+      setVoting(null);
+    }
   };
 
   const openBot = (bot) => navigate(`/chat?bot=${bot.id}`);
+  const toastVoteError = (error) => toast.error(error?.message || "Could not save your vote. Please try again.");
   const editBot = (bot) => navigate(`/bots/${bot.id}/edit`);
 
   const deleteBot = async () => {
@@ -224,7 +249,7 @@ export default function Bots() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {discoverBots.map(bot => (
-                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} />
+                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} onEdit={editBot} />
                   ))}
                 </div>
               )}
@@ -264,7 +289,7 @@ export default function Bots() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {likedBotsFiltered.map(bot => (
-                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} />
+                    <BotCard key={bot.id} bot={bot} onOpen={openBot} onVote={handleVote} voting={voting} isOwner={bot.is_owner} onEdit={editBot} />
                   ))}
                 </div>
               )}

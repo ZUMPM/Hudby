@@ -450,23 +450,7 @@ export default function ImageStudio() {
   const allowedPassthrough = selectedEndpoint?.allowed_passthrough_parameters || [];
 
   return (
-    <div className="image-studio h-full min-h-0 flex flex-col gap-4 overflow-hidden">
-      <header className="image-studio__header flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="image-studio__brand-icon"><ImageIcon size={21} /></div>
-          <div className="min-w-0">
-            <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Image Studio</h1>
-            <p className="hudby-muted text-xs sm:text-sm">Create, edit and refine images with leading AI models.</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="image-studio__catalogue-count">{models.length} models</span>
-          <button type="button" onClick={refreshAll} className="hudby-glass-btn inline-flex h-9 items-center gap-2 px-3 text-xs">
-            <RefreshCw size={13} /> Refresh
-          </button>
-        </div>
-      </header>
-
+    <div className="image-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
       <div className="image-studio__layout grid min-h-0 flex-1 gap-4">
         <aside className="image-studio__history hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3">
           <div className="flex items-center justify-between px-1 pb-3">

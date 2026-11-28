@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown, Clapperboard,
+  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown,
   Film, Loader2, Plus, RefreshCw,
   Sparkles, Trash2, Upload, Video as VideoIcon, WandSparkles, X
 } from "lucide-react";
@@ -359,26 +359,8 @@ export default function Video() {
   
 
   return (
-    <div className="video-studio h-full min-h-0 flex flex-col gap-4 overflow-hidden">
-      <div className="video-studio__header flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="h-11 w-11 rounded-2xl flex items-center justify-center border border-[rgba(var(--hudby-accent-rgb),0.22)] bg-[rgba(var(--hudby-accent-rgb),0.09)]">
-            <Clapperboard className="h-5 w-5" style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-          </div>
-          <div>
-            <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Video Studio</h1>
-            <p className="hudby-muted text-sm">Create cinematic videos with leading AI models.</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => Promise.all([loadModels(), loadHistory()]).catch((e) => toast.error(e.message))} className="hudby-glass-btn h-9 px-3 text-xs inline-flex items-center gap-2">
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
-          <span className="hudby-glass-card rounded-xl px-3 py-2 text-xs hudby-muted">{models.length} models available</span>
-        </div>
-      </div>
-
-      <div className="video-studio__layout flex-1 min-h-0">
+    <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
+      <div className="video-studio__layout grid flex-1 min-h-0">
         
           <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
             <div className="flex items-center justify-between px-1 pb-3">

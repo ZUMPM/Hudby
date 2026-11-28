@@ -7,7 +7,7 @@ export default function BotAvatar({ image_url, name, seed, size = 40, className 
 
   if (!err) {
     return (
-      <img src={avatarUrl} alt={name || "Bot"} onError={() => setErr(true)}
+      <img src={avatarUrl} alt={name || "Bot"} loading="lazy" decoding="async" onError={() => setErr(true)}
         className={`rounded-full object-cover shrink-0 ${className}`}
         style={{ width: size, height: size }} />
     );
