@@ -1,4 +1,4 @@
-import { MessageSquare, Globe, Lock, Edit3, Trash2 } from "lucide-react";
+import { MessageSquare, Globe, Lock, Edit3, Trash2, ArrowUpRight } from "lucide-react";
 import BotAvatar from "./BotAvatar";
 import BotVoteControls from "./BotVoteControls";
 import { providerLogo } from "@/components/hudby/ChatComposer";
@@ -11,57 +11,67 @@ const getBotModelLogo = (modelId = "") => {
 };
 
 export default function BotCard({ bot, onOpen, onVote, showOwner, onEdit, onDelete, isOwner, voting }) {
+  const open = () => onOpen(bot);
   return (
-    <div
-      onClick={() => onOpen(bot)}
-      className="bot-card group relative cursor-pointer overflow-hidden rounded-2xl p-4"
+    <article
+      role="link"
+      tabIndex={0}
+      aria-label={`Open ${bot.name}`}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open();
+        }
+      }}
+      className="bot-card group relative flex min-w-0 flex-col overflow-hidden"
     >
-      <div className="relative flex items-start gap-3">
-        <BotAvatar image_url={bot.image_url} name={bot.name} size={48} />
+      <div className="bot-card__identity flex min-w-0 items-start gap-3">
+        <BotAvatar image_url={bot.image_url} name={bot.name} size={46} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="hudby-text-bright truncate text-[15px] font-semibold">{bot.name}</h3>
-              {showOwner && <span className="flex shrink-0 items-center gap-0.5 text-[10px] font-medium" style={{ color: bot.visibility === "public" ? "rgb(var(--hudby-success-rgb))" : "rgb(var(--hudby-muted-rgb))" }}>{bot.visibility === "public" ? <><Globe size={10} /> Public</> : <><Lock size={10} /> Private</>}</span>}
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h3 className="bot-card__name truncate">{bot.name}</h3>
+              {showOwner && <span className="bot-card__visibility" data-public={bot.visibility === "public" ? "true" : "false"}>
+                {bot.visibility === "public" ? <><Globe size={11} /> Public</> : <><Lock size={11} /> Private</>}
+              </span>}
             </div>
-            {bot.model_id && <img src={getBotModelLogo(bot.model_id)} alt="" title={bot.model_name || bot.model_id} className="h-6 w-6 shrink-0 rounded-md object-contain" loading="lazy" />}
+            {bot.model_id && <img src={getBotModelLogo(bot.model_id)} alt="" title={bot.model_name || bot.model_id}
+              className="bot-card__model-logo" loading="lazy" decoding="async" />}
           </div>
-          {bot.description && <p className="hudby-muted mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed">{bot.description}</p>}
+          {bot.description && <p className="bot-card__description">{bot.description}</p>}
         </div>
       </div>
 
-      <div className="relative mt-3.5 flex items-center justify-between">
+      <div className="bot-card__footer mt-auto flex min-w-0 items-center justify-between gap-3">
         <BotVoteControls
           upvotes={bot.upvotes || 0}
           downvotes={bot.downvotes || 0}
           myVote={bot.my_vote}
-          onVote={(v) => onVote(bot, v)}
+          onVote={(value) => onVote(bot, value)}
           disabled={isOwner || voting === bot.id}
         />
-        <div className="flex items-center gap-1">
-          <span className="hudby-muted flex items-center gap-1 text-[11.5px]">
-            <MessageSquare size={11} /> {bot.chat_count || 0}
-          </span>
-          {showOwner && (
-            <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-              <button
-                onClick={(e) => { e.stopPropagation(); onEdit(bot); }}
-                className="hudby-muted hover:hudby-text flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-accent-rgb),0.08)]"
-                title="Edit"
-              >
-                <Edit3 size={12} />
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); onDelete(bot); }}
-                className="hudby-muted hover:text-[rgb(var(--hudby-danger-rgb))] flex h-7 w-7 items-center justify-center rounded-md hover:bg-[rgba(var(--hudby-danger-rgb),0.08)]"
-                title="Delete"
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-          )}
-        </div>
+        <button type="button" className="bot-card__open-chat" onClick={(event) => { event.stopPropagation(); open(); }}>
+          <MessageSquare size={13} />
+          <span>Open chat</span>
+          <span className="bot-card__chat-count">{bot.chat_count || 0}</span>
+          <ArrowUpRight size={12} className="bot-card__open-icon" />
+        </button>
       </div>
-    </div>
+
+      {(isOwner && onEdit) || (showOwner && onDelete) ? (
+        <div className="bot-card__owner-actions">
+          {isOwner && onEdit && <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(bot); }}
+            className="bot-card__edit" aria-label={`Edit ${bot.name}`}>
+            <Edit3 size={13} /> Edit bot
+          </button>}
+          {showOwner && onDelete && <button type="button" onClick={(event) => { event.stopPropagation(); onDelete(bot); }}
+            className="bot-card__delete" aria-label={`Delete ${bot.name}`} title="Delete bot">
+            <Trash2 size={13} />
+          </button>}
+        </div>
+      ) : null}
+    </article>
   );
 }
