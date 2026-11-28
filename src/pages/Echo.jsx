@@ -53,7 +53,7 @@ export default function Echo() {
     setStreaming("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
-      setActiveMessages(full.messages || []);
+      setActiveMessages(Array.isArray(full?.messages) ? full.messages : []);
     } catch (e) {
       setActiveMessages([]);
     }
@@ -91,9 +91,23 @@ export default function Echo() {
     const title = content.slice(0, 40) + (content.length > 40 ? "…" : "");
 
     try {
-      const prompt = `${SYSTEM_PROMPT}\n\n` + newMessages.map((m) => `${m.role === "user" ? "User" : "Echo"}: ${m.text}`).join("\n") + "\nEcho:";
-      const res = await base44.integrations.Core.InvokeLLM({ prompt });
-      const reply = typeof res === "string" ? res : res?.text || res?.response || res?.output || JSON.stringify(res);
+      const res = await base44.functions.invoke("deepseekChat", {
+        model: "hudby-flash",
+        conversation_id: activeId || undefined,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          ...newMessages.map((message) => ({ role: message.role, content: message.text })),
+        ],
+      });
+      const data = res?.data ?? res;
+      if (data?.error) {
+        const message = data.code === "insufficient_credits" || data.error === "insufficient_credits"
+          ? "You need Hudby credits to use Echo. Add credits and try again."
+          : String(data.message || data.error);
+        throw new Error(message.slice(0, 240));
+      }
+      const reply = String(data?.reply || "").trim();
+      if (!reply) throw new Error("Echo received an empty response. Please try again.");
 
       // Stream/typing effect (interruptible)
       const words = reply.split(/(\s+)/);

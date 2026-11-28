@@ -1,4 +1,4 @@
-name: Rebuild Code Builder Edge Function
+name: Validate Supabase Edge Function bundles
 
 # Validate App Builder changes on both the feature branch and production main.
 on:
@@ -7,22 +7,13 @@ on:
       - feature/app-builder-reliability
       - feature/openrouter-provider
       - main
-    paths-ignore:
-      - supabase/functions/codeBuilder/index.ts
-      - supabase/functions/deepseekChat/index.ts
-      - supabase/functions/adminAction/index.ts
-      - supabase/functions/apiChat/index.ts
-      - supabase/functions/messages/index.ts
-      - supabase/functions/v1/index.ts
-      - supabase/functions/botDirectory/index.ts
-      - supabase/functions/botDirectory/deno.json
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: codebuilder-bundle-${{ github.ref }}
@@ -31,6 +22,20 @@ concurrency:
 jobs:
   rebuild:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hudby_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hudby_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v4
@@ -63,13 +68,14 @@ jobs:
       - name: Install pinned bundler
         run: npm install --prefix /tmp/hudby-esbuild --no-audit --no-fund esbuild@0.28.2
 
-      - name: Bundle current Base44 function source
+      - name: Bundle current Supabase Edge Function sources
         env:
           ESBUILD_MODULE: /tmp/hudby-esbuild/node_modules/esbuild/lib/main.js
         run: |
           node scripts/build-codebuilder.mjs
           node scripts/build-provider-functions.mjs
           cp base44/shared/mcpClient.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts
+          deno fmt supabase/functions/projectIntegrationRuntime/mcpClient.ts
 
       - name: Validate generated Edge Function syntax and imports
         run: |
@@ -80,7 +86,17 @@ jobs:
           cd /tmp/codebuilder-check
           deno cache index.ts
           cd "$GITHUB_WORKSPACE"
-          for function in deepseekChat adminAction apiChat messages v1 botDirectory; do
+          if grep -R -nE 'NETLIFY_CLIENT_(ID|SECRET)|DEEPSEEK_API_KEY|api\.deepseek\.com|STATICBOT_AI_(BASE_URL|API_KEY|MODEL)|echo-ai-copy-4a59f7b3\.base44\.app' base44 src scripts supabase/functions; then
+            echo "Retired provider/hosting secret references remain in application source or generated Edge Functions."
+            exit 1
+          fi
+          # The public legacy relays are retired. Prevent frontend code from reintroducing
+          # calls through the compatibility shim or directly to either legacy relay endpoint.
+          if grep -R -nE 'base44[.]integrations|staticbot-(llm|image)-relay' src; then
+            echo "Legacy Staticbot AI/image relay references remain in frontend source."
+            exit 1
+          fi
+          for function in adjustCredits affiliatePortal botVote createCheckout deepseekChat adminAction apiChat messages v1 botDirectory mcpConnect mcpCallback mcpAdmin mcpManage translateUi whopWebhook staticbot-llm-relay staticbot-image-relay; do
             mkdir -p "/tmp/provider-check/$function"
             cp "supabase/functions/$function/index.ts" "/tmp/provider-check/$function/index.ts"
             cp "/tmp/provider-check/$function/index.ts" "/tmp/provider-check/$function/index.mjs"
@@ -89,50 +105,350 @@ jobs:
           done
           deno check supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts
 
+      - name: Integration-test atomic Whop billing migration on ephemeral PostgreSQL
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: hudby_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          python -m pip install --disable-pip-version-check --no-input psycopg2-binary==2.9.10
+          python - <<'PY'
+          import concurrent.futures
+          import os
+          import threading
+          import time
+          from pathlib import Path
+
+          import psycopg2
+          from psycopg2.extras import RealDictCursor
+
+          connect_args = {
+              "host": os.environ["PGHOST"],
+              "port": os.environ["PGPORT"],
+              "dbname": os.environ["PGDATABASE"],
+              "user": os.environ["PGUSER"],
+              "password": os.environ["PGPASSWORD"],
+          }
+
+          fixture = """
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+              CREATE ROLE anon NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+              CREATE ROLE authenticated NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+              CREATE ROLE service_role NOLOGIN;
+            END IF;
+          END
+          $roles$;
+
+          CREATE TABLE public.wallets (
+            id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+            created_date timestamptz NOT NULL DEFAULT now(),
+            updated_date timestamptz NOT NULL DEFAULT now(),
+            total_spent numeric,
+            balance numeric,
+            user_id text,
+            reserved numeric,
+            total_credits numeric,
+            currency text
+          );
+          CREATE UNIQUE INDEX wallets_user_id_unique
+            ON public.wallets (user_id) WHERE user_id IS NOT NULL;
+
+          CREATE TABLE public.transactions (
+            id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+            created_date timestamptz NOT NULL DEFAULT now(),
+            updated_date timestamptz NOT NULL DEFAULT now(),
+            reference text,
+            amount numeric,
+            user_id text,
+            provider text,
+            balance_after numeric,
+            description text,
+            type text,
+            status text
+          );
+
+          CREATE TABLE public.payments (
+            id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+            created_date timestamptz NOT NULL DEFAULT now(),
+            updated_date timestamptz NOT NULL DEFAULT now(),
+            transaction_id text,
+            provider_transaction_id text,
+            amount_cents numeric,
+            user_id text,
+            provider text,
+            provider_order_id text,
+            status text
+          );
+
+          GRANT USAGE ON SCHEMA public TO service_role;
+          GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO service_role;
+          """
+
+          def connect():
+              return psycopg2.connect(**connect_args)
+
+          with connect() as conn:
+              with conn.cursor() as cur:
+                  cur.execute(fixture)
+                  migration = Path(
+                      "supabase/migrations/20261127170000_atomic_whop_credit_events.sql"
+                  ).read_text()
+                  cur.execute(migration)
+                  cur.execute(
+                      "SELECT has_function_privilege('service_role', "
+                      "'public.process_whop_credit_event(text,text,text,numeric,text,text,text)', 'EXECUTE'), "
+                      "has_function_privilege('anon', "
+                      "'public.process_whop_credit_event(text,text,text,numeric,text,text,text)', 'EXECUTE'), "
+                      "has_function_privilege('authenticated', "
+                      "'public.process_whop_credit_event(text,text,text,numeric,text,text,text)', 'EXECUTE')"
+                  )
+                  grants = cur.fetchone()
+                  assert grants == (True, False, False), (
+                      f"Unexpected RPC execute grants: {grants}"
+                  )
+                  cur.execute(
+                      "SELECT prosecdef FROM pg_proc "
+                      "WHERE oid = 'public.process_whop_credit_event(text,text,text,numeric,text,text,text)'::regprocedure"
+                  )
+                  assert cur.fetchone() == (False,), "RPC must remain SECURITY INVOKER"
+
+          def invoke(args, barrier=None):
+              if barrier:
+                  barrier.wait(timeout=10)
+              with connect() as conn:
+                  with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                      cur.execute("SET ROLE service_role")
+                      cur.execute(
+                          "SELECT public.process_whop_credit_event(%s,%s,%s,%s,%s,%s,%s) AS result",
+                          args,
+                      )
+                      return cur.fetchone()["result"]
+
+          def parallel_calls(call_args):
+              barrier = threading.Barrier(len(call_args))
+              with concurrent.futures.ThreadPoolExecutor(
+                  max_workers=len(call_args)
+              ) as executor:
+                  futures = [
+                      executor.submit(invoke, args, barrier) for args in call_args
+                  ]
+                  return [future.result(timeout=20) for future in futures]
+
+          payment_args = (
+              "whop-user-1",
+              "payment.succeeded",
+              "whop-payment-1",
+              500,
+              "CI Whop top-up",
+              "whop-checkout-1",
+              "whop-payment-1",
+          )
+          with connect() as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      "INSERT INTO public.payments "
+                      "(user_id, provider, provider_order_id, amount_cents, status) "
+                      "VALUES (%s, 'whop', %s, 500, 'pending')",
+                      ("whop-user-1", "whop-checkout-1"),
+                  )
+
+          payment_results = parallel_calls([payment_args, payment_args])
+          assert sorted(r["already_processed"] for r in payment_results) == [False, True], (
+              f"Concurrent duplicate payment results were unexpected: {payment_results}"
+          )
+
+          with connect() as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      "SELECT balance, total_credits FROM public.wallets "
+                      "WHERE user_id = 'whop-user-1'"
+                  )
+                  assert cur.fetchone() == (500, 500), "Payment credited wallet more than once"
+                  cur.execute(
+                      "SELECT count(*) FROM public.transactions "
+                      "WHERE provider = 'whop' AND reference = 'whop-payment-1'"
+                  )
+                  assert cur.fetchone()[0] == 1, "Duplicate payment transaction inserted"
+                  cur.execute(
+                      "SELECT status, provider_transaction_id, transaction_id "
+                      "FROM public.payments WHERE provider_order_id = 'whop-checkout-1'"
+                  )
+                  assert cur.fetchone() == (
+                      "succeeded",
+                      "whop-payment-1",
+                      "whop-payment-1",
+                  ), "Checkout payment was not reconciled"
+
+          refund_args = (
+              "whop-user-1",
+              "refund.created",
+              "refund_whop-refund-1",
+              125,
+              "CI Whop refund",
+              None,
+              None,
+          )
+          refund_results = parallel_calls([refund_args, refund_args])
+          assert sorted(r["already_processed"] for r in refund_results) == [False, True], (
+              f"Concurrent duplicate refund results were unexpected: {refund_results}"
+          )
+
+          with connect() as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      "SELECT balance, total_credits FROM public.wallets "
+                      "WHERE user_id = 'whop-user-1'"
+                  )
+                  assert cur.fetchone() == (375, 500), "Refund was applied more than once"
+                  cur.execute(
+                      "SELECT count(*) FROM public.transactions "
+                      "WHERE provider = 'whop' AND reference = 'refund_whop-refund-1' "
+                      "AND type = 'refund' AND amount = -125"
+                  )
+                  assert cur.fetchone()[0] == 1, "Refund transaction is not idempotent"
+
+          # A globally reused provider reference must never credit two different users.
+          cross_user_args = [
+              (
+                  "whop-user-race-a",
+                  "payment.succeeded",
+                  "whop-cross-user-reference",
+                  200,
+                  "CI cross-user race",
+                  None,
+                  "whop-cross-user-reference",
+              ),
+              (
+                  "whop-user-race-b",
+                  "payment.succeeded",
+                  "whop-cross-user-reference",
+                  200,
+                  "CI cross-user race",
+                  None,
+                  "whop-cross-user-reference",
+              ),
+          ]
+          barrier = threading.Barrier(2)
+
+          def invoke_capture(args):
+              try:
+                  return ("ok", invoke(args, barrier))
+              except psycopg2.Error as error:
+                  return ("error", str(error))
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+              cross_user_results = list(executor.map(invoke_capture, cross_user_args))
+          assert sum(result[0] == "ok" for result in cross_user_results) == 1, (
+              f"Expected exactly one cross-user event winner: {cross_user_results}"
+          )
+          assert sum(result[0] == "error" for result in cross_user_results) == 1, (
+              f"Expected conflicting cross-user event to fail: {cross_user_results}"
+          )
+
+          with connect() as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      "SELECT count(*) FROM public.transactions "
+                      "WHERE provider = 'whop' AND reference = 'whop-cross-user-reference'"
+                  )
+                  assert cur.fetchone()[0] == 1, "Cross-user race created duplicate transactions"
+                  cur.execute(
+                      "SELECT count(*) FROM public.wallets "
+                      "WHERE user_id IN ('whop-user-race-a', 'whop-user-race-b') "
+                      "AND balance = 200"
+                  )
+                  assert cur.fetchone()[0] == 1, "Cross-user race credited more than one wallet"
+
+          # Replaying a reference with altered payment details must fail atomically.
+          for invalid_args in (
+              (
+                  "whop-user-1",
+                  "payment.succeeded",
+                  "whop-payment-1",
+                  501,
+                  "CI altered amount",
+                  None,
+                  "whop-payment-1",
+              ),
+              (
+                  "whop-user-other",
+                  "payment.succeeded",
+                  "whop-payment-1",
+                  500,
+                  "CI altered owner",
+                  None,
+                  "whop-payment-1",
+              ),
+          ):
+              try:
+                  invoke(invalid_args)
+              except psycopg2.Error:
+                  pass
+              else:
+                  raise AssertionError("Conflicting event reference was incorrectly accepted")
+
+          with connect() as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      "SELECT balance, total_credits FROM public.wallets "
+                      "WHERE user_id = 'whop-user-1'"
+                  )
+                  assert cur.fetchone() == (375, 500), "Rejected replay mutated the wallet"
+                  cur.execute(
+                      "SELECT count(*) FROM public.wallets WHERE user_id = 'whop-user-other'"
+                  )
+                  assert cur.fetchone()[0] == 0, "Rejected replay left behind a wallet"
+                  cur.execute(
+                      "SELECT count(*) FROM public.transactions "
+                      "WHERE provider = 'whop' AND reference = 'whop-payment-1'"
+                  )
+                  assert cur.fetchone()[0] == 1, "Rejected replay changed transaction history"
+
+          print(
+              "Whop PostgreSQL integration checks passed: concurrent payment/refund "
+              "idempotency, payment reconciliation, cross-user reference race, "
+              "conflicting replay rollback, and RPC privilege boundaries."
+          )
+          PY
       - name: Test App Builder design and prompt safeguards
-        run: deno test --import-map=deno.test.json supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts
+        run: deno test --import-map=deno.test.json base44/shared/appOrigin.test.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.test.ts base44/shared/whopSignature.test.ts
 
       - name: Format and lint App Builder knowledge modules
         run: |
-          deno fmt base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts
-          deno lint base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts
-          deno fmt --check base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts
+          deno lint base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
+          deno fmt --check base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
 
-      - name: Commit generated function to feature branch
-        env:
-          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - name: Upload generated Supabase bundle outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-supabase-bundle-outputs
+          path: |
+            supabase/functions/adminAction/deno.json
+            supabase/functions/apiChat/deno.json
+            supabase/functions/deepseekChat/deno.json
+            supabase/functions/messages/deno.json
+            supabase/functions/v1/deno.json
+            supabase/functions/createCheckout/index.ts
+            supabase/functions/whopWebhook/index.ts
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Verify generated Supabase bundles are committed
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+users.noreply.github.com"
-          for attempt in 1 2 3; do
-            # Another workflow run may have updated the generated bundle while this one built.
-            # Reset to the latest source branch and regenerate instead of force-pushing stale output.
-            git fetch origin "${TARGET_BRANCH}"
-            git reset --hard "origin/${TARGET_BRANCH}"
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            cp base44/shared/mcpClient.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts
-            deno fmt supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
-            ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-codebuilder.mjs
-            ESBUILD_MODULE=/tmp/hudby-esbuild/node_modules/esbuild/lib/main.js node scripts/build-provider-functions.mjs
-            git diff --check
-            cp supabase/functions/codeBuilder/index.ts /tmp/codebuilder-check/index.ts
-            cp /tmp/codebuilder-check/index.ts /tmp/codebuilder-check/index.mjs
-            node --check /tmp/codebuilder-check/index.mjs
-            (cd /tmp/codebuilder-check && deno cache index.ts)
-            deno check supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts
-            deno test --import-map=deno.test.json supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
-            deno lint base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
-            deno fmt --check supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts
-            if git diff --quiet -- supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts package-lock.json supabase/functions/codeBuilder/index.ts supabase/functions/deepseekChat/index.ts supabase/functions/adminAction/index.ts supabase/functions/apiChat/index.ts supabase/functions/messages/index.ts supabase/functions/v1/index.ts supabase/functions/botDirectory/index.ts supabase/functions/botDirectory/deno.json base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts; then
-              echo "Generated function and npm lockfile are already current."
-              exit 0
-            fi
-            git add supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts package-lock.json supabase/functions/codeBuilder/index.ts supabase/functions/deepseekChat/index.ts supabase/functions/adminAction/index.ts supabase/functions/apiChat/index.ts supabase/functions/messages/index.ts supabase/functions/v1/index.ts supabase/functions/botDirectory/index.ts supabase/functions/botDirectory/deno.json base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts
-            git commit -m "Validate app build and rebuild Code Builder function"
-            if git push origin "HEAD:${TARGET_BRANCH}"; then
-              exit 0
-            fi
-            echo "Branch moved during push; rebuilding against latest source (attempt $attempt/3)."
-          done
-          echo "Could not publish generated bundle after 3 attempts."
-          exit 1
+          git diff --check
+          if ! git diff --quiet -- supabase/functions package-lock.json; then
+            echo "Generated Supabase function bundles or the npm lockfile are out of date."
+            echo "Run scripts/build-codebuilder.mjs and scripts/build-provider-functions.mjs, then commit the generated output."
+            git status --short
+            exit 1
+          fi

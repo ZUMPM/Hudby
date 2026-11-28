@@ -10,9 +10,6 @@ export default function AdminSettings() {
   const [originalMaintenance, setOriginalMaintenance] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState("");
   const [originalMessage, setOriginalMessage] = useState("");
-  const [aiProvider, setAiProvider] = useState("deepseek");
-  const [originalAIProvider, setOriginalAIProvider] = useState("deepseek");
-  const [savingAIProvider, setSavingAIProvider] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingMultiplier, setSavingMultiplier] = useState(false);
   const [savingMaintenance, setSavingMaintenance] = useState(false);
@@ -31,9 +28,6 @@ export default function AdminSettings() {
       setOriginalMaintenance(!!res.data?.maintenance_mode);
       setMaintenanceMessage(res.data?.maintenance_message || "");
       setOriginalMessage(res.data?.maintenance_message || "");
-      const provider = res.data?.ai_provider === "openrouter" ? "openrouter" : "deepseek";
-      setAiProvider(provider);
-      setOriginalAIProvider(provider);
     } catch (e) {
       setError(e?.response?.data?.error || e?.message);
     } finally { setLoading(false); }
@@ -52,24 +46,6 @@ export default function AdminSettings() {
     } catch (e) {
       setError(e?.response?.data?.error || e?.message || "Failed to save");
     } finally { setSavingMultiplier(false); }
-  };
-
-  const saveAIProvider = async () => {
-    if (aiProvider === originalAIProvider) return;
-    setSavingAIProvider(true);
-    setError(null);
-    try {
-      await base44.functions.invoke("adminAction", {
-        action: "update_settings",
-        ai_provider: aiProvider,
-        openrouter_default_model: "openrouter/auto",
-      });
-      setOriginalAIProvider(aiProvider);
-      setFlash(aiProvider === "openrouter" ? "OpenRouter enabled" : "DeepSeek enabled");
-      setTimeout(() => setFlash(null), 3000);
-    } catch (e) {
-      setError(e?.response?.data?.error || e?.message || "Failed to save AI provider");
-    } finally { setSavingAIProvider(false); }
   };
 
   const saveMaintenance = async () => {
@@ -105,52 +81,25 @@ export default function AdminSettings() {
         <div className="h-40 animate-pulse rounded-xl bg-[rgba(var(--hudby-accent-rgb),0.04)]" />
       ) : (
         <div className="space-y-4">
-          {/* AI provider */}
+          {/* AI provider — fixed to OpenRouter */}
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
             className="hudby-surface hudby-border rounded-xl border p-5">
-            <div className="mb-4 flex items-center gap-2">
+            <div className="mb-3 flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
                 <Brain size={15} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
               </div>
               <div>
                 <h3 className="hudby-text-bright text-[15px] font-semibold">AI Provider</h3>
-                <p className="hudby-muted text-[12.5px]">Choose the provider used across Hudby chat, App Builder and API requests.</p>
+                <p className="hudby-muted text-[12.5px]">OpenRouter is the platform-wide AI provider.</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: "deepseek", label: "DeepSeek", detail: "Flash and Pro" },
-                { id: "openrouter", label: "OpenRouter", detail: "Hudby Auto and model catalogue" },
-              ].map((provider) => (
-                <button key={provider.id} type="button" onClick={() => setAiProvider(provider.id)}
-                  className="rounded-lg border px-3 py-3 text-left transition-colors"
-                  style={{
-                    borderColor: aiProvider === provider.id ? "rgb(var(--hudby-accent-rgb))" : "rgb(var(--hudby-border-rgb))",
-                    background: aiProvider === provider.id ? "rgba(var(--hudby-accent-rgb),0.08)" : "transparent",
-                  }}>
-                  <div className="hudby-text-bright text-[13px] font-semibold">{provider.label}</div>
-                  <div className="hudby-muted mt-0.5 text-[11px]">{provider.detail}</div>
-                </button>
-              ))}
+            <div className="rounded-lg border px-3 py-3" style={{ borderColor: "rgba(var(--hudby-accent-rgb),0.35)", background: "rgba(var(--hudby-accent-rgb),0.08)" }}>
+              <div className="hudby-text-bright text-[13px] font-semibold">OpenRouter</div>
+              <div className="hudby-muted mt-0.5 text-[11px]">Hudby Auto, model catalogue, and Pareto Code routing</div>
             </div>
             <p className="hudby-muted mt-3 text-[11.5px] leading-relaxed">
-              {aiProvider === "openrouter"
-                ? "Hudby Auto is the default route. OpenRouter usage is billed from the provider-reported cost using your existing credit multiplier."
-                : "DeepSeek remains the original default. Flash and Pro keep their existing pricing and behaviour."}
+              Requests use OpenRouter with the existing per-request credit reservation and provider-reported usage settlement. If OpenRouter is unavailable or its key is missing, requests fail safely rather than switching providers.
             </p>
-            <div className="mt-4 flex items-center gap-3">
-              <button type="button" onClick={saveAIProvider}
-                disabled={aiProvider === originalAIProvider || savingAIProvider}
-                className="hudby-glass-btn flex items-center gap-2 px-4 py-2 text-[13px] disabled:opacity-40">
-                {savingAIProvider ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                Save AI provider
-              </button>
-              {aiProvider !== originalAIProvider && (
-                <button type="button" onClick={() => setAiProvider(originalAIProvider)}
-                  className="hudby-muted hover:hudby-text rounded-lg px-3 py-2 text-[13px] font-medium">Reset</button>
-              )}
-              {flash && <span className="text-[12.5px]" style={{ color: "rgb(var(--hudby-success-rgb))" }}>{flash}</span>}
-            </div>
           </motion.div>
 
           {/* Maintenance mode */}

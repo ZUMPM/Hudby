@@ -1,5 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-import { secrets } from 'base44:runtime';
+import { createClientFromRequest } from 'hudby:supabase-compat';
+import { secrets } from 'hudby:runtime';
 import {
   mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
   generateState, buildAuthUrl, isUrlSafe, mcpListTools, pickTokenAuthMethod,
@@ -80,45 +80,10 @@ export default async function(req) {
       return await saveConnection('api_key', tools, { access_token: key, auth_header: `Bearer ${key}` });
     }
 
-    // ─── Netlify: dedicated OAuth app whose token works with the Netlify REST API ───
-    // (the Netlify MCP server's own OAuth issues a session token that the REST API rejects,
-    //  so Code uses a separate OAuth app and the REST API directly — no MCP probe needed).
+    // Netlify OAuth has been retired. Existing connection records are preserved,
+    // but no new Netlify OAuth sessions can be created.
     if (provider?.id === 'netlify') {
-      const nfClientId = secrets.get('NETLIFY_CLIENT_ID');
-      const nfClientSecret = secrets.get('NETLIFY_CLIENT_SECRET');
-      if (nfClientId && nfClientSecret) {
-        const nfMetadata = {
-          issuer: 'https://app.netlify.com',
-          authorization_endpoint: 'https://app.netlify.com/authorize',
-          token_endpoint: 'https://api.netlify.com/oauth/token',
-          token_endpoint_auth_methods_supported: ['client_secret_post'],
-        };
-        const codeVerifier = generateCodeVerifier();
-        const codeChallenge = await generateCodeChallenge(codeVerifier);
-        const state = generateState();
-        await base44.asServiceRole.entities.OAuthSession.create({
-          user_id: user.id,
-          provider_id: provider.id,
-          provider_url: serverUrl,
-          display_name: name,
-          description: provider.description || description || '',
-          favicon_url: faviconUrl(provider.domain),
-          category: provider.category || '',
-          state,
-          code_verifier: codeVerifier,
-          code_challenge: codeChallenge,
-          auth_metadata: { ...nfMetadata, _client: { token_endpoint_auth_method: 'client_secret_post', resource: '', app_key: 'netlify', source: 'manual', direct_oauth: true } },
-          client_id: nfClientId,
-          client_secret: nfClientSecret,
-          redirect_uri: REDIRECT_URI,
-          status: 'pending',
-          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        });
-        // Netlify's authorization-code flow doesn't use PKCE — sending a challenge makes the token exchange fail.
-        const nfUrl = new URL(nfMetadata.authorization_endpoint);
-        nfUrl.search = new URLSearchParams({ response_type: 'code', client_id: nfClientId, redirect_uri: REDIRECT_URI, state }).toString();
-        return Response.json({ authorization_url: nfUrl.toString() });
-      }
+      return Response.json({ error: 'Netlify integration has been retired. Connect a supported provider instead.' }, { status: 410 });
     }
 
     // ─── Probe the server ───
@@ -174,9 +139,12 @@ export default async function(req) {
     }
 
     if (reset_oauth_registration && provider?.id === 'supabase') {
-      // The hosted Supabase MCP OAuth server can invalidate a previously registered
-      // dynamic client. Its authorize endpoint then returns a raw "Unrecognized client_id"
-      // response before the callback can run, so provide an explicit fresh-registration path.
+      // OAuthApp is shared across all users. Only an administrator may explicitly
+      // delete that shared registration; normal users still get the automatic
+      // provider-recognition check below, which repairs genuinely stale clients.
+      if (user.role !== 'admin') {
+        return Response.json({ error: 'Only an administrator can reset the shared Supabase OAuth registration.' }, { status: 403 });
+      }
       await forgetDcrClient(base44, appKey);
     }
 

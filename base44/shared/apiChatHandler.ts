@@ -1,6 +1,6 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import { deepseekRequest, getAIProviderSettings } from './deepseekRequest.ts';
-import { secrets } from 'base44:runtime';
+import { secrets } from './runtime.ts';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage,
 } from './billing.ts';

@@ -1,10 +1,10 @@
 // Generated from base44/functions/deepseekChat/entry.ts by scripts/build-provider-functions.mjs. Do not edit by hand.
 
 
-// hudby-virtual:hudby:base44-sdk
+// hudby-virtual:hudby:supabase-compat
 import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
 import { createClient as createShim } from "npm:@staticbot/base44-supabase-shim";
-var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "invokeLlmFunction": "staticbot-llm-relay", "extractDataFunction": "staticbot-llm-relay", "generateImageFunction": "staticbot-image-relay", "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private", "signFileFunction": "staticbot-file-signer" } };
+var config = { "schemaPrefix": "public", "entityMap": { "Bot": { "table": "bots", "schema": "public" }, "ApiKey": { "table": "api_keys", "schema": "public" }, "Wallet": { "table": "wallets", "schema": "public" }, "BotChat": { "table": "bot_chats", "schema": "public" }, "BotVote": { "table": "bot_votes", "schema": "public" }, "Message": { "table": "messages", "schema": "public" }, "Payment": { "table": "payments", "schema": "public" }, "Pricing": { "table": "pricings", "schema": "public" }, "AuditLog": { "table": "audit_logs", "schema": "public" }, "CodeTask": { "table": "code_tasks", "schema": "public" }, "OAuthApp": { "table": "oauth_apps", "schema": "public" }, "ApiRequest": { "table": "api_requests", "schema": "public" }, "CodeProject": { "table": "code_projects", "schema": "public" }, "LinkProject": { "table": "link_projects", "schema": "public" }, "Transaction": { "table": "transactions", "schema": "public" }, "UsageRecord": { "table": "usage_records", "schema": "public" }, "Conversation": { "table": "conversations", "schema": "public" }, "OAuthSession": { "table": "oauth_sessions", "schema": "public" }, "TopUpProduct": { "table": "top_up_products", "schema": "public" }, "UserSettings": { "table": "user_settingses", "schema": "public" }, "AffiliateLink": { "table": "affiliate_links", "schema": "public" }, "KnowledgeFile": { "table": "knowledge_files", "schema": "public" }, "ProviderAudit": { "table": "provider_audits", "schema": "public" }, "AffiliateClick": { "table": "affiliate_clicks", "schema": "public" }, "RateLimitState": { "table": "rate_limit_states", "schema": "public" }, "AffiliateConfig": { "table": "affiliate_configs", "schema": "public" }, "AffiliateSignup": { "table": "affiliate_signups", "schema": "public" }, "PlatformSettings": { "table": "platform_settingses", "schema": "public" }, "ConnectorConnection": { "table": "connector_connections", "schema": "public" }, "ConnectorCredentials": { "table": "connector_credentialses", "schema": "public" } }, "integrations": { "defaultBucket": "public_base44_assets", "privateBucket": "public_base44_assets_private" } };
 function createClientFromRequest(req) {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -652,8 +652,12 @@ async function mcpCallTool(serverUrl, token, toolName, args, authHeader) {
   return await rpc(serverUrl, headers, "tools/call", { name: toolName, arguments: args || {} }, 6e4);
 }
 
-// hudby-virtual:hudby:base44-runtime
-var secrets = { get: (name) => Deno.env.get(name) };
+// base44/shared/runtime.ts
+var secrets = {
+  get(name) {
+    return Deno.env.get(name);
+  }
+};
 
 // base44/shared/rateLimiter.ts
 var LIMITS = {
@@ -943,8 +947,6 @@ function getParetoCodePricingCeiling(tier) {
 }
 
 // base44/shared/deepseekRequest.ts
-var DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
-var TRANSIENT = /* @__PURE__ */ new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 var AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a moment.";
 var toText = (v) => typeof v === "string" ? v : v == null ? "" : JSON.stringify(v);
 var safeName = (n) => String(n || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || "tool";
@@ -954,17 +956,17 @@ var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z
 var providerSettingsCache = null;
 async function getAIProviderSettings(base44) {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15e3) return providerSettingsCache.value;
-  let value = { provider: "deepseek", openrouterDefaultModel: "openrouter/auto" };
+  let value = { provider: "openrouter", openrouterDefaultModel: "openrouter/auto" };
   if (base44) {
     try {
       const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
       const settings = page.items?.[0] || {};
       value = {
-        provider: settings.ai_provider === "openrouter" ? "openrouter" : "deepseek",
+        provider: "openrouter",
         openrouterDefaultModel: typeof settings.openrouter_default_model === "string" && settings.openrouter_default_model.trim() ? settings.openrouter_default_model.trim() : "openrouter/auto"
       };
     } catch (error) {
-      console.warn("[aiProvider] settings read failed; retaining DeepSeek:", error?.message || error);
+      console.warn("[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:", error?.message || error);
     }
   }
   providerSettingsCache = { value, at: Date.now() };
@@ -1173,19 +1175,17 @@ async function deepseekRequest(payload, opts = {}) {
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const providerSettings = await getAIProviderSettings(base44);
-  const useOpenRouter = providerSettings.provider === "openrouter";
-  const providerName = useOpenRouter ? "OpenRouter" : "DeepSeek";
+  const providerName = "OpenRouter";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
-  const resolvedModel = useOpenRouter ? isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel : isLegacyDeepSeekModel(requestedModel) ? requestedModel : DEFAULT_MODEL_FALLBACK;
-  const isFreeRouter = useOpenRouter && resolvedModel === "openrouter/free";
-  const isRouterModel = useOpenRouter && ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
-  if (source === "code" && requestedModel === PARETO_CODE_MODEL && !useOpenRouter) return { ok: false, status: 503, code: "openrouter_required", error: "Hudby Code requires the OpenRouter provider to be enabled for Pareto Code routing. No generation was sent." };
+  const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
+  const isFreeRouter = resolvedModel === "openrouter/free";
+  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   const run = async () => {
-    const apiKey = secrets.get(useOpenRouter ? "OPENROUTER_API_KEY" : "DEEPSEEK_API_KEY");
-    if (!apiKey) return { ok: false, status: 0, error: useOpenRouter ? "OpenRouter API key not configured" : "AI service key not configured" };
-    const endpoint = useOpenRouter ? "https://openrouter.ai/api/v1/chat/completions" : DEEPSEEK_API, deadline = Date.now() + budgetMs;
+    const apiKey = secrets.get("OPENROUTER_API_KEY");
+    if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
+    const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
-    const fallbackModels = isRouterModel ? [] : useOpenRouter && source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
+    const fallbackModels = isRouterModel ? [] : source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
     if (isFreeRouter) {
       const dailyRemaining = await getOpenRouterFreeDailyRemaining(apiKey);
       if (dailyRemaining === 0) {
@@ -1194,8 +1194,8 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
       }
     }
-    const settlementRequestId = useOpenRouter && base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
-    if (useOpenRouter && base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
+    const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
+    if (base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
@@ -1339,7 +1339,7 @@ async function deepseekRequest(payload, opts = {}) {
       if (remaining < 5e3) break;
       try {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
-        if (useOpenRouter) {
+        {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || "").startsWith("openrouter:"));
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
@@ -1363,10 +1363,10 @@ async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...useOpenRouter ? { "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" } : {} }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
+        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
           const data = await res.json().catch(() => null);
-          if (useOpenRouter) {
+          {
             if (isFreeRouter && requestedServerToolTypes.size === 0) {
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
               data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
@@ -1393,14 +1393,7 @@ async function deepseekRequest(payload, opts = {}) {
             console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
-          if (data?.choices?.length) {
-            if (data.usage && typeof data.usage === "object") {
-              data.usage.provider = "deepseek";
-              data.usage.actual_model = String(data.model || resolvedModel);
-            }
-            return { ok: true, data };
-          }
-          last = { ok: false, status: 502, error: "Empty response from AI service" };
+          last = { ok: false, status: 502, error: "Empty response from OpenRouter" };
           continue;
         }
         const retryAfter = res.headers.get("retry-after"), rawBody = await res.text().catch(() => "");
@@ -1410,7 +1403,7 @@ async function deepseekRequest(payload, opts = {}) {
         } catch {
         }
         let failedRecord = null;
-        if (useOpenRouter && !isFreeRouter) {
+        if (!isFreeRouter) {
           try {
             failedRecord = await settleUsage(errorPayload || {}, res);
           } catch (error) {
@@ -1424,7 +1417,7 @@ async function deepseekRequest(payload, opts = {}) {
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
         const openRouterRetryable = !isFreeRouter && (res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
-        if (useOpenRouter && confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
+        if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try {
             await refundReservation(base44, userId, reservedCents, settlementRequestId);
             reservedCents = 0;
@@ -1433,14 +1426,11 @@ async function deepseekRequest(payload, opts = {}) {
             return { ok: false, status: 502, error: "OpenRouter did not generate a billable response, but Hudby could not release the credit reservation automatically. Please contact support before retrying." };
           }
         }
-        if (useOpenRouter ? !openRouterRetryable || hasBillableUsage(failedRecord?.usage) : !TRANSIENT.has(res.status)) return last;
+        if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) return last;
       } catch (error) {
-        if (useOpenRouter) {
-          const detail = safeProviderError(error?.message || "Network error");
-          console.warn("[aiProvider] OpenRouter request outcome is uncertain; automatic retry suppressed:", { model: resolvedModel, detail });
-          return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
-        }
-        last = { ok: false, status: 0, error: error?.message || "Network error" };
+        const detail = safeProviderError(error?.message || "Network error");
+        console.warn("[aiProvider] OpenRouter request outcome is uncertain; automatic retry suppressed:", { model: resolvedModel, detail });
+        return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
       }
     }
     return last;
@@ -1455,7 +1445,7 @@ async function deepseekRequest(payload, opts = {}) {
   }
   return run();
 }
-var DEFAULT_MODEL_FALLBACK = "deepseek-flash";
+var DEFAULT_MODEL_FALLBACK = "hudby-flash";
 async function chatCompletion(messages, opts) {
   const msgs = normalizeMessages(messages);
   const base = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
@@ -1557,7 +1547,6 @@ var VERIFIED_ENDPOINTS = {
   zapier: { url: "https://mcp.zapier.com/api/mcp/mcp" },
   egnyte: { url: null },
   github: { url: "https://api.githubcopilot.com/mcp/", token_ok: true },
-  netlify: { url: "https://netlify-mcp.netlify.app/mcp", token_ok: true },
   buildkite: { url: "https://mcp.buildkite.com/mcp", token_ok: true },
   fireflies: { url: "https://api.fireflies.ai/mcp", token_ok: true },
   render: { url: "https://mcp.render.com/mcp", token_ok: true },
@@ -1650,7 +1639,6 @@ var BASE_CATALOG = [
   // Remote MCP servers — API key / PAT
   // ═══════════════════════════════════════════════════════════
   { id: "github", name: "GitHub", description: "Manage repos, issues, PRs, and code search via GitHub MCP.", category: "Developer Tools", domain: "github.com", mcp_url: "https://api.githubcopilot.com/mcp/", auth_type: "oauth", docs_url: "https://github.com/github/github-mcp-server", setup_instructions: "Create a GitHub Personal Access Token at Settings \u2192 Developer settings \u2192 Personal access tokens \u2192 Fine-grained tokens. Select the repo and org scopes you need." },
-  { id: "netlify", name: "Netlify", description: "Manage sites and deployments via Netlify MCP.", category: "Developer Tools", domain: "netlify.com", mcp_url: "https://netlify-mcp.netlify.app/mcp", auth_type: "api_key", docs_url: "https://docs.netlify.com/build/build-with-ai/netlify-mcp-server/", setup_instructions: "Create a Netlify Personal Access Token at app.netlify.com/user/settings#applications." },
   { id: "buildkite", name: "Buildkite", description: "Manage builds, pipelines, and agents via Buildkite MCP.", category: "Developer Tools", domain: "buildkite.com", mcp_url: "https://mcp.buildkite.com/mcp", auth_type: "api_key", docs_url: "https://buildkite.com/docs/apis/mcp-server", setup_instructions: "Create an API token at Buildkite \u2192 Settings \u2192 API Access Tokens." },
   { id: "fireflies", name: "Fireflies.ai", description: "Access meeting transcripts and summaries via Fireflies MCP.", category: "Productivity", domain: "fireflies.ai", mcp_url: "https://mcp.fireflies.ai/mcp", auth_type: "api_key", docs_url: "https://fireflies.ai/blog/fireflies-mcp-server", setup_instructions: "Get your Fireflies API key from Settings \u2192 Integrations \u2192 API." },
   { id: "prisma", name: "Prisma", description: "Manage Prisma Postgres databases and schemas via Prisma MCP.", category: "Databases", domain: "prisma.io", mcp_url: "https://mcp.prisma.io/mcp", auth_type: "api_key", docs_url: "https://www.prisma.io/docs/ai/tools/mcp-server", setup_instructions: "Get your Prisma Postgres API key from the Prisma Data Platform." },

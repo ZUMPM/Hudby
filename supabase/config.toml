@@ -7,7 +7,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.adminAction]
-verify_jwt = false
+verify_jwt = true
 
 [functions.affiliatePortal]
 verify_jwt = false
@@ -58,4 +58,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.imageStudio]
+verify_jwt = true
+
+[functions.staticbot-llm-relay]
+verify_jwt = true
+
+[functions.staticbot-image-relay]
 verify_jwt = true

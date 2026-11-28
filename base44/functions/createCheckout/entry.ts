@@ -1,22 +1,19 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-import { secrets } from 'base44:runtime';
+import { createClientFromRequest } from 'hudby:supabase-compat';
+import { secrets } from 'hudby:runtime';
 import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
+import { resolveAppOrigin } from '../../shared/appOrigin.ts';
 
 const WHOP_API = 'https://api.whop.com/api/v1';
-const DEFAULT_APP_URL = 'https://echo-ai-copy-4a59f7b3.base44.app';
 const PRODUCT_TITLE = 'Hudby Refill';
 
-// Resolve the app URL from the request origin so checkouts created from the
-// Vercel app redirect back to Vercel (not the legacy base44.app domain).
+// Resolve redirects from a server-configured app origin and an explicit allowlist.
 function resolveAppUrl(req) {
-  const origin = req.headers?.get?.('origin');
-  if (origin) return origin.replace(/\/$/, '');
-  const referer = req.headers?.get?.('referer');
-  if (referer) {
-    try { return new URL(referer).origin; } catch {}
-  }
-  return DEFAULT_APP_URL;
+  return resolveAppOrigin({
+    origin: req.headers?.get?.('origin'),
+    referer: req.headers?.get?.('referer'),
+    configuredAppUrl: secrets.get('APP_URL'),
+  });
 }
 
 async function whopFetch(path, options = {}) {

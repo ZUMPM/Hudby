@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 
 // Admin-only wallet adjustments. Wallet changes and their transaction record are
 // performed together by a row-locking Postgres RPC to avoid shim retry timeouts.
@@ -41,7 +41,7 @@ export default async function(req) {
       return Response.json({ error: 'Server wallet adjustment credentials are unavailable.' }, { status: 503 });
     }
 
-    const response = await fetch(`${supabaseUrl.replace(/\\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
+    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
       method: 'POST',
       headers: {
         apikey: serviceRoleKey,

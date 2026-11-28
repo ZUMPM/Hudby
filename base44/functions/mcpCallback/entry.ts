@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import { exchangeCodeForToken, mcpListTools } from '../../shared/mcpClient.ts';
 import { getProviderById } from '../../shared/connectorCatalog.ts';
 import { forgetDcrClient, markVerified, recordFailure } from '../../shared/oauthApps.ts';
@@ -17,10 +17,6 @@ export default async function(req) {
       const name = s?.display_name || 'The service';
       if (s) {
         await base44.asServiceRole.entities.OAuthSession.update(s.id, { status: 'failed' });
-        const clientInfo = s.auth_metadata?._client || {};
-        if (clientInfo.source === 'dcr' && /invalid_client|unauthorized_client|unrecognized client[_ ]id/i.test(`${providerError} ${error_description || ''}`)) {
-          await forgetDcrClient(base44, clientInfo.app_key);
-        }
         const id = getProviderById(s.provider_id)?.id;
         if (id) await recordFailure(base44, id, `Sign-in refused: ${providerError} ${error_description || ''}`.trim());
       }
@@ -46,6 +42,11 @@ export default async function(req) {
       return Response.json({ error: 'Authorization session expired. Please try connecting again.' }, { status: 400 });
     }
 
+    if (session.provider_id === 'netlify') {
+      await base44.asServiceRole.entities.OAuthSession.update(session.id, { status: 'failed' });
+      return Response.json({ error: 'Netlify integration has been retired.' }, { status: 410 });
+    }
+
     const catalogId = getProviderById(session.provider_id)?.id;
     const clientInfo = session.auth_metadata?._client || {};
 
@@ -69,7 +70,7 @@ export default async function(req) {
       return Response.json({ error: 'No access token received from provider' }, { status: 400 });
     }
 
-    // Direct-OAuth providers (e.g. Netlify) use the token with their REST API, not MCP tools,
+    // Legacy direct-OAuth providers may use tokens with their REST API rather than MCP tools,
     // so tool discovery is skipped and the connection is marked connected regardless.
     const directOAuth = !!clientInfo.direct_oauth;
     let tools = [];

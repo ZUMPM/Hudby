@@ -97,7 +97,7 @@ export default function Billing() {
       setWallet(walletPage.items?.[0] || null);
       window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(walletPage.items?.[0]?.balance || 0) } }));
 
-      if (transactionResult.error) {
+      if ("error" in transactionResult) {
         setTransactions([]);
         setTxPage(0);
         setTxCursors([null]);

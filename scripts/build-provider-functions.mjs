@@ -40,17 +40,18 @@ const entityMap = {
   ConnectorCredentials: { table: "connector_credentialses", schema: "public" },
 };
 const integrations = {
-  invokeLlmFunction: "staticbot-llm-relay",
-  extractDataFunction: "staticbot-llm-relay",
-  generateImageFunction: "staticbot-image-relay",
+  // Preserve existing Supabase Storage buckets while disabling retired Staticbot AI relays.
   defaultBucket: "public_base44_assets",
   privateBucket: "public_base44_assets_private",
-  signFileFunction: "staticbot-file-signer",
 };
 
-const sdkVirtual = "hudby:base44-sdk";
-const runtimeVirtual = "hudby:base44-runtime";
-const functions = ["deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory"];
+const compatVirtual = "hudby:supabase-compat";
+const runtimeVirtual = "hudby:runtime";
+const functions = [
+  "adjustCredits", "affiliatePortal", "botVote", "createCheckout",
+  "deepseekChat", "adminAction", "apiChat", "messages", "v1", "botDirectory",
+  "mcpConnect", "mcpCallback", "mcpAdmin", "mcpManage", "translateUi", "whopWebhook",
+];
 
 function wrapper(name) {
   return `
@@ -100,16 +101,16 @@ for (const name of functions) {
     legalComments: "none",
     sourcemap: false,
     plugins: [{
-      name: "staticbot-base44-compatibility",
+      name: "hudby-supabase-compatibility",
       setup(build) {
-        build.onResolve({ filter: /^npm:@base44\/sdk@/ }, () => ({ path: sdkVirtual, namespace: "hudby-virtual" }));
-        build.onResolve({ filter: /^base44:runtime$/ }, () => ({ path: runtimeVirtual, namespace: "hudby-virtual" }));
+        build.onResolve({ filter: /^hudby:supabase-compat$/ }, () => ({ path: compatVirtual, namespace: "hudby-virtual" }));
+        build.onResolve({ filter: /^hudby:runtime$/ }, () => ({ path: runtimeVirtual, namespace: "hudby-virtual" }));
         build.onLoad({ filter: /.*/, namespace: "hudby-virtual" }, (args) => {
           if (args.path === runtimeVirtual) return {
             loader: "js",
             contents: 'export const secrets = { get: (name) => Deno.env.get(name) };',
           };
-          if (args.path === sdkVirtual) return {
+          if (args.path === compatVirtual) return {
             loader: "js",
             contents: `
               import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";

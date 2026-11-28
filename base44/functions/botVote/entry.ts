@@ -1,4 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
 // One active vote per bot per user — but it's not locked.

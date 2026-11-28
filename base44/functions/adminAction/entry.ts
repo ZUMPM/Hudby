@@ -1,5 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-import { secrets } from 'base44:runtime';
+import { createClientFromRequest } from 'hudby:supabase-compat';
+import { secrets } from 'hudby:runtime';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
@@ -205,7 +205,7 @@ async function getSettings(base44) {
     payment_multiplier: settings?.payment_multiplier ?? 10,
     maintenance_mode: settings?.maintenance_mode ?? false,
     maintenance_message: settings?.maintenance_message || '',
-    ai_provider: settings?.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek',
+    ai_provider: 'openrouter',
     openrouter_default_model: settings?.openrouter_default_model || 'openrouter/auto',
     settings_id: settings?.id,
   });
@@ -227,11 +227,11 @@ async function updateSettings(base44, body) {
   if (typeof body.maintenance_message === 'string') {
     updates.maintenance_message = body.maintenance_message.slice(0, 500);
   }
-  if (body.ai_provider !== undefined) {
-    if (!['deepseek', 'openrouter'].includes(body.ai_provider))
-      return Response.json({ error: 'ai_provider must be deepseek or openrouter' }, { status: 400 });
-    updates.ai_provider = body.ai_provider;
+  if (body.ai_provider !== undefined && body.ai_provider !== 'openrouter') {
+    return Response.json({ error: 'OpenRouter is the only supported AI provider.' }, { status: 400 });
   }
+  // Keep the stored setting aligned with the enforced provider for older readers.
+  updates.ai_provider = 'openrouter';
   if (typeof body.openrouter_default_model === 'string') {
     const model = body.openrouter_default_model.trim();
     if (!/^[a-z0-9_.-]+\/[a-z0-9_.:-]+$/i.test(model))
@@ -246,7 +246,7 @@ async function updateSettings(base44, body) {
       payment_multiplier: updates.payment_multiplier ?? 10,
       maintenance_mode: updates.maintenance_mode ?? false,
       maintenance_message: updates.maintenance_message || '',
-      ai_provider: updates.ai_provider || 'deepseek',
+      ai_provider: 'openrouter',
       openrouter_default_model: updates.openrouter_default_model || 'openrouter/auto',
     });
   }
@@ -257,14 +257,8 @@ let openRouterCatalogCache: { models: any[]; at: number } | null = null;
 async function getAIProviderConfig(base44: any) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
-  const provider = settings.ai_provider === 'openrouter' ? 'openrouter' : 'deepseek';
+  const provider = 'openrouter';
   const defaultModel = settings.openrouter_default_model || 'openrouter/auto';
-  if (provider !== 'openrouter') {
-    return Response.json({ provider, default_model: 'hudby-flash', models: [
-      { id: 'hudby-flash', name: 'Flash', provider: 'DeepSeek' },
-      { id: 'hudby-pro', name: 'Pro', provider: 'DeepSeek' },
-    ] });
-  }
   const auto = {
     id: 'openrouter/auto', name: 'Hudby Auto',
     description: 'Hudby selects a suitable model through OpenRouter Auto Router.',

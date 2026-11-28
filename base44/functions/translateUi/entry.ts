@@ -1,7 +1,8 @@
 // Translates bounded static UI dictionaries using the app's existing provider.
-import { secrets } from "base44:runtime";
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { secrets } from "hudby:runtime";
+import { createClientFromRequest } from 'hudby:supabase-compat';
 import translateBatch from './translateBatch.ts';
+import { checkRpm, withConcurrency } from '../../shared/rateLimiter.ts';
 
 // The UI has 243 strings and the connector catalog has 267 descriptions.
 const MAX_TOTAL_CHARS = 40000;
@@ -16,7 +17,7 @@ const LANGUAGES = new Set([
 
 export default async function (req: Request): Promise<Response> {
   try {
-    // Require authentication — prevents anonymous unbounded DeepSeek spending.
+    // Require authentication — prevents anonymous unbounded OpenRouter spending.
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -27,8 +28,8 @@ export default async function (req: Request): Promise<Response> {
     if (!LANGUAGES.has(language) || !strings || typeof strings !== "object" || Array.isArray(strings)) {
       return Response.json({ error: "Invalid language or strings" }, { status: 400 });
     }
-    const apiKey = secrets.get("DEEPSEEK_API_KEY");
-    if (!apiKey) return Response.json({ error: "Translation unavailable" }, { status: 500 });
+    const apiKey = secrets.get("OPENROUTER_API_KEY");
+    if (!apiKey) return Response.json({ error: "Translation unavailable" }, { status: 503 });
 
     const keys = Object.keys(strings);
     if (!keys.length) return Response.json({ translations: {} });
@@ -42,16 +43,40 @@ export default async function (req: Request): Promise<Response> {
     }
     if (language === "English") return Response.json({ translations: strings, complete: true, missing_keys: [] });
 
+    // Share the existing per-user AI request budget with chat and Code Builder.
+    // This endpoint can fan one request out to several paid provider calls.
+    try {
+      await checkRpm(base44, user.id);
+    } catch (error: any) {
+      if (Number(error?.status) === 429) {
+        return Response.json({ error: error.message, code: error.code || "rate_limit" }, { status: 429 });
+      }
+      throw error;
+    }
+
     // Hard-sized batches avoid truncation in token-heavy scripts. At most five
     // provider calls run together, including on the full-size dictionaries.
+    // The shared per-user concurrency gate also limits simultaneous translation
+    // requests alongside chat and Code Builder.
     const batches = [];
     for (let index = 0; index < keys.length; index += 30) batches.push(keys.slice(index, index + 30));
-    const translations = Object.create(null);
-    for (let index = 0; index < batches.length; index += 5) {
-      const results = await Promise.allSettled(batches.slice(index, index + 5).map((batch) => translateBatch(apiKey, language, strings, batch)));
-      for (const result of results) {
-        if (result.status === "fulfilled") Object.assign(translations, result.value);
+    let translations;
+    try {
+      translations = await withConcurrency(base44, user.id, "openrouter/auto", async () => {
+        const output = Object.create(null);
+        for (let index = 0; index < batches.length; index += 5) {
+          const results = await Promise.allSettled(batches.slice(index, index + 5).map((batch) => translateBatch(apiKey, language, strings, batch)));
+          for (const result of results) {
+            if (result.status === "fulfilled") Object.assign(output, result.value);
+          }
+        }
+        return output;
+      });
+    } catch (error: any) {
+      if (Number(error?.status) === 429) {
+        return Response.json({ error: error.message, code: error.code || "rate_limit" }, { status: 429 });
       }
+      throw error;
     }
     const missingKeys = keys.filter((key) => !translations[key]);
     if (missingKeys.length === keys.length) {
