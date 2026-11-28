@@ -82,10 +82,6 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.image-studio__history-item,
-.video-studio__history-item {
-  contain: layout paint;
-}
 .image-studio__history-thumb,
 .image-studio__reference,
 .image-studio__markup-preview,
@@ -197,7 +193,6 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 }
 .hudby-app-content :where(h1) { letter-spacing: -.035em; }
 .hudby-app-content :where(h2) { letter-spacing: -.025em; }
-.hudby-app-content :where(p) { text-wrap: pretty; }
 .hudby-app-shell .hudby-aside nav a[aria-current="page"] {
   color: rgb(var(--hudby-text-bright-rgb));
 }
