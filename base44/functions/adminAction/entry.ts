@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
 import { secrets } from 'hudby:runtime';
+import { requireMfaForRequest } from '../../shared/mfa.ts';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
@@ -11,6 +12,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
 
     const body = await req.json().catch(() => ({}));
     const action = body.action;
@@ -38,7 +40,8 @@ export default async function(req) {
       default: return Response.json({ error: 'Unknown action' }, { status: 400 });
     }
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return Response.json({ error: error?.message || 'Request failed.', ...(error?.code ? { code: error.code } : {}) }, { status });
   }
 }
 
