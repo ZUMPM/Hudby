@@ -201,3 +201,53 @@
 @media (prefers-reduced-motion: reduce) {
   .connectors-page .hudby-data-card { transition: none !important; transform: none !important; }
 }
+
+
+/* Compact account-page refinements for narrow viewports. */
+.billing-page .billing-purchase-panel .mt-2.grid.grid-cols-7 > button {
+  min-width:0;
+  padding-inline:3px;
+  font-variant-numeric:tabular-nums;
+}
+.billing-page .billing-purchase-panel .grid.grid-cols-4 > div > button {
+  min-width:0;
+  white-space:normal;
+  line-height:1.25;
+}
+.billing-page .billing-purchase-panel > section[aria-label="Product Hunt customer reviews"] {
+  border-radius:12px !important;
+}
+.billing-page .billing-page-footer,
+.billing-page .billing-purchase-panel :where(button,a) {
+  -webkit-tap-highlight-color:transparent;
+}
+@media (max-width:480px) {
+  .billing-page .billing-purchase-panel .mt-2.grid.grid-cols-7 {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:7px;
+  }
+  .billing-page .billing-purchase-panel .mt-2.grid.grid-cols-7 > button {
+    min-height:38px;
+    padding:8px 5px;
+    font-size:11px !important;
+  }
+  .billing-page .billing-purchase-panel .grid.grid-cols-4 {
+    gap:5px;
+  }
+  .billing-page .billing-purchase-panel .grid.grid-cols-4 > div > button {
+    min-height:38px;
+    padding-inline:4px;
+    font-size:10px !important;
+  }
+  .billing-page > div > .mt-3.shrink-0 > div {
+    align-items:flex-start;
+    padding:11px 12px;
+  }
+  .billing-page > div > .mt-3.shrink-0 > div > div:first-child {
+    min-width:0;
+    gap:9px;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .billing-page .billing-purchase-panel :where(button,a) { transition-duration:.01ms !important; }
+}
