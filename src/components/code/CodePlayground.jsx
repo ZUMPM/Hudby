@@ -94,7 +94,7 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div className="hudby-code-editor relative flex h-full min-h-0 flex-col">
       {showCode ? (
         <div className="hudby-border flex min-h-0 flex-1 overflow-hidden">
           <aside className="hudby-border flex w-[190px] min-w-[150px] flex-col border-r">

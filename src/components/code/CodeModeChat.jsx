@@ -100,7 +100,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
   };
 
   return (
-    <div className="hudby-border flex h-full flex-col border-r">
+    <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">
       <div ref={scrollRef} className="hudby-scroll flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-2 text-center">

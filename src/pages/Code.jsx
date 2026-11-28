@@ -19,6 +19,7 @@ import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import HostingSwitcher from "@/components/code/HostingSwitcher";
 import { useT } from "@/lib/i18n";
+import "./Code.css";
 
 export default function Code() {
   const t = useT();
@@ -1023,9 +1024,9 @@ export default function Code() {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="hudby-code-page flex h-full min-h-0 flex-col overflow-hidden">
       {/* Top bar — mode switcher, Supabase backend, project controls */}
-      <div className="hudby-border flex min-h-[52px] items-center gap-2 border-b px-3 py-2 sm:px-4">
+      <div className="hudby-code-toolbar hudby-border flex min-h-[52px] items-center gap-2 border-b px-3 py-2 sm:px-4">
         {mode === "builder" ? (
           <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" onRename={renameProject} onDelete={deleteProject} />
         ) : (
@@ -1104,9 +1105,9 @@ export default function Code() {
       </div>
 
       {/* Main workspace */}
-      <div className="flex min-h-0 flex-1">
+      <div className="hudby-code-workspace flex min-h-0 flex-1">
         {/* Chat panel — desktop */}
-        <div className="hidden w-[380px] shrink-0 md:block lg:w-[400px]">
+        <div className="hudby-code-chat-column hidden w-[380px] shrink-0 md:block lg:w-[400px]">
           <CodeChatPanel
             messages={messages}
             input={input}
@@ -1142,7 +1143,7 @@ export default function Code() {
         </div>
 
         {/* Chat panel — mobile */}
-        <div className={`min-w-0 flex-1 ${mobileTab === "chat" ? "block" : "hidden"} md:hidden`}>
+        <div className={`hudby-code-chat-column hudby-code-chat-mobile min-w-0 flex-1 ${mobileTab === "chat" ? "block" : "hidden"} md:hidden`}>
           <CodeChatPanel
             messages={messages}
             input={input}
@@ -1178,7 +1179,7 @@ export default function Code() {
         </div>
 
         {/* Preview panel */}
-        <div className={`min-h-0 min-w-0 flex-1 overflow-hidden ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
+        <div className={`hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
           <CodePreviewPanel
             project={activeProject}
             busy={busy}
@@ -1225,8 +1226,8 @@ export default function Code() {
               <Eye size={15} /> {t("code.code")}
             </button>
           </div>
-          <div className="flex min-h-0 flex-1">
-            <div className={`w-full ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] md:shrink-0 lg:w-[400px]`}>
+          <div className="hudby-code-workspace hudby-code-workspace--editor flex min-h-0 flex-1">
+            <div className={`hudby-code-chat-column hudby-code-chat-mobile w-full ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] md:shrink-0 lg:w-[400px]`}>
               <CodeModeChat
                 messages={codeMessages}
                 input={codeInput}
@@ -1248,7 +1249,7 @@ export default function Code() {
             onSourceSelectionChange={setSourceSelection}
               />
             </div>
-            <div className={"min-h-0 min-w-0 flex-1 overflow-hidden " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
+            <div className={"hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
                             {activeCodeProject?.repo_full_name ? (
                 <div className="h-full min-h-0">
                   <CodeRepoWorkspacePanel
