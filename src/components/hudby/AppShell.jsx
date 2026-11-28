@@ -26,6 +26,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
+import "./AppShell.css";
 import LanguageSwitcher from "./LanguageSwitcher";
 import LanguageInitializer from "@/components/hudby/LanguageInitializer";
 import { useTheme } from "./ThemeProvider";
