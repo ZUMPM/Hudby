@@ -1,0 +1,285 @@
+/* HUDBY Code + App Builder — visual-only system. Existing panel geometry and editor behaviour are preserved. */
+.hudby-code-page {
+  min-width: 0;
+  background: rgb(var(--hudby-bg-rgb));
+  color: rgb(var(--hudby-text-rgb));
+}
+.hudby-code-toolbar {
+  position: relative;
+  z-index: 30;
+  border-bottom-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 1px 0 rgb(0 0 0 / .02);
+}
+.hudby-code-toolbar > .hudby-border.h-6 {
+  background: rgb(var(--hudby-border-rgb) / .8);
+}
+.hudby-code-toolbar :where(button, a, select) {
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    color var(--hudby-motion-fast, 120ms) ease;
+}
+.hudby-code-toolbar :where(button, a, select):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .82);
+  outline-offset: 2px;
+}
+.hudby-code-toolbar .hudby-surface-2.hudby-border {
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  box-shadow: none !important;
+}
+.hudby-code-toolbar .hudby-switcher {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+.hudby-code-toolbar .hudby-switcher-item {
+  min-height: 30px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.hudby-code-toolbar .hudby-switcher-pill {
+  border-radius: 7px;
+  background: rgb(var(--hudby-surface-3-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--hudby-border-rgb) / .8);
+}
+.hudby-code-toolbar .hudby-switcher-item.is-active {
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+
+/* Shared chat panels in Builder and Code mode */
+.hudby-code-chat-panel {
+  min-width: 0;
+  border-right-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .28);
+}
+.hudby-code-chat-panel > .hudby-scroll {
+  padding: 18px 16px;
+  overscroll-behavior: contain;
+}
+.hudby-code-chat-panel > .px-3.py-3 {
+  padding: 10px 12px 12px;
+  background: linear-gradient(180deg, transparent, rgb(var(--hudby-bg-rgb) / .34));
+}
+.hudby-code-chat-panel .hudby-liquid-border {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 14px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  box-shadow: 0 8px 26px -24px rgb(0 0 0 / .42), inset 0 1px 0 rgb(255 255 255 / .025) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.hudby-code-chat-panel .hudby-liquid-border:focus-within {
+  border-color: rgb(var(--hudby-accent-rgb) / .42) !important;
+  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .07), 0 10px 28px -24px rgb(0 0 0 / .4) !important;
+}
+.hudby-code-chat-panel textarea {
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  caret-color: rgb(var(--hudby-accent-bright-rgb));
+}
+.hudby-code-chat-panel textarea::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .8) !important;
+}
+.hudby-code-chat-panel .hudby-surface-2.hudby-border[role="group"] {
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+}
+.hudby-code-chat-panel .hudby-surface-2.hudby-border[role="group"] button {
+  min-height: 29px;
+  border-radius: 6px !important;
+}
+.hudby-code-chat-panel .hudby-surface.hudby-border.max-w-\[90\%\] {
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 11px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  padding: 11px 13px;
+}
+.hudby-code-chat-panel .max-w-\[85\%\] {
+  border-radius: 11px !important;
+  padding: 10px 13px !important;
+}
+.hudby-code-chat-panel .hudby-glass-btn {
+  min-height: 32px;
+}
+.hudby-code-chat-panel :where(button, textarea, input):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .8);
+  outline-offset: 2px;
+}
+
+/* File explorer and editor frames */
+.hudby-code-editor {
+  min-width: 0;
+  background: rgb(var(--hudby-bg-rgb));
+}
+.hudby-code-editor > .hudby-border.flex.min-h-0.flex-1,
+.hudby-code-editor > .flex.min-h-0.flex-1.overflow-hidden {
+  min-width: 0;
+  border-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  background: rgb(var(--hudby-bg-rgb));
+}
+.hudby-code-editor aside {
+  min-width: 150px;
+  border-right-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .56);
+}
+.hudby-code-editor aside > div:first-child {
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  background: rgb(var(--hudby-surface-rgb) / .72);
+}
+.hudby-code-editor aside :where(button, input, select):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .8);
+  outline-offset: 1px;
+}
+.hudby-code-editor aside .hudby-input {
+  min-height: 29px;
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+}
+.hudby-code-editor aside .hudby-scroll {
+  padding-top: 5px;
+}
+.hudby-code-editor aside .hudby-scroll button {
+  min-height: 27px;
+  border-radius: 6px;
+  transition: background-color var(--hudby-motion-fast, 120ms) ease,
+    color var(--hudby-motion-fast, 120ms) ease;
+}
+.hudby-code-editor aside .hudby-scroll button:hover {
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+}
+.hudby-code-editor aside > .hudby-border.border-t {
+  border-top-color: rgb(var(--hudby-border-rgb) / .82) !important;
+  background: rgb(var(--hudby-surface-rgb) / .62);
+}
+.hudby-code-editor section {
+  min-width: 0;
+  background: rgb(var(--hudby-bg-rgb));
+}
+.hudby-code-editor section > .hudby-border.flex.min-h-\[36px\] {
+  min-height: 39px;
+  border-bottom-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .76);
+}
+.hudby-code-editor section > .hudby-border.flex.min-h-\[36px\] > div {
+  min-height: 31px;
+  border: 1px solid transparent;
+  border-radius: 6px 6px 0 0;
+}
+.hudby-code-editor section > .hudby-border.flex.min-h-\[36px\] > div[style*="background"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .2);
+  border-bottom-color: transparent;
+  background: rgb(var(--hudby-accent-rgb) / .085) !important;
+}
+.hudby-code-editor section > .hudby-border.flex.min-h-\[36px\] button {
+  border-radius: 5px;
+}
+.hudby-code-editor section > .hudby-border.border-t {
+  min-height: 31px;
+  border-top-color: rgb(var(--hudby-border-rgb) / .84) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .56);
+}
+.hudby-code-editor .monaco-editor,
+.hudby-code-editor .monaco-editor-background,
+.hudby-code-editor .monaco-editor .margin {
+  background-color: #0b0d14 !important;
+}
+.hudby-code-editor .monaco-editor .margin {
+  border-right: 1px solid rgb(255 255 255 / .045);
+}
+.hudby-code-editor .monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: 999px;
+}
+.hudby-code-editor iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.hudby-code-editor .hudby-switcher {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-rgb) / .96);
+  box-shadow: 0 10px 30px -20px rgb(0 0 0 / .6), inset 0 1px 0 rgb(255 255 255 / .035) !important;
+}
+.hudby-code-editor .hudby-switcher-item {
+  min-height: 31px;
+  border-radius: 7px;
+}
+.hudby-code-editor .hudby-switcher-pill {
+  border-radius: 7px;
+  background: rgb(var(--hudby-surface-3-rgb));
+}
+
+/* Project dropdowns, model and language pickers */
+.hudby-code-page .hudby-overlay-surface,
+.hudby-code-page .hudby-popover-panel {
+  border-color: rgb(var(--hudby-border-rgb) / .94) !important;
+  border-radius: 11px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 22px 64px -30px rgb(0 0 0 / .68) !important;
+}
+.hudby-code-page .hudby-overlay-surface :where(input, button):focus-visible,
+.hudby-code-page .hudby-popover-panel :where(input, button):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .82);
+  outline-offset: 2px;
+}
+.hudby-code-page .hudby-overlay-surface input,
+.hudby-code-page .hudby-popover-panel input {
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+}
+.hudby-code-page .hudby-overlay-surface button:hover,
+.hudby-code-page .hudby-popover-panel button:hover {
+  background-color: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+
+/* Preview and builder state panels */
+.hudby-code-preview-column {
+  min-width: 0;
+  background: rgb(var(--hudby-bg-rgb));
+}
+.hudby-code-preview-column > div {
+  min-width: 0;
+}
+.hudby-code-page .hudby-border.border-b {
+  border-bottom-color: rgb(var(--hudby-border-rgb) / .86) !important;
+}
+.hudby-code-page .hudby-scroll :where(pre) {
+  max-width: 100%;
+}
+.hudby-code-page .hudby-scroll pre {
+  overflow-wrap: anywhere;
+}
+.hudby-code-page :where(button, a, input, textarea, select):focus-visible {
+  outline-color: rgb(var(--hudby-accent-bright-rgb) / .82);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .hudby-code-toolbar {
+    gap: 6px;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+  .hudby-code-chat-panel > .hudby-scroll {
+    padding: 13px 12px;
+  }
+  .hudby-code-chat-panel > .px-3.py-3 {
+    padding: 8px 9px 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hudby-code-page *,
+  .hudby-code-page *::before,
+  .hudby-code-page *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

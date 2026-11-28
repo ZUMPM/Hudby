@@ -9,6 +9,7 @@ import HudbyLogo from "@/components/hudby/HudbyLogo";
 import ChatComposer, { providerLogo } from "@/components/hudby/ChatComposer";
 import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
+import "./Chat.css";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
 import Typewriter from "@/components/hudby/Typewriter";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
@@ -656,7 +657,7 @@ export default function Chat() {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="hudby-chat-page flex h-full">
       {/* Conversation sidebar */}
       <div className="hudby-border hidden w-[260px] shrink-0 border-r md:block lg:w-[280px]">
         <ChatSidebar

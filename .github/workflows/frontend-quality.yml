@@ -1,0 +1,166 @@
+name: Frontend diagnostics and build
+
+on:
+  push:
+    branches:
+      - feature/platform-visual-modernization
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Compare baseline and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Capture branch ESLint diagnostics
+        shell: bash
+        run: |
+          set +e
+          npm run lint > lint.log 2>&1
+          status=$?
+          cat lint.log
+          echo "ESLINT_EXIT_CODE=$status" >> validation-summary.txt
+          exit 0
+
+      - name: Capture branch TypeScript diagnostics
+        shell: bash
+        run: |
+          set +e
+          npm run typecheck > typecheck.log 2>&1
+          status=$?
+          cat typecheck.log
+          echo "TYPECHECK_EXIT_CODE=$status" >> validation-summary.txt
+          exit 0
+
+      - name: Compare diagnostics with main baseline
+        shell: bash
+        run: |
+          git fetch --no-tags origin main --depth=1
+          mkdir -p /tmp/hudby-main
+          git archive FETCH_HEAD | tar -x -C /tmp/hudby-main
+          ln -s "$GITHUB_WORKSPACE/node_modules" /tmp/hudby-main/node_modules
+          (cd /tmp/hudby-main && npm run lint > "$GITHUB_WORKSPACE/lint-main.log" 2>&1 || true)
+          (cd /tmp/hudby-main && npm run typecheck > "$GITHUB_WORKSPACE/typecheck-main.log" 2>&1 || true)
+          python - <<'PY'
+          import collections
+          import re
+          from pathlib import Path
+
+          def eslint_records(path, prefix):
+              current = ""
+              records = []
+              for line in Path(path).read_text(errors="replace").splitlines():
+                  if prefix in line and "/src/" in line:
+                      current = "src/" + line.split("/src/", 1)[1].strip()
+                      continue
+                  match = re.search(r"\d+:\d+\s+error\s+(.*?)\s{2,}([^\s]+)$", line)
+                  if match and current:
+                      records.append(f"{current}|{match.group(1)}|{match.group(2)}")
+              return collections.Counter(records)
+
+          def ts_records(path):
+              records = []
+              for line in Path(path).read_text(errors="replace").splitlines():
+                  match = re.match(r"^(src/.*?)(?:\(\d+,\d+\))?: error (TS\d+): (.*)$", line)
+                  if match:
+                      records.append("|".join(match.groups()))
+              return collections.Counter(records)
+
+          sections = [
+              ("ESLint", eslint_records("lint.log", "/home/runner/work/"), eslint_records("lint-main.log", "/tmp/hudby-main/")),
+              ("TypeScript", ts_records("typecheck.log"), ts_records("typecheck-main.log")),
+          ]
+          output = []
+          for name, branch, main in sections:
+              added, resolved = branch - main, main - branch
+              output.append(f"{name}: branch={sum(branch.values())}, main={sum(main.values())}, new={sum(added.values())}, resolved={sum(resolved.values())}")
+              if added:
+                  output.append("New diagnostics:")
+                  output.extend(f"  {item} (x{count})" for item, count in added.items())
+              if resolved:
+                  output.append("Resolved diagnostics:")
+                  output.extend(f"  {item} (x{count})" for item, count in resolved.items())
+          Path("baseline-diff.txt").write_text("\n".join(output) + "\n")
+          print("\n".join(output))
+          with Path("validation-summary.txt").open("a") as summary:
+              summary.write("\n".join(output) + "\n")
+          PY
+
+      - name: Audit installed dependencies
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+            const counts = report.metadata?.vulnerabilities ?? {};
+            const summary = Object.entries(counts).map(([level, count]) => level + "=" + count).join(", ");
+            fs.appendFileSync("validation-summary.txt", "NPM_AUDIT: " + summary + "\n");
+            console.log("Dependency audit:", summary || "No vulnerability metadata returned");
+          '
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Install isolated Chromium smoke-test runner
+        run: |
+          mkdir -p /tmp/playwright-runner
+          npm install --prefix /tmp/playwright-runner --no-save --package-lock=false playwright@1.56.1
+          /tmp/playwright-runner/node_modules/.bin/playwright install --with-deps chromium
+          ln -s /tmp/playwright-runner/node_modules/playwright node_modules/playwright
+
+      - name: Smoke-test deployed preview in Chromium
+        env:
+          PREVIEW_URL: https://project-z6dxc-git-feature-pl-8777bd-1453443bcltd-5981s-projects.vercel.app
+        run: |
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error "$PREVIEW_URL" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "Preview did not become reachable in time."
+              exit 1
+            fi
+            sleep 10
+          done
+          node scripts/preview-smoke.mjs
+
+      - name: Upload validation reports and browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-validation-reports
+          path: |
+            lint.log
+            lint-main.log
+            typecheck.log
+            typecheck-main.log
+            baseline-diff.txt
+            npm-audit.json
+            validation-summary.txt
+            artifacts/preview-smoke/
+          if-no-files-found: warn
+          retention-days: 14

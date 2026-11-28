@@ -1,6 +1,6 @@
 export default function CookiesContent() {
   return (
-    <div className="space-y-6 text-[14px] leading-relaxed hudby-text">
+    <div className="hudby-legal-document space-y-6 text-[14px] leading-relaxed hudby-text">
       <h2 className="hudby-text-bright text-[20px] font-semibold">Cookie Policy</h2>
       <p className="hudby-muted">Last updated: October 13, 2026</p>
 

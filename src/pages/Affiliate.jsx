@@ -8,6 +8,7 @@ import AffiliateTraffic from "@/components/hudby/AffiliateTraffic";
 import AffiliateReferralCard from "@/components/hudby/AffiliateReferralCard";
 import { startWhopOAuth, handleWhopCallback, getValidAccessToken, setStoredAccessToken, clearTokens } from "@/lib/whopAuth";
 import { useT } from "@/lib/i18n";
+import "./Affiliate.css";
 
 export default function Affiliate() {
   const t = useT();

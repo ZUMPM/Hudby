@@ -6,6 +6,7 @@ import AdminUsers from "@/components/admin/AdminUsers";
 import AdminBots from "@/components/admin/AdminBots";
 import AdminCredits from "@/components/admin/AdminCredits";
 import AdminSettings from "@/components/admin/AdminSettings";
+import "./Admin.css";
 
 export default function Admin() {
   const [user, setUser] = useState(null);
@@ -28,10 +29,10 @@ export default function Admin() {
   }
 
   return (
-    <div className="hudby-scroll h-full overflow-y-auto px-6 py-6 md:px-10">
-      <div className="mx-auto max-w-3xl">
+    <div className="hudby-admin-page hudby-scroll h-full overflow-y-auto px-6 py-6 md:px-10">
+      <div className="hudby-admin-container mx-auto max-w-3xl">
         {/* Tabs */}
-        <div className="mb-6 flex items-center gap-1 rounded-xl border p-1 w-fit flex-wrap" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)", background: "rgba(var(--hudby-surface-3-rgb),0.4)" }}>
+        <div className="hudby-admin-tabs mb-6 flex items-center gap-1 rounded-xl border p-1 w-fit flex-wrap" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)", background: "rgba(var(--hudby-surface-3-rgb),0.4)" }}>
           <TabBtn active={tab === "users"} onClick={() => setTab("users")}>Users</TabBtn>
           <TabBtn active={tab === "bots"} onClick={() => setTab("bots")}>Bots</TabBtn>
           <TabBtn active={tab === "credits"} onClick={() => setTab("credits")}>Credits</TabBtn>

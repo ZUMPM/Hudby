@@ -4,6 +4,7 @@ import { Menu, X } from "lucide-react";
 import DocsSidebar from "./DocsSidebar";
 import DocsSearch from "./DocsSearch";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
+import "./Docs.css";
 
 export default function DocsLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -12,10 +13,10 @@ export default function DocsLayout() {
   useEffect(() => { setSidebarOpen(false); }, [location.pathname]);
 
   return (
-    <div className="hudby-bg min-h-screen">
+    <div className="hudby-docs-layout hudby-bg min-h-screen">
       {/* Top bar */}
       <header
-        className="hudby-border sticky top-0 z-40 border-b backdrop-blur-xl"
+        className="hudby-docs-header hudby-border sticky top-0 z-40 border-b backdrop-blur-xl"
         style={{ background: "rgba(var(--hudby-bg-rgb),0.82)" }}
       >
         <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-3 px-4 lg:px-6">
@@ -44,7 +45,7 @@ export default function DocsLayout() {
 
       <div className="mx-auto flex max-w-[1400px]">
         {/* Sidebar — desktop */}
-        <aside className="hudby-scroll hudby-border sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[260px] shrink-0 overflow-y-auto border-r lg:block">
+        <aside className="hudby-docs-sidebar hudby-scroll hudby-border sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[260px] shrink-0 overflow-y-auto border-r lg:block">
           <DocsSidebar />
         </aside>
 
@@ -68,7 +69,7 @@ export default function DocsLayout() {
         )}
 
         {/* Main content */}
-        <main className="min-w-0 flex-1">
+        <main className="hudby-docs-main min-w-0 flex-1">
           <Outlet />
         </main>
       </div>

@@ -1,0 +1,321 @@
+/* HUDBY Chat — visual-only refinement. All chat state, actions and provider behaviour remain in existing components. */
+.hudby-chat-page {
+  min-width: 0;
+  background: rgb(var(--hudby-bg-rgb));
+}
+.hudby-chat-page > .hudby-border {
+  border-right-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .42);
+}
+.hudby-chat-page > .relative.flex.h-full.min-w-0 {
+  background: rgb(var(--hudby-bg-rgb));
+}
+.hudby-chat-page .hudby-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.hudby-chat-page .assistant-task-card {
+  border-color: rgb(var(--hudby-border-rgb) / .86) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 8px 26px -24px rgb(0 0 0 / .32);
+}
+.hudby-chat-page .assistant-task-card > div:first-child {
+  min-height: 52px;
+}
+.hudby-chat-page .hudby-drop-overlay {
+  border-radius: 16px;
+  background: rgb(var(--hudby-bg-rgb) / .9);
+  backdrop-filter: blur(16px);
+}
+
+/* Conversation rail */
+.hudby-chat-sidebar {
+  min-width: 0;
+  background: rgb(var(--hudby-surface-2-rgb) / .36);
+}
+.hudby-chat-sidebar > div:first-child {
+  gap: 7px;
+  padding: 13px 12px 11px;
+}
+.hudby-chat-sidebar > div:first-child > .hudby-glass-btn {
+  min-height: 37px;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.hudby-chat-sidebar .hudby-search-wrap > input {
+  min-height: 37px;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-bg-rgb) / .62) !important;
+  font-size: 11.5px;
+}
+.hudby-chat-sidebar .sidebar-scroll {
+  padding: 8px 9px 18px;
+}
+.hudby-chat-sidebar .sidebar-scroll > div > div:first-child {
+  margin-bottom: 12px;
+}
+.hudby-chat-sidebar .sidebar-scroll [class*="uppercase"] {
+  padding: 9px 9px 6px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .105em;
+}
+.hudby-chat-history-item {
+  min-height: 35px;
+  margin: 1px 0;
+  padding: 7px 9px !important;
+  border: 1px solid transparent;
+  border-radius: 7px !important;
+  font-size: 11.5px !important;
+  line-height: 1.4;
+  transition: color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease;
+}
+.hudby-chat-history-item:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .72);
+  background: rgb(var(--hudby-surface-3-rgb) / .7) !important;
+}
+.hudby-chat-history-item[style*="background"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .22);
+  background: rgb(var(--hudby-accent-rgb) / .085) !important;
+}
+.hudby-chat-history-item > button {
+  border: 1px solid transparent;
+}
+.hudby-chat-history-item > button:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .86);
+}
+.hudby-chat-sidebar .hudby-border.ml-3 {
+  border-left-color: rgb(var(--hudby-border-rgb) / .82) !important;
+}
+.hudby-chat-sidebar .hudby-border.hudby-surface {
+  border-color: rgb(var(--hudby-border-rgb) / .86) !important;
+  border-radius: 10px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+}
+.hudby-chat-sidebar :where(button, input):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .78);
+  outline-offset: 2px;
+}
+.hudby-chat-sidebar .hudby-border.hudby-surface.z-50 {
+  border-color: rgb(var(--hudby-border-rgb) / .94) !important;
+  border-radius: 10px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 18px 50px -24px rgb(0 0 0 / .5);
+}
+
+/* Message rhythm and reading surface */
+.hudby-chat-page .hudby-chat-message {
+  align-items: flex-start;
+  gap: 11px;
+}
+.hudby-chat-page .hudby-chat-message > div:first-child {
+  margin-top: 3px;
+}
+.hudby-chat-page .assistant-message-bubble {
+  border-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 5px 22px -22px rgb(0 0 0 / .36) !important;
+  padding: 15px 17px !important;
+  line-height: 1.78;
+}
+.hudby-chat-page .hudby-chat-message > .assistant-message-bubble {
+  min-width: 0;
+}
+.hudby-chat-page .hudby-markdown {
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 13.5px;
+  line-height: 1.78;
+}
+.hudby-chat-page .hudby-markdown :where(h1,h2,h3,h4) {
+  margin-top: 1.35em;
+  margin-bottom: .55em;
+  color: rgb(var(--hudby-text-bright-rgb));
+  letter-spacing: -.025em;
+}
+.hudby-chat-page .hudby-markdown :where(ul,ol) {
+  padding-left: 1.35em;
+}
+.hudby-chat-page .hudby-markdown :where(li)::marker {
+  color: rgb(var(--hudby-muted-rgb));
+}
+.hudby-chat-page .hudby-markdown :where(blockquote) {
+  border-left-color: rgb(var(--hudby-accent-rgb) / .48);
+  color: rgb(var(--hudby-muted-rgb));
+}
+.hudby-chat-page .hudby-markdown :where(hr) {
+  border-color: rgb(var(--hudby-border-rgb) / .86);
+}
+.hudby-chat-page .hudby-markdown :where(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .86);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.hudby-chat-page .hudby-markdown :where(th,td) {
+  min-width: 90px;
+  border-color: rgb(var(--hudby-border-rgb) / .78);
+  padding: 8px 10px;
+}
+.hudby-chat-page .hudby-markdown :where(th) {
+  background: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-weight: 650;
+}
+.hudby-chat-page .hudby-markdown :where(pre) {
+  max-width: 100%;
+}
+.hudby-chat-page .hudby-markdown :where(img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.hudby-chat-page .hudby-code-panel {
+  border-color: rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 9px !important;
+  background: rgb(var(--hudby-bg-rgb) / .68);
+}
+.hudby-chat-page .hudby-code-header {
+  min-height: 37px;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.hudby-chat-page .hudby-code-line-number {
+  color: rgb(var(--hudby-muted-rgb) / .68);
+}
+.hudby-chat-page .hudby-code-line-content {
+  color: rgb(var(--hudby-text-rgb));
+}
+.hudby-chat-page .hudby-message-attachment {
+  border-color: rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 8px;
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+.hudby-chat-page .hudby-structured-card {
+  border-radius: 10px;
+}
+.hudby-chat-page .hudby-chat-message > .max-w-\[86\%\] {
+  overflow-wrap: anywhere;
+}
+
+/* Composer — maintain the existing max width and tool layout. */
+.hudby-chat-composer {
+  isolation: isolate;
+}
+.hudby-chat-composer > div.relative.rounded-\[26px\] {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 16px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  box-shadow: 0 10px 30px -26px rgb(0 0 0 / .42), inset 0 1px 0 rgb(255 255 255 / .025) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    box-shadow var(--hudby-motion-fast, 120ms) ease !important;
+}
+.hudby-chat-composer > div.relative.rounded-\[26px\]:focus-within {
+  border-color: rgb(var(--hudby-accent-rgb) / .42) !important;
+  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .075), 0 12px 32px -26px rgb(0 0 0 / .4) !important;
+}
+.hudby-chat-composer textarea {
+  min-height: 42px;
+  max-height: 220px;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+  caret-color: rgb(var(--hudby-accent-bright-rgb));
+  font-size: 13.5px !important;
+  line-height: 1.65 !important;
+}
+.hudby-chat-composer textarea::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .82) !important;
+}
+.hudby-chat-composer .hudby-composer-tool {
+  width: 31px;
+  height: 31px;
+  border: 1px solid transparent;
+  border-radius: 7px !important;
+  transition: color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease;
+}
+.hudby-chat-composer .hudby-composer-tool:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .84);
+  background: rgb(var(--hudby-surface-3-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+.hudby-chat-composer .hudby-composer-tool[aria-pressed="true"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .34);
+  background: rgb(var(--hudby-accent-rgb) / .1);
+  color: rgb(var(--hudby-accent-bright-rgb));
+}
+.hudby-chat-composer > div.relative.ml-1 > button {
+  min-height: 32px;
+  border-color: rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  font-size: 11.5px !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.hudby-chat-composer > div.relative.ml-1 > button:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-rgb) / .42) !important;
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+}
+.hudby-chat-composer .hudby-popover-panel {
+  border-color: rgb(var(--hudby-border-rgb) / .94) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  box-shadow: 0 24px 70px -30px rgb(0 0 0 / .7) !important;
+}
+.hudby-chat-composer .hudby-popover-panel > input {
+  min-height: 36px;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.hudby-chat-composer .hudby-popover-panel button {
+  border-radius: 7px;
+}
+.hudby-chat-composer .hudby-popover-panel button:hover {
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.hudby-chat-composer .hudby-attachment-chip {
+  max-width: min(240px, 100%);
+  border-color: rgb(var(--hudby-border-rgb) / .88);
+  border-radius: 7px;
+  background: rgb(var(--hudby-surface-2-rgb));
+}
+.hudby-chat-composer .hudby-quote-popover {
+  border-radius: 8px;
+}
+.hudby-chat-page :where(button, a, input, textarea):focus-visible {
+  outline-color: rgb(var(--hudby-accent-bright-rgb) / .84);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .hudby-chat-page .hudby-chat-message {
+    gap: 8px;
+  }
+  .hudby-chat-page .assistant-message-bubble {
+    padding: 12px 13px !important;
+  }
+  .hudby-chat-composer > div.relative.rounded-\[26px\] > div.flex.items-start {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hudby-chat-page *,
+  .hudby-chat-page *::before,
+  .hudby-chat-page *::after {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

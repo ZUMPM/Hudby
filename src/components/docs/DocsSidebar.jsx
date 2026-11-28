@@ -13,7 +13,7 @@ export default function DocsSidebar() {
   const toggle = (cat) => setCollapsed((prev) => ({ ...prev, [cat]: !prev[cat] }));
 
   return (
-    <nav className="hudby-scroll p-4">
+    <nav className="hudby-docs-nav hudby-scroll p-4">
       {docsNav.map((cat) => {
         const isCollapsed = collapsed[cat.category];
         return (

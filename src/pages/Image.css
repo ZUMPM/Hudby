@@ -1417,3 +1417,344 @@
 @media (prefers-reduced-motion: reduce) {
   .image-studio *, .video-studio * { scroll-behavior: auto !important; }
 }
+
+
+/* Image Studio refinement — visual-only finish, preserving the existing three-rail layout and all controls. */
+.image-studio {
+  color: rgb(var(--hudby-text-rgb));
+  isolation: isolate;
+}
+
+.image-studio__history,
+.image-studio__workspace,
+.image-studio__composer {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .035), 0 10px 28px -24px rgb(0 0 0 / .28) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* The studio rails are intentionally headerless; remove legacy first-child divider artifacts. */
+.image-studio__history > .image-studio__history-list,
+.image-studio__workspace > .image-studio__canvas,
+.image-studio__composer > .image-control-label:first-child {
+  margin: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom: 0 !important;
+}
+.image-studio__history > .image-studio__history-list {
+  padding-top: 38px !important;
+}
+.image-studio__workspace > .image-studio__canvas {
+  padding: 12px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .72) !important;
+  border-radius: 9px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+}
+
+/* Gallery rows: quieter at rest, clearly selected, and consistent at every density. */
+.image-studio__history-item {
+  min-height: 64px !important;
+  gap: 10px !important;
+  padding: 8px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.image-studio__history-item:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .86) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.image-studio__history-item.is-active {
+  border-color: rgb(var(--hudby-accent-rgb) / .38) !important;
+  background: rgb(var(--hudby-accent-rgb) / .075) !important;
+  box-shadow: inset 2px 0 0 rgb(var(--hudby-accent-rgb)) !important;
+}
+.image-studio__history-thumb {
+  width: 48px !important;
+  height: 48px !important;
+  flex: 0 0 48px !important;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.image-studio__history-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.image-studio__empty-history {
+  margin: 4px 0;
+  border-color: rgb(var(--hudby-border-rgb) / .85);
+  border-radius: 9px;
+  background: rgb(var(--hudby-surface-2-rgb) / .42);
+}
+
+/* Image viewing surface: neutral framing, clean media edges, and deliberate metadata rhythm. */
+.image-studio__result-wrap {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px !important;
+}
+.image-studio__main-image {
+  min-height: 260px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .78) !important;
+  border-radius: 8px !important;
+  background-color: rgb(var(--hudby-bg-rgb)) !important;
+  box-shadow: none !important;
+}
+.image-studio__main-image img {
+  border-radius: 7px;
+}
+.image-studio__thumbnails {
+  gap: 8px !important;
+  padding: 2px 1px 4px;
+}
+.image-studio__thumbnail {
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .8) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    box-shadow var(--hudby-motion-fast, 120ms) ease !important;
+}
+.image-studio__thumbnail:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .48) !important;
+}
+.image-studio__thumbnail.is-active {
+  border-color: rgb(var(--hudby-accent-rgb) / .8) !important;
+  box-shadow: 0 0 0 2px rgb(var(--hudby-accent-rgb) / .12) !important;
+}
+.image-studio__result-meta {
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 2px;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .78);
+}
+.image-studio__result-meta > div:first-child {
+  min-width: 0;
+}
+.image-studio__result-meta button {
+  min-height: 32px;
+  border-radius: var(--hudby-radius-control, 10px);
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    color var(--hudby-motion-fast, 120ms) ease;
+}
+
+/* Empty, pending and failed states share one restrained visual language. */
+.image-studio__welcome {
+  min-height: 100%;
+  gap: 16px;
+  padding: 28px 20px;
+}
+.image-studio__welcome-mark {
+  width: 54px;
+  height: 54px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  box-shadow: none !important;
+}
+.image-studio__welcome-hints {
+  gap: 7px;
+}
+.image-studio__welcome-hints span {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  color: rgb(var(--hudby-muted-rgb));
+  padding: 6px 9px;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.image-studio__status {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9) !important;
+  border-radius: 6px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-size: 10px;
+  font-weight: 550;
+}
+.image-studio__notice,
+.image-studio__error {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .88);
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+/* Composer: clearer grouping and consistent fields without changing their dimensions or order. */
+.image-studio__composer {
+  gap: 0 !important;
+  scrollbar-gutter: stable;
+}
+.image-studio__composer .image-control-label {
+  display: block;
+  margin-bottom: 7px !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-size: 9px !important;
+  font-weight: 650 !important;
+  letter-spacing: .09em !important;
+  line-height: 1.35;
+}
+.image-studio__composer .image-control-label.mt-4 {
+  margin-top: 16px !important;
+}
+.image-studio__composer .image-control-label:first-child {
+  margin-top: 0 !important;
+}
+.image-studio__prompt,
+.image-studio .image-control select,
+.image-studio .image-control input:not([type="range"]),
+.image-studio .image-control textarea {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  box-shadow: none !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    box-shadow var(--hudby-motion-fast, 120ms) ease !important;
+}
+.image-studio__prompt {
+  min-height: 128px;
+  padding: 11px 12px !important;
+  line-height: 1.6 !important;
+  resize: vertical;
+}
+.image-studio__prompt:hover,
+.image-studio .image-control select:hover,
+.image-studio .image-control input:not([type="range"]):hover,
+.image-studio .image-control textarea:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.image-studio__prompt:focus-visible,
+.image-studio .image-control :is(select, input, textarea):focus-visible {
+  outline: none !important;
+  border-color: rgb(var(--hudby-accent-rgb) / .72) !important;
+  box-shadow: var(--hudby-focus-ring, 0 0 0 3px rgb(var(--hudby-accent-rgb) / .13)) !important;
+}
+.image-studio__prompt::placeholder,
+.image-studio .image-control input::placeholder,
+.image-studio .image-control textarea::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .78) !important;
+}
+.image-studio .image-control {
+  min-width: 0;
+  gap: 6px;
+}
+.image-studio .image-control > span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 550;
+}
+.image-studio__controls {
+  gap: 9px !important;
+}
+.image-studio__upload,
+.image-studio__markup-upload {
+  border: 1px dashed rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .55) !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.image-studio__upload:hover:not(:disabled),
+.image-studio__markup-upload:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-rgb) / .7) !important;
+  background: rgb(var(--hudby-accent-rgb) / .055) !important;
+}
+.image-studio__upload:disabled,
+.image-studio__markup-upload:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+.image-studio__reference,
+.image-studio__markup,
+.image-studio__markup-preview {
+  border-color: rgb(var(--hudby-border-rgb) / .88) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .62) !important;
+  box-shadow: none !important;
+}
+.image-studio__reference img {
+  border-radius: 5px;
+}
+.image-studio__reference button,
+.image-studio__markup-preview button {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgb(var(--hudby-surface-rgb));
+  color: rgb(var(--hudby-muted-rgb));
+  transition: color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease;
+}
+.image-studio__reference button:hover,
+.image-studio__markup-preview button:hover {
+  border-color: rgb(var(--hudby-border-rgb));
+  background: rgb(var(--hudby-surface-3-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+.image-studio__markup {
+  padding: 10px !important;
+}
+.image-studio__capability-note {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .75);
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .55) !important;
+}
+
+/* Primary action is crisp and responsive, with no change to its action or disabled logic. */
+.image-studio__generate {
+  min-height: 42px;
+  border: 1px solid rgb(var(--hudby-accent-rgb) / .72) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-accent-rgb)) !important;
+  box-shadow: 0 2px 8px -5px rgb(var(--hudby-accent-rgb) / .65) !important;
+  transition: background-color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease,
+    box-shadow var(--hudby-motion-fast, 120ms) ease,
+    transform var(--hudby-motion-fast, 120ms) ease !important;
+}
+.image-studio__generate:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-bright-rgb)) !important;
+  background: rgb(var(--hudby-accent-bright-rgb)) !important;
+  box-shadow: 0 4px 12px -6px rgb(var(--hudby-accent-rgb) / .72) !important;
+  transform: translateY(-1px) !important;
+}
+.image-studio__generate:active:not(:disabled) {
+  transform: translateY(0) !important;
+}
+.image-studio__generate:disabled {
+  opacity: .48;
+  box-shadow: none !important;
+}
+
+/* Keyboard access and reduced motion remain first-class in both themes. */
+.image-studio :where(button, a, select, input, textarea):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .78);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-studio *,
+  .image-studio *::before,
+  .image-studio *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

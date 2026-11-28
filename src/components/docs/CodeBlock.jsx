@@ -9,7 +9,7 @@ export default function CodeBlock({ code, label }) {
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <div className="hudby-surface-2 hudby-border group relative my-4 rounded-lg border">
+    <div className="hudby-docs-codeblock hudby-surface-2 hudby-border group relative my-4 rounded-lg border">
       {label && (
         <div className="hudby-border hudby-muted border-b px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-wider">
           {label}

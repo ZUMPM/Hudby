@@ -293,7 +293,7 @@ export default function CodeWorkspacePanel({
           : "";
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="hudby-code-editor flex h-full min-h-0 flex-col overflow-hidden">
       <div className="hudby-border flex items-center gap-2 border-b px-3 py-2">
         <div className="relative min-w-0 flex-1">
           <Search size={13} className="hudby-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />

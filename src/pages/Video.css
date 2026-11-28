@@ -1445,3 +1445,250 @@
 @media (prefers-reduced-motion: reduce) {
   .image-studio *, .video-studio * { scroll-behavior: auto !important; }
 }
+
+
+/* Video Studio refinement — visual-only finish; retain the existing three-column studio and generation controls. */
+.video-studio {
+  color: rgb(var(--hudby-text-rgb));
+  isolation: isolate;
+}
+.video-studio__history,
+.video-studio__preview,
+.video-studio__composer {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .84) !important;
+  border-radius: 12px !important;
+  background: rgb(var(--hudby-surface-rgb)) !important;
+  background-image: none !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .035), 0 10px 28px -24px rgb(0 0 0 / .28) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* The rails are headerless; clear inherited first-child divider artifacts. */
+.video-studio__history > .video-studio__history-list,
+.video-studio__preview > .video-studio__stage,
+.video-studio__composer > .video-studio__model-picker {
+  margin: 0 !important;
+  border-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+.video-studio__history > .video-studio__history-list {
+  padding-top: 38px !important;
+}
+
+/* History rows: clear metadata hierarchy and precise active state. */
+.video-studio__history-item {
+  display: flex;
+  min-height: 64px !important;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.video-studio__history-item:hover {
+  border-color: rgb(var(--hudby-border-rgb) / .86) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.video-studio__history-item.is-active {
+  border-color: rgb(var(--hudby-accent-rgb) / .38) !important;
+  background: rgb(var(--hudby-accent-rgb) / .075) !important;
+  box-shadow: inset 2px 0 0 rgb(var(--hudby-accent-rgb)) !important;
+}
+
+/* Preserve the true black video viewing environment; refine only its frame. */
+.video-studio__preview > .video-studio__stage {
+  min-height: 0 !important;
+  flex: 1 1 auto;
+  overflow: hidden;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82) !important;
+  border-radius: 9px !important;
+  background: #090a0d !important;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .018) !important;
+}
+.video-studio__stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.video-studio__floating-status {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .86);
+  border-radius: 6px;
+  background: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 550;
+}
+
+/* Composer fields and labels share Image Studio's quiet, high-contrast treatment. */
+.video-studio__composer {
+  gap: 0 !important;
+  scrollbar-gutter: stable;
+}
+.video-studio__composer > label {
+  display: block;
+  margin-bottom: 7px !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  font-size: 9px !important;
+  font-weight: 650 !important;
+  letter-spacing: .09em !important;
+  line-height: 1.35;
+}
+.video-studio__composer .video-studio__model-picker {
+  margin-bottom: 14px !important;
+}
+.video-studio__prompt,
+.video-studio__composer select {
+  min-width: 0;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-bg-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  box-shadow: none !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    box-shadow var(--hudby-motion-fast, 120ms) ease !important;
+}
+.video-studio__prompt {
+  min-height: 128px !important;
+  padding: 11px 12px !important;
+  line-height: 1.6 !important;
+}
+.video-studio__prompt:hover,
+.video-studio__composer select:hover {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.video-studio__prompt:focus-visible,
+.video-studio__composer select:focus-visible {
+  outline: none !important;
+  border-color: rgb(var(--hudby-accent-rgb) / .72) !important;
+  box-shadow: var(--hudby-focus-ring, 0 0 0 3px rgb(var(--hudby-accent-rgb) / .13)) !important;
+}
+.video-studio__prompt::placeholder {
+  color: rgb(var(--hudby-muted-rgb) / .78) !important;
+}
+
+/* Mode and aspect-ratio choices: consistent borders and distinct selected states. */
+.video-studio__composer .grid.grid-cols-3 > button {
+  min-height: 34px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .86) !important;
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-muted-rgb)) !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease,
+    color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.video-studio__composer .grid.grid-cols-3 > button:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-rgb) / .5) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+.video-studio__composer .grid.grid-cols-3 > button[class*="bg-[rgba(var(--hudby-accent-rgb)"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .58) !important;
+  background: rgb(var(--hudby-accent-rgb) / .095) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+.video-studio__composer .grid.grid-cols-3 > button:disabled {
+  opacity: .38 !important;
+  cursor: not-allowed;
+}
+
+/* Reference upload and file rows. */
+.video-studio__composer button.w-full.rounded-xl.border-dashed {
+  min-height: 104px;
+  border: 1px dashed rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb) / .55) !important;
+  transition: border-color var(--hudby-motion-fast, 120ms) ease,
+    background-color var(--hudby-motion-fast, 120ms) ease !important;
+}
+.video-studio__composer button.w-full.rounded-xl.border-dashed:hover {
+  border-color: rgb(var(--hudby-accent-rgb) / .7) !important;
+  background: rgb(var(--hudby-accent-rgb) / .055) !important;
+}
+.video-studio__composer .mt-2.space-y-1 > div {
+  min-height: 36px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .78);
+  border-radius: 7px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+}
+.video-studio__composer .mt-2.space-y-1 > div > button {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: rgb(var(--hudby-muted-rgb));
+}
+.video-studio__composer .mt-2.space-y-1 > div > button:hover {
+  background: rgb(var(--hudby-surface-3-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+
+/* Cost estimate is informational, not a competing primary surface. */
+.video-studio__estimate {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .88) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  box-shadow: none !important;
+}
+.video-studio__estimate > div:nth-child(2) > span:first-child {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.video-studio__generate {
+  min-height: 42px;
+  border: 1px solid rgb(var(--hudby-accent-rgb) / .72) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 8px -5px rgb(var(--hudby-accent-rgb) / .65) !important;
+  transition: background-color var(--hudby-motion-fast, 120ms) ease,
+    border-color var(--hudby-motion-fast, 120ms) ease,
+    box-shadow var(--hudby-motion-fast, 120ms) ease,
+    transform var(--hudby-motion-fast, 120ms) ease !important;
+}
+.video-studio__generate:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-bright-rgb)) !important;
+  background: rgb(var(--hudby-accent-bright-rgb)) !important;
+  box-shadow: 0 4px 12px -6px rgb(var(--hudby-accent-rgb) / .72) !important;
+  transform: translateY(-1px) !important;
+}
+.video-studio__generate:active:not(:disabled) {
+  transform: translateY(0) !important;
+}
+.video-studio__generate:disabled {
+  opacity: .48;
+  box-shadow: none !important;
+}
+.video-studio__preview > div.flex.flex-wrap.items-center.justify-between {
+  padding-top: 12px !important;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .78);
+}
+.video-studio__preview .hudby-glass-btn {
+  min-height: 34px;
+}
+
+/* Consistent focus and reduced-motion support. */
+.video-studio :where(button, a, select, input, textarea):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .78);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-studio *,
+  .video-studio *::before,
+  .video-studio *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -1,0 +1,34 @@
+/* Legal and policy pages: editorial reading rhythm, clear navigation and accessible controls. */
+.hudby-legal-page { min-height:100vh; }
+.hudby-legal-header { border-bottom-color:rgb(var(--hudby-border-rgb) / .86) !important; background:rgb(var(--hudby-bg-rgb) / .9) !important; box-shadow:0 1px 0 rgb(0 0 0 / .025); }
+.hudby-legal-header > div { min-height:58px; }
+.hudby-legal-header a { min-height:34px; border-radius:7px; padding:7px 9px; transition:color var(--hudby-motion-fast,120ms) ease,background-color var(--hudby-motion-fast,120ms) ease; }
+.hudby-legal-header a:hover { background:rgb(var(--hudby-surface-2-rgb)); }
+.hudby-legal-header :where(a,button):focus-visible,.hudby-legal-tabs button:focus-visible,.hudby-legal-document button:focus-visible { outline:2px solid rgb(var(--hudby-accent-bright-rgb) / .84); outline-offset:2px; }
+.hudby-legal-tabs { padding-top:30px; }
+.hudby-legal-tabs > .hudby-switcher { width:100%; min-height:44px; padding:4px; border:1px solid rgb(var(--hudby-border-rgb) / .88); border-radius:11px; background:rgb(var(--hudby-surface-2-rgb) / .65); }
+.hudby-legal-tabs .hudby-switcher-item { min-height:35px; border-radius:8px; font-size:12px; font-weight:550; transition:color var(--hudby-motion-fast,120ms) ease,background-color var(--hudby-motion-fast,120ms) ease; }
+.hudby-legal-content { padding-top:4px; }
+.hudby-legal-document { color:rgb(var(--hudby-text-rgb)); font-size:14px; line-height:1.78; }
+.hudby-legal-document > h2 { margin-bottom:-10px; font-size:24px; line-height:1.2; letter-spacing:-.035em; }
+.hudby-legal-document > p:first-of-type { margin-top:0; padding-bottom:14px; border-bottom:1px solid rgb(var(--hudby-border-rgb) / .72); font-size:11.5px; }
+.hudby-legal-document > div:has(> h3) { scroll-margin-top:84px; padding-bottom:2px; }
+.hudby-legal-document h3 { margin-bottom:7px !important; font-size:14px !important; line-height:1.45; letter-spacing:-.012em; }
+.hudby-legal-document p,.hudby-legal-document li { color:rgb(var(--hudby-text-rgb)); font-size:13px; line-height:1.78; }
+.hudby-legal-document ul { padding-left:18px; }
+.hudby-legal-document li + li { margin-top:7px; }
+.hudby-legal-document > div:has(> h3) > p { max-width:78ch; }
+.hudby-legal-document > div[style*="danger"] { border-radius:12px !important; }
+.hudby-legal-document button { min-height:36px; border-radius:8px; transition:background-color var(--hudby-motion-fast,120ms) ease,border-color var(--hudby-motion-fast,120ms) ease,color var(--hudby-motion-fast,120ms) ease; }
+@media (max-width:639px) {
+ .hudby-legal-header > div { padding-inline:17px; }
+ .hudby-legal-tabs { padding:22px 17px 0; }
+ .hudby-legal-tabs .hudby-switcher-item { gap:5px; font-size:11px; }
+ .hudby-legal-content { padding:0 17px 52px; }
+ .hudby-legal-document { gap:19px; font-size:13px; }
+ .hudby-legal-document > h2 { font-size:22px; }
+ .hudby-legal-document p,.hudby-legal-document li { font-size:12.5px; line-height:1.72; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .hudby-legal-page *,.hudby-legal-page *::before,.hudby-legal-page *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
+}

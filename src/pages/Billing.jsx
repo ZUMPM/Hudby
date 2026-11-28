@@ -11,6 +11,7 @@ import WhopCheckoutModal from "@/components/billing/WhopCheckoutModal";
 import exportTransactionCSV from "@/components/billing/exportTransactionCSV";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
+import "./AccountHub.css";
 
 const QUICK_AMOUNTS = [5, 10, 25, 50, 100, 250, 500];
 const TX_PAGE_SIZE = 20;

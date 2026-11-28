@@ -7,6 +7,11 @@
   --hudby-radius-control: 0.625rem;
   --hudby-radius-card: 0.875rem;
   --hudby-radius-panel: 1rem;
+  --hudby-control-height: 2.375rem;
+  --hudby-control-height-compact: 2rem;
+  --hudby-motion-fast: 120ms;
+  --hudby-motion-standard: 180ms;
+  --hudby-ease-standard: cubic-bezier(.2, .7, .2, 1);
   --hudby-shadow-card: 0 1px 2px rgb(0 0 0 / .025), 0 12px 32px -26px rgb(0 0 0 / .32), inset 0 1px 0 rgb(255 255 255 / .045);
   --hudby-shadow-popover: 0 24px 72px -30px rgb(0 0 0 / .56), 0 8px 24px -18px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .055);
   --hudby-focus-ring: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .13);
@@ -407,17 +412,131 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   .bots-page .bot-card { transition: none; }
 }
 
-/* Global HUDBY finish: no glow, sheen, glass blur, or hover motion. */
-.hudby-glass,.hudby-aside,.hudby-glass-card,.hudby-data-card,.hudby-popover-panel,.api-surface,.api-surface-hover,.settings-card,.affiliate-card,.affiliate-portal-card{background:rgb(var(--hudby-surface-rgb))!important;background-image:none!important;border-color:rgb(var(--hudby-border-rgb)/.9)!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-.hudby-glass-btn,.hudby-glass-btn-ghost{border:1px solid rgb(var(--hudby-border-rgb)/.95)!important;border-radius:8px!important;background:rgb(var(--hudby-accent-rgb))!important;color:#fff!important;box-shadow:none!important;transition:none!important;transform:none!important}
-.hudby-glass-btn-ghost{background:rgb(var(--hudby-surface-2-rgb))!important;color:rgb(var(--hudby-text-rgb))!important}
-.hudby-glass-btn:hover:not(:disabled),.hudby-glass-btn-ghost:hover:not(:disabled){border-color:rgb(var(--hudby-border-rgb))!important;background:rgb(var(--hudby-accent-deep-rgb))!important;color:#fff!important;box-shadow:none!important;transform:none!important}
-.hudby-glass-btn-ghost:hover:not(:disabled){background:rgb(var(--hudby-surface-3-rgb))!important;color:rgb(var(--hudby-text-bright-rgb))!important}
-.hudby-glass-btn::before,.hudby-glass-btn::after,.hudby-glass-btn-ghost::before,.hudby-glass-btn-ghost::after,.hudby-liquid-border::before{display:none!important;animation:none!important}
-.hudby-liquid-border{animation:none!important}
-:where(button,a,[role="button"],[role="menuitem"],.bot-card,.hudby-data-card,.api-surface-hover,.affiliate-perk,.settings-tab,.hudby-switcher-item){transition:none!important}
-:where(button,a,[role="button"],[role="menuitem"],.bot-card,.hudby-data-card,.api-surface-hover,.affiliate-perk):hover{transform:none!important;filter:none!important}
-:where(button,a,[role="button"]):active{transform:none!important}
-:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select){box-shadow:none!important;transition:none!important}
-:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select):focus-visible{border-color:rgb(var(--hudby-accent-rgb)/.72)!important;outline:2px solid rgb(var(--hudby-accent-rgb)/.16)!important;outline-offset:1px;box-shadow:none!important}
-:where([role="dialog"],[data-radix-dialog-content],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]>div){border-color:rgb(var(--hudby-border-rgb)/.95)!important;background:rgb(var(--hudby-surface-rgb))!important;background-image:none!important;box-shadow:0 16px 42px rgb(0 0 0/.22)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* Global interaction finish — retain each component's visual identity while
+   restoring deliberate feedback, accessible focus and theme-aware depth. */
+.hudby-glass,
+.hudby-aside,
+.hudby-glass-card,
+.hudby-data-card,
+.hudby-popover-panel,
+.api-surface,
+.api-surface-hover,
+.settings-card,
+.affiliate-card,
+.affiliate-portal-card {
+  border-color: rgb(var(--hudby-border-rgb) / .88);
+  box-shadow: var(--hudby-shadow-card);
+}
+
+.hudby-glass-btn,
+.hudby-glass-btn-ghost {
+  border-radius: var(--hudby-radius-control);
+  transition:
+    border-color var(--hudby-motion-standard) var(--hudby-ease-standard),
+    background-color var(--hudby-motion-standard) var(--hudby-ease-standard),
+    color var(--hudby-motion-fast) ease,
+    box-shadow var(--hudby-motion-standard) var(--hudby-ease-standard),
+    transform var(--hudby-motion-fast) ease;
+}
+
+.hudby-glass-btn:active:not(:disabled),
+.hudby-glass-btn-ghost:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.hudby-glass-btn:disabled,
+.hudby-glass-btn-ghost:disabled {
+  cursor: not-allowed;
+}
+
+:where(button, a, [role="button"], [role="menuitem"], .bot-card, .hudby-data-card, .api-surface-hover, .affiliate-perk, .settings-tab, .hudby-switcher-item):focus-visible {
+  outline: 2px solid rgb(var(--hudby-accent-bright-rgb) / .76);
+  outline-offset: 2px;
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea, select):focus-visible {
+  outline: none;
+  border-color: rgb(var(--hudby-accent-rgb) / .72);
+  box-shadow: var(--hudby-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hudby-glass-btn,
+  .hudby-glass-btn-ghost {
+    transition: none;
+  }
+
+  .hudby-glass-btn:active:not(:disabled),
+  .hudby-glass-btn-ghost:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+
+/* Production button language — match the live HUDBY treatment site-wide.
+   Keep destructive actions and compact selection controls semantically distinct. */
+.hudby-glass-btn,
+.hudby-glass-btn-ghost {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+.hudby-glass-btn {
+  background: rgb(var(--hudby-accent-rgb)) !important;
+  color: #fff !important;
+}
+.hudby-glass-btn-ghost {
+  background: rgb(var(--hudby-surface-2-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+}
+.hudby-glass-btn:hover:not(:disabled),
+.hudby-glass-btn-ghost:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-border-rgb)) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+.hudby-glass-btn:hover:not(:disabled) {
+  background: rgb(var(--hudby-accent-deep-rgb)) !important;
+  color: #fff !important;
+}
+.hudby-glass-btn-ghost:hover:not(:disabled) {
+  background: rgb(var(--hudby-surface-3-rgb)) !important;
+  color: rgb(var(--hudby-text-bright-rgb)) !important;
+}
+.hudby-glass-btn::before,
+.hudby-glass-btn::after,
+.hudby-glass-btn-ghost::before,
+.hudby-glass-btn-ghost::after {
+  display: none !important;
+  animation: none !important;
+}
+.hudby-glass-btn:disabled,
+.hudby-glass-btn-ghost:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+/* Studio generation actions use the same live primary treatment. */
+.image-studio__generate.hudby-glass-btn,
+.video-studio__generate.hudby-glass-btn {
+  border: 1px solid rgb(var(--hudby-border-rgb) / .95) !important;
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-accent-rgb)) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+.image-studio__generate.hudby-glass-btn:hover:not(:disabled),
+.video-studio__generate.hudby-glass-btn:hover:not(:disabled) {
+  background: rgb(var(--hudby-accent-deep-rgb)) !important;
+  transform: none !important;
+  filter: none !important;
+  box-shadow: none !important;
+}
+.image-studio__generate.hudby-glass-btn:disabled,
+.video-studio__generate.hudby-glass-btn:disabled {
+  opacity: .5 !important;
+  filter: none !important;
+}

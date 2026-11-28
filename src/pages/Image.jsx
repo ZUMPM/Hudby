@@ -385,7 +385,7 @@ export default function ImageStudio() {
     }
   };
 
-  const useAsReference = async (image) => {
+  const addImageAsReference = async (image) => {
     if (!image?.path || references.length >= maxReferences) return;
     try {
       const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -504,7 +504,7 @@ export default function ImageStudio() {
                     <p className="mt-1 line-clamp-2 text-[10px] hudby-muted">{activeGeneration?.prompt}</p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    <button type="button" onClick={() => useAsReference(activeImage)} disabled={!maxReferences || references.length >= maxReferences}
+                    <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={!maxReferences || references.length >= maxReferences}
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
                     <button type="button" onClick={() => downloadImage(activeImage)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
                     {activeGeneration && ["completed", "failed"].includes(activeGeneration.status) &&
@@ -700,7 +700,7 @@ export default function ImageStudio() {
 
           <div className="mt-auto pt-4">
             <button type="button" onClick={createImage} disabled={loading || loadingEndpoints || submitting || !selectedModel || !selectedEndpoint || !prompt.trim() || references.length < minReferences || references.length > maxReferences || (markupReference && (!supportsMarkup || references.length === 0))}
-              className="image-studio__generate mt-3">
+              className="image-studio__generate hudby-glass-btn mt-3">
               {submitting ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
               {submitting ? "Generating image…" : "Generate image"}
             </button>

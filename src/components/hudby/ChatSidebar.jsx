@@ -44,7 +44,7 @@ export default function ChatSidebar({
   const rowProps = { onSelect, onDelete, onRename, onTogglePin, onAddToProject, onRemoveFromProject, projects };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="hudby-chat-sidebar flex h-full flex-col">
       {/* New chat + Search — same line, 50/50 */}
       <div className="flex gap-2 px-3 pt-3">
         <button
@@ -190,7 +190,7 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
   return (
     <div
       onClick={() => !renaming && onSelect?.(conv)}
-      className={`group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors ${
+      className={`hudby-chat-history-item group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors ${
         active ? "hudby-text-bright" : "hudby-muted hover:hudby-text hover:bg-[rgba(var(--hudby-accent-rgb),0.06)]"
       }`}
       style={active ? { background: "rgba(var(--hudby-accent-rgb),0.10)" } : undefined}

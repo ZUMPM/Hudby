@@ -6,6 +6,7 @@ import HudbyLogo from "@/components/hudby/HudbyLogo";
 import TermsContent from "@/components/legal/TermsContent";
 import PrivacyContent from "@/components/legal/PrivacyContent";
 import CookiesContent from "@/components/legal/CookiesContent";
+import "./Legal.css";
 
 const TABS = [
   { id: "terms", label: "Terms of Service", icon: FileText },
@@ -23,9 +24,9 @@ export default function Legal() {
   }, [location.hash]);
 
   return (
-    <div className="hudby-bg min-h-screen">
+    <div className="hudby-legal-page hudby-bg min-h-screen">
       {/* Header */}
-      <div className="hudby-border sticky top-0 z-10 border-b hudby-glass">
+      <div className="hudby-legal-header hudby-border sticky top-0 z-10 border-b hudby-glass">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-2.5">
             <HudbyLogo size={26} />
@@ -38,7 +39,7 @@ export default function Legal() {
       </div>
 
       {/* Tab switcher */}
-      <div className="mx-auto max-w-3xl px-6 pt-8">
+      <div className="hudby-legal-tabs mx-auto max-w-3xl px-6 pt-8">
         <div className="hudby-switcher mb-8 w-full">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
@@ -64,7 +65,7 @@ export default function Legal() {
       </div>
 
       {/* Content */}
-      <div className="mx-auto max-w-3xl px-6 pb-20">
+      <div className="hudby-legal-content mx-auto max-w-3xl px-6 pb-20">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}

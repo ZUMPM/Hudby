@@ -23,7 +23,7 @@ function PromptField({ label, helper, placeholder, value, onChange, rows = 3 }) 
 function Section({ title, description, children, defaultOpen = true }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="hudby-border hudby-surface rounded-xl border">
+    <div className="bot-builder-accordion hudby-border hudby-surface rounded-xl border">
       <button
         onClick={() => setOpen(!open)}
         className="hudby-border flex w-full items-center gap-2 border-b px-4 py-3 text-left"
