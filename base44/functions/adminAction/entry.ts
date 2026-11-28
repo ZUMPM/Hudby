@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
 import { secrets } from 'hudby:runtime';
 import { requireMfaForRequest } from '../../shared/mfa.ts';
+import { runDeletionOperations } from '../../shared/accountDeletion.ts';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
@@ -163,10 +164,7 @@ async function deleteUserData(base44, userId) {
     ['affiliate_signups', () => entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId })],
   ];
 
-  const results = await Promise.allSettled(operations.map(([, run]) => Promise.resolve().then(run)));
-  const failedOperations = results.flatMap((result, index) =>
-    result.status === 'rejected' ? [operations[index][0]] : []
-  );
+  const failedOperations = await runDeletionOperations(operations);
 
   if (failedOperations.length) {
     const error = new Error('Some personal data could not be deleted. No account deletion was finalized; please retry.');
