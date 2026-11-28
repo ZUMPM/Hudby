@@ -50,9 +50,9 @@ jobs:
               }
               if (!extensions.has(path.extname(entry.name))) continue;
               const file = path.join(directory, entry.name);
-              const lines = fs.readFileSync(file, "utf8").split(/\\r?\\n/);
+              const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
               lines.forEach((line, index) => {
-                if (/\\b(?:from\\s*|import\\s*\\(|require\\s*\\()\\s*["']zod(?:\\/[^"']*)?["']|\\bz\\.(?:object|string|number|boolean|array|enum|union|record|literal|date|coerce|preprocess|custom|lazy|discriminatedUnion)\\b/.test(line)) {
+                if (/\b(?:from\s*|import\s*\(|require\s*\()\s*["']zod(?:\/[^"']*)?["']|\bz\.(?:object|string|number|boolean|array|enum|union|record|literal|date|coerce|preprocess|custom|lazy|discriminatedUnion)\b/.test(line)) {
                   matches.push(`${file}:${index + 1}: ${line.trim()}`);
                 }
               });
@@ -61,7 +61,7 @@ jobs:
           for (const directory of ["src", "base44", "supabase", "scripts"]) {
             if (fs.existsSync(directory)) walk(directory);
           }
-          fs.writeFileSync("zod-usage-report.txt", matches.length ? matches.join("\\n") + "\\n" : "No Zod imports or common Zod schema API references found in scanned source directories.\\n");
+          fs.writeFileSync("zod-usage-report.txt", matches.length ? matches.join("\n") + "\n" : "No Zod imports or common Zod schema API references found in scanned source directories.\n");
           console.log(fs.readFileSync("zod-usage-report.txt", "utf8"));
           NODE
           npm ls zod --all > zod-dependency-tree.txt 2>&1 || true
