@@ -1,5 +1,5 @@
 import { Toaster } from "@/components/ui/toaster"
-import "@/pages/Video.css"
+import { lazy, Suspense } from "react";
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, Route, Routes, useLocation, Navigate } from 'react-router-dom';
@@ -10,42 +10,42 @@ import ScrollToTop from './components/ScrollToTop';
 import { ThemeProvider } from '@/components/hudby/ThemeProvider';
 import AppShell from '@/components/hudby/AppShell';
 // Add page imports here
-import Chat from '@/pages/Chat';
-import Settings from '@/pages/Settings';
-import ApiKeys from '@/pages/ApiKeys';
-import Billing from '@/pages/Billing';
-import Connectors from '@/pages/Connectors';
-import Bots from '@/pages/Bots';
-import BotBuilder from '@/pages/BotBuilder';
-import Code from '@/pages/Code';
-import Video from '@/pages/Video';
-import ImageStudio from '@/pages/Image';
-import Admin from '@/pages/Admin';
 import MaintenanceScreen from '@/components/admin/MaintenanceScreen';
-import Login from '@/pages/Login';
-import Register from '@/pages/Register';
-import ForgotPassword from '@/pages/ForgotPassword';
-import ResetPassword from '@/pages/ResetPassword';
-import ConnectorCallback from '@/pages/ConnectorCallback';
-import Affiliate from '@/pages/Affiliate';
-import AffiliateRedirect from '@/pages/AffiliateRedirect';
-import Legal from '@/pages/Legal';
-import DocsLayout from '@/components/docs/DocsLayout';
-import DocsLanding from '@/pages/docs/DocsLanding';
-import DocsGettingStarted from '@/pages/docs/GettingStarted';
-import DocsChat from '@/pages/docs/Chat';
-import DocsConnectors from '@/pages/docs/Connectors';
-import DocsBots from '@/pages/docs/Bots';
-import DocsApi from '@/pages/docs/Api';
-import DocsModels from '@/pages/docs/Models';
-import DocsBilling from '@/pages/docs/Billing';
-import DocsCode from '@/pages/docs/Code';
-import DocsSettings from '@/pages/docs/Settings';
-import DocsAffiliate from '@/pages/docs/Affiliate';
-import DocsTroubleshooting from '@/pages/docs/Troubleshooting';
-import DocsAiEfficiency from '@/pages/docs/AiEfficiency';
 import { Ban, Trash2 } from 'lucide-react';
-import LoginPage from '@/components/auth/LoginPage';
+const Chat = lazy(() => import("@/pages/Chat"));
+const Settings = lazy(() => import("@/pages/Settings"));
+const ApiKeys = lazy(() => import("@/pages/ApiKeys"));
+const Billing = lazy(() => import("@/pages/Billing"));
+const Connectors = lazy(() => import("@/pages/Connectors"));
+const Bots = lazy(() => import("@/pages/Bots"));
+const BotBuilder = lazy(() => import("@/pages/BotBuilder"));
+const Code = lazy(() => import("@/pages/Code"));
+const Video = lazy(() => import("@/pages/Video"));
+const ImageStudio = lazy(() => import("@/pages/Image"));
+const Admin = lazy(() => import("@/pages/Admin"));
+const Login = lazy(() => import("@/pages/Login"));
+const Register = lazy(() => import("@/pages/Register"));
+const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
+const ConnectorCallback = lazy(() => import("@/pages/ConnectorCallback"));
+const Affiliate = lazy(() => import("@/pages/Affiliate"));
+const AffiliateRedirect = lazy(() => import("@/pages/AffiliateRedirect"));
+const Legal = lazy(() => import("@/pages/Legal"));
+const DocsLayout = lazy(() => import("@/components/docs/DocsLayout"));
+const DocsLanding = lazy(() => import("@/pages/docs/DocsLanding"));
+const DocsGettingStarted = lazy(() => import("@/pages/docs/GettingStarted"));
+const DocsChat = lazy(() => import("@/pages/docs/Chat"));
+const DocsConnectors = lazy(() => import("@/pages/docs/Connectors"));
+const DocsBots = lazy(() => import("@/pages/docs/Bots"));
+const DocsApi = lazy(() => import("@/pages/docs/Api"));
+const DocsModels = lazy(() => import("@/pages/docs/Models"));
+const DocsBilling = lazy(() => import("@/pages/docs/Billing"));
+const DocsCode = lazy(() => import("@/pages/docs/Code"));
+const DocsSettings = lazy(() => import("@/pages/docs/Settings"));
+const DocsAffiliate = lazy(() => import("@/pages/docs/Affiliate"));
+const DocsTroubleshooting = lazy(() => import("@/pages/docs/Troubleshooting"));
+const DocsAiEfficiency = lazy(() => import("@/pages/docs/AiEfficiency"));
+const LoginPage = lazy(() => import("@/components/auth/LoginPage"));
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, authError, isAuthenticated, authChecked, logout, user, maintenanceMode } = useAuth();
@@ -183,7 +183,9 @@ function App() {
         <ThemeProvider>
           <Router>
             <ScrollToTop />
-            <AuthenticatedApp />
+            <Suspense fallback={<div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))]"><span className="text-xs hudby-muted">Loading HUDBY…</span></div>}>
+              <AuthenticatedApp />
+            </Suspense>
           </Router>
           <Toaster />
         </ThemeProvider>
