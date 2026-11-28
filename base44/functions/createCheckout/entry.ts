@@ -3,6 +3,7 @@ import { secrets } from 'hudby:runtime';
 import { dollarsToCents, FREQUENCIES } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { resolveAppOrigin } from '../../shared/appOrigin.ts';
+import { requireMfaForRequest } from '../../shared/mfa.ts';
 
 const WHOP_API = 'https://api.whop.com/api/v1';
 const PRODUCT_TITLE = 'Hudby Refill';
@@ -117,6 +118,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
     // The signed-in Supabase Auth email is required for every Whop checkout.
     if (typeof user.email !== 'string' || !user.email.trim()) {
       return Response.json({ error: 'Your Hudby account must have a verified email before checkout.' }, { status: 400 });
@@ -262,6 +264,7 @@ export default async function(req) {
       customer_email: user.email,
     });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return Response.json({ error: error?.message || 'Request failed.', ...(error?.code ? { code: error.code } : {}) }, { status });
   }
 }
