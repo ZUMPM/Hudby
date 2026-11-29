@@ -1,5 +1,5 @@
 // deno-lint-ignore no-import-prefix
-import { createClient } from "npm:@supabase/supabase-js@2.118.0"
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 type MfaFactor = { factor_type?: string; status?: string };
 type HttpError = Error & { status?: number; code?: string };
