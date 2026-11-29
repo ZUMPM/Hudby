@@ -168,9 +168,24 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
 
   // app_metadata is server-controlled; user_metadata can be changed by the user.
   const appMetadata = data.user.app_metadata || {};
-  const { error: updateError } = await adminClient.auth.admin.updateUserById(userId, {
+  const update = {
     app_metadata: { ...appMetadata, deleted },
-  });
+  };
+  if (deleted) {
+    const userMetadata = data.user.user_metadata || {};
+    update.user_metadata = {
+      ...userMetadata,
+      full_name: null,
+      avatar_url: null,
+      purpose: null,
+      staticbot_verification: null,
+      deleted: null,
+    };
+  }
+  const { error: updateError } = await adminClient.auth.admin.updateUserById(
+    userId,
+    update,
+  );
   if (updateError) throw updateError;
 }
 
