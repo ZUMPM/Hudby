@@ -23,9 +23,9 @@ export default function DeletionSubscriptionNotice({
           Subscription status could not be verified
         </div>
         <p className="hudby-muted mt-1.5 text-[12px] leading-relaxed">
-          HUDBY cannot safely continue with account deletion until it confirms
-          that no active recurring subscription remains. Please try the check
-          again.
+          HUDBY could not check your payment history. Review your Whop billing
+          account directly and confirm that no active recurring subscription
+          remains before continuing.
         </p>
         <button
           type="button"
@@ -39,18 +39,19 @@ export default function DeletionSubscriptionNotice({
     );
   }
 
-  if (!subscriptions?.has_active_subscriptions) return null;
+  if (!subscriptions?.has_recurring_payment_history) return null;
 
   return (
     <div className="settings-warning-note rounded-xl p-3.5">
       <div className="flex items-center gap-2 text-[12.5px] font-semibold">
         <AlertCircle size={15} />
-        Cancel your subscription first
+        Review your recurring billing
       </div>
       <p className="hudby-muted mt-1.5 text-[12px] leading-relaxed">
-        You have an active recurring subscription. Cancel it in Whop before
-        proceeding, otherwise you may continue to be charged. Deleting your
-        account does not cancel billing or issue a refund.
+        HUDBY found previous successful recurring payments. This is payment history,
+        not a live subscription-status check. Review your Whop account and cancel
+        any active subscription before proceeding. Deleting your account does not
+        cancel billing or issue a refund.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <a
@@ -67,7 +68,7 @@ export default function DeletionSubscriptionNotice({
           className="settings-action inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px]"
         >
           <RefreshCw size={12} />
-          Check again
+          Refresh payment history
         </button>
       </div>
     </div>
