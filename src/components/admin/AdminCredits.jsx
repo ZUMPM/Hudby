@@ -47,7 +47,7 @@ export default function AdminCredits() {
       const newBalance = res.data?.new_balance;
       setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, balance: newBalance ?? x.balance } : x)));
       setFlash({ id: u.id, msg: `Added ${Math.abs(dollars).toFixed(2)} credits — new balance ${((newBalance ?? 0) / 100).toFixed(2)} credits` });
-      setAmount(""); setNote("");
+      setAmount(""); setNote(""); setAdjusting(null);
       setTimeout(() => setFlash((f) => (f?.id === u.id ? null : f)), 4000);
     } catch (e) {
       setError(e?.response?.data?.error || e?.message || "Failed to adjust credits");
