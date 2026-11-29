@@ -46,8 +46,10 @@ export default function AdminCredits() {
   const addCredits = async (u) => {
     if (savingId) return;
     const dollars = Number(amount);
-    const amountCents = Math.round(dollars * 100);
-    if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    const rawCents = dollars * 100;
+    const amountCents = Math.round(rawCents);
+    if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isSafeInteger(amountCents) ||
+        amountCents <= 0 || Math.abs(rawCents - amountCents) > 1e-7) {
       setError("Enter a valid credit amount greater than zero.");
       return;
     }
