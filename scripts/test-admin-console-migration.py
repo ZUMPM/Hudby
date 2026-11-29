@@ -44,13 +44,43 @@ try:
           created_date timestamptz DEFAULT now()
         );
         CREATE TABLE public.audit_logs (
-          id text PRIMARY KEY,
+          id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
           created_date timestamptz DEFAULT now(),
-          category text,
-          action text
+          updated_date timestamptz DEFAULT now(),
+          severity text DEFAULT 'info',
+          metadata jsonb,
+          target_type text,
+          action text,
+          description text,
+          target_id text,
+          actor_email text,
+          actor_id text,
+          ip_address text,
+          category text
         );
         CREATE TABLE public.payments (id text, user_id text, created_date timestamptz);
-        CREATE TABLE public.transactions (id text, user_id text, created_date timestamptz);
+        CREATE TABLE public.wallets (
+          id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+          user_id text,
+          balance numeric DEFAULT 0,
+          reserved numeric DEFAULT 0,
+          currency text DEFAULT 'USD',
+          total_credits numeric DEFAULT 0,
+          total_spent numeric DEFAULT 0,
+          updated_date timestamptz DEFAULT now()
+        );
+        CREATE UNIQUE INDEX wallets_user_id_test_unique ON public.wallets (user_id) WHERE user_id IS NOT NULL;
+        CREATE TABLE public.transactions (
+          id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+          user_id text,
+          created_date timestamptz DEFAULT now(),
+          amount numeric,
+          type text,
+          status text,
+          description text,
+          balance_after numeric,
+          metadata jsonb
+        );
         CREATE TABLE public.usage_records (id text, user_id text, created_date timestamptz);
         CREATE TABLE public.api_requests (id text, user_id text, created_date timestamptz);
         ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
@@ -104,7 +134,29 @@ try:
                                'audit_logs_update','audit_logs_delete')
         """)
         assert cur.fetchone()[0] == 0, "Legacy broad audit policies remain"
-        print("Admin console migration checks passed: audit log is service-role-only and append/read-only; all 12 admin indexes exist.")
+        cur.execute("""
+          SELECT
+            has_function_privilege('anon', 'public.admin_adjust_wallet_credits(text,numeric,text,text)', 'EXECUTE'),
+            has_function_privilege('authenticated', 'public.admin_adjust_wallet_credits(text,numeric,text,text)', 'EXECUTE'),
+            has_function_privilege('service_role', 'public.admin_adjust_wallet_credits(text,numeric,text,text)', 'EXECUTE'),
+            position('account.credits_adjusted' in pg_get_functiondef('public.admin_adjust_wallet_credits(text,numeric,text,text)'::regprocedure)) > 0
+        """)
+        rpc_checks = cur.fetchone()
+        assert rpc_checks == (False, False, True, True), f"Unexpected credit RPC permissions/audit: {rpc_checks}"
+        cur.execute("""
+          SELECT public.admin_adjust_wallet_credits('test-user', 250, 'QA adjustment', 'test-admin')
+        """)
+        adjustment = cur.fetchone()[0]
+        assert adjustment['success'] is True, f"Credit RPC failed: {adjustment}"
+        cur.execute("""
+          SELECT
+            (SELECT balance FROM public.wallets WHERE user_id = 'test-user'),
+            (SELECT count(*) FROM public.transactions WHERE user_id = 'test-user' AND type = 'manual_adjustment'),
+            (SELECT count(*) FROM public.audit_logs WHERE category = 'admin' AND action = 'account.credits_adjusted' AND target_id = 'test-user')
+        """)
+        wallet_balance, transaction_count, audit_count = cur.fetchone()
+        assert (wallet_balance, transaction_count, audit_count) == (250, 1, 1), "Credit update, transaction and audit must commit together"
+        print("Admin console migration checks passed: audit log is service-role-only; all 12 indexes exist; credit adjustment and audit are atomic.")
 
 finally:
     connection.rollback()
