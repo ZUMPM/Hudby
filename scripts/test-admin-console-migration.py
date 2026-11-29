@@ -15,9 +15,11 @@ migration = Path(
     "supabase/migrations/20261129042000_admin_console_security_and_indexes.sql"
 ).read_text()
 
-with connection:
+try:
     with connection.cursor() as cur:
         cur.execute("""
+        DROP TABLE IF EXISTS public.audit_logs, public.payments, public.transactions,
+          public.usage_records, public.api_requests, core.users CASCADE;
         DO $roles$
         BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
@@ -101,5 +103,6 @@ with connection:
         assert cur.fetchone()[0] == 0, "Legacy broad audit policies remain"
         print("Admin console migration checks passed: audit log is service-role-only and append/read-only; all admin indexes exist.")
 
-connection.rollback()
-connection.close()
+finally:
+    connection.rollback()
+    connection.close()
