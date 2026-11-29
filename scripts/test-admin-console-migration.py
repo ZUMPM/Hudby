@@ -85,6 +85,8 @@ try:
         CREATE TABLE public.api_requests (id text, user_id text, created_date timestamptz);
         ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
         GRANT ALL ON public.audit_logs TO anon, authenticated, service_role;
+        GRANT SELECT (action), INSERT (action), UPDATE (action), REFERENCES (action)
+          ON public.audit_logs TO anon, authenticated, service_role;
         CREATE POLICY audit_logs_create ON public.audit_logs FOR INSERT TO public WITH CHECK (false);
         CREATE POLICY audit_logs_read ON public.audit_logs FOR SELECT TO public USING (true);
         CREATE POLICY audit_logs_update ON public.audit_logs FOR UPDATE TO public USING (true) WITH CHECK (true);
@@ -108,6 +110,24 @@ try:
         grants = cur.fetchone()
         assert grants == (False, False, False, False, False, False, True, True, False, False, False), (
             f"Unexpected audit_logs grants: {grants}"
+        )
+        cur.execute("""
+          SELECT count(*)
+          FROM pg_attribute AS a
+          CROSS JOIN LATERAL aclexplode(a.attacl) AS acl
+          WHERE a.attrelid = 'public.audit_logs'::regclass
+            AND a.attnum > 0
+            AND NOT a.attisdropped
+            AND acl.grantee IN (
+              0,
+              (SELECT oid FROM pg_roles WHERE rolname = 'anon'),
+              (SELECT oid FROM pg_roles WHERE rolname = 'authenticated'),
+              (SELECT oid FROM pg_roles WHERE rolname = 'service_role')
+            )
+        """)
+        column_acl_count = cur.fetchone()[0]
+        assert column_acl_count == 0, (
+            f"Unexpected residual audit_logs column grants: {column_acl_count}"
         )
         cur.execute("""
           SELECT count(*) FROM pg_indexes
