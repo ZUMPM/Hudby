@@ -42,5 +42,5 @@ export default function useAccountDeletion() {
     }
   };
   const cancel = () => { setShowConfirm(false); setConfirmText(""); setSubscriptions(null); setSubscriptionCheckFailed(false); };
-  return { showConfirm, deleting, done, checkingSubs, subscriptions, subscriptionCheckFailed, confirmText, setConfirmText, error, openConfirm, handleDelete, cancel, canDelete: confirmText === "DELETE" && !checkingSubs && !subscriptionCheckFailed && !subscriptions?.has_active_subscriptions };
+  return { showConfirm, deleting, done, checkingSubs, subscriptions, subscriptionCheckFailed, retrySubscriptionCheck: openConfirm, confirmText, setConfirmText, error, openConfirm, handleDelete, cancel, canDelete: confirmText === "DELETE" && !checkingSubs && !subscriptionCheckFailed && !subscriptions?.has_active_subscriptions };
 }
