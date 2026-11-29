@@ -22,6 +22,9 @@ function createClientFromRequest(req) {
   });
 }
 
+// base44/functions/adjustCredits/entry.ts
+import { createClient as createClient2 } from "npm:@supabase/supabase-js@2.118.0";
+
 // base44/shared/mfa.ts
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 function httpError(message, status, code) {
@@ -185,34 +188,38 @@ async function entry_default(req) {
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
     await requireMfaForRequest(user.id, req);
-    if (user.role !== "admin") return Response.json({ error: "Admin access required" }, { status: 403 });
     const body = await req.json();
-    if (body.action === "list_users") {
-      const users = await base44.asServiceRole.entities.User.list();
-      const userList = Array.isArray(users) ? users : users.items || [];
-      const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
-      const wallets = walletPage.items || [];
-      const balances = /* @__PURE__ */ new Map();
-      for (const wallet of wallets) balances.set(wallet.user_id, wallet.balance || 0);
-      return Response.json({
-        users: userList.map((item) => ({
-          id: item.id,
-          email: item.email,
-          full_name: item.full_name,
-          role: item.role,
-          balance: balances.get(item.id) || 0
-        }))
-      });
-    }
     const { user_id, amount_cents, description } = body;
-    if (!user_id) return Response.json({ error: "user_id is required" }, { status: 400 });
-    if (typeof amount_cents !== "number" || !Number.isFinite(amount_cents) || amount_cents === 0) {
-      return Response.json({ error: "amount_cents must be a non-zero number (cents)" }, { status: 400 });
+    if (typeof user_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user_id)) {
+      return Response.json({ error: "A valid user_id is required." }, { status: 400 });
+    }
+    if (typeof amount_cents !== "number" || !Number.isSafeInteger(amount_cents) || amount_cents === 0) {
+      return Response.json({ error: "amount_cents must be a non-zero whole number of cents." }, { status: 400 });
     }
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!supabaseUrl || !serviceRoleKey) {
       return Response.json({ error: "Server wallet adjustment credentials are unavailable." }, { status: 503 });
+    }
+    const adminClient = createClient2(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: liveAdmin, error: liveAdminError } = await adminClient.auth.admin.getUserById(user.id);
+    if (liveAdminError) throw liveAdminError;
+    if (liveAdmin?.user?.app_metadata?.role !== "admin") {
+      return Response.json({ error: "Admin access required" }, { status: 403 });
+    }
+    const [{ data: authResult, error: authError }, { data: profile, error: profileError }] = await Promise.all([
+      adminClient.auth.admin.getUserById(user_id),
+      adminClient.schema("core").from("users").select("id,deleted").eq("id", user_id).maybeSingle()
+    ]);
+    if (authError && authError.status !== 404 && authError.code !== "user_not_found") throw authError;
+    if (profileError) throw profileError;
+    if (!authResult?.user || !profile) {
+      return Response.json({ error: "The requested account could not be found." }, { status: 404 });
+    }
+    if (authResult.user.app_metadata?.deleted === true || profile.deleted === true) {
+      return Response.json({ error: "Credits cannot be adjusted for a deleted account." }, { status: 409 });
     }
     const response = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/rest/v1/rpc/admin_adjust_wallet_credits`, {
       method: "POST",
@@ -223,7 +230,7 @@ async function entry_default(req) {
         Accept: "application/json"
       },
       body: JSON.stringify({
-        p_user_id: String(user_id),
+        p_user_id: user_id,
         p_amount_cents: amount_cents,
         p_description: typeof description === "string" ? description.slice(0, 500) : null,
         p_adjusted_by: user.id

@@ -248,18 +248,41 @@ async function entry_default(req) {
     if (action === "self_check_subscriptions") return await checkSubscriptions(base44, user.id);
     if (action === "self_delete_data") return await deleteUserData(base44, user.id);
     if (action === "get_ai_provider_config") return await getAIProviderConfig(base44);
-    if (user.role !== "admin") return Response.json({ error: "Admin access required" }, { status: 403 });
+    const liveAdminClient = createAdminSupabaseClient();
+    const { data: liveAdmin, error: liveAdminError } = await liveAdminClient.auth.admin.getUserById(user.id);
+    if (liveAdminError) throw liveAdminError;
+    if (liveAdmin?.user?.app_metadata?.role !== "admin") {
+      return Response.json({ error: "Admin access required" }, { status: 403 });
+    }
     switch (action) {
       case "list_users":
         return await listUsers(base44, body);
+      case "get_user_details":
+        return await getUserDetails(body);
+      case "get_admin_overview":
+        return await getAdminOverview();
+      case "list_system_logs":
+        return await listSystemLogs(body);
       case "update_role":
         return await updateRole(base44, body, user);
       case "toggle_deleted":
-        return await toggleDeleted(body);
-      case "delete_user_data":
-        return await deleteUserData(base44, body.user_id);
-      case "export_user_data":
-        return await exportUserData(base44, body.user_id);
+        return await toggleDeleted(base44, body, user);
+      case "delete_user_data": {
+        if (typeof body.user_id !== "string" || !body.user_id) return Response.json({ error: "A valid user_id is required." }, { status: 400 });
+        const auditClient = createAdminSupabaseClient();
+        await writeAdminAudit(auditClient, user, body.user_id, "account.personal_data_deletion_requested");
+        const response = await deleteUserData(base44, body.user_id);
+        if (response.ok) {
+          try {
+            await writeAdminAudit(auditClient, user, body.user_id, "account.personal_data_deletion_completed", { outcome: "success" });
+          } catch (auditError) {
+            console.error("Personal data deletion completed but its completion audit event could not be saved:", auditError?.message);
+          }
+        }
+        return response;
+      }
+      case "list_audit_logs":
+        return await listAuditLogs(body);
       case "list_pending_bots":
         return await listPendingBots(base44);
       case "approve_bot":
@@ -282,39 +305,161 @@ async function entry_default(req) {
     }, { status });
   }
 }
-async function listUsers(base44, body) {
-  const users = await base44.asServiceRole.entities.User.list();
-  const userList = Array.isArray(users) ? users : users.items || [];
-  const search = (body?.search || "").trim().toLowerCase();
-  let filtered = userList;
-  if (search) {
-    filtered = userList.filter(
-      (u) => String(u.id || "").toLowerCase().includes(search) || String(u.email || "").toLowerCase().includes(search) || String(u.full_name || "").toLowerCase().includes(search)
-    );
-  }
-  const total = filtered.length;
-  const page = Math.max(1, parseInt(body?.page) || 1);
-  const perPage = Math.min(parseInt(body?.per_page) || 20, 100);
-  const startIdx = (page - 1) * perPage;
-  const pageUsers = filtered.slice(startIdx, startIdx + perPage);
-  const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
-  const wallets = walletPage.items || [];
-  const bal = /* @__PURE__ */ new Map();
-  for (const w of wallets) bal.set(w.user_id, w.balance || 0);
+async function getAdminOverview() {
+  const client = createAdminSupabaseClient();
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1e3).toISOString();
+  const [users, deleted, banned, restricted, audit, failures, usage] = await Promise.all([
+    client.schema("core").from("users").select("id", { count: "exact", head: true }),
+    client.schema("core").from("users").select("id", { count: "exact", head: true }).eq("deleted", true),
+    client.schema("core").from("users").select("id", { count: "exact", head: true }).eq("role", "banned"),
+    client.schema("core").from("users").select("id", { count: "exact", head: true }).eq("role", "high_risk"),
+    client.from("audit_logs").select("id", { count: "exact", head: true }).eq("category", "admin").gte("created_date", since),
+    client.from("api_requests").select("id", { count: "exact", head: true }).gte("created_date", since).gte("status_code", 500),
+    client.from("usage_records").select("id", { count: "exact", head: true }).gte("created_date", since)
+  ]);
+  for (const result of [users, deleted, banned, restricted, audit, failures, usage]) if (result.error) throw result.error;
   return Response.json({
-    users: pageUsers.map((u) => ({
-      id: u.id,
-      email: u.email,
-      full_name: u.full_name,
-      role: u.role,
-      created_date: u.created_date,
-      balance: bal.get(u.id) || 0,
-      deleted: u.app_metadata?.deleted === true || u.app_metadata?.deleted === void 0 && !!u.deleted
+    total_users: users.count || 0,
+    deleted_users: deleted.count || 0,
+    banned_users: banned.count || 0,
+    restricted_users: restricted.count || 0,
+    admin_events_30d: audit.count || 0,
+    failed_requests_30d: failures.count || 0,
+    usage_records_30d: usage.count || 0
+  });
+}
+async function listSystemLogs(body) {
+  const client = createAdminSupabaseClient();
+  const page = Math.max(1, Number.parseInt(body?.page, 10) || 1);
+  const perPage = Math.max(1, Math.min(100, Number.parseInt(body?.per_page, 10) || 50));
+  let query = client.from("api_requests").select("id,created_date,endpoint,status_code,method,user_id,error_type,model,latency_ms,source,request_id", { count: "exact" }).order("created_date", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+  if (body?.errors_only === true) query = query.gte("status_code", 400);
+  const search = typeof body?.search === "string" ? body.search.trim().slice(0, 100).replace(/[,%()]/g, " ") : "";
+  if (search) query = query.or(`endpoint.ilike.%${search}%,request_id.ilike.%${search}%,error_type.ilike.%${search}%`);
+  const { data, error, count } = await query;
+  if (error) throw error;
+  return Response.json({ logs: data || [], total: count || 0, page, per_page: perPage });
+}
+async function getUserDetails(body) {
+  const userId = typeof body?.user_id === "string" ? body.user_id.trim() : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+    return Response.json({ error: "A valid user_id is required." }, { status: 400 });
+  }
+  const client = createAdminSupabaseClient();
+  const { data: authResult, error: authError } = await client.auth.admin.getUserById(userId);
+  if (authError && authError.status !== 404 && authError.code !== "user_not_found") throw authError;
+  const authUser = authResult?.user || null;
+  const [profile, wallet, payments, transactions, usage, requests, factors, audit] = await Promise.all([
+    client.schema("core").from("users").select("id,email,full_name,role,deleted,created_date,updated_date").eq("id", userId).maybeSingle(),
+    client.from("wallets").select("balance,reserved,total_credits,total_spent,currency").eq("user_id", userId).maybeSingle(),
+    client.from("payments").select("id,created_date,amount_cents,credit_cents,status,provider,currency").eq("user_id", userId).order("created_date", { ascending: false }).limit(20),
+    client.from("transactions").select("id,created_date,amount,type,status,provider,balance_after").eq("user_id", userId).order("created_date", { ascending: false }).limit(25),
+    client.from("usage_records").select("id,created_date,provider,model,input_tokens,output_tokens,total_tokens,provider_cost_cents,customer_charge_cents,latency_ms,status,error_type").eq("user_id", userId).order("created_date", { ascending: false }).limit(25),
+    client.from("api_requests").select("id,created_date,endpoint,status_code,method,error_type,model,latency_ms,source,request_id").eq("user_id", userId).order("created_date", { ascending: false }).limit(25),
+    authUser ? client.auth.admin.mfa.listFactors({ userId }) : Promise.resolve({ data: { factors: [] }, error: null }),
+    client.from("audit_logs").select("id,created_date,severity,action,description,actor_email,actor_id").eq("category", "admin").eq("target_id", userId).order("created_date", { ascending: false }).limit(25)
+  ]);
+  for (const result of [profile, wallet, payments, transactions, usage, requests, factors, audit]) {
+    if (result.error) throw result.error;
+  }
+  if (!authUser && !profile.data) return Response.json({ error: "Account record not found." }, { status: 404 });
+  const verifiedFactors = (factors.data?.factors || []).filter((factor) => factor.status === "verified");
+  return Response.json({
+    account: {
+      id: userId,
+      email: authUser?.email || profile.data?.email || null,
+      role: authUser?.app_metadata?.role || profile.data?.role || "user",
+      deleted: authUser?.app_metadata?.deleted === true || profile.data?.deleted === true,
+      permanently_removed: !authUser,
+      created_at: authUser?.created_at || profile.data?.created_date || null,
+      last_sign_in_at: authUser?.last_sign_in_at || null,
+      banned_until: authUser?.banned_until || null,
+      mfa_enrolled: verifiedFactors.length > 0,
+      mfa_factor_count: verifiedFactors.length
+    },
+    profile: profile.data || null,
+    wallet: wallet.data || null,
+    payments: payments.data || [],
+    transactions: transactions.data || [],
+    usage: usage.data || [],
+    api_requests: requests.data || [],
+    audit: audit.data || []
+  });
+}
+async function writeAdminAudit(client, actor, targetId, action, metadata = {}) {
+  const { error } = await client.from("audit_logs").insert({
+    severity: "info",
+    category: "admin",
+    target_type: "user",
+    target_id: targetId,
+    action,
+    description: action.replace(/[._]/g, " "),
+    actor_id: actor.id,
+    actor_email: actor.email || null,
+    metadata: { ...metadata, source: "admin_console" }
+  });
+  if (error) {
+    console.error("Admin audit write failed:", error.message);
+    throw new Error("The operation could not complete because its audit record could not be saved.");
+  }
+}
+async function listAuditLogs(body) {
+  const client = createAdminSupabaseClient();
+  const page = Math.max(1, Number.parseInt(body?.page, 10) || 1);
+  const perPage = Math.max(1, Math.min(100, Number.parseInt(body?.per_page, 10) || 25));
+  let query = client.from("audit_logs").select("id,created_date,severity,category,action,description,target_type,target_id,actor_email,actor_id", { count: "exact" }).eq("category", "admin").order("created_date", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+  if (typeof body?.severity === "string" && body.severity) query = query.eq("severity", body.severity.slice(0, 20));
+  const { data, error, count } = await query;
+  if (error) throw error;
+  return Response.json({ events: data || [], total: count || 0, page, per_page: perPage });
+}
+async function listUsers(_base44, body) {
+  const client = createAdminSupabaseClient();
+  const search = typeof body?.search === "string" ? body.search.trim().slice(0, 100) : "";
+  const page = Math.max(1, Number.parseInt(body?.page, 10) || 1);
+  const perPage = Math.max(1, Math.min(100, Number.parseInt(body?.per_page, 10) || 25));
+  let query = client.schema("core").from("users").select("id,email,full_name,role,deleted,created_date,updated_date", { count: "exact" }).order("created_date", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+  if (search) {
+    const safe = search.replace(/[,%()]/g, " ").trim();
+    const clauses = [`email.ilike.%${safe}%`, `full_name.ilike.%${safe}%`];
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(safe)) clauses.push(`id.eq.${safe}`);
+    query = query.or(clauses.join(","));
+  }
+  const { data, error, count } = await query;
+  if (error) throw error;
+  const rows = data || [];
+  const authRows = await Promise.all(rows.map(async (row) => {
+    const { data: authData, error: authError } = await client.auth.admin.getUserById(row.id);
+    if (authError && authError.status !== 404 && authError.code !== "user_not_found") throw authError;
+    return [row.id, authData?.user || null];
+  }));
+  const authById = new Map(authRows);
+  const ids = rows.map((row) => row.id).filter(Boolean);
+  let balances = /* @__PURE__ */ new Map();
+  if (ids.length) {
+    const { data: wallets, error: walletError } = await client.from("wallets").select("user_id,balance").in("user_id", ids);
+    if (walletError) throw walletError;
+    balances = new Map((wallets || []).map((wallet) => [wallet.user_id, Number(wallet.balance || 0)]));
+  }
+  return Response.json({
+    users: rows.map((row) => ({
+      id: row.id,
+      email: authById.get(row.id)?.email || row.email,
+      full_name: row.full_name,
+      role: authById.get(row.id)?.app_metadata?.role || row.role || "user",
+      created_date: row.created_date,
+      updated_date: row.updated_date,
+      last_sign_in_at: authById.get(row.id)?.last_sign_in_at || null,
+      banned_until: authById.get(row.id)?.banned_until || null,
+      balance: balances.get(row.id) || 0,
+      permanently_removed: !authById.get(row.id),
+      deleted: !!authById.get(row.id) && (authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true),
+      status: !authById.get(row.id) ? "permanently_removed" : authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true ? "deleted" : (authById.get(row.id)?.app_metadata?.role || row.role) === "banned" ? "banned" : (authById.get(row.id)?.app_metadata?.role || row.role) === "high_risk" ? "restricted" : "active"
     })),
-    total,
+    total: count || 0,
     page,
     per_page: perPage,
-    total_pages: Math.ceil(total / perPage)
+    total_pages: Math.ceil((count || 0) / perPage)
   });
 }
 async function updateRole(base44, body, adminUser) {
@@ -331,23 +476,51 @@ async function updateRole(base44, body, adminUser) {
     return Response.json({ error: "The requested account could not be found." }, { status: 404 });
   }
   const previousMetadata = data.user.app_metadata || {};
-  const previousRole = previousMetadata.role ?? null;
+  const { data: currentProfile, error: currentProfileError } = await adminClient.schema("core").from("users").select("id,role").eq("id", user_id).maybeSingle();
+  if (currentProfileError) throw currentProfileError;
+  if (!currentProfile) return Response.json({ error: "The account profile record is missing." }, { status: 409 });
+  const previousRole = previousMetadata.role || currentProfile.role || "user";
+  let effectiveRole = role;
+  const nextMetadata = { ...previousMetadata, role };
+  if (role === "banned" && previousRole !== "banned") {
+    nextMetadata.suspended_from_role = previousRole;
+  } else if (previousRole === "banned" && role === "user") {
+    const priorRole = previousMetadata.suspended_from_role;
+    effectiveRole = ["admin", "user", "high_risk"].includes(priorRole) ? priorRole : "user";
+    nextMetadata.role = effectiveRole;
+    delete nextMetadata.suspended_from_role;
+  } else if (previousRole === "banned" && role !== "banned") {
+    delete nextMetadata.suspended_from_role;
+  }
+  await writeAdminAudit(adminClient, adminUser, user_id, "account.role_change_requested", { previous_role: previousRole, requested_role: effectiveRole });
   const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
-    app_metadata: { ...previousMetadata, role }
+    app_metadata: nextMetadata
   });
   if (metadataError) throw metadataError;
-  try {
-    await base44.asServiceRole.entities.User.update(user_id, { role });
-  } catch (updateError) {
+  const { data: profile, error: profileError } = await adminClient.schema("core").from("users").update({ role: effectiveRole }).eq("id", user_id).select("id").maybeSingle();
+  if (profileError || !profile) {
     const { error: rollbackError } = await adminClient.auth.admin.updateUserById(user_id, {
-      app_metadata: { ...previousMetadata, role: previousRole }
+      app_metadata: previousMetadata
     });
     if (rollbackError) {
       console.error("Failed to roll back Auth role metadata after core.users update failure:", rollbackError.message);
+      const rollback = new Error("Account role synchronization failed and automatic rollback needs attention.");
+      rollback.status = 503;
+      rollback.code = "account_role_rollback_failed";
+      throw rollback;
     }
-    throw updateError;
+    if (profileError) throw profileError;
+    const missing = new Error("The account profile record is missing. The role change was not retained.");
+    missing.status = 409;
+    missing.code = "account_profile_missing";
+    throw missing;
   }
-  return Response.json({ success: true, user_id, role });
+  try {
+    await writeAdminAudit(adminClient, adminUser, user_id, "account.role_changed", { previous_role: previousRole, role: effectiveRole });
+  } catch (auditError) {
+    console.error("Role change completed but its completion audit event could not be saved:", auditError?.message);
+  }
+  return Response.json({ success: true, user_id, role: effectiveRole });
 }
 async function exportUserData(base44, userId) {
   const [
@@ -424,7 +597,7 @@ function createAdminSupabaseClient() {
     auth: { persistSession: false, autoRefreshToken: false }
   });
 }
-async function setUserDeletedStatus(adminClient, userId, deleted) {
+async function setUserDeletedStatus(adminClient, userId, deleted, { erasePersonalData = false } = {}) {
   const { data, error } = await adminClient.auth.admin.getUserById(userId);
   if (error) throw error;
   if (!data?.user) {
@@ -433,26 +606,33 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
     notFound.code = "user_not_found";
     throw notFound;
   }
-  const appMetadata = data.user.app_metadata || {};
-  const update = {
-    app_metadata: { ...appMetadata, deleted }
-  };
-  if (deleted) {
-    const userMetadata = data.user.user_metadata || {};
-    update.user_metadata = {
-      ...userMetadata,
-      full_name: null,
-      avatar_url: null,
-      purpose: null,
-      staticbot_verification: null,
-      deleted: null
-    };
+  const previous = data.user.app_metadata || {};
+  const previousUserMetadata = data.user.user_metadata || {};
+  const update = { app_metadata: { ...previous, deleted } };
+  if (deleted && erasePersonalData) {
+    update.user_metadata = { ...previousUserMetadata, full_name: null, avatar_url: null, purpose: null, staticbot_verification: null, deleted: null };
   }
-  const { error: updateError } = await adminClient.auth.admin.updateUserById(
-    userId,
-    update
-  );
-  if (updateError) throw updateError;
+  const { error: authError } = await adminClient.auth.admin.updateUserById(userId, update);
+  if (authError) throw authError;
+  const { data: profile, error: profileError } = await adminClient.schema("core").from("users").update({ deleted, ...deleted && erasePersonalData ? { full_name: null } : {} }).eq("id", userId).select("id").maybeSingle();
+  if (profileError || !profile) {
+    const { error: rollbackError } = await adminClient.auth.admin.updateUserById(userId, {
+      app_metadata: previous,
+      user_metadata: previousUserMetadata
+    });
+    if (rollbackError) {
+      console.error("Account status rollback failed:", rollbackError.message);
+      const rollback = new Error("Account status synchronization failed and automatic rollback needs attention.");
+      rollback.status = 503;
+      rollback.code = "account_status_rollback_failed";
+      throw rollback;
+    }
+    if (profileError) throw profileError;
+    const missing = new Error("The account profile record is missing. No status change was retained.");
+    missing.status = 409;
+    missing.code = "account_profile_missing";
+    throw missing;
+  }
 }
 async function deleteUserData(base44, userId) {
   if (typeof userId !== "string" || !userId.trim()) {
@@ -531,20 +711,27 @@ async function deleteUserData(base44, userId) {
     error.failed_operations = failedOperations;
     throw error;
   }
-  await setUserDeletedStatus(serviceClient, userId, true);
+  await setUserDeletedStatus(serviceClient, userId, true, { erasePersonalData: true });
   return Response.json({
     success: true,
     user_id: userId,
     message: "Personal data deleted. Account marked as deleted. Payment and usage records retained."
   });
 }
-async function toggleDeleted(body) {
+async function toggleDeleted(_base44, body, adminUser) {
   const { user_id, deleted } = body;
-  if (!user_id) return Response.json({ error: "user_id is required" }, { status: 400 });
+  if (typeof user_id !== "string" || !user_id) return Response.json({ error: "A valid user_id is required." }, { status: 400 });
   if (typeof deleted !== "boolean") return Response.json({ error: "deleted (boolean) is required" }, { status: 400 });
-  const adminClient = createAdminSupabaseClient();
-  await setUserDeletedStatus(adminClient, user_id, deleted);
-  return Response.json({ success: true, user_id, deleted });
+  if (deleted) return Response.json({ error: "Temporary access restrictions must use the banned role. Personal data deletion is handled by the account deletion workflow." }, { status: 400 });
+  const client = createAdminSupabaseClient();
+  await writeAdminAudit(client, adminUser, user_id, deleted ? "account.disable_requested" : "account.restore_requested", { deleted });
+  await setUserDeletedStatus(client, user_id, deleted);
+  try {
+    await writeAdminAudit(client, adminUser, user_id, deleted ? "account.disabled" : "account.restored", { deleted, outcome: "success" });
+  } catch (auditError) {
+    console.error("Account status changed but its completion audit event could not be saved:", auditError?.message);
+  }
+  return Response.json({ success: true, user_id, deleted, status: deleted ? "deleted" : "active" });
 }
 async function listPendingBots(base44) {
   const page = await base44.asServiceRole.entities.Bot.filter(
