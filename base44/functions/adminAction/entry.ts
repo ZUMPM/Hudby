@@ -37,8 +37,17 @@ export default async function(req) {
       case 'toggle_deleted': return await toggleDeleted(base44, body, user);
       case 'delete_user_data': {
         if (typeof body.user_id !== 'string' || !body.user_id) return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
-        await writeAdminAudit(createAdminSupabaseClient(), user, body.user_id, 'account.personal_data_deletion_requested');
-        return await deleteUserData(base44, body.user_id);
+        const auditClient = createAdminSupabaseClient();
+        await writeAdminAudit(auditClient, user, body.user_id, 'account.personal_data_deletion_requested');
+        const response = await deleteUserData(base44, body.user_id);
+        if (response.ok) {
+          try {
+            await writeAdminAudit(auditClient, user, body.user_id, 'account.personal_data_deletion_completed', { outcome: 'success' });
+          } catch (auditError) {
+            console.error('Personal data deletion completed but its completion audit event could not be saved:', auditError?.message);
+          }
+        }
+        return response;
       }
       case 'list_audit_logs': return await listAuditLogs(body);
       case 'list_pending_bots': return await listPendingBots(base44);
@@ -199,6 +208,8 @@ async function listUsers(_base44, body) {
       id: row.id, email: authById.get(row.id)?.email || row.email,
       full_name: row.full_name, role: authById.get(row.id)?.app_metadata?.role || row.role || 'user',
       created_date: row.created_date, updated_date: row.updated_date,
+      last_sign_in_at: authById.get(row.id)?.last_sign_in_at || null,
+      banned_until: authById.get(row.id)?.banned_until || null,
       balance: balances.get(row.id) || 0,
       permanently_removed: !authById.get(row.id),
       deleted: !!authById.get(row.id) && (authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true),
@@ -251,6 +262,11 @@ async function updateRole(base44, body, adminUser) {
     throw updateError;
   }
 
+  try {
+    await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_changed', { previous_role: previousRole, role });
+  } catch (auditError) {
+    console.error('Role change completed but its completion audit event could not be saved:', auditError?.message);
+  }
   return Response.json({ success: true, user_id, role });
 }
 
@@ -322,11 +338,29 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
   }
   const { error: authError } = await adminClient.auth.admin.updateUserById(userId, update);
   if (authError) throw authError;
-  const { error: profileError } = await adminClient.schema('core').from('users').update({ deleted }).eq('id', userId);
-  if (profileError) {
-    const { error: rollbackError } = await adminClient.auth.admin.updateUserById(userId, { app_metadata: { ...previous, deleted: !deleted } });
-    if (rollbackError) console.error('Account status rollback failed:', rollbackError.message);
-    throw profileError;
+  const { data: profile, error: profileError } = await adminClient.schema('core')
+    .from('users')
+    .update({ deleted })
+    .eq('id', userId)
+    .select('id')
+    .maybeSingle();
+  if (profileError || !profile) {
+    // Restore the exact previous server-controlled metadata, not an assumed inverse.
+    const { error: rollbackError } = await adminClient.auth.admin.updateUserById(userId, {
+      app_metadata: previous,
+    });
+    if (rollbackError) {
+      console.error('Account status rollback failed:', rollbackError.message);
+      const rollback = new Error('Account status synchronization failed and automatic rollback needs attention.');
+      rollback.status = 503;
+      rollback.code = 'account_status_rollback_failed';
+      throw rollback;
+    }
+    if (profileError) throw profileError;
+    const missing = new Error('The account profile record is missing. No status change was retained.');
+    missing.status = 409;
+    missing.code = 'account_profile_missing';
+    throw missing;
   }
 }
 
@@ -437,6 +471,11 @@ async function toggleDeleted(_base44, body, adminUser) {
   const client = createAdminSupabaseClient();
   await writeAdminAudit(client, adminUser, user_id, deleted ? 'account.disable_requested' : 'account.restore_requested', { deleted });
   await setUserDeletedStatus(client, user_id, deleted);
+  try {
+    await writeAdminAudit(client, adminUser, user_id, deleted ? 'account.disabled' : 'account.restored', { deleted, outcome: 'success' });
+  } catch (auditError) {
+    console.error('Account status changed but its completion audit event could not be saved:', auditError?.message);
+  }
   return Response.json({ success: true, user_id, deleted, status: deleted ? 'deleted' : 'active' });
 }
 
