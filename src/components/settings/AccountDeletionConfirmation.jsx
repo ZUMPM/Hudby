@@ -1,10 +1,10 @@
 import { Loader2, Trash2 } from "lucide-react";
 import DeletionSubscriptionNotice from "@/components/settings/DeletionSubscriptionNotice";
 
-export default function AccountDeletionConfirmation({ checkingSubs, subscriptions, confirmText, setConfirmText, error, canDelete, deleting, handleDelete, cancel }) {
+export default function AccountDeletionConfirmation({ checkingSubs, subscriptions, subscriptionCheckFailed, retrySubscriptionCheck, confirmText, setConfirmText, error, canDelete, deleting, handleDelete, cancel }) {
   return (
     <div className="settings-divider mt-5 space-y-4 border-t pt-5">
-      <DeletionSubscriptionNotice checkingSubs={checkingSubs} subscriptions={subscriptions} />
+      <DeletionSubscriptionNotice checkingSubs={checkingSubs} subscriptions={subscriptions} checkFailed={subscriptionCheckFailed} onRetry={retrySubscriptionCheck} />
       <form onSubmit={event => { event.preventDefault(); if (canDelete && !deleting) handleDelete(); }} className="settings-inset rounded-xl p-4">
         <label htmlFor="delete-account-confirmation" className="hudby-text mb-2 block text-[12.5px] font-medium">To confirm, type <span className="font-mono font-semibold">DELETE</span> below.</label>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
