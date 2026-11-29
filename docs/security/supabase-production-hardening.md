@@ -85,10 +85,13 @@ create or replace function public.hudby_reject_password_auth(event jsonb)
 returns jsonb
 language plpgsql
 set search_path = ''
-as $$
+as $$$
 declare
   auth_method text := event->>'authentication_method';
-  authentication_methods jsonb := coalesce(event->'claims'->'amr', '[]'::jsonb);
+  authentication_methods jsonb := case
+    when jsonb_typeof(event->'claims'->'amr') = 'array' then event->'claims'->'amr'
+    else '[]'::jsonb
+  end;
 begin
   -- Account state is server-managed in app_metadata, never user-editable user_metadata.
   if coalesce((event->'claims'->'app_metadata'->>'deleted')::boolean, false)
@@ -142,6 +145,7 @@ end;
 $$;
 
 grant usage on schema public to supabase_auth_admin;
+revoke all on function public.hudby_reject_password_auth(jsonb) from public, anon, authenticated;
 grant execute on function public.hudby_reject_password_auth(jsonb) to supabase_auth_admin;
 revoke all on function public.hudby_reject_password_auth(jsonb)
   from public, anon, authenticated;
@@ -161,7 +165,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select coalesce(
     (
       select
@@ -172,7 +176,7 @@ as $
     ),
     false
   );
-$;
+$$;
 
 revoke all on function public.hudby_user_is_active() from public, anon;
 grant execute on function public.hudby_user_is_active() to authenticated;
