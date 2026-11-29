@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { requireMfaForRequest } from '../../shared/mfa.ts';
 
 // Admin-only wallet adjustments. Wallet changes and their transaction record are
@@ -12,29 +13,12 @@ export default async function(req) {
     if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
 
     const body = await req.json();
-
-    if (body.action === 'list_users') {
-      const users = await base44.asServiceRole.entities.User.list();
-      const userList = Array.isArray(users) ? users : (users.items || []);
-      const walletPage = await base44.asServiceRole.entities.Wallet.filter({}, { limit: 500 });
-      const wallets = walletPage.items || [];
-      const balances = new Map();
-      for (const wallet of wallets) balances.set(wallet.user_id, wallet.balance || 0);
-      return Response.json({
-        users: userList.map((item) => ({
-          id: item.id,
-          email: item.email,
-          full_name: item.full_name,
-          role: item.role,
-          balance: balances.get(item.id) || 0,
-        })),
-      });
-    }
-
     const { user_id, amount_cents, description } = body;
-    if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
-    if (typeof amount_cents !== 'number' || !Number.isFinite(amount_cents) || amount_cents === 0) {
-      return Response.json({ error: 'amount_cents must be a non-zero number (cents)' }, { status: 400 });
+    if (typeof user_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user_id)) {
+      return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
+    }
+    if (typeof amount_cents !== 'number' || !Number.isSafeInteger(amount_cents) || amount_cents === 0) {
+      return Response.json({ error: 'amount_cents must be a non-zero whole number of cents.' }, { status: 400 });
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -43,7 +27,25 @@ export default async function(req) {
       return Response.json({ error: 'Server wallet adjustment credentials are unavailable.' }, { status: 503 });
     }
 
-    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
+    // Enforce account eligibility on the server. UI disabled states are only a
+    // convenience and must never be the authorization boundary for wallet changes.
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const [{ data: authResult, error: authError }, { data: profile, error: profileError }] = await Promise.all([
+      adminClient.auth.admin.getUserById(user_id),
+      adminClient.schema('core').from('users').select('id,deleted').eq('id', user_id).maybeSingle(),
+    ]);
+    if (authError && authError.status !== 404 && authError.code !== 'user_not_found') throw authError;
+    if (profileError) throw profileError;
+    if (!authResult?.user || !profile) {
+      return Response.json({ error: 'The requested account could not be found.' }, { status: 404 });
+    }
+    if (authResult.user.app_metadata?.deleted === true || profile.deleted === true) {
+      return Response.json({ error: 'Credits cannot be adjusted for a deleted account.' }, { status: 409 });
+    }
+
+    const response = await fetch(`${supabaseUrl.replace(/\\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
       method: 'POST',
       headers: {
         apikey: serviceRoleKey,
@@ -52,7 +54,7 @@ export default async function(req) {
         Accept: 'application/json',
       },
       body: JSON.stringify({
-        p_user_id: String(user_id),
+        p_user_id: user_id,
         p_amount_cents: amount_cents,
         p_description: typeof description === 'string' ? description.slice(0, 500) : null,
         p_adjusted_by: user.id,
