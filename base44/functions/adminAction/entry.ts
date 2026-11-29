@@ -1,7 +1,8 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secrets } from 'hudby:runtime';
 import { requireMfaForRequest } from '../../shared/mfa.ts';
-import { runDeletionOperations } from '../../shared/accountDeletion.ts';
+import { removeUserStorageObjects, runDeletionOperations } from '../../shared/accountDeletion.ts';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
@@ -158,6 +159,15 @@ async function deleteUserData(base44, userId) {
     ['code_tasks', () => entities.CodeTask.deleteMany({ user_id: userId })],
     ['api_keys', () => entities.ApiKey.deleteMany({ created_by_id: userId })],
     ['connector_connections', () => entities.ConnectorConnection.deleteMany({ user_id: userId })],
+    ['chat_attachments', async () => {
+      const url = Deno.env.get('SUPABASE_URL');
+      const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (!url || !serviceRoleKey) throw new Error('Storage cleanup is not configured.');
+      const storageClient = createClient(url, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      await removeUserStorageObjects(storageClient.storage, 'chat-attachments', userId);
+    }],
     ['connector_credentials', () => entities.ConnectorCredentials.deleteMany({ user_id: userId })],
     ['oauth_sessions', () => entities.OAuthSession.deleteMany({ user_id: userId })],
     ['user_settings', () => entities.UserSettings.deleteMany({ created_by_id: userId })],
