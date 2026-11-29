@@ -1,6 +1,28 @@
 -- Restrict administrative audit records to the server-side admin API only.
 -- The admin Edge Function uses the service role for append/read operations.
 revoke all on table public.audit_logs from public, anon, authenticated, service_role;
+
+-- Table-level REVOKE does not remove separately granted column privileges.
+-- Clear column ACLs as well, then grant only the intended service-role table access.
+do $audit_column_acl$
+declare
+  column_name text;
+begin
+  for column_name in
+    select attname
+    from pg_attribute
+    where attrelid = 'public.audit_logs'::regclass
+      and attnum > 0
+      and not attisdropped
+  loop
+    execute format(
+      'revoke select (%1$I), insert (%1$I), update (%1$I), references (%1$I) on table public.audit_logs from public, anon, authenticated, service_role',
+      column_name
+    );
+  end loop;
+end;
+$audit_column_acl$;
+
 grant select, insert on table public.audit_logs to service_role;
 
 drop policy if exists audit_logs_create on public.audit_logs;
