@@ -72,7 +72,6 @@ async function listAuditLogs(body) {
     .eq('category', 'admin')
     .order('created_date', { ascending: false })
     .range((page - 1) * perPage, page * perPage - 1);
-  if (typeof body?.category === 'string' && body.category) query = query.eq('category', body.category.slice(0, 40));
   if (typeof body?.severity === 'string' && body.severity) query = query.eq('severity', body.severity.slice(0, 20));
   const { data, error, count } = await query;
   if (error) throw error;
@@ -90,7 +89,7 @@ async function listUsers(_base44, body) {
     .order('created_date', { ascending: false })
     .range((page - 1) * perPage, page * perPage - 1);
   if (search) {
-    const safe = search.replace(/[,%()]/g, ' ').replace(/\\s+/g, ' ').trim();
+    const safe = search.replace(/[,%()]/g, ' ').trim();
     const clauses = [`email.ilike.%${safe}%`, `full_name.ilike.%${safe}%`];
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(safe)) clauses.push(`id.eq.${safe}`);
     query = query.or(clauses.join(','));
@@ -220,7 +219,7 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
     notFound.status = 404; notFound.code = 'user_not_found'; throw notFound;
   }
   const previous = data.user.app_metadata || {};
-  const update = { app_metadata: { ...previous, deleted } };
+  const update: { app_metadata: Record<string, unknown>; user_metadata?: Record<string, unknown> } = { app_metadata: { ...previous, deleted } };
   if (deleted) {
     const metadata = data.user.user_metadata || {};
     update.user_metadata = { ...metadata, full_name: null, avatar_url: null, purpose: null, staticbot_verification: null, deleted: null };
