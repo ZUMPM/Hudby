@@ -134,7 +134,7 @@ jobs:
 
       - name: Smoke-test deployed preview in Chromium
         env:
-          PREVIEW_URL: https://project-z6dxc-git-security-r-05f9ad-1453443bcltd-5981s-projects.vercel.app
+          PREVIEW_URL: https://project-z6dxc-git-security-s-a19cf4-1453443bcltd-5981s-projects.vercel.app
         run: |
           for attempt in {1..30}; do
             if curl --fail --silent --show-error "$PREVIEW_URL" >/dev/null; then
