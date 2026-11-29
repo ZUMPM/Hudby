@@ -10,7 +10,6 @@ export default async function(req) {
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
     await requireMfaForRequest(user.id, req);
-    if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
 
     const body = await req.json();
     const { user_id, amount_cents, description } = body;
@@ -32,6 +31,14 @@ export default async function(req) {
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    // The JWT can outlive an administrator demotion. Verify the current
+    // server-controlled role before allowing any wallet mutation.
+    const { data: liveAdmin, error: liveAdminError } = await adminClient.auth.admin.getUserById(user.id);
+    if (liveAdminError) throw liveAdminError;
+    if (liveAdmin?.user?.app_metadata?.role !== 'admin') {
+      return Response.json({ error: 'Admin access required' }, { status: 403 });
+    }
+
     const [{ data: authResult, error: authError }, { data: profile, error: profileError }] = await Promise.all([
       adminClient.auth.admin.getUserById(user_id),
       adminClient.schema('core').from('users').select('id,deleted').eq('id', user_id).maybeSingle(),
