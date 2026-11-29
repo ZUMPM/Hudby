@@ -30,6 +30,7 @@ export default async function(req) {
 
     switch (action) {
       case 'list_users': return await listUsers(base44, body);
+      case 'get_user_details': return await getUserDetails(body);
       case 'update_role': return await updateRole(base44, body, user);
       case 'toggle_deleted': return await toggleDeleted(base44, body, user);
       case 'delete_user_data': return await deleteUserData(base44, body.user_id);
@@ -49,6 +50,44 @@ export default async function(req) {
       ...(Array.isArray(error?.failed_operations) ? { failed_operations: error.failed_operations } : {}),
     }, { status });
   }
+}
+
+async function getUserDetails(body) {
+  const userId = typeof body?.user_id === 'string' ? body.user_id.trim() : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+    return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
+  }
+  const client = createAdminSupabaseClient();
+  const { data: authResult, error: authError } = await client.auth.admin.getUserById(userId);
+  if (authError) throw authError;
+  if (!authResult?.user) return Response.json({ error: 'Account not found.' }, { status: 404 });
+  const authUser = authResult.user;
+  const [profile, wallet, payments, transactions, usage, requests, factors] = await Promise.all([
+    client.schema('core').from('users').select('id,email,full_name,role,deleted,created_date,updated_date').eq('id', userId).maybeSingle(),
+    client.from('wallets').select('balance,reserved,total_credits,total_spent,currency').eq('user_id', userId).maybeSingle(),
+    client.from('payments').select('id,created_date,amount_cents,credit_cents,status,provider,currency').eq('user_id', userId).order('created_date', { ascending: false }).limit(20),
+    client.from('transactions').select('id,created_date,amount,description,type,status,provider,balance_after').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
+    client.from('usage_records').select('id,created_date,provider,model,input_tokens,output_tokens,total_tokens,provider_cost_cents,customer_charge_cents,latency_ms,status,error_type').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
+    client.from('api_requests').select('id,created_date,endpoint,status_code,method,error_type,model,latency_ms,source,request_id').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
+    client.auth.admin.mfa.listFactors({ userId }),
+  ]);
+  for (const result of [profile, wallet, payments, transactions, usage, requests, factors]) {
+    if (result.error) throw result.error;
+  }
+  const verifiedFactors = (factors.data?.factors || []).filter(factor => factor.status === 'verified');
+  return Response.json({
+    account: {
+      id: authUser.id, email: authUser.email || null,
+      role: authUser.app_metadata?.role || profile.data?.role || 'user',
+      deleted: authUser.app_metadata?.deleted === true || profile.data?.deleted === true,
+      created_at: authUser.created_at, last_sign_in_at: authUser.last_sign_in_at || null,
+      banned_until: authUser.banned_until || null, mfa_enrolled: verifiedFactors.length > 0,
+      mfa_factor_count: verifiedFactors.length,
+    },
+    profile: profile.data || null, wallet: wallet.data || null,
+    payments: payments.data || [], transactions: transactions.data || [],
+    usage: usage.data || [], api_requests: requests.data || [],
+  });
 }
 
 async function writeAdminAudit(client, actor, targetId, action, metadata = {}) {
