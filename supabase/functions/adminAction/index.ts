@@ -349,7 +349,6 @@ async function updateRole(base44, body, adminUser) {
   }
   return Response.json({ success: true, user_id, role });
 }
-
 async function exportUserData(base44, userId) {
   const [
     users,
