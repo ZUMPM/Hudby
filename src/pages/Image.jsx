@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus, SlidersHorizontal,
-  Sparkles, Trash2, Upload, WandSparkles, X, Search, Clock3, ExternalLink, Eye, Pencil,
+  Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -138,7 +138,6 @@ export default function ImageStudio() {
   const [showReferences, setShowReferences] = useState(true);
   const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
   const [selectedTool, setSelectedTool] = useState("text-to-image");
-  const [toolSearch, setToolSearch] = useState("");
   const [visionModels, setVisionModels] = useState([]);
   const [visionModelId, setVisionModelId] = useState("");
   const [visionLoading, setVisionLoading] = useState(false);
@@ -823,7 +822,7 @@ export default function ImageStudio() {
                     <p className="mt-1 line-clamp-2 text-[10px] hudby-muted">{activeGeneration?.prompt}</p>
                     <p className="mt-1 text-[9px] hudby-muted">{activeGeneration?.settings?.tool || "Text to Image"} · {new Date(activeGeneration?.created_at).toLocaleString()}</p>
                   </div>
-                  <div className="flex shrink-0 flex-wrap gap-2">
+                  <div className="image-studio__result-actions shrink-0">
                     <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
                     <button type="button" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")}
@@ -917,10 +916,6 @@ export default function ImageStudio() {
         <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
           <div className="image-studio__tool-picker">
             <label className="image-control-label">WORKFLOW TOOL</label>
-            <div className="image-studio__tool-search">
-              <Search size={13} />
-              <input value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Search image tools…" aria-label="Search image tools" />
-            </div>
             <select value={selectedTool} onChange={(event) => {
                  const nextTool = event.target.value;
                  setSelectedTool(nextTool);
@@ -933,8 +928,7 @@ export default function ImageStudio() {
                    if (vectorModel) setModelId(vectorModel.id);
                  }
                }}>
-              {workspaceTools.filter((tool) => !toolSearch || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.toLowerCase()))
-                .map((tool) => <option key={tool.id} value={tool.id}>{tool.label}</option>)}
+              {workspaceTools.map((tool) => <option key={tool.id} value={tool.id}>{tool.label}</option>)}
             </select>
             {selectedToolConfig?.description && <p className="image-studio__tool-description">{selectedToolConfig.description}</p>}
              {activeWorkspace === "CREATE" && selectedTool === "logo" && (
@@ -955,10 +949,12 @@ export default function ImageStudio() {
             </>
           ) : (
             <>
-              <label className="image-control-label mt-4">VISION MODEL</label>
-              <select className="image-studio__vision-select" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
-                {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-              </select>
+              <label className="image-control image-studio__vision-control">
+                <span>VISION MODEL</span>
+                <select className="image-studio__vision-select" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
+                  {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                </select>
+              </label>
               <p className="mt-2 text-[9px] hudby-muted">{visionLoading ? "Discovering image-input models…" : visionModels.length ? "Models are discovered live and filtered for image input, text output and published token pricing." : "No verified image-analysis models are currently available."}</p>
               {!visionLoading && visionLoaded && !visionModels.length && <button type="button" onClick={() => setVisionLoaded(false)} className="mt-1 text-[10px] underline hudby-muted">Retry model discovery</button>}
             </>
@@ -1122,7 +1118,7 @@ export default function ImageStudio() {
           )}
           </>}
 
-          <div className="mt-auto pt-4">
+          <div className="image-studio__composer-footer mt-auto pt-4">
             <button type="button" onClick={isAnalyze ? runAnalysis : createImage}
               disabled={submitting || (isAnalyze
                 ? (!visionModelId || !references.length || visionLoading || analysisPendingId)
