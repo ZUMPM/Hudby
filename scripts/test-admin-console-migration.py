@@ -19,7 +19,7 @@ try:
     with connection.cursor() as cur:
         cur.execute("""
         DROP TABLE IF EXISTS public.audit_logs, public.payments, public.transactions,
-          public.usage_records, public.api_requests, core.users CASCADE;
+          public.usage_records, public.api_requests, public.wallets, core.users CASCADE;
         DO $roles$
         BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
