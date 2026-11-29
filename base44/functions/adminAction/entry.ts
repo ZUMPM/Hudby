@@ -263,17 +263,29 @@ async function updateRole(base44, body, adminUser) {
   });
   if (metadataError) throw metadataError;
 
-  try {
-    await base44.asServiceRole.entities.User.update(user_id, { role: effectiveRole });
-  } catch (updateError) {
+  const { data: profile, error: profileError } = await adminClient.schema('core')
+    .from('users')
+    .update({ role: effectiveRole })
+    .eq('id', user_id)
+    .select('id')
+    .maybeSingle();
+  if (profileError || !profile) {
     // Best-effort rollback prevents Auth and compatibility records diverging.
     const { error: rollbackError } = await adminClient.auth.admin.updateUserById(user_id, {
       app_metadata: previousMetadata,
     });
     if (rollbackError) {
       console.error('Failed to roll back Auth role metadata after core.users update failure:', rollbackError.message);
+      const rollback = new Error('Account role synchronization failed and automatic rollback needs attention.');
+      rollback.status = 503;
+      rollback.code = 'account_role_rollback_failed';
+      throw rollback;
     }
-    throw updateError;
+    if (profileError) throw profileError;
+    const missing = new Error('The account profile record is missing. The role change was not retained.');
+    missing.status = 409;
+    missing.code = 'account_profile_missing';
+    throw missing;
   }
 
   try {
