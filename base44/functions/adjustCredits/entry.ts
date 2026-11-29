@@ -45,7 +45,7 @@ export default async function(req) {
       return Response.json({ error: 'Credits cannot be adjusted for a deleted account.' }, { status: 409 });
     }
 
-    const response = await fetch(`${supabaseUrl.replace(/\\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
+    const response = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/rpc/admin_adjust_wallet_credits`, {
       method: 'POST',
       headers: {
         apikey: serviceRoleKey,
