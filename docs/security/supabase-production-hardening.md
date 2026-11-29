@@ -85,7 +85,7 @@ create or replace function public.hudby_reject_password_auth(event jsonb)
 returns jsonb
 language plpgsql
 set search_path = ''
-as $$$
+as $
 declare
   auth_method text := event->>'authentication_method';
   authentication_methods jsonb := case
@@ -147,8 +147,6 @@ $$;
 grant usage on schema public to supabase_auth_admin;
 revoke all on function public.hudby_reject_password_auth(jsonb) from public, anon, authenticated;
 grant execute on function public.hudby_reject_password_auth(jsonb) to supabase_auth_admin;
-revoke all on function public.hudby_reject_password_auth(jsonb)
-  from public, anon, authenticated;
 ```
 
 The function is intentionally a normal invoker function: it reads no tables and performs no privileged data access. The project organization is currently on Supabase Free; the Password Verification Attempt Hook is only available on Teams/Enterprise, so the Custom Access Token Hook is the supported lower-plan option. Supabase documents an `error` object as the rejection output for this hook. Validate OTP, TOTP, signup, email-change and token-refresh behavior before enabling it in production as a separately approved Auth configuration change. Test that password, recovery, magic-link and OAuth token issuance are rejected. Existing access tokens remain usable until expiry; password-derived refreshes are rejected after activation. Do not attempt to null or rewrite Supabase-managed password hashes.
@@ -159,7 +157,9 @@ The function is intentionally a normal invoker function: it reads no tables and 
 A JWT's `app_metadata` is a snapshot. A token minted before deletion can still carry `deleted=false` until it expires. The server-side guards above fetch current Auth metadata, but direct PostgREST/Storage access still needs a database-side active-account check. Add a restrictive policy helper to the migration rollout so every authenticated client request checks the current Auth row rather than trusting stale JWT metadata:
 
 ```sql
-create or replace function public.hudby_user_is_active()
+create schema if not exists private;
+
+create or replace function private.hudby_user_is_active()
 returns boolean
 language sql
 stable
@@ -178,11 +178,12 @@ as $$
   );
 $$;
 
-revoke all on function public.hudby_user_is_active() from public, anon;
-grant execute on function public.hudby_user_is_active() to authenticated;
+revoke all on function private.hudby_user_is_active() from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.hudby_user_is_active() to authenticated;
 ```
 
-Add a restrictive `FOR ALL TO authenticated` policy using `public.hudby_user_is_active()` on every client-accessible user-data table, preserving existing ownership policies. The existing 34 client-accessible public tables are the target; keep `openrouter_credit_reservations` service-role-only. Also add the same restrictive policy to `storage.objects` so stale sessions cannot read, upload or delete chat attachments after account deletion:
+Add a restrictive `FOR ALL TO authenticated` policy using `private.hudby_user_is_active()` on every client-accessible user-data table, preserving existing ownership policies. The existing 34 client-accessible public tables are the target; keep `openrouter_credit_reservations` service-role-only. Also add the same restrictive policy to `storage.objects` so stale sessions cannot read, upload or delete chat attachments after account deletion:
 
 ```sql
 create policy "Require active HUDBY account for Storage"
@@ -190,8 +191,8 @@ on storage.objects
 as restrictive
 for all
 to authenticated
-using ((select public.hudby_user_is_active()))
-with check ((select public.hudby_user_is_active()));
+using ((select private.hudby_user_is_active()))
+with check ((select private.hudby_user_is_active()));
 ```
 
 Production currently has three permissive `storage.objects` policies for authenticated users on the private `chat-attachments` bucket (read, upload and delete), each scoped to the caller's user-id folder. This restrictive policy preserves those ownership checks while adding a fresh account-status check. This migration has not been created or applied. Supabase documents that revoked refresh tokens do not invalidate already-issued access JWTs until expiry, so do not claim immediate database revocation until this policy is deployed and verified.
