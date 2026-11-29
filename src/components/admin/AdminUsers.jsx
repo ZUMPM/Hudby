@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Search, Users, Loader2, RotateCcw, Trash2, Copy, Check,
   ChevronLeft, ChevronRight, RefreshCw, ShieldCheck, Eye,
@@ -32,6 +32,7 @@ export default function AdminUsers() {
   const [details, setDetails] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const detailsRequest = useRef(0);
 
   const load = async () => {
     setLoading(true);
@@ -53,6 +54,7 @@ export default function AdminUsers() {
   useEffect(() => { load(); }, [page, search]);
 
   const openDetails = async (user) => {
+    const requestId = ++detailsRequest.current;
     setSelected(user);
     setDetails(null);
     setDetailsError("");
@@ -61,11 +63,13 @@ export default function AdminUsers() {
       const response = await base44.functions.invoke("adminAction", {
         action: "get_user_details", user_id: user.id,
       });
-      setDetails(response.data || null);
+      if (detailsRequest.current === requestId) setDetails(response.data || null);
     } catch (err) {
-      setDetailsError(err?.response?.data?.error || err?.message || "Could not load account details.");
+      if (detailsRequest.current === requestId) {
+        setDetailsError(err?.response?.data?.error || err?.message || "Could not load account details.");
+      }
     } finally {
-      setDetailsLoading(false);
+      if (detailsRequest.current === requestId) setDetailsLoading(false);
     }
   };
 
@@ -165,7 +169,12 @@ export default function AdminUsers() {
             <div className="flex flex-wrap items-center gap-2">
               <label className="sr-only" htmlFor={`role-${user.id}`}>Role for {user.email}</label>
               <select id={`role-${user.id}`} value={user.role || "user"} disabled={busy === user.id || user.deleted || user.permanently_removed}
-                onChange={(event) => mutate(user, "update_role", { role: event.target.value })}
+                onChange={(event) => {
+                const nextRole = event.target.value;
+                if (nextRole === "admin" && user.role !== "admin" &&
+                    !window.confirm(`Grant administrator access to ${user.email || "this account"}? This gives the account access to sensitive platform operations.`)) return;
+                mutate(user, "update_role", { role: nextRole });
+              }}
                 className="hudby-surface hudby-border max-w-full rounded-lg border px-2 py-1.5 text-xs disabled:opacity-50">
                 {ROLES.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
               </select>
