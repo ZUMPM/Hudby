@@ -174,12 +174,17 @@ export default function AdminUsers() {
                   className="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-xs text-emerald-400 disabled:opacity-50">
                   {busy === user.id ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}Restore
                 </button>
+              ) : user.role === "banned" && !user.permanently_removed ? (
+                <button onClick={() => mutate(user, "update_role", { role: "user" })} disabled={busy === user.id}
+                  className="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-1.5 text-xs text-emerald-400 disabled:opacity-50">
+                  {busy === user.id ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}Unban
+                </button>
               ) : user.role !== "admin" && !user.permanently_removed ? (
                 <button onClick={() => {
-                  if (window.confirm(`Disable ${user.email || "this account"}? This blocks sign-in but does not delete retained billing records.`))
-                    mutate(user, "toggle_deleted", { deleted: true });
+                  if (window.confirm(`Suspend ${user.email || "this account"}? Sign-in and protected access will be blocked. Personal data and billing history will be retained.`))
+                    mutate(user, "update_role", { role: "banned" });
                 }} disabled={busy === user.id} className="hudby-muted flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs disabled:opacity-50">
-                  <Trash2 size={12} />Disable
+                  <ShieldAlert size={12} />Suspend
                 </button>
               ) : <span className="hudby-muted flex items-center gap-1 text-[11px]"><ShieldCheck size={12} />{user.permanently_removed ? "No Auth identity" : "Protected"}</span>}
               <button onClick={() => openDetails(user)} className="hudby-glass-btn flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs">

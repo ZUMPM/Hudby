@@ -244,19 +244,31 @@ async function updateRole(base44, body, adminUser) {
   }
 
   const previousMetadata = data.user.app_metadata || {};
-  const previousRole = previousMetadata.role ?? null;
-  await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_change_requested', { previous_role: previousRole, requested_role: role });
+  const previousRole = previousMetadata.role || 'user';
+  let effectiveRole = role;
+  const nextMetadata = { ...previousMetadata, role };
+  if (role === 'banned' && previousRole !== 'banned') {
+    nextMetadata.suspended_from_role = previousRole;
+  } else if (previousRole === 'banned' && role === 'user') {
+    const priorRole = previousMetadata.suspended_from_role;
+    effectiveRole = ['admin', 'user', 'high_risk'].includes(priorRole) ? priorRole : 'user';
+    nextMetadata.role = effectiveRole;
+    delete nextMetadata.suspended_from_role;
+  } else if (previousRole === 'banned' && role !== 'banned') {
+    delete nextMetadata.suspended_from_role;
+  }
+  await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_change_requested', { previous_role: previousRole, requested_role: effectiveRole });
   const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
-    app_metadata: { ...previousMetadata, role },
+    app_metadata: nextMetadata,
   });
   if (metadataError) throw metadataError;
 
   try {
-    await base44.asServiceRole.entities.User.update(user_id, { role });
+    await base44.asServiceRole.entities.User.update(user_id, { role: effectiveRole });
   } catch (updateError) {
-    // Best-effort rollback prevents the Auth and compatibility records diverging.
+    // Best-effort rollback prevents Auth and compatibility records diverging.
     const { error: rollbackError } = await adminClient.auth.admin.updateUserById(user_id, {
-      app_metadata: { ...previousMetadata, role: previousRole },
+      app_metadata: previousMetadata,
     });
     if (rollbackError) {
       console.error('Failed to roll back Auth role metadata after core.users update failure:', rollbackError.message);
@@ -265,11 +277,11 @@ async function updateRole(base44, body, adminUser) {
   }
 
   try {
-    await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_changed', { previous_role: previousRole, role });
+    await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_changed', { previous_role: previousRole, role: effectiveRole });
   } catch (auditError) {
     console.error('Role change completed but its completion audit event could not be saved:', auditError?.message);
   }
-  return Response.json({ success: true, user_id, role });
+  return Response.json({ success: true, user_id, role: effectiveRole });
 }
 
 // ─── Export all data for a user (returns JSON) ───
@@ -325,7 +337,7 @@ function createAdminSupabaseClient() {
   });
 }
 
-async function setUserDeletedStatus(adminClient, userId, deleted) {
+async function setUserDeletedStatus(adminClient, userId, deleted, { erasePersonalData = false } = {}) {
   const { data, error } = await adminClient.auth.admin.getUserById(userId);
   if (error) throw error;
   if (!data?.user) {
@@ -335,14 +347,14 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
   const previous = data.user.app_metadata || {};
   const previousUserMetadata = data.user.user_metadata || {};
   const update: { app_metadata: Record<string, unknown>; user_metadata?: Record<string, unknown> } = { app_metadata: { ...previous, deleted } };
-  if (deleted) {
+  if (deleted && erasePersonalData) {
     update.user_metadata = { ...previousUserMetadata, full_name: null, avatar_url: null, purpose: null, staticbot_verification: null, deleted: null };
   }
   const { error: authError } = await adminClient.auth.admin.updateUserById(userId, update);
   if (authError) throw authError;
   const { data: profile, error: profileError } = await adminClient.schema('core')
     .from('users')
-    .update({ deleted, ...(deleted ? { full_name: null } : {}) })
+    .update({ deleted, ...(deleted && erasePersonalData ? { full_name: null } : {}) })
     .eq('id', userId)
     .select('id')
     .maybeSingle();
@@ -457,7 +469,7 @@ async function deleteUserData(base44, userId) {
   }
 
   // This is deliberately last. A failure leaves the account active so cleanup can be retried.
-  await setUserDeletedStatus(serviceClient, userId, true);
+  await setUserDeletedStatus(serviceClient, userId, true, { erasePersonalData: true });
   return Response.json({
     success: true,
     user_id: userId,
@@ -470,7 +482,7 @@ async function toggleDeleted(_base44, body, adminUser) {
   const { user_id, deleted } = body;
   if (typeof user_id !== 'string' || !user_id) return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
   if (typeof deleted !== 'boolean') return Response.json({ error: 'deleted (boolean) is required' }, { status: 400 });
-  if (user_id === adminUser.id && deleted) return Response.json({ error: 'You cannot disable your own account.' }, { status: 400 });
+  if (deleted) return Response.json({ error: 'Temporary access restrictions must use the banned role. Personal data deletion is handled by the account deletion workflow.' }, { status: 400 });
   const client = createAdminSupabaseClient();
   await writeAdminAudit(client, adminUser, user_id, deleted ? 'account.disable_requested' : 'account.restore_requested', { deleted });
   await setUserDeletedStatus(client, user_id, deleted);
