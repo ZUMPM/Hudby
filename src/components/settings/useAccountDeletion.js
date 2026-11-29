@@ -28,7 +28,7 @@ export default function useAccountDeletion() {
     } finally { setCheckingSubs(false); }
   };
   const handleDelete = async () => {
-    if (confirmText !== "DELETE") return;
+    if (confirmText !== "DELETE" || !billingConfirmed || checkingSubs) return;
     setDeleting(true);
     setError(null);
     try {
