@@ -44,6 +44,27 @@ var MfaRequiredError = class extends Error {
     this.name = "MfaRequiredError";
   }
 };
+function isAllowedEmailOtpSession(claims) {
+  const email = typeof claims.email === "string" ? claims.email.trim() : "";
+  const phone = typeof claims.phone === "string" ? claims.phone.trim() : "";
+  if (!email || phone || !Array.isArray(claims.amr)) return false;
+  const methods = claims.amr.map((entry) => {
+    if (!entry || typeof entry !== "object") return null;
+    return entry.method;
+  });
+  const allowedMethods = /* @__PURE__ */ new Set([
+    "otp",
+    "email/signup",
+    "totp",
+    "email_change"
+  ]);
+  const firstFactors = /* @__PURE__ */ new Set(["otp", "email/signup", "email_change"]);
+  return methods.every(
+    (method) => typeof method === "string" && allowedMethods.has(method)
+  ) && methods.some(
+    (method) => typeof method === "string" && firstFactors.has(method)
+  );
+}
 function getAccessToken(req) {
   const authorization = req.headers.get("Authorization") || "";
   const match = /^Bearer\s+(\S+)$/i.exec(authorization);
@@ -86,7 +107,14 @@ async function getActiveAccountContext(userId, accessToken) {
       "unauthorized"
     );
   }
-  const adminClient = createClient(url, serviceRoleKey, {
+  if (!isAllowedEmailOtpSession(claimsData.claims)) {
+    throw httpError(
+      "Sign in using your email one-time code to continue.",
+      403,
+      "unsupported_auth_method"
+    );
+  }
+    const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
   let accountData;
@@ -296,9 +324,32 @@ async function updateRole(base44, body, adminUser) {
     return Response.json({ error: "Invalid role" }, { status: 400 });
   if (user_id === adminUser.id && role !== "admin")
     return Response.json({ error: "You cannot remove your own admin role" }, { status: 400 });
-  await base44.asServiceRole.entities.User.update(user_id, { role });
+  const adminClient = createAdminSupabaseClient();
+  const { data, error } = await adminClient.auth.admin.getUserById(user_id);
+  if (error) throw error;
+  if (!data?.user) {
+    return Response.json({ error: "The requested account could not be found." }, { status: 404 });
+  }
+  const previousMetadata = data.user.app_metadata || {};
+  const previousRole = previousMetadata.role ?? null;
+  const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
+    app_metadata: { ...previousMetadata, role }
+  });
+  if (metadataError) throw metadataError;
+  try {
+    await base44.asServiceRole.entities.User.update(user_id, { role });
+  } catch (updateError) {
+    const { error: rollbackError } = await adminClient.auth.admin.updateUserById(user_id, {
+      app_metadata: { ...previousMetadata, role: previousRole }
+    });
+    if (rollbackError) {
+      console.error("Failed to roll back Auth role metadata after core.users update failure:", rollbackError.message);
+    }
+    throw updateError;
+  }
   return Response.json({ success: true, user_id, role });
 }
+
 async function exportUserData(base44, userId) {
   const [
     users,
