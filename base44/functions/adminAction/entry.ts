@@ -233,6 +233,19 @@ async function deleteUserData(base44, userId) {
         .in('scope', [`uc:${userId}`, `rpm:${userId}`]);
       if (error) throw error;
     }],
+    ['usage_record_links', async () => {
+      const { error } = await serviceClient.from('usage_records').update({
+        conversation_id: null,
+        api_key_id: null,
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['api_request_key_links', async () => {
+      const { error } = await serviceClient.from('api_requests').update({
+        api_key_id: null,
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
     ['chat_attachments', () => removeUserStorageObjects(serviceClient.storage, 'chat-attachments', userId)],
     ['affiliate_links', () => entities.AffiliateLink.deleteMany({ user_id: userId })],
     ['affiliate_clicks', () => entities.AffiliateClick.deleteMany({ affiliate_user_id: userId })],
