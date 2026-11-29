@@ -182,7 +182,19 @@ revoke all on function public.hudby_user_is_active() from public, anon;
 grant execute on function public.hudby_user_is_active() to authenticated;
 ```
 
-Add a restrictive `FOR ALL TO authenticated` policy using `public.hudby_user_is_active()` on every client-accessible user-data table, preserving existing ownership policies. The existing 34 client-accessible tables are the target; keep `openrouter_credit_reservations` service-role-only. This migration has not been created or applied. Supabase documents that revoked refresh tokens do not invalidate already-issued access JWTs until expiry, so do not claim immediate database revocation until this policy is deployed and verified.
+Add a restrictive `FOR ALL TO authenticated` policy using `public.hudby_user_is_active()` on every client-accessible user-data table, preserving existing ownership policies. The existing 34 client-accessible public tables are the target; keep `openrouter_credit_reservations` service-role-only. Also add the same restrictive policy to `storage.objects` so stale sessions cannot read, upload or delete chat attachments after account deletion:
+
+```sql
+create policy "Require active HUDBY account for Storage"
+on storage.objects
+as restrictive
+for all
+to authenticated
+using ((select public.hudby_user_is_active()))
+with check ((select public.hudby_user_is_active()));
+```
+
+Production currently has three permissive `storage.objects` policies for authenticated users on the private `chat-attachments` bucket (read, upload and delete), each scoped to the caller's user-id folder. This restrictive policy preserves those ownership checks while adding a fresh account-status check. This migration has not been created or applied. Supabase documents that revoked refresh tokens do not invalidate already-issued access JWTs until expiry, so do not claim immediate database revocation until this policy is deployed and verified.
 
 ## Optional TOTP MFA enforcement (pending reviewed migration)
 
