@@ -1,63 +1,28 @@
-import { useState, useEffect } from "react";
-import { ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { LayoutDashboard, Users, ShieldCheck, Activity, CreditCard, Settings, Workflow } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
-import AffiliateAdmin from "@/components/hudby/AffiliateAdmin";
 import AdminUsers from "@/components/admin/AdminUsers";
 import AdminBots from "@/components/admin/AdminBots";
 import AdminCredits from "@/components/admin/AdminCredits";
 import AdminSettings from "@/components/admin/AdminSettings";
+import AffiliateAdmin from "@/components/hudby/AffiliateAdmin";
 import "./Admin.css";
 
-export default function Admin() {
-  const [user, setUser] = useState(null);
-  const [tab, setTab] = useState("users");
-
-  useEffect(() => {
-    base44.auth.me().then(setUser).catch(() => {});
-  }, []);
-
-  if (user && user.role !== "admin") {
-    return (
-      <div className="flex h-full items-center justify-center px-6">
-        <div className="max-w-sm text-center">
-          <ShieldCheck size={32} className="hudby-muted mx-auto mb-3" />
-          <h2 className="hudby-text-bright text-[16px] font-semibold">Admin access required</h2>
-          <p className="hudby-muted mt-2 text-[13px]">Only workspace admins can manage this area.</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="hudby-admin-page hudby-scroll h-full overflow-y-auto px-6 py-6 md:px-10">
-      <div className="hudby-admin-container mx-auto max-w-3xl">
-        {/* Tabs */}
-        <div className="hudby-admin-tabs mb-6 flex items-center gap-1 rounded-xl border p-1 w-fit flex-wrap" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)", background: "rgba(var(--hudby-surface-3-rgb),0.4)" }}>
-          <TabBtn active={tab === "users"} onClick={() => setTab("users")}>Users</TabBtn>
-          <TabBtn active={tab === "bots"} onClick={() => setTab("bots")}>Bots</TabBtn>
-          <TabBtn active={tab === "credits"} onClick={() => setTab("credits")}>Credits</TabBtn>
-          <TabBtn active={tab === "settings"} onClick={() => setTab("settings")}>Settings</TabBtn>
-          <TabBtn active={tab === "affiliate"} onClick={() => setTab("affiliate")}>Affiliate</TabBtn>
-        </div>
-
-        {tab === "users" && <AdminUsers />}
-        {tab === "bots" && <AdminBots />}
-        {tab === "credits" && <AdminCredits />}
-        {tab === "settings" && <AdminSettings />}
-        {tab === "affiliate" && <AffiliateAdmin />}
-      </div>
-    </div>
-  );
+const NAV=[["overview","Overview",LayoutDashboard],["users","Users & Accounts",Users],["activity","Activity & Audit",Activity],["security","Access & Security",ShieldCheck],["billing","Billing & Usage",CreditCard],["platform","Platform",Workflow],["settings","Settings",Settings]];
+export default function Admin(){
+ const {user,isLoadingAuth}=useAuth(); const [tab,setTab]=useState("users"); const [events,setEvents]=useState([]); const [loading,setLoading]=useState(false); const [error,setError]=useState("");
+ const loadEvents=async()=>{setLoading(true);setError("");try{const r=await base44.functions.invoke("adminAction",{action:"list_audit_logs",page:1,per_page:50});setEvents(r.data?.events||[]);}catch(e){setError(e?.response?.data?.error||e?.message||"Unable to load audit events.");}finally{setLoading(false);}};
+ if(isLoadingAuth)return <div className="hudby-admin-page p-8 hudby-muted">Verifying administrator access…</div>;
+ if(user?.role!=="admin")return <div className="hudby-admin-page flex h-full items-center justify-center p-8"><div className="max-w-sm text-center"><ShieldCheck size={30} className="hudby-muted mx-auto mb-3"/><h2 className="hudby-text-bright font-semibold">Admin access required</h2><p className="hudby-muted mt-2 text-sm">Your account is not authorized to access this workspace.</p></div></div>;
+ return <div className="hudby-admin-page hudby-scroll h-full overflow-y-auto px-5 py-6 md:px-9"><div className="mx-auto max-w-[1440px]">
+ <header className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="hudby-muted mb-1 text-[11px] font-semibold uppercase tracking-[.16em]">HUDBY / OPERATIONS</div><h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Admin console</h1><p className="hudby-muted mt-1 text-sm">Account administration, access control and platform oversight.</p></div><div className="hudby-border flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Authenticated administrator</div></header>
+ <nav className="hudby-admin-tabs mb-6 flex flex-wrap gap-1 rounded-xl border p-1" aria-label="Admin sections">{NAV.map(([id,label,Icon])=><button key={id} onClick={()=>{setTab(id);if(id==="activity")loadEvents();}} aria-current={tab===id?"page":undefined} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${tab===id?"hudby-text-bright":"hudby-muted hover:hudby-text"}`} style={tab===id?{background:"rgba(var(--hudby-accent-rgb),.12)",boxShadow:"inset 0 0 0 1px rgba(var(--hudby-accent-rgb),.25)"}:{}}><Icon size={14}/>{label}</button>)}</nav>
+ {tab==="users"&&<AdminUsers/>}
+ {tab==="overview"&&<div className="grid gap-4 md:grid-cols-2"><Panel title="Account administration" body="Search accounts, inspect access roles and restore retained accounts." action="Open users" onClick={()=>setTab("users")}/><Panel title="Administrative audit" body="Review recorded account and administrative changes. Private conversation content is excluded." action="View activity" onClick={()=>{setTab("activity");loadEvents();}}/></div>}
+ {tab==="activity"&&<section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="hudby-text-bright font-semibold">Administrative activity</h2><p className="hudby-muted mt-1 text-xs">Account events only. No prompts or private messages.</p></div><button onClick={loadEvents} disabled={loading} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs">{loading?"Loading…":"Refresh"}</button></div>{error&&<p className="mb-3 text-sm text-red-400">{error}</p>}{loading?<p className="hudby-muted py-8 text-center text-sm">Loading…</p>:events.length===0?<p className="hudby-muted py-8 text-center text-sm">No administrative events recorded.</p>:<div className="divide-y divide-[rgba(var(--hudby-border-rgb),.6)]">{events.map(e=><div key={e.id} className="flex flex-wrap justify-between gap-3 py-3"><div><div className="hudby-text text-sm font-medium">{e.description||e.action}</div><div className="hudby-muted mt-1 text-xs">{e.actor_email||e.actor_id||"System"} · {e.target_type||"record"} · {e.target_id||"—"}</div></div><time className="hudby-muted text-xs">{e.created_date?new Date(e.created_date).toLocaleString():"—"}</time></div>)}</div>}</section>}
+ {tab==="security"&&<section className="hudby-surface hudby-border rounded-xl border p-5"><h2 className="hudby-text-bright font-semibold">Access & security</h2><p className="hudby-muted mt-2 text-sm">Account roles and status are managed in Users & Accounts. Mutations are authenticated and MFA-checked by the server-side admin function.</p><p className="hudby-muted mt-3 text-xs">Infrastructure logs are not yet integrated; no synthetic telemetry is displayed.</p></section>}
+ {tab==="billing"&&<AdminCredits/>}{tab==="platform"&&<div className="space-y-6"><AdminBots/><AffiliateAdmin/></div>}{tab==="settings"&&<AdminSettings/>}
+ </div></div>;
 }
-
-function TabBtn({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`relative rounded-lg px-4 py-2 text-[13px] font-medium transition-colors ${active ? "hudby-text-bright" : "hudby-muted hover:hudby-text"}`}
-      style={active ? { background: "rgba(var(--hudby-accent-rgb),0.12)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.25)" } : {}}
-    >
-      {children}
-    </button>
-  );
-}
+function Panel({title,body,action,onClick}){return <div className="hudby-surface hudby-border rounded-xl border p-5"><h2 className="hudby-text-bright font-semibold">{title}</h2><p className="hudby-muted mt-2 text-sm">{body}</p><button onClick={onClick} className="hudby-glass-btn mt-4 rounded-lg px-3 py-2 text-xs">{action}</button></div>}
