@@ -1,4 +1,8 @@
-import { accountAccessErrorResponse, isAllowedEmailOtpSession, MfaRequiredError } from "./mfa.ts";
+import {
+  accountAccessErrorResponse,
+  isAllowedEmailOtpSession,
+  MfaRequiredError,
+} from "./mfa.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (actual !== expected) {
@@ -25,10 +29,26 @@ Deno.test("MFA verification outages fail closed with 503", async () => {
 });
 
 Deno.test("only email OTP-based sessions are accepted", () => {
-  const otp = { email: "user@example.com", phone: "", amr: [{ method: "otp", timestamp: 1 }] };
-  const signup = { email: "user@example.com", phone: "", amr: [{ method: "email/signup", timestamp: 1 }] };
-  const totp = { email: "user@example.com", phone: "", amr: [{ method: "totp", timestamp: 2 }, { method: "otp", timestamp: 1 }] };
-  const emailChange = { email: "user@example.com", phone: "", amr: [{ method: "email_change", timestamp: 1 }] };
+  const otp = {
+    email: "user@example.com",
+    phone: "",
+    amr: [{ method: "otp", timestamp: 1 }],
+  };
+  const signup = {
+    email: "user@example.com",
+    phone: "",
+    amr: [{ method: "email/signup", timestamp: 1 }],
+  };
+  const totp = {
+    email: "user@example.com",
+    phone: "",
+    amr: [{ method: "totp", timestamp: 2 }, { method: "otp", timestamp: 1 }],
+  };
+  const emailChange = {
+    email: "user@example.com",
+    phone: "",
+    amr: [{ method: "email_change", timestamp: 1 }],
+  };
 
   assertEquals(isAllowedEmailOtpSession(otp), true);
   assertEquals(isAllowedEmailOtpSession(signup), true);
@@ -36,19 +56,62 @@ Deno.test("only email OTP-based sessions are accepted", () => {
   assertEquals(isAllowedEmailOtpSession(emailChange), true);
 });
 
-Deno.test("password, recovery, magic-link, OAuth, phone and malformed sessions fail closed", () => {
-  const blocked = [
-    { email: "user@example.com", phone: "", amr: [{ method: "password", timestamp: 1 }] },
-    { email: "user@example.com", phone: "", amr: [{ method: "recovery", timestamp: 1 }] },
-    { email: "user@example.com", phone: "", amr: [{ method: "magiclink", timestamp: 1 }] },
-    { email: "user@example.com", phone: "", amr: [{ method: "oauth", timestamp: 1 }] },
-    { email: "", phone: "+15551234567", amr: [{ method: "otp", timestamp: 1 }] },
-    { email: "user@example.com", phone: "", amr: [] },
-    { email: "user@example.com", phone: "", amr: [{ method: "otp", timestamp: 1 }, { method: "password", timestamp: 2 }] },
-    { email: "user@example.com", phone: "", amr: [{ timestamp: 1 }] },
-  ];
-  for (const claims of blocked) assertEquals(isAllowedEmailOtpSession(claims), false);
-});
+Deno.test(
+  "password, recovery, magic-link, OAuth, phone and malformed sessions fail closed",
+  () => {
+    const blocked = [
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [{ method: "password", timestamp: 1 }],
+      },
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [{ method: "recovery", timestamp: 1 }],
+      },
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [{ method: "magiclink", timestamp: 1 }],
+      },
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [{ method: "oauth", timestamp: 1 }],
+      },
+      {
+        email: "",
+        phone: "+15551234567",
+        amr: [{ method: "otp", timestamp: 1 }],
+      },
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [],
+      },
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [
+          { method: "otp", timestamp: 1 },
+          {
+            method: "password",
+            timestamp: 2,
+          },
+        ],
+      },
+      {
+        email: "user@example.com",
+        phone: "",
+        amr: [{ timestamp: 1 }],
+      },
+    ];
+    for (const claims of blocked) {
+      assertEquals(isAllowedEmailOtpSession(claims), false);
+    }
+  },
+);
 
 Deno.test("unsupported authentication methods return a 403 response", async () => {
   const error = Object.assign(new Error("Email OTP required"), {

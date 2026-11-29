@@ -21,7 +21,9 @@ export class MfaRequiredError extends Error {
   }
 }
 
-export function isAllowedEmailOtpSession(claims: Record<string, unknown>): boolean {
+export function isAllowedEmailOtpSession(
+  claims: Record<string, unknown>,
+): boolean {
   const email = typeof claims.email === "string" ? claims.email.trim() : "";
   const phone = typeof claims.phone === "string" ? claims.phone.trim() : "";
   if (!email || phone || !Array.isArray(claims.amr)) return false;
@@ -30,11 +32,20 @@ export function isAllowedEmailOtpSession(claims: Record<string, unknown>): boole
     if (!entry || typeof entry !== "object") return null;
     return (entry as Record<string, unknown>).method;
   });
-  const allowedMethods = new Set(["otp", "email/signup", "totp", "email_change"]);
+  const allowedMethods = new Set([
+    "otp",
+    "email/signup",
+    "totp",
+    "email_change",
+  ]);
   const firstFactors = new Set(["otp", "email/signup", "email_change"]);
 
-  return methods.every((method) => typeof method === "string" && allowedMethods.has(method))
-    && methods.some((method) => typeof method === "string" && firstFactors.has(method));
+  return methods.every((method) =>
+    typeof method === "string" && allowedMethods.has(method)
+  ) &&
+    methods.some((method) =>
+      typeof method === "string" && firstFactors.has(method)
+    );
 }
 
 function getAccessToken(req: Request): string {
