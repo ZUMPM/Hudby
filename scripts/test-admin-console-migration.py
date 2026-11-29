@@ -119,6 +119,7 @@ try:
                                    'core_users_role_admin_idx'))
              OR (schemaname = 'public' AND indexname IN (
                  'audit_logs_category_created_admin_idx',
+                 'audit_logs_target_created_admin_idx',
                  'payments_user_created_admin_idx',
                  'transactions_user_created_admin_idx',
                  'usage_records_user_created_admin_idx',
@@ -126,7 +127,7 @@ try:
                  'usage_records_created_date_admin_idx',
                  'api_requests_created_date_admin_idx'))
         """)
-        assert cur.fetchone()[0] == 12, "One or more admin query indexes were not created"
+        assert cur.fetchone()[0] == 13, "One or more admin query indexes were not created"
         cur.execute("""
           SELECT count(*) FROM pg_policies
           WHERE schemaname = 'public' AND tablename = 'audit_logs'
@@ -156,7 +157,7 @@ try:
         """)
         wallet_balance, transaction_count, audit_count = cur.fetchone()
         assert (wallet_balance, transaction_count, audit_count) == (250, 1, 1), "Credit update, transaction and audit must commit together"
-        print("Admin console migration checks passed: audit log is service-role-only; all 12 indexes exist; credit adjustment and audit are atomic.")
+        print("Admin console migration checks passed: audit log is service-role-only; all 13 indexes exist; credit adjustment and audit are atomic.")
 
 finally:
     connection.rollback()

@@ -22,6 +22,8 @@ create index if not exists core_users_full_name_trgm_admin_idx
 
 create index if not exists audit_logs_category_created_admin_idx
   on public.audit_logs (category, created_date desc);
+create index if not exists audit_logs_target_created_admin_idx
+  on public.audit_logs (category, target_id, created_date desc);
 create index if not exists payments_user_created_admin_idx
   on public.payments (user_id, created_date desc);
 create index if not exists transactions_user_created_admin_idx
