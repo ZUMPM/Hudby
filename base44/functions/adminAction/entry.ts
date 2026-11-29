@@ -137,7 +137,6 @@ async function updateRole(base44, body, adminUser) {
   const previousMetadata = data.user.app_metadata || {};
   const previousRole = previousMetadata.role ?? null;
   await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_change_requested', { previous_role: previousRole, requested_role: role });
-  const adminClient = createAdminSupabaseClient();
   const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
     app_metadata: { ...previousMetadata, role },
   });
