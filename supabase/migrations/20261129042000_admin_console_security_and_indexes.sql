@@ -30,3 +30,10 @@ create index if not exists usage_records_user_created_admin_idx
   on public.usage_records (user_id, created_date desc);
 create index if not exists api_requests_user_created_admin_idx
   on public.api_requests (user_id, created_date desc);
+
+create index if not exists core_users_role_admin_idx
+  on core.users (role);
+create index if not exists usage_records_created_date_admin_idx
+  on public.usage_records (created_date desc);
+create index if not exists api_requests_created_date_admin_idx
+  on public.api_requests (created_date desc);

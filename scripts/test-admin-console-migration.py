@@ -85,15 +85,18 @@ try:
                  AND indexname IN ('core_users_created_date_admin_idx',
                                    'core_users_deleted_role_admin_idx',
                                    'core_users_email_trgm_admin_idx',
-                                   'core_users_full_name_trgm_admin_idx'))
+                                   'core_users_full_name_trgm_admin_idx',
+                                   'core_users_role_admin_idx'))
              OR (schemaname = 'public' AND indexname IN (
                  'audit_logs_category_created_admin_idx',
                  'payments_user_created_admin_idx',
                  'transactions_user_created_admin_idx',
                  'usage_records_user_created_admin_idx',
-                 'api_requests_user_created_admin_idx'))
+                 'api_requests_user_created_admin_idx',
+                 'usage_records_created_date_admin_idx',
+                 'api_requests_created_date_admin_idx'))
         """)
-        assert cur.fetchone()[0] == 9, "One or more admin query indexes were not created"
+        assert cur.fetchone()[0] == 12, "One or more admin query indexes were not created"
         cur.execute("""
           SELECT count(*) FROM pg_policies
           WHERE schemaname = 'public' AND tablename = 'audit_logs'
@@ -101,7 +104,7 @@ try:
                                'audit_logs_update','audit_logs_delete')
         """)
         assert cur.fetchone()[0] == 0, "Legacy broad audit policies remain"
-        print("Admin console migration checks passed: audit log is service-role-only and append/read-only; all admin indexes exist.")
+        print("Admin console migration checks passed: audit log is service-role-only and append/read-only; all 12 admin indexes exist.")
 
 finally:
     connection.rollback()
