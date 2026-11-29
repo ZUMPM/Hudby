@@ -1,7 +1,4 @@
-import {
-  accountAccessErrorResponse,
-  MfaRequiredError,
-} from "./mfa.ts";
+import { accountAccessErrorResponse, MfaRequiredError } from "./mfa.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (actual !== expected) {

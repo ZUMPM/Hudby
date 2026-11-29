@@ -159,7 +159,17 @@ Deno.test(
     assertEquals(count, 1001);
     assertEquals(listOffsets, [0, 1000]);
     assertEquals(removeBatchSizes, [
-      100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 1,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      1,
     ]);
   },
 );
