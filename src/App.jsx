@@ -98,17 +98,6 @@ const AuthenticatedApp = () => {
     );
   }
 
-  const authPaths = ["/login", "/register", "/legal"];
-  if (authPaths.includes(location.pathname)) {
-    return (
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/legal" element={<Legal />} />
-      </Routes>
-    );
-  }
-
   if (authError?.type === 'banned') {
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))] p-4">
@@ -142,6 +131,17 @@ const AuthenticatedApp = () => {
   // An enrolled authenticator is required before rendering any protected app surface.
   if (isAuthenticated && (mfaCheckError || mfaRequired)) {
     return <MfaGate error={mfaCheckError} onRetry={checkUserAuth} />;
+  }
+
+  const authPaths = ["/login", "/register", "/legal"];
+  if (authPaths.includes(location.pathname)) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/legal" element={<Legal />} />
+      </Routes>
+    );
   }
 
   // Maintenance mode: authenticated non-admin users see the maintenance screen.
