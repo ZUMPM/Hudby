@@ -113,7 +113,7 @@ async function getUserDetails(body) {
   const { data: authResult, error: authError } = await client.auth.admin.getUserById(userId);
   if (authError && authError.status !== 404 && authError.code !== 'user_not_found') throw authError;
   const authUser = authResult?.user || null;
-  const [profile, wallet, payments, transactions, usage, requests, factors] = await Promise.all([
+  const [profile, wallet, payments, transactions, usage, requests, factors, audit] = await Promise.all([
     client.schema('core').from('users').select('id,email,full_name,role,deleted,created_date,updated_date').eq('id', userId).maybeSingle(),
     client.from('wallets').select('balance,reserved,total_credits,total_spent,currency').eq('user_id', userId).maybeSingle(),
     client.from('payments').select('id,created_date,amount_cents,credit_cents,status,provider,currency').eq('user_id', userId).order('created_date', { ascending: false }).limit(20),
@@ -121,8 +121,9 @@ async function getUserDetails(body) {
     client.from('usage_records').select('id,created_date,provider,model,input_tokens,output_tokens,total_tokens,provider_cost_cents,customer_charge_cents,latency_ms,status,error_type').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
     client.from('api_requests').select('id,created_date,endpoint,status_code,method,error_type,model,latency_ms,source,request_id').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
     authUser ? client.auth.admin.mfa.listFactors({ userId }) : Promise.resolve({ data: { factors: [] }, error: null }),
+    client.from('audit_logs').select('id,created_date,severity,action,description,actor_email,actor_id').eq('category', 'admin').eq('target_id', userId).order('created_date', { ascending: false }).limit(25),
   ]);
-  for (const result of [profile, wallet, payments, transactions, usage, requests, factors]) {
+  for (const result of [profile, wallet, payments, transactions, usage, requests, factors, audit]) {
     if (result.error) throw result.error;
   }
   if (!authUser && !profile.data) return Response.json({ error: 'Account record not found.' }, { status: 404 });
@@ -141,6 +142,7 @@ async function getUserDetails(body) {
     profile: profile.data || null, wallet: wallet.data || null,
     payments: payments.data || [], transactions: transactions.data || [],
     usage: usage.data || [], api_requests: requests.data || [],
+    audit: audit.data || [],
   });
 }
 

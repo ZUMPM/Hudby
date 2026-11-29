@@ -261,6 +261,10 @@ export default function AdminUsers() {
                   <RecordTable empty="No API request records." columns={["Date", "Endpoint", "Status", "Model", "Latency", "Request ID"]}
                     rows={details.api_requests.map((row) => [date(row.created_date), row.endpoint, row.status_code, row.model, row.latency_ms ? `${row.latency_ms} ms` : "—", row.request_id])} />
                 </DetailCard>
+                <DetailCard title={`Administrative history · ${details.audit.length} events`}>
+                  <RecordTable empty="No administrative actions recorded for this account." columns={["Date", "Action", "Administrator"]}
+                    rows={details.audit.map((row) => [date(row.created_date), row.description || row.action, row.actor_email || row.actor_id])} />
+                </DetailCard>
                 <p className="hudby-muted flex items-center gap-2 text-[11px]"><ShieldCheck size={13} />Private conversations, message contents, generation prompts, credentials and API keys are intentionally excluded.</p>
               </div>
             )}
