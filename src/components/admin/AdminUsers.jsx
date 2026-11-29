@@ -220,7 +220,7 @@ export default function AdminUsers() {
       </footer>
 
       {selected && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 md:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) detailsRequest.current += 1; setSelected(null); }}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 md:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { detailsRequest.current += 1; setSelected(null); } }}>
           <section role="dialog" aria-modal="true" aria-labelledby="admin-account-title"
             className="hudby-surface hudby-border hudby-scroll max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border shadow-2xl">
             <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b p-5"
