@@ -179,7 +179,7 @@ async function listUsers(_base44, body) {
   // core.users flags cannot hide a deleted/banned account in the admin directory.
   const authRows = await Promise.all(rows.map(async row => {
     const { data: authData, error: authError } = await client.auth.admin.getUserById(row.id);
-    if (authError) throw authError;
+    if (authError && authError.status !== 404 && authError.code !== 'user_not_found') throw authError;
     return [row.id, authData?.user || null];
   }));
   const authById = new Map(authRows);
@@ -196,8 +196,10 @@ async function listUsers(_base44, body) {
       full_name: row.full_name, role: authById.get(row.id)?.app_metadata?.role || row.role || 'user',
       created_date: row.created_date, updated_date: row.updated_date,
       balance: balances.get(row.id) || 0,
-      deleted: authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true,
-      status: authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true ? 'deleted' :
+      permanently_removed: !authById.get(row.id),
+      deleted: !!authById.get(row.id) && (authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true),
+      status: !authById.get(row.id) ? 'permanently_removed' :
+        (authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true) ? 'deleted' :
         (authById.get(row.id)?.app_metadata?.role || row.role) === 'banned' ? 'banned' :
         (authById.get(row.id)?.app_metadata?.role || row.role) === 'high_risk' ? 'restricted' : 'active',
     })),
