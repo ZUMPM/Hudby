@@ -119,8 +119,19 @@ export const AuthProvider = ({ children }) => {
         if (factorError) throw factorError;
         if (assuranceError) throw assuranceError;
         const verifiedFactors = (factorData?.totp || []).filter((factor) => factor.status === 'verified');
+        const currentLevel = assuranceData?.currentLevel;
+        const nextLevel = assuranceData?.nextLevel;
+        if (!['aal1', 'aal2'].includes(currentLevel) || !['aal1', 'aal2'].includes(nextLevel)) {
+          throw new Error('Supabase returned an incomplete MFA assurance status.');
+        }
+        // Supabase's nextLevel is authoritative for whether a second factor is
+        // required. If it says AAL2 but no verified TOTP factor can be loaded,
+        // block access instead of accidentally treating the account as MFA-free.
+        if (nextLevel === 'aal2' && verifiedFactors.length === 0) {
+          throw new Error('An authenticator is required, but no verified TOTP factor could be loaded.');
+        }
         setMfaFactors(verifiedFactors);
-        setMfaRequired(verifiedFactors.length > 0 && assuranceData?.currentLevel !== 'aal2');
+        setMfaRequired(nextLevel === 'aal2' && currentLevel !== 'aal2');
         setMfaCheckError('');
       } catch (mfaError) {
         console.error('Supabase MFA assurance check failed:', mfaError);
