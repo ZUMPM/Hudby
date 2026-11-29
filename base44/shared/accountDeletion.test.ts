@@ -114,3 +114,44 @@ Deno.test(
     assertEquals(listed, false);
   },
 );
+
+Deno.test(
+  "paginates storage listing and removes files in bounded batches",
+  async () => {
+    const entries = Array.from({ length: 1001 }, (_, index) => ({
+      name: `file-${index}.bin`,
+      id: `file-${index}`,
+    }));
+    const listOffsets: number[] = [];
+    const removeBatchSizes: number[] = [];
+    const storage = {
+      from: () => ({
+        list: async (
+          _path: string,
+          options: { limit: number; offset: number },
+        ) => {
+          listOffsets.push(options.offset);
+          return {
+            data: entries.slice(options.offset, options.offset + options.limit),
+            error: null,
+          };
+        },
+        remove: async (paths: string[]) => {
+          removeBatchSizes.push(paths.length);
+          return { error: null };
+        },
+      }),
+    };
+
+    const count = await removeUserStorageObjects(
+      storage,
+      "chat-attachments",
+      "user-123",
+    );
+    assertEquals(count, 1001);
+    assertEquals(listOffsets, [0, 1000]);
+    assertEquals(removeBatchSizes, [
+      100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 1,
+    ]);
+  },
+);
