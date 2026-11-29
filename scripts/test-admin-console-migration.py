@@ -1,0 +1,105 @@
+import os
+from pathlib import Path
+
+import psycopg2
+
+connection = psycopg2.connect(
+    host=os.environ["PGHOST"],
+    port=os.environ["PGPORT"],
+    dbname=os.environ["PGDATABASE"],
+    user=os.environ["PGUSER"],
+    password=os.environ["PGPASSWORD"],
+)
+
+migration = Path(
+    "supabase/migrations/20261129042000_admin_console_security_and_indexes.sql"
+).read_text()
+
+with connection:
+    with connection.cursor() as cur:
+        cur.execute("""
+        DO $roles$
+        BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+            CREATE ROLE anon NOLOGIN;
+          END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+            CREATE ROLE authenticated NOLOGIN;
+          END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+            CREATE ROLE service_role NOLOGIN;
+          END IF;
+        END
+        $roles$;
+        CREATE SCHEMA IF NOT EXISTS core;
+        CREATE SCHEMA IF NOT EXISTS extensions;
+        CREATE TABLE core.users (
+          id uuid PRIMARY KEY,
+          email text,
+          full_name text,
+          role text,
+          deleted boolean,
+          created_date timestamptz DEFAULT now()
+        );
+        CREATE TABLE public.audit_logs (
+          id text PRIMARY KEY,
+          created_date timestamptz DEFAULT now(),
+          category text,
+          action text
+        );
+        CREATE TABLE public.payments (id text, user_id text, created_date timestamptz);
+        CREATE TABLE public.transactions (id text, user_id text, created_date timestamptz);
+        CREATE TABLE public.usage_records (id text, user_id text, created_date timestamptz);
+        CREATE TABLE public.api_requests (id text, user_id text, created_date timestamptz);
+        ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+        GRANT ALL ON public.audit_logs TO anon, authenticated, service_role;
+        CREATE POLICY audit_logs_create ON public.audit_logs FOR INSERT TO public WITH CHECK (false);
+        CREATE POLICY audit_logs_read ON public.audit_logs FOR SELECT TO public USING (true);
+        CREATE POLICY audit_logs_update ON public.audit_logs FOR UPDATE TO public USING (true) WITH CHECK (true);
+        CREATE POLICY audit_logs_delete ON public.audit_logs FOR DELETE TO public USING (true);
+        """)
+        cur.execute(migration)
+        cur.execute("""
+          SELECT
+            has_table_privilege('anon', 'public.audit_logs', 'SELECT'),
+            has_table_privilege('anon', 'public.audit_logs', 'INSERT'),
+            has_table_privilege('anon', 'public.audit_logs', 'DELETE'),
+            has_table_privilege('anon', 'public.audit_logs', 'TRUNCATE'),
+            has_table_privilege('authenticated', 'public.audit_logs', 'SELECT'),
+            has_table_privilege('authenticated', 'public.audit_logs', 'UPDATE'),
+            has_table_privilege('service_role', 'public.audit_logs', 'SELECT'),
+            has_table_privilege('service_role', 'public.audit_logs', 'INSERT'),
+            has_table_privilege('service_role', 'public.audit_logs', 'UPDATE'),
+            has_table_privilege('service_role', 'public.audit_logs', 'DELETE'),
+            has_table_privilege('service_role', 'public.audit_logs', 'TRUNCATE')
+        """)
+        grants = cur.fetchone()
+        assert grants == (False, False, False, False, False, False, True, True, False, False, False), (
+            f"Unexpected audit_logs grants: {grants}"
+        )
+        cur.execute("""
+          SELECT count(*) FROM pg_indexes
+          WHERE (schemaname = 'core' AND tablename = 'users'
+                 AND indexname IN ('core_users_created_date_admin_idx',
+                                   'core_users_deleted_role_admin_idx',
+                                   'core_users_email_trgm_admin_idx',
+                                   'core_users_full_name_trgm_admin_idx'))
+             OR (schemaname = 'public' AND indexname IN (
+                 'audit_logs_category_created_admin_idx',
+                 'payments_user_created_admin_idx',
+                 'transactions_user_created_admin_idx',
+                 'usage_records_user_created_admin_idx',
+                 'api_requests_user_created_admin_idx'))
+        """)
+        assert cur.fetchone()[0] == 9, "One or more admin query indexes were not created"
+        cur.execute("""
+          SELECT count(*) FROM pg_policies
+          WHERE schemaname = 'public' AND tablename = 'audit_logs'
+            AND policyname IN ('audit_logs_create','audit_logs_read',
+                               'audit_logs_update','audit_logs_delete')
+        """)
+        assert cur.fetchone()[0] == 0, "Legacy broad audit policies remain"
+        print("Admin console migration checks passed: audit log is service-role-only and append/read-only; all admin indexes exist.")
+
+connection.rollback()
+connection.close()
