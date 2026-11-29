@@ -162,8 +162,11 @@ export default function ImageStudio() {
     }
     return candidates;
   }, [activeWorkspace, models, selectedTool]);
-  const selectedModel = models.find((item) => item.id === modelId) || null;
-  const selectedEndpoint = endpoints.find((item) => item.provider_slug === providerSlug) || endpoints[0] || null;
+  const selectedModel = availableImageModels.find((item) => item.id === modelId) || null;
+  const providerEndpoint = endpoints.find((item) => item.provider_slug === providerSlug) || null;
+  const selectedEndpoint = activeWorkspace === "EDIT"
+    ? (providerEndpoint?.supported_parameters?.input_references?.type === "range" ? providerEndpoint : endpoints.find((item) => item.supported_parameters?.input_references?.type === "range") || endpoints[0] || null)
+    : providerEndpoint || endpoints[0] || null;
   const isAnalyze = activeWorkspace === "ANALYZE";
   const maxInlineImageBytes = isAnalyze
     ? 5 * 1024 * 1024
@@ -288,8 +291,26 @@ export default function ImageStudio() {
   }, [activeWorkspace, models, modelId, availableImageModels]);
 
   useEffect(() => {
-    if (activeWorkspace === "CREATE" && models.length && !modelId) setModelId(models[0].id);
-  }, [activeWorkspace, models, modelId]);
+    if (availableImageModels.length && !availableImageModels.some((item) => item.id === modelId)) {
+      setModelId(availableImageModels[0].id);
+    }
+  }, [availableImageModels, modelId]);
+
+  useEffect(() => {
+    const tools = TOOL_CATALOG[activeWorkspace] || TOOL_CATALOG.CREATE;
+    if (!tools.some((tool) => tool.id === selectedTool)) {
+      setSelectedTool(tools[0]?.id || "");
+      setPrompt("");
+      setAnalysisResult(null);
+      setMarkupReference(null);
+    }
+  }, [activeWorkspace, selectedTool]);
+
+  useEffect(() => {
+    if (activeWorkspace !== "EDIT" || !providerSlug || !endpoints.length) return;
+    const chosen = endpoints.find((item) => item.provider_slug === providerSlug);
+    if (chosen && chosen.supported_parameters?.input_references?.type !== "range") setProviderSlug("");
+  }, [activeWorkspace, endpoints, providerSlug]);
 
   useEffect(() => {
     if (activeWorkspace === "EDIT" && providerSlug && selectedEndpoint?.supported_parameters?.input_references?.type !== "range") {
@@ -414,7 +435,7 @@ export default function ImageStudio() {
     }
     if (!selectedModel || !prompt.trim()) return toast.error("Choose a model and describe the image you want.");
     if (loadingEndpoints || !selectedEndpoint) return toast.error("Model capabilities are still loading.");
-    // ZDR is intentionally unavailable in this URL-only workflow.
+    // Generated outputs are privately stored by HUDBY and expire after 24 hours.
     if (selectedToolConfig?.requiresReference && references.length === 0) return toast.error("Add a reference image for this editing workflow.");
     if (references.length < minReferences || references.length > maxReferences) {
       return toast.error(minReferences ? `This model requires at least ${minReferences} reference image(s).` : "This model does not accept reference images.");
@@ -465,7 +486,7 @@ export default function ImageStudio() {
       setActiveId(created.id);
       setActiveImageIndex(0);
       if (created.status === "completed_output_unavailable") {
-        toast.error(created.error_message || "The provider did not return a temporary image URL.");
+        toast.error(created.error_message || "HUDBY could not store an image output from the provider.");
       } else {
         toast.success(created.status === "completed_settlement_pending" ? "Image ready. Billing reconciliation is pending." : "Image generation complete.");
       }
@@ -760,7 +781,7 @@ export default function ImageStudio() {
                   <span className="block truncate text-[11px] font-medium hudby-text-bright">{item.prompt || "Untitled image"}</span>
                   <span className="mt-1 block truncate text-[9px] hudby-muted">{item.settings?.tool || "Text to Image"} · {item.actual_model || item.model}</span>
                   <span className="mt-1 block text-[9px] hudby-muted">
-                    {statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {item.images?.[0]?.hosted_by === "openrouter"
+                    {statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
                       ? formatRemaining(item.images[0].expires_at, now)
                       : item.images?.[0] ? "Legacy saved" : "No output"}
                   </span>
@@ -852,11 +873,11 @@ export default function ImageStudio() {
                 {activeImage?.expires_at && (
                   <div className={activeImageExpired ? "image-studio__notice is-expired" : "image-studio__notice"}>
                     <Clock3 size={14} />
-                    <span className="flex-1">{activeImageExpired ? "This OpenRouter-hosted image has expired." : "Temporarily hosted by OpenRouter. Download before the link expires."} Expires {new Date(activeImage.expires_at).toLocaleString()} · {formatRemaining(activeImage.expires_at, now)}.</span>
+                    <span className="flex-1">{activeImageExpired ? "This temporary image has expired and is no longer available." : activeImage.hosted_by === "supabase" ? "Temporarily stored by HUDBY. Download before it is automatically deleted after 24 hours." : "Temporarily hosted by OpenRouter. Download before the link expires."} Expires {new Date(activeImage.expires_at).toLocaleString()} · {formatRemaining(activeImage.expires_at, now)}.</span>
                   </div>
                 )}
                 {activeImage?.url && activeImage?.hosted_by === "openrouter" && !activeImage?.expires_at && (
-                  <div className="image-studio__notice"><Clock3 size={14} /><span>OpenRouter did not return an exact expiry timestamp. Signed image links are temporary (normally 24 hours); download this image now.</span></div>
+                  <div className="image-studio__notice"><Clock3 size={14} /><span>This older image does not have a recorded expiry. Download it while it remains available.</span></div>
                 )}
                 {activeGeneration?.status === "completed_settlement_pending" && (
                   <div className="image-studio__notice">
@@ -960,6 +981,8 @@ export default function ImageStudio() {
             </>
           )}
 
+          {activeWorkspace !== "EDIT" && (
+            <>
           <label className="image-control-label mt-4">{isAnalyze ? (selectedTool === "understanding" ? "QUESTION ABOUT THE IMAGE" : "OPTIONAL FOCUS") : "PROMPT"}</label>
           <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isAnalyze ? 3000 : 4000}
             placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : "Describe the subject, composition, camera, lighting, materials, mood and visual style…"}
@@ -983,9 +1006,11 @@ export default function ImageStudio() {
               ].map(([key, label]) => <button type="button" key={key} onClick={() => improvePrompt(key)} className="image-studio__prompt-chip">{label}</button>)}
             </div>
           )}
+            </>
+          )}
           <div className="mt-4">
             <button type="button" onClick={() => setShowReferences((value) => !value)} className="flex w-full items-center justify-between text-left">
-              <span className="flex items-center gap-2 text-xs font-semibold hudby-text-bright"><ImagePlus size={14} /> {isAnalyze ? "Image to analyze" : "Reference images"} <span className="hudby-muted font-normal">({references.length}/{effectiveMaxReferences})</span></span>
+              <span className="flex items-center gap-2 text-xs font-semibold hudby-text-bright"><ImagePlus size={14} /> {isAnalyze ? "Image to analyze" : activeWorkspace === "EDIT" ? (selectedTool === "image-to-image" ? "Source image" : "Image input") : "Reference images"} <span className="hudby-muted font-normal">({references.length}/{effectiveMaxReferences})</span></span>
               <ChevronDown size={14} className={showReferences ? "rotate-180 transition-transform" : "transition-transform"} />
             </button>
             {showReferences && (
@@ -994,8 +1019,8 @@ export default function ImageStudio() {
                   <>
                     <button type="button" disabled={references.length >= effectiveMaxReferences || (!isAnalyze && loadingEndpoints)} onClick={() => fileRef.current?.click()}
                       className="image-studio__upload">
-                      <Upload size={16} /><span className="text-[11px] font-medium">{isAnalyze ? "Upload image to analyze" : "Upload reference images"}</span>
-                      <span className="text-[9px] hudby-muted">PNG, JPG or WebP · 5 MB each · 8 MB combined</span>
+                      <Upload size={16} /><span className="text-[11px] font-medium">{isAnalyze ? "Upload image to analyze" : activeWorkspace === "EDIT" ? (selectedTool === "image-to-image" ? "Upload source image" : "Upload image to edit") : "Upload reference images"}</span>
+                      <span className="text-[9px] hudby-muted">{activeWorkspace === "EDIT" ? "PNG, JPG or WebP · 5 MB each · 8 MB combined · source for this tool" : "PNG, JPG or WebP · 5 MB each · 8 MB combined"}</span>
                     </button>
                     <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple={!isAnalyze} onChange={onSelectReferences} className="hidden" />
                     {references.length > 0 && <div className="image-studio__reference-grid">
@@ -1041,6 +1066,33 @@ export default function ImageStudio() {
               </div>
             )}
           </div>
+
+          {activeWorkspace === "EDIT" && (
+            <div className="image-studio__edit-prompt">
+              <label className="image-control-label mt-4">EDIT INSTRUCTIONS</label>
+              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
+                placeholder={selectedTool === "image-to-image"
+                  ? "Describe the new composition or variation you want, and what should stay consistent…"
+                  : "Describe exactly what you want changed. Mention what should remain untouched…"}
+                className="image-studio__prompt" />
+              <div className="mt-1 flex justify-between text-[9px] hudby-muted">
+                <span>Your source image is used as the visual reference.</span>
+                <span>{prompt.length}/4000</span>
+              </div>
+              <div className="image-studio__prompt-tools">
+                <button type="button" onClick={() => improvePrompt("detail")} className="image-studio__prompt-improve"><WandSparkles size={12} /> Improve prompt</button>
+                {[
+                  ["detail", "Expand details"],
+                  ["photorealistic", "Photorealistic"],
+                  ["cinematic", "Cinematic lighting"],
+                  ["composition", "Better composition"],
+                  ["product", "Product photography"],
+                  ["portrait", "Portrait"],
+                  ["concept", "Concept art"],
+                ].map(([key, label]) => <button type="button" key={key} onClick={() => improvePrompt(key)} className="image-studio__prompt-chip">{label}</button>)}
+              </div>
+            </div>
+          )}
 
           {!isAnalyze && <div className="mt-4">
             <label className="image-control-label">OUTPUT SETTINGS</label>
@@ -1102,7 +1154,7 @@ export default function ImageStudio() {
                 </select>
               </label>
               <div className="image-studio__capability-note">
-                URL-only image output is required. This request does not enable ZDR or streaming. Account-level OpenRouter ZDR can still force base64; if that happens, HUDBY will not store the output and will reconcile actual provider usage.
+                Generated images are stored privately by HUDBY for 24 hours, then automatically deleted. Download each result before its countdown ends.
               </div>
               {allowedPassthrough.length > 0 && providerSlug && (
                 <label className="image-control">

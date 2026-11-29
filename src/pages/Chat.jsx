@@ -250,8 +250,16 @@ export default function Chat() {
     if (!Array.isArray(message.attachments) || !message.attachments.length) return message;
     const attachments = await Promise.all(message.attachments.map(async (attachment) => {
       if (!attachment.path) return attachment;
-      try { const { data } = await supabase.storage.from("chat-attachments").createSignedUrl(attachment.path, 3600); return { ...attachment, preview_url: data?.signedUrl || "" }; }
-      catch { return { ...attachment, preview_url: "" }; }
+      if (attachment.generated && attachment.expires_at && Date.parse(attachment.expires_at) <= Date.now()) {
+        return { ...attachment, expired: true, preview_url: "" };
+      }
+      try {
+        const secondsLeft = attachment.expires_at
+          ? Math.max(1, Math.floor((Date.parse(attachment.expires_at) - Date.now()) / 1000))
+          : 3600;
+        const { data } = await supabase.storage.from("chat-attachments").createSignedUrl(attachment.path, Math.min(24 * 60 * 60, secondsLeft));
+        return { ...attachment, preview_url: data?.signedUrl || "" };
+      } catch { return { ...attachment, preview_url: "" }; }
     }));
     return { ...message, attachments };
   }));
@@ -270,7 +278,7 @@ export default function Chat() {
         const path = `${authData.user.id}/${crypto.randomUUID()}-${safeName}`;
         const { error: uploadError } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
         if (uploadError) throw uploadError;
-        const { data: signed } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
+        const { data: signed } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 24 * 60 * 60);
         let textContent = "";
         if (file.type.startsWith("text/") || /\.(txt|md|markdown|csv|json|ya?ml|xml|html|log|toml)$/i.test(file.name)) {
           try { textContent = (await file.text()).slice(0, 60000); } catch {}
@@ -316,14 +324,24 @@ export default function Chat() {
         const blob = await response.blob();
         if (!blob.type.startsWith('image/')) continue;
         const extension = blob.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
-        const path = `${userId}/${crypto.randomUUID()}-generated.${extension}`;
-        const { error } = await supabase.storage.from('chat-attachments').upload(path, blob, { contentType: blob.type, upsert: false });
+        const path = `${userId}/generated-images/chat/${crypto.randomUUID()}-generated.${extension}`;
+        const { error } = await supabase.storage.from('chat-attachments').upload(path, blob, { contentType: blob.type, cacheControl: "86400", upsert: false });
         if (error) {
-          saved.push({ id: `generated-preview-${saved.length + 1}`, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, preview_url: url, generated: true });
+          saved.push({ id: `generated-preview-${saved.length + 1}`, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, preview_url: url, generated: true, expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() });
           continue;
         }
-        const { data: signed } = await supabase.storage.from('chat-attachments').createSignedUrl(path, 3600);
-        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || url, generated: true });
+        const fileName = path.split("/").pop();
+        let storedAt = Number.NaN;
+        try {
+          const { data: storedFiles } = await supabase.storage.from("chat-attachments").list(`${userId}/generated-images/chat`, {
+            search: fileName,
+            limit: 1,
+          });
+          storedAt = Date.parse(storedFiles?.find((item) => item.name === fileName)?.created_at || "");
+        } catch {}
+        const expires_at = new Date((Number.isFinite(storedAt) ? storedAt : Date.now()) + 24 * 60 * 60 * 1000).toISOString();
+        const { data: signed } = await supabase.storage.from('chat-attachments').createSignedUrl(path, 24 * 60 * 60);
+        saved.push({ id: path, name: `Generated image ${saved.length + 1}`, type: blob.type, size: blob.size, path, preview_url: signed?.signedUrl || url, generated: true, expires_at });
       } catch (error) { console.warn('[chat] generated image persistence failed:', error?.message || error); }
     }
     return saved;

@@ -65,3 +65,6 @@ verify_jwt = true
 
 [functions.staticbot-image-relay]
 verify_jwt = true
+
+[functions.cleanupGeneratedImages]
+verify_jwt = false

@@ -4,6 +4,8 @@ import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const BUCKET = "chat-attachments";
 const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
+const GENERATED_IMAGE_TTL_MS = 24 * 60 * 60 * 1000;
 // Sourceful documents a 4.5 MB provider request limit. Reserve 512 KB for prompt/JSON
 // overhead and convert the remainder to a conservative raw-image budget before base64 expansion.
 const OPENROUTER_PROVIDER_REQUEST_LIMITS_BYTES: Record<string, number> = {
@@ -221,25 +223,111 @@ function normalizeExpiry(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function outputImagesFromResponse(payload: any) {
-  const rootExpiry = normalizeExpiry(payload?.expires_at);
-  const generationId = String(payload?.id || payload?.generation_id || "");
-  return (Array.isArray(payload?.data) ? payload.data : []).flatMap((item: any) => {
-    const url = typeof item?.url === "string" ? item.url : "";
-    const mediaType = String(item?.media_type || "").split(";")[0].toLowerCase();
-    let parsedUrl: URL;
-    try { parsedUrl = new URL(url); } catch { return []; }
-    const trustedHost = parsedUrl.hostname === "storage.googleapis.com" || parsedUrl.hostname.endsWith(".openrouter.ai");
-    if (parsedUrl.protocol !== "https:" || !trustedHost || parsedUrl.username || parsedUrl.password ||
-        (mediaType && !mediaType.startsWith("image/"))) return [];
-    return [{
-      url,
-      media_type: mediaType || null,
-      hosted_by: "openrouter",
-      expires_at: normalizeExpiry(item?.expires_at) || rootExpiry,
-      openrouter_generation_id: generationId || null,
-    }];
-  });
+function extensionForImageType(mimeType: string) {
+  return ({
+    "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp",
+    "image/gif": "gif", "image/avif": "avif", "image/svg+xml": "svg",
+  } as Record<string, string>)[mimeType] || "";
+}
+
+function normalizeImageMime(value: unknown, fallback = "png") {
+  const raw = String(value || "").split(";")[0].trim().toLowerCase();
+  if (raw.startsWith("image/")) return raw;
+  const format = String(value || fallback).toLowerCase();
+  return ({
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+    webp: "image/webp", gif: "image/gif", avif: "image/avif", svg: "image/svg+xml",
+  } as Record<string, string>)[format] || "image/png";
+}
+
+function sanitizeGeneratedSvg(bytes: Uint8Array) {
+  const source = new TextDecoder().decode(bytes);
+  if (source.length > MAX_GENERATED_IMAGE_BYTES || !/<svg[\s>]/i.test(source) ||
+      /<\s*(script|foreignObject|iframe|object|embed)\b/i.test(source) ||
+      /\bon[a-z]+\s*=/i.test(source) || /javascript\s*:/i.test(source) ||
+      /(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/)/i.test(source) ||
+      /url\(\s*["']?(?:https?:|\/\/)/i.test(source)) {
+    throw new Error("The generated SVG did not pass image safety validation.");
+  }
+  return new TextEncoder().encode(source);
+}
+
+function validateGeneratedImage(bytes: Uint8Array, mimeType: string) {
+  if (!bytes.length || bytes.length > MAX_GENERATED_IMAGE_BYTES) throw new Error("Generated image exceeds the temporary image size limit.");
+  if (mimeType === "image/png" && bytes.slice(0, 8).join(",") === "137,80,78,71,13,10,26,10") return bytes;
+  if (mimeType === "image/jpeg" && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return bytes;
+  if (mimeType === "image/webp" && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return bytes;
+  if (mimeType === "image/gif" && ["GIF87a", "GIF89a"].includes(String.fromCharCode(...bytes.slice(0, 6)))) return bytes;
+  if (mimeType === "image/avif" && String.fromCharCode(...bytes.slice(4, 8)) === "ftyp" && ["avif", "avis"].includes(String.fromCharCode(...bytes.slice(8, 12)))) return bytes;
+  if (mimeType === "image/svg+xml") return sanitizeGeneratedSvg(bytes);
+  throw new Error("The provider returned an unsupported or invalid image format.");
+}
+
+async function readResponseBytes(response: Response, maxBytes: number) {
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw new Error("Generated image exceeds the temporary image size limit.");
+  if (!response.body) throw new Error("The provider returned an empty image.");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) { await reader.cancel().catch(() => {}); throw new Error("Generated image exceeds the temporary image size limit."); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+
+async function readGeneratedImage(item: any, defaultFormat: string) {
+  const rawData = typeof item?.b64_json === "string" ? item.b64_json
+    : typeof item?.b64Json === "string" ? item.b64Json
+    : typeof item?.data === "string" ? item.data : "";
+  if (rawData) {
+    const dataMatch = rawData.match(/^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/i);
+    const encoded = dataMatch ? dataMatch[2] : rawData;
+    const mimeType = normalizeImageMime(dataMatch?.[1] || item?.media_type || item?.mime_type || defaultFormat, defaultFormat);
+    if (!extensionForImageType(mimeType) || encoded.length > Math.ceil(MAX_GENERATED_IMAGE_BYTES * 4 / 3) + 16 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+      throw new Error("The provider returned invalid or unsupported base64 image data.");
+    }
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let offset = 0; offset < binary.length; offset++) bytes[offset] = binary.charCodeAt(offset);
+    return { bytes: validateGeneratedImage(bytes, mimeType), mimeType };
+  }
+  const url = typeof item?.url === "string" ? item.url : "";
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { throw new Error("The provider returned no usable image output."); }
+  const trustedHost = parsed.hostname === "storage.googleapis.com" || parsed.hostname.endsWith(".openrouter.ai");
+  if (parsed.protocol !== "https:" || !trustedHost || parsed.username || parsed.password) throw new Error("The provider returned an untrusted image URL.");
+  const response = await fetch(parsed.href, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+  if (!response.ok) throw new Error("HUDBY could not retrieve the provider-hosted image.");
+  const mimeType = normalizeImageMime(response.headers.get("content-type") || item?.media_type || defaultFormat, defaultFormat);
+  if (!extensionForImageType(mimeType)) throw new Error("The provider returned an unsupported image format.");
+  const bytes = await readResponseBytes(response, MAX_GENERATED_IMAGE_BYTES);
+  return { bytes: validateGeneratedImage(bytes, mimeType), mimeType };
+}
+
+async function persistOutputImages(db: ReturnType<typeof getServiceClient>, userId: string, generationId: string, payload: any, defaultFormat: string) {
+  const outputs = Array.isArray(payload?.data) ? payload.data.slice(0, 10) : [];
+  const expiresAt = new Date(Date.now() + GENERATED_IMAGE_TTL_MS).toISOString();
+  const generationRef = String(payload?.id || payload?.generation_id || "");
+  const images = [];
+  let failures = 0;
+  for (let index = 0; index < outputs.length; index++) {
+    try {
+      const { bytes, mimeType } = await readGeneratedImage(outputs[index], defaultFormat);
+      const path = userId + "/generated-images/image-studio/" + generationId + "-" + index + "." + extensionForImageType(mimeType);
+      const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: mimeType, cacheControl: "86400", upsert: false });
+      if (error) throw error;
+      images.push({ path, media_type: mimeType, hosted_by: "supabase", expires_at: expiresAt, openrouter_generation_id: generationRef || null });
+    } catch { failures++; }
+  }
+  return { images, failures, requested: outputs.length };
 }
 
 function isValidImageDataUrl(value: unknown, maxBytes = 5 * 1024 * 1024, allowed = ["image/png", "image/jpeg", "image/webp"]) {
@@ -261,7 +349,19 @@ function isValidImageDataUrl(value: unknown, maxBytes = 5 * 1024 * 1024, allowed
 
 async function getGenerationImages(db: ReturnType<typeof getServiceClient>, generation: any) {
   const outputs = Array.isArray(generation?.output_images) ? generation.output_images : [];
-  if (outputs.length) return outputs.filter((item: any) => item && typeof item.url === "string");
+  if (outputs.length) {
+    const images = [];
+    for (const item of outputs) {
+      if (typeof item?.path === "string") {
+        const expiry = normalizeExpiry(item.expires_at);
+        if (expiry && Date.parse(expiry) <= Date.now()) { images.push({ ...item, url: null, expired: true }); continue; }
+        const remaining = expiry ? Math.max(1, Math.floor((Date.parse(expiry) - Date.now()) / 1000)) : 3600;
+        const { data, error } = await db.storage.from(BUCKET).createSignedUrl(item.path, Math.min(24 * 60 * 60, remaining));
+        images.push({ ...item, url: error ? null : data?.signedUrl || null, expired: false });
+      } else if (typeof item?.url === "string") images.push(item);
+    }
+    return images;
+  }
   return await signedImagePaths(db, generation?.storage_paths);
 }
 
@@ -280,10 +380,14 @@ async function resolveOwnedImageInput(db: ReturnType<typeof getServiceClient>, u
   const generation = await loadOwnedGeneration(db, userId, generationId);
   const outputs = Array.isArray(generation.output_images) ? generation.output_images : [];
   const output = outputs[index];
-  if (output?.url) {
+  if (output?.path || output?.url) {
     const expiry = normalizeExpiry(output.expires_at);
-    if (expiry && Date.parse(expiry) <= Date.now()) {
-      throw Object.assign(new Error("This generated reference has expired. Re-upload your downloaded original."), { status: 410, definitive: true });
+    if (expiry && Date.parse(expiry) <= Date.now()) throw Object.assign(new Error("This generated reference has expired. Re-upload your downloaded original."), { status: 410, definitive: true });
+    if (output.path) {
+      const remaining = expiry ? Math.max(1, Math.floor((Date.parse(expiry) - Date.now()) / 1000)) : 900;
+      const { data, error } = await db.storage.from(BUCKET).createSignedUrl(output.path, Math.min(900, remaining));
+      if (error || !data?.signedUrl) throw Object.assign(new Error("This generated reference is no longer available. Re-upload your downloaded original."), { status: 410, definitive: true });
+      return data.signedUrl;
     }
     return output.url;
   }
@@ -658,11 +762,12 @@ Deno.serve(async (req: Request) => {
       if (!["completed", "completed_output_unavailable", "failed"].includes(generation.status)) {
         return json({ error: "Only finished generations can be removed from history." }, 409);
       }
-      // Only legacy HUDBY-managed paths are removed. OpenRouter signed URLs are external bearer references and are never deleted here.
+      // Remove only this user's Image Studio outputs and legacy Image Studio inputs.
       const inputPaths = Array.isArray(generation.settings?.input_storage_paths) ? generation.settings.input_storage_paths : [];
       const markupPath = typeof generation.settings?.markup_storage_path === "string" ? [generation.settings.markup_storage_path] : [];
-      const paths = [...new Set([...(generation.storage_paths || []), ...inputPaths, ...markupPath].filter((path: any) =>
-        typeof path === "string" && path.startsWith(`${user.id}/image-studio/`)
+      const outputPaths = Array.isArray(generation.output_images) ? generation.output_images.map((item: any) => item?.path).filter((path: any) => typeof path === "string") : [];
+      const paths = [...new Set([...(generation.storage_paths || []), ...inputPaths, ...markupPath, ...outputPaths].filter((path: any) =>
+        typeof path === "string" && (path.startsWith(`${user.id}/image-studio/`) || path.startsWith(`${user.id}/generated-images/image-studio/`))
       ))];
       if (paths.length) await db.storage.from(BUCKET).remove(paths);
       const { error } = await db.from("image_generations").delete().eq("id", generation.id).eq("user_id", user.id);
@@ -689,12 +794,16 @@ Deno.serve(async (req: Request) => {
       const model = await getModel(modelId);
       const endpoints = await getEndpoints(modelId);
       const requestedProvider = String(body.provider_slug || "").trim();
+      const requestedTool = String(body.settings?.tool || "text-to-image").trim();
+      const workflowRequiresReference = IMAGE_WORKFLOW_CAPABILITIES[requestedTool]?.requiresReference === true;
       const endpoint = requestedProvider
         ? endpoints.find((item: any) => item.provider_slug === requestedProvider)
-        : endpoints[0];
+        : workflowRequiresReference
+          ? endpoints.find((item: any) => item.supported_parameters?.input_references?.type === "range") || endpoints[0]
+          : endpoints[0];
       if (!endpoint) return json({ error: "The selected provider is no longer available for this model. Refresh its provider list." }, 409);
 
-      const verifiedCapabilities = getVerifiedImageCapabilities(model, requestedProvider ? endpoint : null);
+      const verifiedCapabilities = getVerifiedImageCapabilities(model, requestedProvider || workflowRequiresReference ? endpoint : null);
       const supported = verifiedCapabilities.parameters;
       const settings = body.settings && typeof body.settings === "object" ? body.settings : {};
       const workflow = String(settings.workflow || "create");
@@ -801,10 +910,7 @@ Deno.serve(async (req: Request) => {
       if (routing.data_collection === "allow" || routing.data_collection === "deny") {
         providerConfig.data_collection = routing.data_collection;
       }
-      if (routing.zdr === true) {
-        return json({ error: "URL-only image outputs are incompatible with OpenRouter zero-data-retention routing. Turn off ZDR to continue; HUDBY will not store a base64 fallback." }, 409);
-      }
-      requestPayload.response_format = "url";
+      if (routing.zdr === true) providerConfig.zdr = true;
       if (requestedProvider && endpoint.provider_tag) {
         providerConfig.only = [endpoint.provider_tag];
         providerConfig.allow_fallbacks = false;
@@ -878,14 +984,14 @@ Deno.serve(async (req: Request) => {
         }
 
         const outputs = Array.isArray(imagePayload?.data) ? imagePayload.data : [];
-        const outputImages = outputImagesFromResponse(imagePayload);
+        const persistedOutput = await persistOutputImages(db, user.id, generationId, imagePayload, String(requestPayload.output_format || "png"));
+        const outputImages = persistedOutput.images;
         const { cost: providerCost, generationId: openrouterGenerationId } = await getFinalProviderCost(getOpenRouterKey(), imagePayload);
         const actualModel = String(imagePayload?.model || modelId);
         const generation = await loadOwnedGeneration(db, user.id, generationId);
-        const base64Only = outputs.some((item: any) => typeof item?.b64_json === "string" || typeof item?.b64Json === "string");
-        const missingUrlMessage = base64Only
-          ? "OpenRouter returned base64-only output for this model/provider route. URL-only output is required, so HUDBY did not store the image. Choose a route that supports signed URL output."
-          : "OpenRouter completed the request but did not return a usable temporary image URL. No image file was stored; this request will not be resubmitted.";
+        const missingUrlMessage = persistedOutput.failures
+          ? "OpenRouter returned image output, but HUDBY could not safely store it. Provider usage will still be reconciled."
+          : "OpenRouter completed the request but did not return a supported image output.";
 
         if (!Number.isFinite(providerCost) || providerCost < 0) {
           await updateGeneration(db, generationId, {
@@ -899,7 +1005,7 @@ Deno.serve(async (req: Request) => {
           return json({
             generation: {
               id: generationId, model: modelId, actual_model: actualModel, prompt,
-              status: "completed_settlement_pending", images: outputImages,
+              status: "completed_settlement_pending", images: await getGenerationImages(db, { output_images: outputImages }),
               error_message: outputImages.length ? "Billing reconciliation is pending." : missingUrlMessage,
             },
           }, 202);
@@ -924,7 +1030,7 @@ Deno.serve(async (req: Request) => {
           return json({
             generation: {
               id: generationId, model: modelId, actual_model: actualModel, prompt,
-              status: "completed_settlement_pending", images: outputImages,
+              status: "completed_settlement_pending", images: await getGenerationImages(db, { output_images: outputImages }),
               error_message: "Billing reconciliation is pending.",
             },
           }, 202);
@@ -932,7 +1038,7 @@ Deno.serve(async (req: Request) => {
 
         const status = outputImages.length ? "completed" : "completed_output_unavailable";
         const outputError = outputImages.length
-          ? (outputImages.length < outputs.length ? "Some requested outputs did not include signed URLs. HUDBY did not store any base64 fallback outputs." : null)
+          ? (persistedOutput.failures > 0 || outputImages.length < outputs.length ? "Some requested outputs could not be stored. Download available images before their 24-hour expiry." : null)
           : missingUrlMessage;
         await updateGeneration(db, generationId, {
           actual_model: actualModel,

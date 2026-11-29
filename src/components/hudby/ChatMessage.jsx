@@ -131,11 +131,26 @@ function CodePanel({ children }) {
   );
 }
 
+function formatImageTimeRemaining(expiresAt, now) {
+  if (!expiresAt) return "";
+  const remaining = Date.parse(expiresAt) - now;
+  if (remaining <= 0) return "Expired";
+  const hours = Math.floor(remaining / 3600000);
+  const minutes = Math.floor((remaining % 3600000) / 60000);
+  return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
+}
+
 export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool, botImage, botName, modelImage, userImage, onQuote, onAction }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
   const [pendingExternalLink, setPendingExternalLink] = useState(null);
+  const [imageClockNow, setImageClockNow] = useState(Date.now());
+  useEffect(() => {
+    if (!attachments.some((attachment) => attachment.generated && attachment.expires_at)) return;
+    const timer = window.setInterval(() => setImageClockNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [attachments]);
   const markdownRef = useRef(null);
 
   const requestExternalLink = (url, label = "") => {
@@ -295,14 +310,22 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
           <div className="mt-3 space-y-3">
             {attachments.filter((attachment) => attachment.generated).map((attachment) => (
               <figure key={attachment.path || attachment.id || attachment.name} className="overflow-hidden rounded-xl border hudby-border hudby-surface-2">
-                {attachment.preview_url ? (
+                {attachment.preview_url && !(attachment.expires_at && Date.parse(attachment.expires_at) <= imageClockNow) ? (
                   <a href={attachment.preview_url} target="_blank" rel="noopener noreferrer" className="block">
                     <img src={attachment.preview_url} alt={attachment.name || "AI-generated image"} className="block h-auto max-h-[520px] w-full object-contain" />
                   </a>
-                ) : <div className="hudby-muted px-4 py-8 text-center text-xs">Image preview is unavailable.</div>}
+                ) : <div className="hudby-muted px-4 py-8 text-center text-xs">{attachment.expires_at && Date.parse(attachment.expires_at) <= imageClockNow ? "This generated image has expired and was automatically removed." : "Image preview is unavailable."}</div>}
                 <figcaption className="flex items-center justify-between gap-3 border-t px-3 py-2 hudby-border">
-                  <span className="min-w-0"><span className="hudby-text block truncate text-[11px] font-medium">{attachment.name || "Generated image"}</span><span className="hudby-muted block text-[9px]">{formatBytes(attachment.size)}</span></span>
-                  <button type="button" onClick={() => downloadGeneratedImage(attachment)} disabled={!attachment.preview_url} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium hudby-border hudby-text hover:hudby-border disabled:opacity-50">
+                  <span className="min-w-0">
+                    <span className="hudby-text block truncate text-[11px] font-medium">{attachment.name || "Generated image"}</span>
+                    <span className="hudby-muted block text-[9px]">{formatBytes(attachment.size)}</span>
+                    {attachment.expires_at && <span className={Date.parse(attachment.expires_at) <= imageClockNow ? "mt-1 block text-[9px] text-amber-500" : "mt-1 block text-[9px] hudby-muted"}>
+                      {Date.parse(attachment.expires_at) <= imageClockNow ? "Expired" : `Download before deletion · ${formatImageTimeRemaining(attachment.expires_at, imageClockNow)}`}
+                    </span>}
+                  </span>
+                  <button type="button" onClick={() => downloadGeneratedImage(attachment)}
+                    disabled={!attachment.preview_url || !!(attachment.expires_at && Date.parse(attachment.expires_at) <= imageClockNow)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium hudby-border hudby-text hover:hudby-border disabled:opacity-50">
                     <Download size={12} /> Download
                   </button>
                 </figcaption>
