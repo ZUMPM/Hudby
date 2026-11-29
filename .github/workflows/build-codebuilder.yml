@@ -439,10 +439,18 @@ jobs:
             supabase/functions/adjustCredits/index.ts
             supabase/functions/affiliatePortal/index.ts
             supabase/functions/apiChat/deno.json
-            supabase/functions/deepseekChat/deno.json
-            supabase/functions/messages/deno.json
-            supabase/functions/v1/deno.json
+            supabase/functions/botDirectory/index.ts
+            supabase/functions/botVote/index.ts
+            supabase/functions/codeBuilder/index.ts
             supabase/functions/createCheckout/index.ts
+            supabase/functions/deepseekChat/deno.json
+            supabase/functions/deepseekChat/index.ts
+            supabase/functions/mcpAdmin/index.ts
+            supabase/functions/mcpConnect/index.ts
+            supabase/functions/mcpManage/index.ts
+            supabase/functions/messages/deno.json
+            supabase/functions/translateUi/index.ts
+            supabase/functions/v1/deno.json
             supabase/functions/whopWebhook/index.ts
           retention-days: 1
           if-no-files-found: error
