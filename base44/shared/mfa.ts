@@ -80,6 +80,24 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
   return { adminClient, claimsData };
 }
 
+export function accountAccessErrorResponse(error: unknown): Response | null {
+  if (!(error instanceof Error)) return null;
+  const candidate = error as HttpError;
+  const code = candidate.code;
+  if (
+    code !== "unauthorized" &&
+    code !== "account_deleted" &&
+    code !== "account_banned" &&
+    code !== "account_status_unavailable"
+  ) {
+    return null;
+  }
+  const status = [401, 403, 503].includes(candidate.status || 0)
+    ? candidate.status!
+    : 500;
+  return Response.json({ error: candidate.message, code }, { status });
+}
+
 export async function requireActiveUserForRequest(userId: string, req: Request): Promise<void> {
   await getActiveAccountContext(userId, getAccessToken(req));
 }

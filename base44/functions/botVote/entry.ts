@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
-import { requireActiveUserForRequest } from '../../shared/mfa.ts';
+import { accountAccessErrorResponse, requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
 // One active vote per bot per user — but it's not locked.
@@ -61,6 +61,8 @@ export default async function(req) {
 
     return Response.json({ success: true, upvotes, downvotes, my_vote: myVote });
   } catch (error) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     return Response.json({ error: error.message }, { status: 500 });
   }
 }

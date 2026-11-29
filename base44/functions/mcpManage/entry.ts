@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
-import { requireActiveUserForRequest } from '../../shared/mfa.ts';
+import { accountAccessErrorResponse, requireActiveUserForRequest } from '../../shared/mfa.ts';
 import {
   mcpListTools, mcpCallTool, mcpPing, mcpInitialize, isUrlSafe,
 } from '../../shared/mcpClient.ts';
@@ -212,6 +212,8 @@ export default async function(req) {
         return Response.json({ error: `Unknown action: ${action}` }, { status: 400 });
     }
   } catch (error) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     return Response.json({ error: error.message }, { status: 500 });
   }
 }

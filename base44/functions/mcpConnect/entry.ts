@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
-import { requireActiveUserForRequest } from '../../shared/mfa.ts';
+import { accountAccessErrorResponse, requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { secrets } from 'hudby:runtime';
 import {
   mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
@@ -220,6 +220,8 @@ export default async function(req) {
     const scope = init.scope || auth.scopes.join(' ');
     return Response.json({ authorization_url: buildAuthUrl(metadata, client.client_id, REDIRECT_URI, state, codeChallenge, scope) });
   } catch (error) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     return Response.json({ error: error.message }, { status: 500 });
   }
 }

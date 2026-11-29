@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
-import { requireActiveUserForRequest } from '../../shared/mfa.ts';
+import { accountAccessErrorResponse, requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
@@ -1235,6 +1235,8 @@ export default async function(req) {
         return fail(`Unknown action: ${action}`);
     }
   } catch (error: any) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     const message = String(error?.message || 'Code request failed.');
     console.error('[codeBuilder]', message);
     if (/AI provider 402 error/i.test(message)) {

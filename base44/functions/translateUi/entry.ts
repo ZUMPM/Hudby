@@ -1,7 +1,7 @@
 // Translates bounded static UI dictionaries using the app's existing provider.
 import { secrets } from "hudby:runtime";
 import { createClientFromRequest } from 'hudby:supabase-compat';
-import { requireActiveUserForRequest } from '../../shared/mfa.ts';
+import { accountAccessErrorResponse, requireActiveUserForRequest } from '../../shared/mfa.ts';
 import translateBatch from './translateBatch.ts';
 import { checkRpm, withConcurrency } from '../../shared/rateLimiter.ts';
 
@@ -86,6 +86,8 @@ export default async function (req: Request): Promise<Response> {
     }
     return Response.json({ translations, complete: missingKeys.length === 0, missing_keys: missingKeys });
   } catch (e: any) {
+    const accountError = accountAccessErrorResponse(e);
+    if (accountError) return accountError;
     return Response.json({ error: e?.message || "Translation failed" }, { status: 500 });
   }
 }
