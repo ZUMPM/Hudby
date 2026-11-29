@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react";
-import { Search,Users,Loader2,ShieldAlert,Ban,UserRound,RotateCcw,Trash2,Copy,Check,ChevronLeft,ChevronRight,RefreshCw,ShieldCheck } from "lucide-react";
+import { Search,Users,Loader2,RotateCcw,Trash2,Copy,Check,ChevronLeft,ChevronRight,RefreshCw,ShieldCheck } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 const ROLES=[{value:"admin",label:"Admin"},{value:"user",label:"User"},{value:"high_risk",label:"Restricted"},{value:"banned",label:"Banned"}],SIZE=25;
 export default function AdminUsers(){

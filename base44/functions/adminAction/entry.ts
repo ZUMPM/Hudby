@@ -90,7 +90,9 @@ async function listUsers(_base44, body) {
     .range((page - 1) * perPage, page * perPage - 1);
   if (search) {
     const safe = search.replace(/[,%()]/g, ' ').replace(/\\s+/g, ' ').trim();
-    query = query.or(`email.ilike.%${safe}%,full_name.ilike.%${safe}%,id.eq.${safe}`);
+    const clauses = [`email.ilike.%${safe}%`, `full_name.ilike.%${safe}%`];
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(safe)) clauses.push(`id.eq.${safe}`);
+    query = query.or(clauses.join(','));
   }
   const { data, error, count } = await query;
   if (error) throw error;
@@ -134,6 +136,8 @@ async function updateRole(base44, body, adminUser) {
 
   const previousMetadata = data.user.app_metadata || {};
   const previousRole = previousMetadata.role ?? null;
+  await writeAdminAudit(adminClient, adminUser, user_id, 'account.role_change_requested', { previous_role: previousRole, requested_role: role });
+  const adminClient = createAdminSupabaseClient();
   const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
     app_metadata: { ...previousMetadata, role },
   });
@@ -336,8 +340,8 @@ async function toggleDeleted(_base44, body, adminUser) {
   if (typeof deleted !== 'boolean') return Response.json({ error: 'deleted (boolean) is required' }, { status: 400 });
   if (user_id === adminUser.id && deleted) return Response.json({ error: 'You cannot disable your own account.' }, { status: 400 });
   const client = createAdminSupabaseClient();
+  await writeAdminAudit(client, adminUser, user_id, deleted ? 'account.disable_requested' : 'account.restore_requested', { deleted });
   await setUserDeletedStatus(client, user_id, deleted);
-  await writeAdminAudit(client, adminUser, user_id, deleted ? 'account.deleted' : 'account.restored', { deleted });
   return Response.json({ success: true, user_id, deleted, status: deleted ? 'deleted' : 'active' });
 }
 
