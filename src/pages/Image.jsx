@@ -649,7 +649,15 @@ export default function ImageStudio() {
 
   const deleteGeneration = async (generation) => {
     try {
-      await invokeImage({ action: "delete", id: generation.id });
+      const data = await invokeImage({ action: "delete", id: generation.id });
+      if (data.output_removed) {
+        setGenerations((current) => current.map((item) => item.id === generation.id
+          ? { ...item, output_images: [], output_count: 0, images: [] }
+          : item));
+        setActiveImageIndex(0);
+        toast.success("Image removed. Billing reconciliation will continue safely.");
+        return;
+      }
       setGenerations((current) => current.filter((item) => item.id !== generation.id));
       if (activeId === generation.id) {
         const next = generations.find((item) => item.id !== generation.id);
@@ -866,7 +874,7 @@ export default function ImageStudio() {
                     {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ExternalLink size={12} /> Open image</a>}
                     <button type="button" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
-                    {activeGeneration && ["completed", "completed_output_unavailable", "failed"].includes(activeGeneration.status) &&
+                    {activeGeneration && (["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status)) &&
                       <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Trash2 size={12} /> Remove</button>}
                   </div>
                 </div>
