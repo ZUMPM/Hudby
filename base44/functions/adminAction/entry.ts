@@ -150,27 +150,65 @@ async function deleteUserData(base44, userId) {
   // retryable: if one fails, successful deletions remain complete and the next request
   // safely retries the remaining entities. Never soft-delete the account on partial work.
   const entities = base44.asServiceRole.entities;
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !serviceRoleKey) {
+    const error = new Error('Account deletion storage service is unavailable.');
+    error.status = 503;
+    error.code = 'account_deletion_unavailable';
+    throw error;
+  }
+  const serviceClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
   const operations = [
     ['conversations', () => entities.Conversation.deleteMany({ created_by_id: userId })],
     ['messages', () => entities.Message.deleteMany({ created_by_id: userId })],
+    ['bot_chats', () => entities.BotChat.deleteMany({ created_by_id: userId })],
     ['bots', () => entities.Bot.deleteMany({ user_id: userId })],
     ['bot_votes', () => entities.BotVote.deleteMany({ user_id: userId })],
     ['code_projects', () => entities.CodeProject.deleteMany({ created_by_id: userId })],
     ['code_tasks', () => entities.CodeTask.deleteMany({ user_id: userId })],
+    ['link_projects', () => entities.LinkProject.deleteMany({ created_by_id: userId })],
+    ['knowledge_files', () => entities.KnowledgeFile.deleteMany({ user_id: userId })],
     ['api_keys', () => entities.ApiKey.deleteMany({ created_by_id: userId })],
     ['connector_connections', () => entities.ConnectorConnection.deleteMany({ user_id: userId })],
-    ['chat_attachments', async () => {
-      const url = Deno.env.get('SUPABASE_URL');
-      const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-      if (!url || !serviceRoleKey) throw new Error('Storage cleanup is not configured.');
-      const storageClient = createClient(url, serviceRoleKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      await removeUserStorageObjects(storageClient.storage, 'chat-attachments', userId);
-    }],
     ['connector_credentials', () => entities.ConnectorCredentials.deleteMany({ user_id: userId })],
     ['oauth_sessions', () => entities.OAuthSession.deleteMany({ user_id: userId })],
     ['user_settings', () => entities.UserSettings.deleteMany({ created_by_id: userId })],
+    ['user_sources', async () => {
+      const { error } = await serviceClient.from('user_sources').delete().eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['source_projects', async () => {
+      const { error } = await serviceClient.from('source_projects').delete().eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['image_generation_privacy', async () => {
+      // Retain billing/reconciliation rows while removing the user's prompt and file metadata.
+      const { error } = await serviceClient.from('image_generations').update({
+        prompt: '',
+        settings: {},
+        storage_paths: [],
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['video_generation_privacy', async () => {
+      // Retain billing/reconciliation rows while removing the user's prompt and file metadata.
+      const { error } = await serviceClient.from('video_generations').update({
+        prompt: '',
+        settings: {},
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['rate_limit_states', async () => {
+      const { error } = await serviceClient.from('rate_limit_states')
+        .delete()
+        .in('scope', [`uc:${userId}`, `rpm:${userId}`]);
+      if (error) throw error;
+    }],
+    ['chat_attachments', () => removeUserStorageObjects(serviceClient.storage, 'chat-attachments', userId)],
     ['affiliate_links', () => entities.AffiliateLink.deleteMany({ user_id: userId })],
     ['affiliate_clicks', () => entities.AffiliateClick.deleteMany({ affiliate_user_id: userId })],
     ['affiliate_signups', () => entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId })],
