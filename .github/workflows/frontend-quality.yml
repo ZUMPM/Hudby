@@ -132,21 +132,24 @@ jobs:
           /tmp/playwright-runner/node_modules/.bin/playwright install --with-deps chromium
           ln -s /tmp/playwright-runner/node_modules/playwright node_modules/playwright
 
-      - name: Smoke-test deployed preview in Chromium
-        env:
-          PREVIEW_URL: https://project-z6dxc-git-security-r-05f9ad-1453443bcltd-5981s-projects.vercel.app
+      - name: Start local preview of the exact production build
         run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/hudby-preview.log 2>&1 &
+          echo $! > /tmp/hudby-preview.pid
           for attempt in {1..30}; do
-            if curl --fail --silent --show-error "$PREVIEW_URL" >/dev/null; then
-              break
+            if curl --fail --silent http://127.0.0.1:4173 >/dev/null; then
+              exit 0
             fi
-            if [ "$attempt" -eq 30 ]; then
-              echo "Preview did not become reachable in time."
-              exit 1
-            fi
-            sleep 10
+            sleep 2
           done
-          node scripts/preview-smoke.mjs
+          cat /tmp/hudby-preview.log
+          echo "Local Vite preview did not become reachable."
+          exit 1
+
+      - name: Smoke-test exact commit build in Chromium
+        env:
+          PREVIEW_URL: http://127.0.0.1:4173
+        run: node scripts/preview-smoke.mjs
 
       - name: Upload validation reports and browser screenshots
         if: always()

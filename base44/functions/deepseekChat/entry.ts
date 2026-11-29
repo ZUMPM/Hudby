@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/mfa.ts';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, addUsage, type TokenUsage,
 } from '../../shared/billing.ts';
@@ -83,7 +84,8 @@ export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
-    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    await requireMfaForRequest(user.id, req);
 
     const body = await req.json();
     let messages = body.messages;
@@ -426,6 +428,8 @@ export default async function(req) {
       ...(newBalance !== null ? { balance_cents: newBalance } : {}),
     });
   } catch (error) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     // A platform entity API rate limit ("Rate limit exceeded") must never surface
     // as a raw 500 to the user — return the same AI-busy message as a DeepSeek failure.
     if (error?.message === 'Rate limit exceeded' || error?.status === 429) {

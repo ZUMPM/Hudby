@@ -14,6 +14,9 @@ export const AuthProvider = ({ children }) => {
   const [appPublicSettings, setAppPublicSettings] = useState(null);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState('');
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaFactors, setMfaFactors] = useState([]);
+  const [mfaCheckError, setMfaCheckError] = useState('');
 
   useEffect(() => {
     checkAppState();
@@ -49,6 +52,9 @@ export const AuthProvider = ({ children }) => {
       } else {
         setUser(null);
         setIsAuthenticated(false);
+        setMfaRequired(false);
+        setMfaFactors([]);
+        setMfaCheckError('');
         setIsLoadingAuth(false);
         setAuthChecked(true);
       }
@@ -56,6 +62,9 @@ export const AuthProvider = ({ children }) => {
       console.error('Supabase session restoration failed:', error);
       setUser(null);
       setIsAuthenticated(false);
+      setMfaRequired(false);
+      setMfaFactors([]);
+      setMfaCheckError('');
       setIsLoadingAuth(false);
       setAuthChecked(true);
       setAuthError({
@@ -71,15 +80,19 @@ export const AuthProvider = ({ children }) => {
   const checkUserAuth = async () => {
     try {
       setIsLoadingAuth(true);
-      const currentUser = await base44.auth.me();
-      if (currentUser.role === 'banned') {
-        setAuthError({ type: 'banned', message: 'Your account has been banned' });
-        setIsAuthenticated(false);
-        setIsLoadingAuth(false);
-        setAuthChecked(true);
-        return;
+      const [{ data: authData, error: authUserError }, currentUser] = await Promise.all([
+        supabase.auth.getUser(),
+        base44.auth.me(),
+      ]);
+      if (authUserError || !authData?.user) {
+        throw authUserError || new Error('Unable to verify the current account.');
       }
-      if (currentUser.deleted) {
+      if (!currentUser || currentUser.id !== authData.user.id) {
+        throw new Error('The authenticated account session did not match.');
+      }
+      const secureDeleted = authData.user.app_metadata?.deleted === true;
+      const legacyDeleted = authData.user.app_metadata?.deleted === undefined && currentUser.deleted === true;
+      if (secureDeleted || legacyDeleted) {
         setAuthError({ type: 'deleted', message: 'Your account has been deleted' });
         setIsAuthenticated(false);
         setIsLoadingAuth(false);
@@ -87,6 +100,46 @@ export const AuthProvider = ({ children }) => {
         base44.auth.logout();
         return;
       }
+      const currentRole = authData.user.app_metadata?.role ?? currentUser.role;
+      if (currentRole === 'banned') {
+        setAuthError({ type: 'banned', message: 'Your account has been banned' });
+        setIsAuthenticated(false);
+        setIsLoadingAuth(false);
+        setAuthChecked(true);
+        return;
+      }
+      // Check Supabase MFA state before releasing the authenticated application.
+      // A failed security check is fail-closed: the user remains signed in, but the
+      // app shell stays blocked until the assurance/factor state can be confirmed.
+      try {
+        const [{ data: factorData, error: factorError }, { data: assuranceData, error: assuranceError }] = await Promise.all([
+          supabase.auth.mfa.listFactors(),
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+        ]);
+        if (factorError) throw factorError;
+        if (assuranceError) throw assuranceError;
+        const verifiedFactors = (factorData?.totp || []).filter((factor) => factor.status === 'verified');
+        const currentLevel = assuranceData?.currentLevel;
+        const nextLevel = assuranceData?.nextLevel;
+        if (!['aal1', 'aal2'].includes(currentLevel) || !['aal1', 'aal2'].includes(nextLevel)) {
+          throw new Error('Supabase returned an incomplete MFA assurance status.');
+        }
+        // Supabase's nextLevel is authoritative for whether a second factor is
+        // required. If it says AAL2 but no verified TOTP factor can be loaded,
+        // block access instead of accidentally treating the account as MFA-free.
+        if (nextLevel === 'aal2' && verifiedFactors.length === 0) {
+          throw new Error('An authenticator is required, but no verified TOTP factor could be loaded.');
+        }
+        setMfaFactors(verifiedFactors);
+        setMfaRequired(nextLevel === 'aal2' && currentLevel !== 'aal2');
+        setMfaCheckError('');
+      } catch (mfaError) {
+        console.error('Supabase MFA assurance check failed:', mfaError);
+        setMfaFactors([]);
+        setMfaRequired(false);
+        setMfaCheckError(mfaError?.message || 'Unable to verify multi-factor authentication status.');
+      }
+
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthError(null);
@@ -115,6 +168,9 @@ export const AuthProvider = ({ children }) => {
   const logout = (shouldRedirect = true) => {
     setUser(null);
     setIsAuthenticated(false);
+    setMfaRequired(false);
+    setMfaFactors([]);
+    setMfaCheckError('');
     setAuthError(null);
     if (shouldRedirect) {
       base44.auth.logout(window.location.href);
@@ -138,6 +194,9 @@ export const AuthProvider = ({ children }) => {
       authChecked,
       maintenanceMode,
       maintenanceMessage,
+      mfaRequired,
+      mfaFactors,
+      mfaCheckError,
       logout,
       navigateToLogin,
       checkUserAuth,

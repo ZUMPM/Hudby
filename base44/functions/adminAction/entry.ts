@@ -1,5 +1,8 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { secrets } from 'hudby:runtime';
+import { requireMfaForRequest } from '../../shared/mfa.ts';
+import { removeUserStorageObjects, runDeletionOperations } from '../../shared/accountDeletion.ts';
 
 // ============================================================================
 // Admin & account management — user roles, data export/delete, bot approval,
@@ -11,6 +14,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
 
     const body = await req.json().catch(() => ({}));
     const action = body.action;
@@ -27,7 +31,7 @@ export default async function(req) {
     switch (action) {
       case 'list_users': return await listUsers(base44, body);
       case 'update_role': return await updateRole(base44, body, user);
-      case 'toggle_deleted': return await toggleDeleted(base44, body);
+      case 'toggle_deleted': return await toggleDeleted(body);
       case 'delete_user_data': return await deleteUserData(base44, body.user_id);
       case 'export_user_data': return await exportUserData(base44, body.user_id);
       case 'list_pending_bots': return await listPendingBots(base44);
@@ -38,7 +42,12 @@ export default async function(req) {
       default: return Response.json({ error: 'Unknown action' }, { status: 400 });
     }
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return Response.json({
+      error: error?.message || 'Request failed.',
+      ...(error?.code ? { code: error.code } : {}),
+      ...(Array.isArray(error?.failed_operations) ? { failed_operations: error.failed_operations } : {}),
+    }, { status });
   }
 }
 
@@ -72,7 +81,8 @@ async function listUsers(base44, body) {
   return Response.json({
     users: pageUsers.map((u) => ({
       id: u.id, email: u.email, full_name: u.full_name, role: u.role,
-      created_date: u.created_date, balance: bal.get(u.id) || 0, deleted: !!u.deleted,
+      created_date: u.created_date, balance: bal.get(u.id) || 0,
+      deleted: u.app_metadata?.deleted === true || (u.app_metadata?.deleted === undefined && !!u.deleted),
     })),
     total,
     page,
@@ -89,7 +99,37 @@ async function updateRole(base44, body, adminUser) {
     return Response.json({ error: 'Invalid role' }, { status: 400 });
   if (user_id === adminUser.id && role !== 'admin')
     return Response.json({ error: 'You cannot remove your own admin role' }, { status: 400 });
-  await base44.asServiceRole.entities.User.update(user_id, { role });
+
+  // Auth app_metadata is the authoritative server-side account status consumed by
+  // the token hook, active-account guard and restrictive RLS policies. Keep it
+  // synchronized with the legacy core.users role used by existing admin queries.
+  const adminClient = createAdminSupabaseClient();
+  const { data, error } = await adminClient.auth.admin.getUserById(user_id);
+  if (error) throw error;
+  if (!data?.user) {
+    return Response.json({ error: 'The requested account could not be found.' }, { status: 404 });
+  }
+
+  const previousMetadata = data.user.app_metadata || {};
+  const previousRole = previousMetadata.role ?? null;
+  const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
+    app_metadata: { ...previousMetadata, role },
+  });
+  if (metadataError) throw metadataError;
+
+  try {
+    await base44.asServiceRole.entities.User.update(user_id, { role });
+  } catch (updateError) {
+    // Best-effort rollback prevents the Auth and compatibility records diverging.
+    const { error: rollbackError } = await adminClient.auth.admin.updateUserById(user_id, {
+      app_metadata: { ...previousMetadata, role: previousRole },
+    });
+    if (rollbackError) {
+      console.error('Failed to roll back Auth role metadata after core.users update failure:', rollbackError.message);
+    }
+    throw updateError;
+  }
+
   return Response.json({ success: true, user_id, role });
 }
 
@@ -132,35 +172,161 @@ async function exportUserData(base44, userId) {
 }
 
 // ─── Delete a user's personal data (keeps payment/usage records) ───
+function createAdminSupabaseClient() {
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !serviceRoleKey) {
+    const error = new Error('Account status service is unavailable.');
+    error.status = 503;
+    error.code = 'account_status_unavailable';
+    throw error;
+  }
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function setUserDeletedStatus(adminClient, userId, deleted) {
+  const { data, error } = await adminClient.auth.admin.getUserById(userId);
+  if (error) throw error;
+  if (!data?.user) {
+    const notFound = new Error('The requested account could not be found.');
+    notFound.status = 404;
+    notFound.code = 'user_not_found';
+    throw notFound;
+  }
+
+  // app_metadata is server-controlled; user_metadata can be changed by the user.
+  const appMetadata = data.user.app_metadata || {};
+  const update: {
+    app_metadata: Record<string, unknown>;
+    user_metadata?: Record<string, unknown>;
+  } = {
+    app_metadata: { ...appMetadata, deleted },
+  };
+  if (deleted) {
+    const userMetadata = data.user.user_metadata || {};
+    update.user_metadata = {
+      ...userMetadata,
+      full_name: null,
+      avatar_url: null,
+      purpose: null,
+      staticbot_verification: null,
+      deleted: null,
+    };
+  }
+  const { error: updateError } = await adminClient.auth.admin.updateUserById(
+    userId,
+    update,
+  );
+  if (updateError) throw updateError;
+}
+
 async function deleteUserData(base44, userId) {
-  // Delete personal entities — chats, bots, projects, keys, settings, etc.
-  // Financial records (Wallet, Transaction, UsageRecord, ApiRequest, Payment) are kept.
-  const ops = [
-    base44.asServiceRole.entities.Conversation.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.Message.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.Bot.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.BotVote.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.CodeProject.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.CodeTask.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.ApiKey.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.ConnectorConnection.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.UserSettings.deleteMany({ created_by_id: userId }),
-    base44.asServiceRole.entities.AffiliateLink.deleteMany({ user_id: userId }),
-    base44.asServiceRole.entities.AffiliateClick.deleteMany({ affiliate_user_id: userId }),
-    base44.asServiceRole.entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId }),
+  if (typeof userId !== 'string' || !userId.trim()) {
+    return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
+  }
+
+  // Keep financial, usage, payment and audit records. Each operation is independently
+  // retryable: if one fails, successful deletions remain complete and the next request
+  // safely retries the remaining entities. Never soft-delete the account on partial work.
+  const entities = base44.asServiceRole.entities;
+  const serviceClient = createAdminSupabaseClient();
+
+  const operations = [
+    ['conversations', () => entities.Conversation.deleteMany({ created_by_id: userId })],
+    ['messages', () => entities.Message.deleteMany({ created_by_id: userId })],
+    ['bot_chats', () => entities.BotChat.deleteMany({ created_by_id: userId })],
+    ['bots', () => entities.Bot.deleteMany({ user_id: userId })],
+    ['bot_votes', () => entities.BotVote.deleteMany({ user_id: userId })],
+    ['code_projects', () => entities.CodeProject.deleteMany({ created_by_id: userId })],
+    ['code_tasks', () => entities.CodeTask.deleteMany({ user_id: userId })],
+    ['link_projects', () => entities.LinkProject.deleteMany({ created_by_id: userId })],
+    ['knowledge_files', () => entities.KnowledgeFile.deleteMany({ user_id: userId })],
+    ['api_keys', () => entities.ApiKey.deleteMany({ created_by_id: userId })],
+    ['connector_connections', () => entities.ConnectorConnection.deleteMany({ user_id: userId })],
+    ['connector_credentials', () => entities.ConnectorCredentials.deleteMany({ user_id: userId })],
+    ['oauth_sessions', () => entities.OAuthSession.deleteMany({ user_id: userId })],
+    ['user_settings', () => entities.UserSettings.deleteMany({ created_by_id: userId })],
+    ['user_sources', async () => {
+      const { error } = await serviceClient.from('user_sources').delete().eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['source_projects', async () => {
+      const { error } = await serviceClient.from('source_projects').delete().eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['image_generation_privacy', async () => {
+      // Retain billing/reconciliation rows while removing the user's prompt and file metadata.
+      const { error } = await serviceClient.from('image_generations').update({
+        prompt: '',
+        settings: {},
+        storage_paths: [],
+        error_message: null,
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['video_generation_privacy', async () => {
+      // Retain billing/reconciliation rows while removing the user's prompt and file metadata.
+      const { error } = await serviceClient.from('video_generations').update({
+        prompt: '',
+        settings: {},
+        error_message: null,
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['rate_limit_states', async () => {
+      const { error } = await serviceClient.from('rate_limit_states')
+        .delete()
+        .in('scope', [`uc:${userId}`, `rpm:${userId}`]);
+      if (error) throw error;
+    }],
+    ['usage_record_links', async () => {
+      const { error } = await serviceClient.from('usage_records').update({
+        conversation_id: null,
+        api_key_id: null,
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['api_request_key_links', async () => {
+      const { error } = await serviceClient.from('api_requests').update({
+        api_key_id: null,
+      }).eq('user_id', userId);
+      if (error) throw error;
+    }],
+    ['chat_attachments', () => removeUserStorageObjects(serviceClient.storage, 'chat-attachments', userId)],
+    ['affiliate_links', () => entities.AffiliateLink.deleteMany({ user_id: userId })],
+    ['affiliate_clicks', () => entities.AffiliateClick.deleteMany({ affiliate_user_id: userId })],
+    ['affiliate_signups', () => entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId })],
+    ['referred_signup_attribution', () => entities.AffiliateSignup.deleteMany({ new_user_id: userId })],
   ];
-  await Promise.all(ops).catch(() => {});
-  // Mark the user account as deleted — blocks future logins until an admin restores it.
-  try { await base44.asServiceRole.entities.User.update(userId, { deleted: true }); } catch {}
-  return Response.json({ success: true, user_id: userId, message: 'Personal data deleted. Account marked as deleted. Payment and usage records retained.' });
+
+  const failedOperations = await runDeletionOperations(operations);
+
+  if (failedOperations.length) {
+    const error = new Error('Some personal data could not be deleted. No account deletion was finalized; please retry.');
+    error.status = 503;
+    error.code = 'account_deletion_incomplete';
+    error.failed_operations = failedOperations;
+    throw error;
+  }
+
+  // This is deliberately last. A failure leaves the account active so cleanup can be retried.
+  await setUserDeletedStatus(serviceClient, userId, true);
+  return Response.json({
+    success: true,
+    user_id: userId,
+    message: 'Personal data deleted. Account marked as deleted. Payment and usage records retained.',
+  });
 }
 
 // ─── Toggle a user's deleted status (admin restore / soft-delete) ───
-async function toggleDeleted(base44, body) {
+async function toggleDeleted(body) {
   const { user_id, deleted } = body;
   if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
   if (typeof deleted !== 'boolean') return Response.json({ error: 'deleted (boolean) is required' }, { status: 400 });
-  await base44.asServiceRole.entities.User.update(user_id, { deleted });
+  const adminClient = createAdminSupabaseClient();
+  await setUserDeletedStatus(adminClient, user_id, deleted);
   return Response.json({ success: true, user_id, deleted });
 }
 
@@ -194,7 +360,10 @@ async function checkSubscriptions(base44, userId) {
       frequency: p.metadata.frequency,
       created_date: p.created_date,
     }));
-  return Response.json({ has_active_subscriptions: recurring.length > 0, subscriptions: recurring });
+  return Response.json({
+    has_recurring_payment_history: recurring.length > 0,
+    recurring_payments: recurring,
+  });
 }
 
 // ─── Platform settings (payment multiplier + maintenance mode) ───

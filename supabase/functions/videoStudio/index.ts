@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const FAILED_VIDEO_MODELS = new Set(["google/gemini-omni-1.2-flash"]);
@@ -57,6 +58,7 @@ async function getUserClient(req: Request) {
   const token = authorization.slice("Bearer ".length);
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) throw new Error("Authentication required.");
+  await requireMfaIfEnrolled(data.user.id, token);
   return { user: data.user, authorization };
 }
 

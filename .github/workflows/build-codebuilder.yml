@@ -54,13 +54,6 @@ jobs:
       - name: Install app dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Type-check frontend (report existing project-wide diagnostics)
-        continue-on-error: true
-        run: npm run typecheck
-
-      - name: Build frontend
-        run: npm run build
-
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
@@ -420,13 +413,22 @@ jobs:
               "conflicting replay rollback, and RPC privilege boundaries."
           )
           PY
+      - name: Test passwordless Auth hook and account/MFA RLS migration
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: hudby_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: python scripts/test-auth-mfa-rls.py
+
       - name: Test App Builder design and prompt safeguards
-        run: deno test --import-map=deno.test.json base44/shared/appOrigin.test.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.test.ts base44/shared/whopSignature.test.ts
+        run: deno test --import-map=deno.test.json base44/shared/appOrigin.test.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/shared/deepseekTools.test.ts base44/functions/codeBuilder/designLibrary.test.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.test.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.test.ts
 
       - name: Format and lint App Builder knowledge modules
         run: |
-          deno lint base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
-          deno fmt --check base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
+          deno lint base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/shared/mfa.ts base44/shared/accountDeletion.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
+          deno fmt --check base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/mfa.ts base44/shared/accountDeletion.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
 
       - name: Upload generated Supabase bundle outputs
         if: always()
@@ -435,11 +437,22 @@ jobs:
           name: generated-supabase-bundle-outputs
           path: |
             supabase/functions/adminAction/deno.json
+            supabase/functions/adminAction/index.ts
+            supabase/functions/adjustCredits/index.ts
+            supabase/functions/affiliatePortal/index.ts
             supabase/functions/apiChat/deno.json
-            supabase/functions/deepseekChat/deno.json
-            supabase/functions/messages/deno.json
-            supabase/functions/v1/deno.json
+            supabase/functions/botDirectory/index.ts
+            supabase/functions/botVote/index.ts
+            supabase/functions/codeBuilder/index.ts
             supabase/functions/createCheckout/index.ts
+            supabase/functions/deepseekChat/deno.json
+            supabase/functions/deepseekChat/index.ts
+            supabase/functions/mcpAdmin/index.ts
+            supabase/functions/mcpConnect/index.ts
+            supabase/functions/mcpManage/index.ts
+            supabase/functions/messages/deno.json
+            supabase/functions/translateUi/index.ts
+            supabase/functions/v1/deno.json
             supabase/functions/whopWebhook/index.ts
           retention-days: 1
           if-no-files-found: error

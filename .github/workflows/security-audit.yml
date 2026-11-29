@@ -66,8 +66,6 @@ jobs:
           console.log(fs.readFileSync("dependency-usage-report.txt", "utf8"));
           NODE
           npm ls zod react-quill-new quill @hookform/resolvers react-router-dom monaco-editor --all > dependency-tree.txt 2>&1 || true
-      - name: Build production bundle
-        run: npm run build
       - name: Capture complete dependency audit
         shell: bash
         run: |

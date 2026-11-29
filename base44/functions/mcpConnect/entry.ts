@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/mfa.ts';
 import { secrets } from 'hudby:runtime';
 import {
   mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
@@ -18,6 +19,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
 
     const { provider_id, provider_url, display_name, description, api_key, reset_oauth_registration } = await req.json();
     const provider = provider_id ? getProviderById(provider_id) : undefined;
@@ -218,6 +220,8 @@ export default async function(req) {
     const scope = init.scope || auth.scopes.join(' ');
     return Response.json({ authorization_url: buildAuthUrl(metadata, client.client_id, REDIRECT_URI, state, codeChallenge, scope) });
   } catch (error) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     return Response.json({ error: error.message }, { status: 500 });
   }
 }

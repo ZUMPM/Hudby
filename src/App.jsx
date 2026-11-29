@@ -6,6 +6,7 @@ import { BrowserRouter as Router, Route, Routes, useLocation, Navigate } from 'r
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
+import MfaGate from '@/components/auth/MfaGate';
 import ScrollToTop from './components/ScrollToTop';
 import { ThemeProvider } from '@/components/hudby/ThemeProvider';
 import AppShell from '@/components/hudby/AppShell';
@@ -25,8 +26,6 @@ const ImageStudio = lazy(() => import("@/pages/Image"));
 const Admin = lazy(() => import("@/pages/Admin"));
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
-const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
-const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const ConnectorCallback = lazy(() => import("@/pages/ConnectorCallback"));
 const Affiliate = lazy(() => import("@/pages/Affiliate"));
 const AffiliateRedirect = lazy(() => import("@/pages/AffiliateRedirect"));
@@ -48,7 +47,7 @@ const DocsAiEfficiency = lazy(() => import("@/pages/docs/AiEfficiency"));
 const LoginPage = lazy(() => import("@/components/auth/LoginPage"));
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, authError, isAuthenticated, authChecked, logout, user, maintenanceMode } = useAuth();
+  const { isLoadingAuth, authError, isAuthenticated, authChecked, logout, user, maintenanceMode, mfaRequired, mfaCheckError, checkUserAuth } = useAuth();
   const location = useLocation();
 
   // A provider sending the user back from a connector sign-in — finished before (and without) the login gate.
@@ -99,19 +98,6 @@ const AuthenticatedApp = () => {
     );
   }
 
-  const authPaths = ["/login", "/register", "/forgot-password", "/reset-password", "/legal"];
-  if (authPaths.includes(location.pathname)) {
-    return (
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/legal" element={<Legal />} />
-      </Routes>
-    );
-  }
-
   if (authError?.type === 'banned') {
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[rgb(var(--hudby-bg-rgb))] p-4">
@@ -141,6 +127,22 @@ const AuthenticatedApp = () => {
     );
   }
   if (authError?.type === 'user_not_registered') return <UserNotRegisteredError />;
+
+  // An enrolled authenticator is required before rendering any protected app surface.
+  if (isAuthenticated && (mfaCheckError || mfaRequired)) {
+    return <MfaGate error={mfaCheckError} onRetry={checkUserAuth} />;
+  }
+
+  const authPaths = ["/login", "/register", "/legal"];
+  if (authPaths.includes(location.pathname)) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/legal" element={<Legal />} />
+      </Routes>
+    );
+  }
 
   // Maintenance mode: authenticated non-admin users see the maintenance screen.
   // Admins always bypass. Registration (login/register) stays accessible.

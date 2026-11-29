@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireMfaForRequest } from '../../shared/mfa.ts';
 
 // Admin-only wallet adjustments. Wallet changes and their transaction record are
 // performed together by a row-locking Postgres RPC to avoid shim retry timeouts.
@@ -7,6 +8,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
     if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
 
     const body = await req.json();
@@ -69,6 +71,7 @@ export default async function(req) {
     return Response.json(result);
   } catch (error) {
     console.error('[adjustCredits] request failed:', error?.message || error);
-    return Response.json({ error: error?.message || 'Credit adjustment failed.' }, { status: 500 });
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return Response.json({ error: error?.message || 'Credit adjustment failed.', ...(error?.code ? { code: error.code } : {}) }, { status });
   }
 }

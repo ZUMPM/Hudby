@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/mfa.ts';
 import { secrets } from 'hudby:runtime';
 import { CATALOG, getProviderById, REDIRECT_URI } from '../../shared/connectorCatalog.ts';
 import { probeServer } from '../../shared/mcpClient.ts';
@@ -71,6 +72,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
     if (user.role !== 'admin') return Response.json({ error: 'Forbidden' }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));
@@ -111,6 +113,8 @@ export default async function(req) {
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });
   } catch (error) {
+    const accountError = accountAccessErrorResponse(error);
+    if (accountError) return accountError;
     return Response.json({ error: error.message }, { status: 500 });
   }
 }

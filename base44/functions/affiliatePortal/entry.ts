@@ -2,6 +2,7 @@
 // a 50% recurring rev-share affiliate for the business, and returns their portal data.
 import { secrets } from "hudby:runtime";
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireMfaForRequest } from '../../shared/mfa.ts';
 
 const WHOP_API = "https://api.whop.com/api/v1";
 const WHOP_OAUTH = "https://api.whop.com/oauth";
@@ -169,6 +170,7 @@ export default async function (req: Request): Promise<Response> {
       const base44 = createClientFromRequest(req);
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      await requireMfaForRequest(user.id, req);
       const clientId = secrets.get("WHOP_OAUTH_CLIENT_ID");
       if (!clientId) return Response.json({ error: "Affiliate OAuth is not configured." }, { status: 500 });
 
@@ -220,6 +222,7 @@ export default async function (req: Request): Promise<Response> {
       const base44 = createClientFromRequest(req);
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      await requireMfaForRequest(user.id, req);
 
       const ip = getClientIp(req);
       if (!(await checkOAuthRateLimit(base44, ip))) {
@@ -277,6 +280,7 @@ export default async function (req: Request): Promise<Response> {
       const base44 = createClientFromRequest(req);
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      await requireMfaForRequest(user.id, req);
 
       const ip = getClientIp(req);
       if (!(await checkOAuthRateLimit(base44, ip))) {
@@ -294,6 +298,7 @@ export default async function (req: Request): Promise<Response> {
       const base44 = createClientFromRequest(req);
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      await requireMfaForRequest(user.id, req);
       const accessToken = await getValidWhopToken(base44, user.id);
       if (!accessToken) return Response.json({ error: "no_session" }, { status: 401 });
       return Response.json({ access_token: accessToken });
@@ -304,6 +309,7 @@ export default async function (req: Request): Promise<Response> {
       const base44 = createClientFromRequest(req);
       const user = await base44.auth.me();
       if (!user) return Response.json({ ok: true });
+      await requireMfaForRequest(user.id, req);
       const page = await base44.asServiceRole.entities.OAuthSession.filter(
         { provider_id: "whop_affiliate", user_id: user.id, status: "completed" },
         { limit: 10 },
@@ -480,6 +486,7 @@ export default async function (req: Request): Promise<Response> {
       const base44 = createClientFromRequest(req);
       const user = await base44.auth.me();
       if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      await requireMfaForRequest(user.id, req);
       const linkPage = await base44.asServiceRole.entities.AffiliateLink.filter({ code }, { limit: 1 });
       const link = linkPage.items?.[0];
       if (!link) return Response.json({ ok: false });
@@ -496,6 +503,7 @@ export default async function (req: Request): Promise<Response> {
 
     return Response.json({ error: `Unknown action: ${action}` }, { status: 400 });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return Response.json({ error: error?.message || 'Request failed.', ...(error?.code ? { code: error.code } : {}) }, { status });
   }
 }
