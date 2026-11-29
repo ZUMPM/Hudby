@@ -10,7 +10,7 @@ export default function DeletionSubscriptionNotice({
     return (
       <div role="status" className="hudby-muted flex items-center gap-2 text-[12px]">
         <Loader2 size={14} className="animate-spin" />
-        Checking for active subscriptions...
+        Checking recurring payment history...
       </div>
     );
   }
