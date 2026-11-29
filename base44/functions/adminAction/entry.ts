@@ -331,10 +331,10 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
     notFound.status = 404; notFound.code = 'user_not_found'; throw notFound;
   }
   const previous = data.user.app_metadata || {};
+  const previousUserMetadata = data.user.user_metadata || {};
   const update: { app_metadata: Record<string, unknown>; user_metadata?: Record<string, unknown> } = { app_metadata: { ...previous, deleted } };
   if (deleted) {
-    const metadata = data.user.user_metadata || {};
-    update.user_metadata = { ...metadata, full_name: null, avatar_url: null, purpose: null, staticbot_verification: null, deleted: null };
+    update.user_metadata = { ...previousUserMetadata, full_name: null, avatar_url: null, purpose: null, staticbot_verification: null, deleted: null };
   }
   const { error: authError } = await adminClient.auth.admin.updateUserById(userId, update);
   if (authError) throw authError;
@@ -348,6 +348,7 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
     // Restore the exact previous server-controlled metadata, not an assumed inverse.
     const { error: rollbackError } = await adminClient.auth.admin.updateUserById(userId, {
       app_metadata: previous,
+      user_metadata: previousUserMetadata,
     });
     if (rollbackError) {
       console.error('Account status rollback failed:', rollbackError.message);

@@ -158,7 +158,7 @@ export default function AdminUsers() {
               <button onClick={() => copy(user.id)} className="hudby-muted mt-1 flex items-center gap-1 font-mono text-[10px] hover:underline">
                 {copied === user.id ? <Check size={10} /> : <Copy size={10} />} {user.id}
               </button>
-              <div className="hudby-muted mt-1 text-[10px]">Joined {date(user.created_date)}</div>
+              <div className="hudby-muted mt-1 text-[10px]">Joined {date(user.created_date)}</div><div className="hudby-muted mt-0.5 text-[10px]">Last active {date(user.last_sign_in_at)}</div>
             </div>
             <div><span className={`inline-flex rounded-full px-2 py-1 text-[11px] font-medium ${statusClass(user)}`}>{statusLabel(user)}</span></div>
             <div className="hudby-text text-sm tabular-nums">{money(user.balance)} <span className="hudby-muted text-xs">credits</span></div>
@@ -219,7 +219,7 @@ export default function AdminUsers() {
             ) : details && (
               <div className="space-y-5 p-5">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Metric icon={ShieldAlert} label="Access status" value={details.account.deleted ? "Deleted" : details.account.role === "banned" ? "Banned" : details.account.role === "high_risk" ? "Restricted" : "Active"} />
+                  <Metric icon={ShieldAlert} label="Access status" value={details.account.permanently_removed ? "Permanently removed" : details.account.deleted ? "Deleted" : details.account.role === "banned" ? "Banned" : details.account.role === "high_risk" ? "Restricted" : "Active"} />
                   <Metric icon={ShieldCheck} label="MFA" value={details.account.mfa_enrolled ? `Enabled · ${details.account.mfa_factor_count} factor(s)` : "Not enrolled"} />
                   <Metric icon={Clock3} label="Last sign-in" value={date(details.account.last_sign_in_at)} />
                   <Metric icon={Wallet} label="Available balance" value={`${money(details.wallet?.balance)} credits`} />
