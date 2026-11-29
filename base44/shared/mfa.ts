@@ -126,7 +126,10 @@ export function accountAccessErrorResponse(error: unknown): Response | null {
   const responseStatus = status === 401 || status === 403 || status === 503
     ? status
     : 500;
-  return Response.json({ error: candidate.message, code }, { status: responseStatus });
+  return Response.json(
+    { error: candidate.message, code },
+    { status: responseStatus },
+  );
 }
 
 export async function requireActiveUserForRequest(
