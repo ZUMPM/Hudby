@@ -214,6 +214,7 @@ async function deleteUserData(base44, userId) {
         prompt: '',
         settings: {},
         storage_paths: [],
+        error_message: null,
       }).eq('user_id', userId);
       if (error) throw error;
     }],
@@ -222,6 +223,7 @@ async function deleteUserData(base44, userId) {
       const { error } = await serviceClient.from('video_generations').update({
         prompt: '',
         settings: {},
+        error_message: null,
       }).eq('user_id', userId);
       if (error) throw error;
     }],
