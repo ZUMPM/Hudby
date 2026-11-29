@@ -60,7 +60,7 @@ create policy "Users can read their own image analyses"
 
 drop policy if exists hudby_active_mfa_access on public.image_analysis_requests;
 create policy hudby_active_mfa_access
-  as restrictive for all to authenticated
+  on public.image_analysis_requests as restrictive for all to authenticated
   using ((select private.hudby_user_can_access()))
   with check ((select private.hudby_user_can_access()));
 
