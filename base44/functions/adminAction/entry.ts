@@ -26,7 +26,14 @@ export default async function(req) {
     if (action === 'get_ai_provider_config') return await getAIProviderConfig(base44);
 
     // ─── Admin-only actions ───
-    if (user.role !== 'admin') return Response.json({ error: 'Admin access required' }, { status: 403 });
+    // Never authorize privileged operations from JWT role claims alone: a
+    // demoted administrator may still hold an older, unexpired access token.
+    const liveAdminClient = createAdminSupabaseClient();
+    const { data: liveAdmin, error: liveAdminError } = await liveAdminClient.auth.admin.getUserById(user.id);
+    if (liveAdminError) throw liveAdminError;
+    if (liveAdmin?.user?.app_metadata?.role !== 'admin') {
+      return Response.json({ error: 'Admin access required' }, { status: 403 });
+    }
 
     switch (action) {
       case 'list_users': return await listUsers(base44, body);
