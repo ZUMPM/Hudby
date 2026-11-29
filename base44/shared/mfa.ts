@@ -58,6 +58,26 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  let accountData: Awaited<ReturnType<typeof adminClient.auth.admin.getUserById>>["data"];
+  let accountError: Awaited<ReturnType<typeof adminClient.auth.admin.getUserById>>["error"];
+  try {
+    const result = await adminClient.auth.admin.getUserById(userId);
+    accountData = result.data;
+    accountError = result.error;
+  } catch {
+    throw httpError("Account status verification is temporarily unavailable.", 503, "account_status_unavailable");
+  }
+  if (accountError) {
+    throw httpError("Account status verification is temporarily unavailable.", 503, "account_status_unavailable");
+  }
+  if (!accountData?.user) {
+    throw httpError("The account could not be verified.", 401, "unauthorized");
+  }
+  if (accountData.user.app_metadata?.deleted === true) {
+    throw httpError("This account has been deleted.", 403, "account_deleted");
+  }
+
   let factorData: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["data"];
   let factorError: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["error"];
   try {

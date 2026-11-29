@@ -31,7 +31,7 @@ export default async function(req) {
     switch (action) {
       case 'list_users': return await listUsers(base44, body);
       case 'update_role': return await updateRole(base44, body, user);
-      case 'toggle_deleted': return await toggleDeleted(base44, body);
+      case 'toggle_deleted': return await toggleDeleted(body);
       case 'delete_user_data': return await deleteUserData(base44, body.user_id);
       case 'export_user_data': return await exportUserData(base44, body.user_id);
       case 'list_pending_bots': return await listPendingBots(base44);
@@ -81,7 +81,8 @@ async function listUsers(base44, body) {
   return Response.json({
     users: pageUsers.map((u) => ({
       id: u.id, email: u.email, full_name: u.full_name, role: u.role,
-      created_date: u.created_date, balance: bal.get(u.id) || 0, deleted: !!u.deleted,
+      created_date: u.created_date, balance: bal.get(u.id) || 0,
+      deleted: u.app_metadata?.deleted === true || (u.app_metadata?.deleted === undefined && !!u.deleted),
     })),
     total,
     page,
@@ -141,6 +142,38 @@ async function exportUserData(base44, userId) {
 }
 
 // ─── Delete a user's personal data (keeps payment/usage records) ───
+function createAdminSupabaseClient() {
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !serviceRoleKey) {
+    const error = new Error('Account status service is unavailable.');
+    error.status = 503;
+    error.code = 'account_status_unavailable';
+    throw error;
+  }
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+async function setUserDeletedStatus(adminClient, userId, deleted) {
+  const { data, error } = await adminClient.auth.admin.getUserById(userId);
+  if (error) throw error;
+  if (!data?.user) {
+    const notFound = new Error('The requested account could not be found.');
+    notFound.status = 404;
+    notFound.code = 'user_not_found';
+    throw notFound;
+  }
+
+  // app_metadata is server-controlled; user_metadata can be changed by the user.
+  const appMetadata = data.user.app_metadata || {};
+  const { error: updateError } = await adminClient.auth.admin.updateUserById(userId, {
+    app_metadata: { ...appMetadata, deleted },
+  });
+  if (updateError) throw updateError;
+}
+
 async function deleteUserData(base44, userId) {
   if (typeof userId !== 'string' || !userId.trim()) {
     return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
@@ -150,17 +183,7 @@ async function deleteUserData(base44, userId) {
   // retryable: if one fails, successful deletions remain complete and the next request
   // safely retries the remaining entities. Never soft-delete the account on partial work.
   const entities = base44.asServiceRole.entities;
-  const url = Deno.env.get('SUPABASE_URL');
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !serviceRoleKey) {
-    const error = new Error('Account deletion storage service is unavailable.');
-    error.status = 503;
-    error.code = 'account_deletion_unavailable';
-    throw error;
-  }
-  const serviceClient = createClient(url, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const serviceClient = createAdminSupabaseClient();
 
   const operations = [
     ['conversations', () => entities.Conversation.deleteMany({ created_by_id: userId })],
@@ -225,7 +248,7 @@ async function deleteUserData(base44, userId) {
   }
 
   // This is deliberately last. A failure leaves the account active so cleanup can be retried.
-  await entities.User.update(userId, { deleted: true });
+  await setUserDeletedStatus(serviceClient, userId, true);
   return Response.json({
     success: true,
     user_id: userId,
@@ -234,11 +257,12 @@ async function deleteUserData(base44, userId) {
 }
 
 // ─── Toggle a user's deleted status (admin restore / soft-delete) ───
-async function toggleDeleted(base44, body) {
+async function toggleDeleted(body) {
   const { user_id, deleted } = body;
   if (!user_id) return Response.json({ error: 'user_id is required' }, { status: 400 });
   if (typeof deleted !== 'boolean') return Response.json({ error: 'deleted (boolean) is required' }, { status: 400 });
-  await base44.asServiceRole.entities.User.update(user_id, { deleted });
+  const adminClient = createAdminSupabaseClient();
+  await setUserDeletedStatus(adminClient, user_id, deleted);
   return Response.json({ success: true, user_id, deleted });
 }
 

@@ -80,7 +80,23 @@ export const AuthProvider = ({ children }) => {
   const checkUserAuth = async () => {
     try {
       setIsLoadingAuth(true);
-      const currentUser = await base44.auth.me();
+      const [{ data: authData, error: authUserError }, currentUser] = await Promise.all([
+        supabase.auth.getUser(),
+        base44.auth.me(),
+      ]);
+      if (authUserError || !authData?.user) {
+        throw authUserError || new Error('Unable to verify the current account.');
+      }
+      const secureDeleted = authData.user.app_metadata?.deleted === true;
+      const legacyDeleted = authData.user.app_metadata?.deleted === undefined && currentUser.deleted === true;
+      if (secureDeleted || legacyDeleted) {
+        setAuthError({ type: 'deleted', message: 'Your account has been deleted' });
+        setIsAuthenticated(false);
+        setIsLoadingAuth(false);
+        setAuthChecked(true);
+        base44.auth.logout();
+        return;
+      }
       if (currentUser.role === 'banned') {
         setAuthError({ type: 'banned', message: 'Your account has been banned' });
         setIsAuthenticated(false);
