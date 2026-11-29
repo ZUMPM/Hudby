@@ -99,7 +99,37 @@ async function updateRole(base44, body, adminUser) {
     return Response.json({ error: 'Invalid role' }, { status: 400 });
   if (user_id === adminUser.id && role !== 'admin')
     return Response.json({ error: 'You cannot remove your own admin role' }, { status: 400 });
-  await base44.asServiceRole.entities.User.update(user_id, { role });
+
+  // Auth app_metadata is the authoritative server-side account status consumed by
+  // the token hook, active-account guard and restrictive RLS policies. Keep it
+  // synchronized with the legacy core.users role used by existing admin queries.
+  const adminClient = createAdminSupabaseClient();
+  const { data, error } = await adminClient.auth.admin.getUserById(user_id);
+  if (error) throw error;
+  if (!data?.user) {
+    return Response.json({ error: 'The requested account could not be found.' }, { status: 404 });
+  }
+
+  const previousMetadata = data.user.app_metadata || {};
+  const previousRole = previousMetadata.role ?? null;
+  const { error: metadataError } = await adminClient.auth.admin.updateUserById(user_id, {
+    app_metadata: { ...previousMetadata, role },
+  });
+  if (metadataError) throw metadataError;
+
+  try {
+    await base44.asServiceRole.entities.User.update(user_id, { role });
+  } catch (updateError) {
+    // Best-effort rollback prevents the Auth and compatibility records diverging.
+    const { error: rollbackError } = await adminClient.auth.admin.updateUserById(user_id, {
+      app_metadata: { ...previousMetadata, role: previousRole },
+    });
+    if (rollbackError) {
+      console.error('Failed to roll back Auth role metadata after core.users update failure:', rollbackError.message);
+    }
+    throw updateError;
+  }
+
   return Response.json({ success: true, user_id, role });
 }
 
