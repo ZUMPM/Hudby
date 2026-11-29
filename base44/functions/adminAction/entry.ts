@@ -330,7 +330,10 @@ async function checkSubscriptions(base44, userId) {
       frequency: p.metadata.frequency,
       created_date: p.created_date,
     }));
-  return Response.json({ has_active_subscriptions: recurring.length > 0, subscriptions: recurring });
+  return Response.json({
+    has_recurring_payment_history: recurring.length > 0,
+    recurring_payments: recurring,
+  });
 }
 
 // ─── Platform settings (payment multiplier + maintenance mode) ───
