@@ -94,7 +94,9 @@ The policy helper is wrapped in a scalar subquery in each policy so PostgreSQL c
 - The migration must be applied only after the latest CI run passes. Applying it adds the database restrictions immediately; the Auth Hook function is installed but is not active until selected in Supabase Authentication > Hooks.
 - After migration, enable the Custom Access Token Hook in the Supabase Dashboard and run the email OTP, signup, TOTP challenge, refresh, email-change and negative authentication matrix. Do not enable it until the deployed function and email templates are confirmed to use the numeric OTP code rather than magic links.
 - Existing access JWTs are not retroactively reissued. The database helper checks live account metadata for deleted/banned state, while the hook rejects future refreshes for unsupported legacy sessions. Plan normal token expiry/re-authentication; do not modify Supabase-managed password hashes.
-- No production migration or Auth Hook activation has been performed yet. The migration is code-reviewed and awaiting CI verification.
+- Production migration applied as Supabase migration version `20261129031318` (2026-11-29 UTC). Verified 34 restrictive policies on public tables, one on `storage.objects`, and the helper ownership/execute grants.
+- The Custom Access Token Hook function is installed but is not enabled yet. Enable it in Supabase Authentication > Hooks and select `public.hudby_reject_password_auth`.
+- The updated Edge Functions are validated and committed in this PR but have not been deployed to production.
 - Supabase's opt-in MFA pattern uses restrictive policies; see [Supabase MFA with RLS](https://supabase.com/docs/guides/auth/auth-mfa#enforce-rules-for-mfa-logins).
 
 ### Role metadata consistency

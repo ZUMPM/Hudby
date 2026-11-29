@@ -121,7 +121,10 @@ with psycopg2.connect(**CONNECT) as conn:
             "INSERT INTO auth.mfa_factors(user_id, factor_type, status) VALUES (%s, 'totp', 'verified')",
             (USERS["mfa"],),
         )
-        cur.execute(Path("supabase/migrations/20261128220000_hudby_auth_and_mfa_rls.sql").read_text())
+        migration_files = list(Path("supabase/migrations").glob("*_hudby_auth_and_mfa_rls.sql"))
+        if len(migration_files) != 1:
+            raise RuntimeError("Expected exactly one HUDBY Auth/MFA migration file.")
+        cur.execute(migration_files[0].read_text())
 
 # OTP and TOTP are accepted; password, magic link, phone OTP and legacy refresh are rejected.
 assert "claims" in hook_result("otp", "user@example.com", amr=[{"method": "otp", "timestamp": 1}])
