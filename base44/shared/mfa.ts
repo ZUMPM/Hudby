@@ -21,6 +21,22 @@ export class MfaRequiredError extends Error {
   }
 }
 
+export function isAllowedEmailOtpSession(claims: Record<string, unknown>): boolean {
+  const email = typeof claims.email === "string" ? claims.email.trim() : "";
+  const phone = typeof claims.phone === "string" ? claims.phone.trim() : "";
+  if (!email || phone || !Array.isArray(claims.amr)) return false;
+
+  const methods = claims.amr.map((entry) => {
+    if (!entry || typeof entry !== "object") return null;
+    return (entry as Record<string, unknown>).method;
+  });
+  const allowedMethods = new Set(["otp", "email/signup", "totp", "email_change"]);
+  const firstFactors = new Set(["otp", "email/signup", "email_change"]);
+
+  return methods.every((method) => typeof method === "string" && allowedMethods.has(method))
+    && methods.some((method) => typeof method === "string" && firstFactors.has(method));
+}
+
 function getAccessToken(req: Request): string {
   const authorization = req.headers.get("Authorization") || "";
   const match = /^Bearer\s+(\S+)$/i.exec(authorization);
@@ -71,6 +87,13 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
       "unauthorized",
     );
   }
+  if (!isAllowedEmailOtpSession(claimsData.claims as Record<string, unknown>)) {
+    throw httpError(
+      "Sign in using your email one-time code to continue.",
+      403,
+      "unsupported_auth_method",
+    );
+  }
 
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -117,6 +140,7 @@ export function accountAccessErrorResponse(error: unknown): Response | null {
   const code = candidate.code;
   if (
     code !== "unauthorized" &&
+    code !== "unsupported_auth_method" &&
     code !== "account_deleted" &&
     code !== "account_banned" &&
     code !== "account_status_unavailable" &&
