@@ -74,151 +74,32 @@ This is consistent with a service-role-only internal table. Do not add client po
 - No paid Supabase development branch was created.
 - Keep database migration approval and Edge Function deployment approval separate.
 
-## Passwordless-only enforcement (pending production migration + Auth hook activation)
+## Passwordless email authentication and account/MFA RLS enforcement
 
-The feature branch removes the two password recovery pages and their routes. That removes the user-facing reset flow but does not disable Supabase's password grant: the Email provider is shared by email OTP and email/password.
+Migration prepared in the feature branch: `supabase/migrations/20261128220000_hudby_auth_and_mfa_rls.sql`.
 
-Use a Supabase Custom Access Token Hook to reject password authentication while allowing OTP, MFA, refresh and other intentionally supported methods. The hook must be enabled in Authentication > Hooks after its SQL function has been installed:
+The migration creates two security boundaries:
 
-```sql
-create or replace function public.hudby_reject_password_auth(event jsonb)
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
-declare
-  auth_method text := event->>'authentication_method';
-  authentication_methods jsonb := case
-    when jsonb_typeof(event->'claims'->'amr') = 'array' then event->'claims'->'amr'
-    else '[]'::jsonb
-  end;
-begin
-  -- Account state is server-managed in app_metadata, never user-editable user_metadata.
-  if coalesce((event->'claims'->'app_metadata'->>'deleted')::boolean, false)
-    or event->'claims'->'app_metadata'->>'role' = 'banned' then
-    return jsonb_build_object(
-      'error',
-      jsonb_build_object(
-        'http_code', 403,
-        'message', 'This HUDBY account is disabled.'
-      )
-    );
-  end if;
+1. `public.hudby_reject_password_auth(event jsonb)` is a Custom Access Token Hook. It permits email OTP, email signup, TOTP step-up, email-change verification and refreshes of sessions whose AMR proves an email OTP/email signup first factor. It rejects password, recovery, magic-link, OAuth, SSO, invite, anonymous and phone-based sessions. It also rejects deleted and banned accounts from server-managed `app_metadata`. The hook returns Supabase's documented `error` object (`http_code` and `message`) for policy rejections, and `claims` for success. Supabase documents both response forms in its [Custom Access Token Hook guide](https://supabase.com/docs/guides/auth/auth-hooks/custom-access-token-hook).
 
-  -- HUDBY first-factor authentication is email OTP only. TOTP is permitted
-  -- as the enrolled second factor; email signup/change and refresh are allowed.
-  if auth_method is null or auth_method not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh') then
-    return jsonb_build_object(
-      'error',
-      jsonb_build_object(
-        'http_code', 403,
-        'message', 'HUDBY supports email one-time-code sign-in only.'
-      )
-    );
-  end if;
+2. `private.hudby_user_can_access()` is a stable, `SECURITY DEFINER` helper owned by the migration role. It checks the current `auth.users.raw_app_meta_data` row for deleted/banned state and checks `auth.mfa_factors` for a verified TOTP factor. It permits AAL1 for users without a verified TOTP factor and requires AAL2 for enrolled users. It does not grant clients direct access to either Auth table. The helper is executable only by `authenticated`.
 
-  -- A refresh must not keep a legacy password/OAuth/recovery session alive.
-  if auth_method in ('token_refresh', 'email_change') and (
-    not exists (
-      select 1
-      from jsonb_array_elements(authentication_methods) as method
-      where method->>'method' in ('otp', 'totp', 'email/signup')
-    )
-    or exists (
-      select 1
-      from jsonb_array_elements(authentication_methods) as method
-      where method->>'method' not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh')
-    )
-  ) then
-    return jsonb_build_object(
-      'error',
-      jsonb_build_object(
-        'http_code', 403,
-        'message', 'This session used an unsupported sign-in method. Sign in again using your email one-time code.'
-      )
-    );
-  end if;
+The migration installs a restrictive `FOR ALL TO authenticated` policy on each RLS-enabled public table with authenticated client privileges, and on `storage.objects`. Restrictive policies are combined with existing permissive ownership/visibility policies; they do not replace them. The internal `openrouter_credit_reservations` table remains service-role-only and receives no client policy.
 
-  -- Supabase's successful Custom Access Token Hook response is the claims object.
-  return jsonb_build_object('claims', event->'claims');
-end;
-$$;
+The policy helper is wrapped in a scalar subquery in each policy so PostgreSQL can evaluate it once per statement rather than once per row. The check uses current Auth metadata, so an already-issued JWT with stale `deleted=false` or stale role metadata cannot continue accessing PostgREST/Storage after the server-side account status is changed.
 
-grant usage on schema public to supabase_auth_admin;
-revoke all on function public.hudby_reject_password_auth(jsonb) from public, anon, authenticated;
-grant execute on function public.hudby_reject_password_auth(jsonb) to supabase_auth_admin;
-```
+### Test and rollout
 
-The function is intentionally a normal invoker function: it reads no tables and performs no privileged data access. The project organization is currently on Supabase Free; the Password Verification Attempt Hook is only available on Teams/Enterprise, so the Custom Access Token Hook is the supported lower-plan option. Supabase documents an `error` object as the rejection output for this hook. Validate OTP, TOTP, signup, email-change and token-refresh behavior before enabling it in production as a separately approved Auth configuration change. Test that password, recovery, magic-link and OAuth token issuance are rejected. Existing access tokens remain usable until expiry; password-derived refreshes are rejected after activation. Do not attempt to null or rewrite Supabase-managed password hashes.
+- `scripts/test-auth-mfa-rls.py` exercises the migration against an ephemeral PostgreSQL service in CI. It tests OTP/signup/TOTP/refresh/email-change acceptance; password/magic-link/phone rejection; active, deleted and banned accounts; AAL1/AAL2 behavior; Storage; and helper grants.
+- The migration must be applied only after the latest CI run passes. Applying it adds the database restrictions immediately; the Auth Hook function is installed but is not active until selected in Supabase Authentication > Hooks.
+- After migration, enable the Custom Access Token Hook in the Supabase Dashboard and run the email OTP, signup, TOTP challenge, refresh, email-change and negative authentication matrix. Do not enable it until the deployed function and email templates are confirmed to use the numeric OTP code rather than magic links.
+- Existing access JWTs are not retroactively reissued. The database helper checks live account metadata for deleted/banned state, while the hook rejects future refreshes for unsupported legacy sessions. Plan normal token expiry/re-authentication; do not modify Supabase-managed password hashes.
+- No production migration or Auth Hook activation has been performed yet. The migration is code-reviewed and awaiting CI verification.
+- Supabase's opt-in MFA pattern uses restrictive policies; see [Supabase MFA with RLS](https://supabase.com/docs/guides/auth/auth-mfa#enforce-rules-for-mfa-logins).
 
+### Role metadata consistency
 
-## Immediate database access revocation for deleted accounts (pending reviewed migration)
-
-A JWT's `app_metadata` is a snapshot. A token minted before deletion can still carry `deleted=false` until it expires. The server-side guards above fetch current Auth metadata, but direct PostgREST/Storage access still needs a database-side active-account check. Add a restrictive policy helper to the migration rollout so every authenticated client request checks the current Auth row rather than trusting stale JWT metadata:
-
-```sql
-create schema if not exists private;
-
-create or replace function private.hudby_user_is_active()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce(
-    (
-      select
-        coalesce((raw_app_meta_data->>'deleted')::boolean, false) = false
-        and coalesce(raw_app_meta_data->>'role', 'user') <> 'banned'
-      from auth.users
-      where id = (select auth.uid())
-    ),
-    false
-  );
-$$;
-
-revoke all on function private.hudby_user_is_active() from public, anon;
-grant usage on schema private to authenticated;
-grant execute on function private.hudby_user_is_active() to authenticated;
-```
-
-Add a restrictive `FOR ALL TO authenticated` policy using `private.hudby_user_is_active()` on every client-accessible user-data table, preserving existing ownership policies. The existing 34 client-accessible public tables are the target; keep `openrouter_credit_reservations` service-role-only. Also add the same restrictive policy to `storage.objects` so stale sessions cannot read, upload or delete chat attachments after account deletion:
-
-```sql
-create policy "Require active HUDBY account for Storage"
-on storage.objects
-as restrictive
-for all
-to authenticated
-using ((select private.hudby_user_is_active()))
-with check ((select private.hudby_user_is_active()));
-```
-
-Production currently has three permissive `storage.objects` policies for authenticated users on the private `chat-attachments` bucket (read, upload and delete), each scoped to the caller's user-id folder. This restrictive policy preserves those ownership checks while adding a fresh account-status check. This migration has not been created or applied. Supabase documents that revoked refresh tokens do not invalidate already-issued access JWTs until expiry, so do not claim immediate database revocation until this policy is deployed and verified.
-
-## Optional TOTP MFA enforcement (pending reviewed migration)
-
-The branch adds authenticator enrollment, verification, removal and a sign-in gate using Supabase Auth MFA. Enrollment is optional. Supabase exposes verified factors and the session assurance level (`aal1` / `aal2`).
-
-Frontend gating is not sufficient on its own. Supabase's recommended opt-in RLS rule is restrictive so it applies in addition to existing permissive ownership policies. For each user-accessible public table with RLS enabled, add a restrictive policy using the following expression for both `USING` and `WITH CHECK`:
-
-```sql
-array[(select auth.jwt()->>'aal')] <@ (
-  select case
-    when count(id) > 0 then array['aal2']
-    else array['aal1', 'aal2']
-  end
-  from auth.mfa_factors
-  where (select auth.uid()) = user_id
-    and factor_type = 'totp'
-    and status = 'verified'
-)
-```
-
-This allows users who have not enrolled a TOTP factor to continue at AAL1, while requiring AAL2 for users who have enrolled a verified TOTP factor. HUDBY currently exposes TOTP only; if phone or another factor type is added later, update the frontend challenge flow and this policy together. Production currently has RLS enabled on all 35 public tables, with 131 existing policies and no restrictive policies. Apply only after classifying user-accessible tables and reviewing every service-role Edge Function that acts on behalf of a user. Service-role requests bypass RLS and must independently verify the JWT, inspect verified TOTP factors, and require `aal2` when a factor exists. The feature branch performs this server-side check in all fourteen reviewed authenticated user-scoped functions: `imageStudio`, `videoStudio`, `createCheckout`, `affiliatePortal`, `adminAction`, `adjustCredits`, `botDirectory`, `botVote`, `codeBuilder`, `deepseekChat`, `mcpConnect`, `mcpManage`, `mcpAdmin`, and `translateUi`. Do not add a blanket policy to the service-role-only `openrouter_credit_reservations` table.
-
-Supabase TOTP does not currently provide built-in recovery codes. The Settings UI supports multiple authenticator factors; users should register a second device before relying on MFA as their only additional factor. Unenrollment requires a fresh authenticator challenge.
+The admin role-update path now updates server-managed Auth `app_metadata.role` and the compatibility `core.users.role` record. It attempts to restore the previous Auth metadata if the compatibility update fails. This keeps the banned-account checks in the Auth Hook and private RLS helper aligned with existing admin role management.
 
 ## Service-role endpoint audit (2026-11-29)
 

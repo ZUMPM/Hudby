@@ -132,6 +132,7 @@ assert "claims" in hook_result("totp", "user@example.com", amr=[
 assert "claims" in hook_result("token_refresh", "user@example.com", amr=[
     {"method": "totp", "timestamp": 2}, {"method": "otp", "timestamp": 1}
 ])
+assert "claims" in hook_result("email_change", "user@example.com", amr=[{"method": "email_change", "timestamp": 1}])
 assert "error" in hook_result("password", "user@example.com", amr=[{"method": "password", "timestamp": 1}])
 assert "error" in hook_result("magiclink", "user@example.com", amr=[{"method": "otp", "timestamp": 1}])
 assert "error" in hook_result("otp", "", phone="+15551234567", amr=[{"method": "otp", "timestamp": 1}])

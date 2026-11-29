@@ -12,6 +12,7 @@ declare
   methods jsonb;
   has_email_first_factor boolean;
   has_totp boolean;
+  has_email_change boolean;
   has_unsupported_method boolean;
 begin
   if claims is null or jsonb_typeof(claims) <> 'object' then
@@ -52,8 +53,9 @@ begin
   select
     coalesce(bool_or(item->>'method' in ('otp', 'email/signup')), false),
     coalesce(bool_or(item->>'method' = 'totp'), false),
+    coalesce(bool_or(item->>'method' = 'email_change'), false),
     coalesce(bool_or(item->>'method' not in ('otp', 'email/signup', 'totp', 'email_change')), false)
-  into has_email_first_factor, has_totp, has_unsupported_method
+  into has_email_first_factor, has_totp, has_email_change, has_unsupported_method
   from jsonb_array_elements(methods) as amr(item);
 
   if has_unsupported_method then
@@ -74,7 +76,11 @@ begin
     return jsonb_build_object('claims', claims);
   end if;
 
-  if auth_method in ('email_change', 'token_refresh') and has_email_first_factor then
+  if auth_method = 'email_change' and (has_email_first_factor or has_email_change) then
+    return jsonb_build_object('claims', claims);
+  end if;
+
+  if auth_method = 'token_refresh' and has_email_first_factor then
     return jsonb_build_object('claims', claims);
   end if;
 
