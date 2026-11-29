@@ -759,6 +759,22 @@ Deno.serve(async (req: Request) => {
 
     if (action === "delete") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
+      if (generation.status === "completed_settlement_pending") {
+        // A pending billing record must remain intact so its reservation can still be reconciled.
+        // Only remove this user's generated output objects; never delete the billing row or inputs.
+        const outputPaths = Array.isArray(generation.output_images)
+          ? generation.output_images.map((item: any) => item?.path).filter((path: any) =>
+            typeof path === "string" &&
+            (path.startsWith(`${user.id}/generated-images/image-studio/`) || path.startsWith(`${user.id}/image-studio/`))
+          )
+          : [];
+        if (outputPaths.length) {
+          const { error: storageError } = await db.storage.from(BUCKET).remove([...new Set(outputPaths)]);
+          if (storageError) throw storageError;
+        }
+        await updateGeneration(db, generation.id, { output_images: [], output_count: 0 });
+        return json({ ok: true, output_removed: true });
+      }
       if (!["completed", "completed_output_unavailable", "failed"].includes(generation.status)) {
         return json({ error: "Only finished generations can be removed from history." }, 409);
       }
