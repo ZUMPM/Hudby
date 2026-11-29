@@ -8,6 +8,7 @@ export default function useAccountDeletion() {
   const [checkingSubs, setCheckingSubs] = useState(false);
   const [subscriptions, setSubscriptions] = useState(null);
   const [subscriptionCheckFailed, setSubscriptionCheckFailed] = useState(false);
+  const [billingConfirmed, setBillingConfirmed] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [error, setError] = useState(null);
   const openConfirm = async () => {
@@ -15,11 +16,12 @@ export default function useAccountDeletion() {
     setConfirmText("");
     setError(null);
     setSubscriptionCheckFailed(false);
+    setBillingConfirmed(false);
     setSubscriptions(null);
     setCheckingSubs(true);
     try {
       const res = await base44.functions.invoke("adminAction", { action: "self_check_subscriptions" });
-      setSubscriptions(res.data || { has_active_subscriptions: false, subscriptions: [] });
+      setSubscriptions(res.data || { has_recurring_payment_history: false, recurring_payments: [] });
     } catch {
       setSubscriptions(null);
       setSubscriptionCheckFailed(true);
@@ -41,6 +43,6 @@ export default function useAccountDeletion() {
       setDeleting(false);
     }
   };
-  const cancel = () => { setShowConfirm(false); setConfirmText(""); setSubscriptions(null); setSubscriptionCheckFailed(false); };
-  return { showConfirm, deleting, done, checkingSubs, subscriptions, subscriptionCheckFailed, retrySubscriptionCheck: openConfirm, confirmText, setConfirmText, error, openConfirm, handleDelete, cancel, canDelete: confirmText === "DELETE" && !checkingSubs && !subscriptionCheckFailed && !subscriptions?.has_active_subscriptions };
+  const cancel = () => { setShowConfirm(false); setConfirmText(""); setSubscriptions(null); setSubscriptionCheckFailed(false); setBillingConfirmed(false); };
+  return { showConfirm, deleting, done, checkingSubs, subscriptions, subscriptionCheckFailed, retrySubscriptionCheck: openConfirm, billingConfirmed, setBillingConfirmed, confirmText, setConfirmText, error, openConfirm, handleDelete, cancel, canDelete: confirmText === "DELETE" && !checkingSubs && billingConfirmed };
 }
