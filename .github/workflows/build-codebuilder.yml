@@ -8,13 +8,14 @@ on:
       - feature/openrouter-provider
       - main
       - security/reliability-hardening
+      - security/supabase-production-hardening
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: codebuilder-bundle-${{ github.ref }}
@@ -454,6 +455,19 @@ jobs:
             supabase/functions/whopWebhook/index.ts
           retention-days: 1
           if-no-files-found: error
+
+      - name: Commit regenerated bundles on the security branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/security/supabase-production-hardening'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add supabase/functions package-lock.json
+          if git diff --cached --quiet; then
+            echo "Generated Supabase bundles are already current."
+            exit 0
+          fi
+          git commit -m "build(supabase): regenerate security-hardened function bundles"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Verify generated Supabase bundles are committed
         run: |
