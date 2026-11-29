@@ -158,6 +158,8 @@ async function deleteUserData(base44, userId) {
     ['code_tasks', () => entities.CodeTask.deleteMany({ user_id: userId })],
     ['api_keys', () => entities.ApiKey.deleteMany({ created_by_id: userId })],
     ['connector_connections', () => entities.ConnectorConnection.deleteMany({ user_id: userId })],
+    ['connector_credentials', () => entities.ConnectorCredentials.deleteMany({ user_id: userId })],
+    ['oauth_sessions', () => entities.OAuthSession.deleteMany({ user_id: userId })],
     ['user_settings', () => entities.UserSettings.deleteMany({ created_by_id: userId })],
     ['affiliate_links', () => entities.AffiliateLink.deleteMany({ user_id: userId })],
     ['affiliate_clicks', () => entities.AffiliateClick.deleteMany({ affiliate_user_id: userId })],
