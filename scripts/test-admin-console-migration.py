@@ -177,7 +177,50 @@ try:
         """)
         wallet_balance, transaction_count, audit_count = cur.fetchone()
         assert (wallet_balance, transaction_count, audit_count) == (250, 1, 1), "Credit update, transaction and audit must commit together"
-        print("Admin console migration checks passed: audit log is service-role-only; all 13 indexes exist; credit adjustment and audit are atomic.")
+
+        # Force the audit insert to fail and prove the preceding wallet and
+        # transaction writes are rolled back by the same database transaction.
+        cur.execute("""
+          CREATE FUNCTION public.fail_admin_credit_audit_for_test()
+          RETURNS trigger
+          LANGUAGE plpgsql
+          AS $
+          BEGIN
+            IF NEW.action = 'account.credits_adjusted' AND NEW.target_id = 'rollback-user' THEN
+              RAISE EXCEPTION 'simulated audit insert failure';
+            END IF;
+            RETURN NEW;
+          END;
+          $;
+          CREATE TRIGGER fail_admin_credit_audit_for_test
+          BEFORE INSERT ON public.audit_logs
+          FOR EACH ROW EXECUTE FUNCTION public.fail_admin_credit_audit_for_test();
+          INSERT INTO public.wallets (user_id, balance, reserved, currency, total_credits, total_spent)
+          VALUES ('rollback-user', 500, 0, 'USD', 500, 0);
+          SAVEPOINT before_failed_credit_audit;
+        """)
+        audit_failed = False
+        try:
+            cur.execute("""
+              SELECT public.admin_adjust_wallet_credits(
+                'rollback-user', 250, 'Should roll back', 'test-admin'
+              )
+            """)
+        except psycopg2.Error:
+            audit_failed = True
+            cur.execute("ROLLBACK TO SAVEPOINT before_failed_credit_audit")
+        assert audit_failed, "The injected audit failure should abort the credit adjustment"
+        cur.execute("""
+          SELECT
+            (SELECT balance FROM public.wallets WHERE user_id = 'rollback-user'),
+            (SELECT count(*) FROM public.transactions WHERE user_id = 'rollback-user' AND type = 'manual_adjustment'),
+            (SELECT count(*) FROM public.audit_logs WHERE category = 'admin' AND action = 'account.credits_adjusted' AND target_id = 'rollback-user')
+        """)
+        rollback_balance, rollback_transactions, rollback_audits = cur.fetchone()
+        assert (rollback_balance, rollback_transactions, rollback_audits) == (500, 0, 0), (
+            "An audit failure must roll back wallet and transaction writes"
+        )
+        print("Admin console migration checks passed: audit log is service-role-only; all 13 indexes exist; credit adjustment and audit are atomic, including rollback on audit failure.")
 
 finally:
     connection.rollback()
