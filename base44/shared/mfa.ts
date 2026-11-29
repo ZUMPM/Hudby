@@ -118,7 +118,9 @@ export function accountAccessErrorResponse(error: unknown): Response | null {
     code !== "unauthorized" &&
     code !== "account_deleted" &&
     code !== "account_banned" &&
-    code !== "account_status_unavailable"
+    code !== "account_status_unavailable" &&
+    code !== "mfa_required" &&
+    code !== "mfa_unavailable"
   ) {
     return null;
   }

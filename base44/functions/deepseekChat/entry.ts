@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
-import { accountAccessErrorResponse, requireActiveUserForRequest } from '../../shared/mfa.ts';
+import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/mfa.ts';
 import {
   DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, addUsage, type TokenUsage,
 } from '../../shared/billing.ts';
@@ -85,7 +85,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
-    await requireActiveUserForRequest(user.id, req);
+    await requireMfaForRequest(user.id, req);
 
     const body = await req.json();
     let messages = body.messages;
