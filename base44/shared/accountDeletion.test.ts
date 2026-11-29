@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { runDeletionOperations } from "./accountDeletion.ts";
+import { removeUserStorageObjects, runDeletionOperations } from "./accountDeletion.ts";
 
 Deno.test("runs every cleanup operation and reports only failures", async () => {
   const completed: string[] = [];

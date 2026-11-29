@@ -62,7 +62,7 @@ export async function removeUserStorageObjects(
           entry.name === "." ||
           entry.name === ".." ||
           entry.name.includes("/") ||
-          entry.name.includes("\\\\")
+          entry.name.includes("\\")
         ) {
           throw new Error("Storage returned an invalid folder entry.");
         }
