@@ -16,7 +16,7 @@ CONNECT = {
 }
 
 MIGRATION = Path(
-    "supabase/migrations/20261129220000_image_studio_temporary_media_and_analysis.sql"
+    "supabase/migrations/20261129230154_image_studio_temporary_media_and_analysis.sql"
 )
 
 FIXTURE = """
