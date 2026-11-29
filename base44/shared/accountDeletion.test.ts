@@ -1,9 +1,12 @@
-import { removeUserStorageObjects, runDeletionOperations } from "./accountDeletion.ts";
+import {
+  removeUserStorageObjects,
+  runDeletionOperations,
+} from "./accountDeletion.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(
-      `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`,
+      `Expected ${JSON.stringify(expected)}; got ${JSON.stringify(actual)}`,
     );
   }
 }
@@ -45,7 +48,7 @@ Deno.test(
 type TestStorageEntry = { name: string; id: string | null };
 
 Deno.test(
-  "removes only files under the requested user prefix, including nested folders",
+  "recursively removes files under the requested user prefix",
   async () => {
     const removed: string[] = [];
     const folders: Record<string, TestStorageEntry[]> = {
@@ -106,7 +109,11 @@ Deno.test(
 
     let rejected = false;
     try {
-      await removeUserStorageObjects(storage, "chat-attachments", "../other-user");
+      await removeUserStorageObjects(
+        storage,
+        "chat-attachments",
+        "../other-user",
+      );
     } catch {
       rejected = true;
     }
