@@ -90,6 +90,18 @@ declare
   auth_method text := event->>'authentication_method';
   authentication_methods jsonb := coalesce(event->'claims'->'amr', '[]'::jsonb);
 begin
+  -- Account state is server-managed in app_metadata, never user-editable user_metadata.
+  if coalesce((event->'claims'->'app_metadata'->>'deleted')::boolean, false)
+    or event->'claims'->'app_metadata'->>'role' = 'banned' then
+    return jsonb_build_object(
+      'error',
+      jsonb_build_object(
+        'http_code', 403,
+        'message', 'This HUDBY account is disabled.'
+      )
+    );
+  end if;
+
   -- HUDBY first-factor authentication is email OTP only. TOTP is permitted
   -- as the enrolled second factor; email signup/change and refresh are allowed.
   if auth_method is null or auth_method not in ('otp', 'totp', 'email/signup', 'email_change', 'token_refresh') then
@@ -137,6 +149,37 @@ revoke all on function public.hudby_reject_password_auth(jsonb)
 
 The function is intentionally a normal invoker function: it reads no tables and performs no privileged data access. The project organization is currently on Supabase Free; the Password Verification Attempt Hook is only available on Teams/Enterprise, so the Custom Access Token Hook is the supported lower-plan option. Supabase documents an `error` object as the rejection output for this hook. Validate OTP, TOTP, signup, email-change and token-refresh behavior before enabling it in production as a separately approved Auth configuration change. Test that password, recovery, magic-link and OAuth token issuance are rejected. Existing access tokens remain usable until expiry; password-derived refreshes are rejected after activation. Do not attempt to null or rewrite Supabase-managed password hashes.
 
+
+## Immediate database access revocation for deleted accounts (pending reviewed migration)
+
+A JWT's `app_metadata` is a snapshot. A token minted before deletion can still carry `deleted=false` until it expires. The server-side guards above fetch current Auth metadata, but direct PostgREST/Storage access still needs a database-side active-account check. Add a restrictive policy helper to the migration rollout so every authenticated client request checks the current Auth row rather than trusting stale JWT metadata:
+
+```sql
+create or replace function public.hudby_user_is_active()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select coalesce(
+    (
+      select
+        coalesce((raw_app_meta_data->>'deleted')::boolean, false) = false
+        and coalesce(raw_app_meta_data->>'role', 'user') <> 'banned'
+      from auth.users
+      where id = (select auth.uid())
+    ),
+    false
+  );
+$;
+
+revoke all on function public.hudby_user_is_active() from public, anon;
+grant execute on function public.hudby_user_is_active() to authenticated;
+```
+
+Add a restrictive `FOR ALL TO authenticated` policy using `public.hudby_user_is_active()` on every client-accessible user-data table, preserving existing ownership policies. The existing 34 client-accessible tables are the target; keep `openrouter_credit_reservations` service-role-only. This migration has not been created or applied. Supabase documents that revoked refresh tokens do not invalidate already-issued access JWTs until expiry, so do not claim immediate database revocation until this policy is deployed and verified.
+
 ## Optional TOTP MFA enforcement (pending reviewed migration)
 
 The branch adds authenticator enrollment, verification, removal and a sign-in gate using Supabase Auth MFA. Enrollment is optional. Supabase exposes verified factors and the session assurance level (`aal1` / `aal2`).
@@ -160,9 +203,9 @@ This allows users who have not enrolled a TOTP factor to continue at AAL1, while
 
 Supabase TOTP does not currently provide built-in recovery codes. The Settings UI supports multiple authenticator factors; users should register a second device before relying on MFA as their only additional factor. Unenrollment requires a fresh authenticator challenge.
 
-## Service-role endpoint audit (2026-11-28)
+## Service-role endpoint audit (2026-11-29)
 
-Read-only review of the canonical Base44-compatibility source and generated Supabase function entrypoints found these authenticated endpoints still missing the shared server-side MFA check. The compatibility layer is retained intentionally; these are active migrated function sources, not permission to remove Base44 compatibility code.
+Read-only review of the canonical Base44-compatibility source and generated Supabase function entrypoints identified the user-scoped service-role surface. Four migrated functions and two native functions enforce optional TOTP AAL2 when enrolled. Eight additional authenticated functions now perform a fresh server-side active-account check. The compatibility layer is retained intentionally; these are active migrated function sources, not permission to remove Base44 compatibility code.
 
 | Function | Authentication / privileged work | MFA follow-up |
 | --- | --- | --- |
@@ -173,9 +216,9 @@ Read-only review of the canonical Base44-compatibility source and generated Supa
 
 Production currently has these functions deployed with the following gateway JWT settings: `createCheckout` v141 (gateway verification off), `affiliatePortal` v123 (off), `adminAction` v130 (on), and `adjustCredits` v123 (off). The code still calls the compatibility layer's authenticated-user lookup; gateway verification being off is not itself proof of unauthenticated access, but the in-function authentication must remain mandatory. No production function was changed during this audit.
 
-Resolved in the feature branch: `adminAction.self_delete_data` now runs every personal-data cleanup operation with `Promise.allSettled`, returns a structured `account_deletion_incomplete` failure with the names of failed entities, and does not mark the account deleted until all cleanup succeeds. Successful deletions are idempotent and can be safely retried. Cleanup explicitly removes user-owned bot chats, link projects, knowledge-file records, connector credentials, OAuth sessions, saved sources, source projects, API keys, bots, conversations and settings. It recursively removes only chat-attachments Storage objects below the exact user-id folder. Per-user rate-limit state is removed. Image/video generation billing rows are retained, but prompts, settings and storage-path metadata are scrubbed; financial, usage, payment and audit records remain retained. Financial, usage, payment and audit records remain retained. Focused regression tests cover concurrent completion and partial failures.
+Resolved in the feature branch: `adminAction.self_delete_data` now runs every personal-data cleanup operation with `Promise.allSettled`, returns a structured `account_deletion_incomplete` failure with the names of failed entities, and does not mark the account deleted until all cleanup succeeds. Successful deletions are idempotent and can be safely retried. Cleanup explicitly removes user-owned bot chats, link projects, knowledge-file records, connector credentials, OAuth sessions, saved sources, source projects, API keys, bots, conversations and settings. It recursively removes only chat-attachments Storage objects below the exact user-id folder. Per-user rate-limit state is removed. Image/video generation billing rows are retained, but prompts, settings and storage-path metadata are scrubbed; financial, usage, payment and audit records remain retained. The deleted flag is now stored in server-controlled `app_metadata`, not user-editable `user_metadata`, and the server guard reads it from Auth on each guarded request. Focused regression tests cover cleanup completion, partial failures, nested storage folders, pagination and bounded removal.
 
-The canonical sources are under `base44/functions/<name>/entry.ts`. The branch now has a shared request-aware guard at `base44/shared/mfa.ts`, re-exported through `supabase/functions/_shared/mfa.ts` for the native Image/Video functions. The four migrated endpoint sources now call the guard; error handling preserves the helper's 401/403/503 statuses and `mfa_required` code. Generated files under `supabase/functions/<name>/index.ts` must be rebuilt with `scripts/build-provider-functions.mjs`, never hand-edited. This source-only batch is awaiting generated bundle output and CI validation before it is ready for the PR branch.
+The canonical sources are under `base44/functions/<name>/entry.ts`. The shared request-aware guard at `base44/shared/mfa.ts` now verifies the bearer token subject, fetches current Auth user metadata from Supabase, blocks server-managed deleted/banned accounts, and enforces AAL2 for verified TOTP users. It is used by the four MFA-protected migrated functions and the two native Image/Video functions. Eight additional authenticated functions use the active-account-only guard: `botDirectory`, `botVote`, `codeBuilder`, `deepseekChat`, `mcpConnect`, `mcpManage`, `mcpAdmin`, and `translateUi`. Generated files under `supabase/functions/<name>/index.ts` must be rebuilt with `scripts/build-provider-functions.mjs`, never hand-edited. The generated bundles and full CI validation remain pending.
 
 ## Feature branch implementation status
 
@@ -186,5 +229,6 @@ The canonical sources are under `base44/functions/<name>/entry.ts`. The branch n
 - Production password authentication is not yet disabled server-side; the Custom Access Token Hook above is pending migration creation and dashboard activation. Until then, OTP-only is the active UI flow, not a server-enforced guarantee.
 - Added a shared server-side optional-MFA check for native and migrated functions. It is applied to `imageStudio`, `videoStudio`, `createCheckout`, `affiliatePortal`, `adminAction`, and `adjustCredits` in their canonical sources.
 - Hardened account-data deletion so partial failures are surfaced and retryable, and account deletion is finalized only after all personal-data cleanup succeeds. Added focused Deno regression tests.
+- Account deletion status is stored in Supabase `app_metadata` via the Auth Admin API. The client reads it from `supabase.auth.getUser()`, and the shared server guard fetches fresh Auth metadata to block deleted or banned users on 14 critical user-scoped endpoints. Eight non-MFA endpoints use the active-account guard; the six MFA endpoints also enforce TOTP AAL2.
 - The checkout, affiliate, admin-action and credit-adjustment canonical sources now enforce enrolled-user AAL2; regenerated Edge Function bundles and CI validation remain pending.
 - Database AAL2 policies remain pending a reviewed migration.
