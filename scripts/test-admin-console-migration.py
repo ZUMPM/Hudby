@@ -184,14 +184,14 @@ try:
           CREATE FUNCTION public.fail_admin_credit_audit_for_test()
           RETURNS trigger
           LANGUAGE plpgsql
-          AS $
+          AS $hudby_test$
           BEGIN
             IF NEW.action = 'account.credits_adjusted' AND NEW.target_id = 'rollback-user' THEN
               RAISE EXCEPTION 'simulated audit insert failure';
             END IF;
             RETURN NEW;
           END;
-          $;
+          $hudby_test$;
           CREATE TRIGGER fail_admin_credit_audit_for_test
           BEFORE INSERT ON public.audit_logs
           FOR EACH ROW EXECUTE FUNCTION public.fail_admin_credit_audit_for_test();
