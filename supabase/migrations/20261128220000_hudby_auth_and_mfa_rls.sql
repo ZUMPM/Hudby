@@ -108,7 +108,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $hudby$ 
 declare
   claims jsonb := auth.jwt();
   current_user_id uuid := auth.uid();
@@ -155,7 +155,7 @@ begin
     false
   );
 end;
-$;
+$hudby$;
 
 revoke all on function private.hudby_user_can_access() from public, anon;
 grant execute on function private.hudby_user_can_access() to authenticated;
