@@ -123,6 +123,134 @@ function resolveAppOrigin(options) {
   return configuredOrigin;
 }
 
+// base44/shared/mfa.ts
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+function httpError(message, status, code) {
+  const error = new Error(message);
+  error.status = status;
+  if (code) error.code = code;
+  return error;
+}
+var MfaRequiredError = class extends Error {
+  status = 403;
+  code = "mfa_required";
+  constructor() {
+    super("Complete your authenticator verification before continuing.");
+    this.name = "MfaRequiredError";
+  }
+};
+function getAccessToken(req) {
+  const authorization = req.headers.get("Authorization") || "";
+  const match = /^Bearer\s+(\S+)$/i.exec(authorization);
+  if (!match?.[1]) {
+    throw httpError("Authentication required.", 401, "unauthorized");
+  }
+  return match[1];
+}
+async function getActiveAccountContext(userId, accessToken) {
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceRoleKey) {
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable"
+    );
+  }
+  const userClient = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+  let claimsData;
+  let claimsError;
+  try {
+    const result = await userClient.auth.getClaims(accessToken);
+    claimsData = result.data;
+    claimsError = result.error;
+  } catch {
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable"
+    );
+  }
+  if (claimsError || !claimsData?.claims?.sub || claimsData.claims.sub !== userId) {
+    throw httpError(
+      "Unable to verify the current account session.",
+      401,
+      "unauthorized"
+    );
+  }
+  const adminClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+  let accountData;
+  let accountError;
+  try {
+    const result = await adminClient.auth.admin.getUserById(userId);
+    accountData = result.data;
+    accountError = result.error;
+  } catch {
+    throw httpError(
+      "Account status verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable"
+    );
+  }
+  if (accountError) {
+    throw httpError(
+      "Account status verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable"
+    );
+  }
+  if (!accountData?.user) {
+    throw httpError("The account could not be verified.", 401, "unauthorized");
+  }
+  if (accountData.user.app_metadata?.deleted === true) {
+    throw httpError("This account has been deleted.", 403, "account_deleted");
+  }
+  if (accountData.user.app_metadata?.role === "banned") {
+    throw httpError("This account has been disabled.", 403, "account_banned");
+  }
+  return { adminClient, claimsData };
+}
+async function requireMfaForRequest(userId, req) {
+  await requireMfaIfEnrolled(userId, getAccessToken(req));
+}
+async function requireMfaIfEnrolled(userId, accessToken) {
+  const { adminClient, claimsData } = await getActiveAccountContext(
+    userId,
+    accessToken
+  );
+  let factorData;
+  let factorError;
+  try {
+    const result = await adminClient.auth.admin.mfa.listFactors({ userId });
+    factorData = result.data;
+    factorError = result.error;
+  } catch {
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "mfa_unavailable"
+    );
+  }
+  if (factorError || !Array.isArray(factorData?.factors)) {
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "mfa_unavailable"
+    );
+  }
+  const hasVerifiedFactor = factorData.factors.some(
+    (factor) => factor.factor_type === "totp" && factor.status === "verified"
+  );
+  if (hasVerifiedFactor && claimsData.claims.aal !== "aal2") {
+    throw new MfaRequiredError();
+  }
+}
+
 // base44/functions/createCheckout/entry.ts
 var WHOP_API = "https://api.whop.com/api/v1";
 var PRODUCT_TITLE = "Hudby Refill";
@@ -216,6 +344,7 @@ async function entry_default(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    await requireMfaForRequest(user.id, req);
     if (typeof user.email !== "string" || !user.email.trim()) {
       return Response.json({ error: "Your Hudby account must have a verified email before checkout." }, { status: 400 });
     }
@@ -326,7 +455,8 @@ async function entry_default(req) {
       customer_email: user.email
     });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return Response.json({ error: error?.message || "Request failed.", ...error?.code ? { code: error.code } : {} }, { status });
   }
 }
 
