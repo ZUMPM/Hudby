@@ -68,7 +68,8 @@ async function listAuditLogs(body) {
   const page = Math.max(1, Number.parseInt(body?.page, 10) || 1);
   const perPage = Math.max(1, Math.min(100, Number.parseInt(body?.per_page, 10) || 25));
   let query = client.from('audit_logs')
-    .select('id,created_date,severity,category,action,description,target_type,target_id,actor_email,actor_id,metadata', { count: 'exact' })
+    .select('id,created_date,severity,category,action,description,target_type,target_id,actor_email,actor_id', { count: 'exact' })
+    .eq('category', 'admin')
     .order('created_date', { ascending: false })
     .range((page - 1) * perPage, page * perPage - 1);
   if (typeof body?.category === 'string' && body.category) query = query.eq('category', body.category.slice(0, 40));
