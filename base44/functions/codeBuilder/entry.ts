@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
@@ -255,6 +256,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return fail('Unauthorized', 401);
+    await requireActiveUserForRequest(user.id, req);
 
     const body = await req.json();
     const { action } = body;

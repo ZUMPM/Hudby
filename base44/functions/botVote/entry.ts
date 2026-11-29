@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
 // One active vote per bot per user — but it's not locked.
@@ -7,7 +8,8 @@ export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
-    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    await requireActiveUserForRequest(user.id, req);;
 
     try { await checkRpm(base44, user.id); } catch (e) {
       if (e.code === 'rate_limit') return Response.json({ error: e.message, code: 'rate_limit' }, { status: 429 });

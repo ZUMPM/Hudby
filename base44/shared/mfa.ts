@@ -1,7 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 type MfaFactor = { factor_type?: string; status?: string };
-
 type HttpError = Error & { status?: number; code?: string };
 
 function httpError(message: string, status: number, code?: string): HttpError {
@@ -21,22 +20,21 @@ export class MfaRequiredError extends Error {
   }
 }
 
-export async function requireMfaForRequest(userId: string, req: Request): Promise<void> {
+function getAccessToken(req: Request): string {
   const authorization = req.headers.get("Authorization") || "";
   const match = /^Bearer\s+(\S+)$/i.exec(authorization);
   if (!match?.[1]) {
     throw httpError("Authentication required.", 401, "unauthorized");
   }
-  await requireMfaIfEnrolled(userId, match[1]);
+  return match[1];
 }
 
-export async function requireMfaIfEnrolled(userId: string, accessToken: string): Promise<void> {
+async function getActiveAccountContext(userId: string, accessToken: string) {
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-
   if (!url || !anonKey || !serviceRoleKey) {
-    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+    throw httpError("Account security verification is temporarily unavailable.", 503, "account_status_unavailable");
   }
 
   const userClient = createClient(url, anonKey, {
@@ -49,7 +47,7 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
     claimsData = result.data;
     claimsError = result.error;
   } catch {
-    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+    throw httpError("Account security verification is temporarily unavailable.", 503, "account_status_unavailable");
   }
   if (claimsError || !claimsData?.claims?.sub || claimsData.claims.sub !== userId) {
     throw httpError("Unable to verify the current account session.", 401, "unauthorized");
@@ -58,7 +56,6 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-
   let accountData: Awaited<ReturnType<typeof adminClient.auth.admin.getUserById>>["data"];
   let accountError: Awaited<ReturnType<typeof adminClient.auth.admin.getUserById>>["error"];
   try {
@@ -77,7 +74,22 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
   if (accountData.user.app_metadata?.deleted === true) {
     throw httpError("This account has been deleted.", 403, "account_deleted");
   }
+  if (accountData.user.app_metadata?.role === "banned") {
+    throw httpError("This account has been disabled.", 403, "account_banned");
+  }
+  return { adminClient, claimsData };
+}
 
+export async function requireActiveUserForRequest(userId: string, req: Request): Promise<void> {
+  await getActiveAccountContext(userId, getAccessToken(req));
+}
+
+export async function requireMfaForRequest(userId: string, req: Request): Promise<void> {
+  await requireMfaIfEnrolled(userId, getAccessToken(req));
+}
+
+export async function requireMfaIfEnrolled(userId: string, accessToken: string): Promise<void> {
+  const { adminClient, claimsData } = await getActiveAccountContext(userId, accessToken);
   let factorData: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["data"];
   let factorError: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["error"];
   try {

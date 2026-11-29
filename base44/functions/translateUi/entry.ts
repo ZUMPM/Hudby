@@ -1,6 +1,7 @@
 // Translates bounded static UI dictionaries using the app's existing provider.
 import { secrets } from "hudby:runtime";
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireActiveUserForRequest } from '../../shared/mfa.ts';
 import translateBatch from './translateBatch.ts';
 import { checkRpm, withConcurrency } from '../../shared/rateLimiter.ts';
 
@@ -21,6 +22,7 @@ export default async function (req: Request): Promise<Response> {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    await requireActiveUserForRequest(user.id, req);
 
     const body = await req.json();
     const language = body?.language;

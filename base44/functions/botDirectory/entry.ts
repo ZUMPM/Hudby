@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { validateBotData, toPublicBot } from '../../shared/botUtils.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 
@@ -30,7 +31,8 @@ export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
-    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    await requireActiveUserForRequest(user.id, req);;
 
     const body = await req.json().catch(() => ({}));
     const { action } = body;

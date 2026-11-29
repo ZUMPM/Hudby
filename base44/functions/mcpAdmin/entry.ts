@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { secrets } from 'hudby:runtime';
 import { CATALOG, getProviderById, REDIRECT_URI } from '../../shared/connectorCatalog.ts';
 import { probeServer } from '../../shared/mcpClient.ts';
@@ -71,6 +72,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireActiveUserForRequest(user.id, req);
     if (user.role !== 'admin') return Response.json({ error: 'Forbidden' }, { status: 403 });
 
     const body = await req.json().catch(() => ({}));

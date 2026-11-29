@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
+import { requireActiveUserForRequest } from '../../shared/mfa.ts';
 import { secrets } from 'hudby:runtime';
 import {
   mcpInitialize, discoverAuthServer, generateCodeVerifier, generateCodeChallenge,
@@ -18,6 +19,7 @@ export default async function(req) {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    await requireActiveUserForRequest(user.id, req);
 
     const { provider_id, provider_url, display_name, description, api_key, reset_oauth_registration } = await req.json();
     const provider = provider_id ? getProviderById(provider_id) : undefined;
