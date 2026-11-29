@@ -237,6 +237,7 @@ async function deleteUserData(base44, userId) {
     ['affiliate_links', () => entities.AffiliateLink.deleteMany({ user_id: userId })],
     ['affiliate_clicks', () => entities.AffiliateClick.deleteMany({ affiliate_user_id: userId })],
     ['affiliate_signups', () => entities.AffiliateSignup.deleteMany({ affiliate_user_id: userId })],
+    ['referred_signup_attribution', () => entities.AffiliateSignup.deleteMany({ new_user_id: userId })],
   ];
 
   const failedOperations = await runDeletionOperations(operations);
