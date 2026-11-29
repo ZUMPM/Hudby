@@ -136,6 +136,14 @@ async function listUsers(_base44, body) {
   const { data, error, count } = await query;
   if (error) throw error;
   const rows = data || [];
+  // Auth app_metadata is authoritative. Resolve only the current page so legacy
+  // core.users flags cannot hide a deleted/banned account in the admin directory.
+  const authRows = await Promise.all(rows.map(async row => {
+    const { data: authData, error: authError } = await client.auth.admin.getUserById(row.id);
+    if (authError) throw authError;
+    return [row.id, authData?.user || null];
+  }));
+  const authById = new Map(authRows);
   const ids = rows.map(row => row.id).filter(Boolean);
   let balances = new Map();
   if (ids.length) {
@@ -145,10 +153,14 @@ async function listUsers(_base44, body) {
   }
   return Response.json({
     users: rows.map(row => ({
-      id: row.id, email: row.email, full_name: row.full_name, role: row.role || 'user',
+      id: row.id, email: authById.get(row.id)?.email || row.email,
+      full_name: row.full_name, role: authById.get(row.id)?.app_metadata?.role || row.role || 'user',
       created_date: row.created_date, updated_date: row.updated_date,
-      balance: balances.get(row.id) || 0, deleted: row.deleted === true,
-      status: row.deleted ? 'deleted' : row.role === 'banned' ? 'banned' : row.role === 'high_risk' ? 'restricted' : 'active',
+      balance: balances.get(row.id) || 0,
+      deleted: authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true,
+      status: authById.get(row.id)?.app_metadata?.deleted === true || row.deleted === true ? 'deleted' :
+        (authById.get(row.id)?.app_metadata?.role || row.role) === 'banned' ? 'banned' :
+        (authById.get(row.id)?.app_metadata?.role || row.role) === 'high_risk' ? 'restricted' : 'active',
     })),
     total: count || 0, page, per_page: perPage, total_pages: Math.ceil((count || 0) / perPage),
   });
