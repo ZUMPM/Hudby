@@ -73,11 +73,9 @@ VALUES
   ('10000000-0000-0000-0000-000000000001', 'completed', ARRAY['legacy/user-a.png']),
   ('10000000-0000-0000-0000-000000000002', 'completed_settlement_pending', ARRAY['legacy/user-b.png']);
 
-CREATE TABLE public.wallets (user_id text PRIMARY KEY, balance numeric NOT NULL DEFAULT 0);
 GRANT USAGE ON SCHEMA public TO authenticated, service_role;
 GRANT SELECT ON public.image_generations TO authenticated;
 GRANT ALL ON public.image_generations TO service_role;
-GRANT ALL ON public.wallets TO service_role;
 """
 
 def run_as(role, claims, statement, params=None, expect_allowed=True):
