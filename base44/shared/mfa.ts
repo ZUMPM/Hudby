@@ -34,7 +34,11 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anonKey || !serviceRoleKey) {
-    throw httpError("Account security verification is temporarily unavailable.", 503, "account_status_unavailable");
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable",
+    );
   }
 
   const userClient = createClient(url, anonKey, {
@@ -47,10 +51,22 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
     claimsData = result.data;
     claimsError = result.error;
   } catch {
-    throw httpError("Account security verification is temporarily unavailable.", 503, "account_status_unavailable");
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable",
+    );
   }
-  if (claimsError || !claimsData?.claims?.sub || claimsData.claims.sub !== userId) {
-    throw httpError("Unable to verify the current account session.", 401, "unauthorized");
+  if (
+    claimsError ||
+    !claimsData?.claims?.sub ||
+    claimsData.claims.sub !== userId
+  ) {
+    throw httpError(
+      "Unable to verify the current account session.",
+      401,
+      "unauthorized",
+    );
   }
 
   const adminClient = createClient(url, serviceRoleKey, {
@@ -63,10 +79,18 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
     accountData = result.data;
     accountError = result.error;
   } catch {
-    throw httpError("Account status verification is temporarily unavailable.", 503, "account_status_unavailable");
+    throw httpError(
+      "Account status verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable",
+    );
   }
   if (accountError) {
-    throw httpError("Account status verification is temporarily unavailable.", 503, "account_status_unavailable");
+    throw httpError(
+      "Account status verification is temporarily unavailable.",
+      503,
+      "account_status_unavailable",
+    );
   }
   if (!accountData?.user) {
     throw httpError("The account could not be verified.", 401, "unauthorized");
@@ -98,16 +122,28 @@ export function accountAccessErrorResponse(error: unknown): Response | null {
   return Response.json({ error: candidate.message, code }, { status });
 }
 
-export async function requireActiveUserForRequest(userId: string, req: Request): Promise<void> {
+export async function requireActiveUserForRequest(
+  userId: string,
+  req: Request,
+): Promise<void> {
   await getActiveAccountContext(userId, getAccessToken(req));
 }
 
-export async function requireMfaForRequest(userId: string, req: Request): Promise<void> {
+export async function requireMfaForRequest(
+  userId: string,
+  req: Request,
+): Promise<void> {
   await requireMfaIfEnrolled(userId, getAccessToken(req));
 }
 
-export async function requireMfaIfEnrolled(userId: string, accessToken: string): Promise<void> {
-  const { adminClient, claimsData } = await getActiveAccountContext(userId, accessToken);
+export async function requireMfaIfEnrolled(
+  userId: string,
+  accessToken: string,
+): Promise<void> {
+  const { adminClient, claimsData } = await getActiveAccountContext(
+    userId,
+    accessToken,
+  );
   let factorData: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["data"];
   let factorError: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["error"];
   try {
@@ -115,10 +151,18 @@ export async function requireMfaIfEnrolled(userId: string, accessToken: string):
     factorData = result.data;
     factorError = result.error;
   } catch {
-    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "mfa_unavailable",
+    );
   }
   if (factorError || !Array.isArray(factorData?.factors)) {
-    throw httpError("Account security verification is temporarily unavailable.", 503, "mfa_unavailable");
+    throw httpError(
+      "Account security verification is temporarily unavailable.",
+      503,
+      "mfa_unavailable",
+    );
   }
 
   const hasVerifiedFactor = (factorData.factors as MfaFactor[]).some(
