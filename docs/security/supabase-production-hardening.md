@@ -85,7 +85,7 @@ create or replace function public.hudby_reject_password_auth(event jsonb)
 returns jsonb
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare
   auth_method text := event->>'authentication_method';
   authentication_methods jsonb := coalesce(event->'claims'->'amr', '[]'::jsonb);
@@ -139,7 +139,7 @@ begin
   -- Supabase's successful Custom Access Token Hook response is the claims object.
   return jsonb_build_object('claims', event->'claims');
 end;
-$;
+$$;
 
 grant usage on schema public to supabase_auth_admin;
 grant execute on function public.hudby_reject_password_auth(jsonb) to supabase_auth_admin;
