@@ -130,13 +130,21 @@ export default function AdminCredits() {
                   <span className="hudby-muted text-[11px]">cr</span>
                   <input type="number" min="0.01" step="0.01" inputMode="decimal"
                     value={adjusting === u.id ? amount : ""}
-                    onChange={(e) => { setAmount(e.target.value); setAdjusting(u.id); }}
+                    onChange={(e) => {
+                      if (adjusting !== u.id) setNote("");
+                      setAmount(e.target.value);
+                      setAdjusting(u.id);
+                    }}
                     disabled={!!savingId || isUnavailable}
                     placeholder="0.00" aria-label={`Credit amount for ${u.email || u.id}`}
                     className="hudby-text-bright w-20 bg-transparent text-[12.5px] outline-none placeholder:hudby-muted disabled:opacity-50" />
                 </div>
                 <input value={adjusting === u.id ? note : ""}
-                  onChange={(e) => { setNote(e.target.value); setAdjusting(u.id); }}
+                  onChange={(e) => {
+                    if (adjusting !== u.id) setAmount("");
+                    setNote(e.target.value);
+                    setAdjusting(u.id);
+                  }}
                   disabled={!!savingId || isUnavailable}
                   maxLength={500} placeholder="Note (optional)" aria-label={`Adjustment note for ${u.email || u.id}`}
                   className="hudby-text hudby-surface-2 hudby-border min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-[12.5px] outline-none placeholder:hudby-muted disabled:opacity-50" />
