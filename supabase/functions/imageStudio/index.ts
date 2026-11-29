@@ -3,6 +3,59 @@ import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const BUCKET = "chat-attachments";
+const MAX_INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
+// Sourceful documents a 4.5 MB provider request limit. Reserve 512 KB for prompt/JSON
+// overhead and convert the remainder to a conservative raw-image budget before base64 expansion.
+const OPENROUTER_PROVIDER_REQUEST_LIMITS_BYTES: Record<string, number> = {
+  sourceful: 4.5 * 1024 * 1024,
+};
+
+function getInlineImageLimit(endpoints: any[], providerSlug = "") {
+  const candidates = providerSlug
+    ? endpoints.filter((item: any) => item.provider_slug === providerSlug)
+    : endpoints;
+  if (!candidates.length) return MAX_INLINE_IMAGE_BYTES;
+  const limits = candidates.map((item: any) => {
+    const requestLimit = OPENROUTER_PROVIDER_REQUEST_LIMITS_BYTES[String(item.provider_slug || "").toLowerCase()];
+    return Number.isFinite(requestLimit)
+      ? Math.max(0, Math.floor((requestLimit - 512 * 1024) * 0.75))
+      : MAX_INLINE_IMAGE_BYTES;
+  });
+  return Math.min(MAX_INLINE_IMAGE_BYTES, ...limits);
+}
+
+const IMAGE_WORKFLOW_CAPABILITIES: Record<string, { workspace: string; requiresReference: boolean }> = {
+  "text-to-image": { workspace: "create", requiresReference: false },
+  "portrait": { workspace: "create", requiresReference: false },
+  "product-photography": { workspace: "create", requiresReference: false },
+  "logo": { workspace: "create", requiresReference: false },
+  "character": { workspace: "create", requiresReference: false },
+  "art": { workspace: "create", requiresReference: false },
+  "image-to-image": { workspace: "edit", requiresReference: true },
+  "image-editing": { workspace: "edit", requiresReference: true },
+  "inpainting": { workspace: "edit", requiresReference: true },
+  "outpainting": { workspace: "edit", requiresReference: true },
+  "background": { workspace: "edit", requiresReference: true },
+  "enhancer": { workspace: "edit", requiresReference: true },
+  "style-transfer": { workspace: "edit", requiresReference: true },
+};
+
+function getVerifiedImageCapabilities(model: any, endpoint: any = null) {
+  const parameters = endpoint?.supported_parameters || model?.supported_parameters || {};
+  const reference = parameters.input_references?.type === "range" ? parameters.input_references : null;
+  return {
+    input_modalities: model?.architecture?.input_modalities || [],
+    output_modalities: model?.architecture?.output_modalities || [],
+    parameters,
+    supports_references: !!reference,
+    min_references: reference ? Number(reference.min || 0) : 0,
+    max_references: reference ? Math.min(16, Number(reference.max || 0)) : 0,
+    supports_markup: parameters.markup?.type === "boolean",
+    supported_output_formats: parameters.output_format?.type === "enum" ? parameters.output_format.values || [] : [],
+    supports_variations: parameters.n?.type === "range",
+  };
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -39,7 +92,11 @@ function safeError(value: unknown, fallback: string) {
     }
     return String(input);
   };
-  return (extract(value) || fallback).replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 500);
+  return (extract(value) || fallback)
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/https?:\/\/[^\s]+/gi, "[URL redacted]")
+    .replace(/data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi, "[image data redacted]")
+    .slice(0, 500);
 }
 
 async function getUser(req: Request) {
@@ -84,8 +141,8 @@ async function openRouter(path: string, init: RequestInit = {}) {
     signal: init.signal || AbortSignal.timeout(30_000),
   });
   if (!response.ok) {
-    const body = await response.text().catch(() => "");
-    throw Object.assign(new Error(body.slice(0, 420) || `OpenRouter returned HTTP ${response.status}`), {
+    // Never copy provider response bodies into logs or surfaced errors; they can contain sensitive media references.
+    throw Object.assign(new Error(`OpenRouter returned HTTP ${response.status}.`), {
       status: response.status,
       definitive: response.status >= 400 && response.status < 500 && response.status !== 408,
     });
@@ -100,7 +157,7 @@ async function getMultiplier(db: ReturnType<typeof getServiceClient>) {
 }
 
 async function getModel(modelId: string) {
-  if (!/^[a-z0-9._-]+\/[a-z0-9._/-]+$/i.test(modelId)) throw new Error("Choose a valid image model.");
+  if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) throw new Error("Choose a valid image model.");
   const response = await openRouter("/images/models", { method: "GET" });
   const payload = await response.json();
   const model = (Array.isArray(payload?.data) ? payload.data : []).find((item: any) => item.id === modelId);
@@ -154,49 +211,270 @@ async function signedImagePaths(db: ReturnType<typeof getServiceClient>, paths: 
   return images;
 }
 
-function mediaExtension(mediaType: string) {
-  const type = mediaType.toLowerCase().split(";")[0].trim();
-  return ({
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/webp": "webp",
-    "image/svg+xml": "svg",
-    "image/gif": "gif",
-  } as Record<string, string>)[type] || "png";
+
+function normalizeExpiry(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  const numeric = Number(value);
+  const date = Number.isFinite(numeric) && numeric > 0
+    ? new Date(numeric < 10_000_000_000 ? numeric * 1000 : numeric)
+    : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function decodeBase64(value: string) {
-  const clean = value.replace(/^data:[^,]+,/, "").replace(/\s/g, "");
-  const binary = atob(clean);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+function outputImagesFromResponse(payload: any) {
+  const rootExpiry = normalizeExpiry(payload?.expires_at);
+  const generationId = String(payload?.id || payload?.generation_id || "");
+  return (Array.isArray(payload?.data) ? payload.data : []).flatMap((item: any) => {
+    const url = typeof item?.url === "string" ? item.url : "";
+    const mediaType = String(item?.media_type || "").split(";")[0].toLowerCase();
+    let parsedUrl: URL;
+    try { parsedUrl = new URL(url); } catch { return []; }
+    const trustedHost = parsedUrl.hostname === "storage.googleapis.com" || parsedUrl.hostname.endsWith(".openrouter.ai");
+    if (parsedUrl.protocol !== "https:" || !trustedHost || parsedUrl.username || parsedUrl.password ||
+        (mediaType && !mediaType.startsWith("image/"))) return [];
+    return [{
+      url,
+      media_type: mediaType || null,
+      hosted_by: "openrouter",
+      expires_at: normalizeExpiry(item?.expires_at) || rootExpiry,
+      openrouter_generation_id: generationId || null,
+    }];
+  });
+}
+
+function isValidImageDataUrl(value: unknown, maxBytes = 5 * 1024 * 1024, allowed = ["image/png", "image/jpeg", "image/webp"]) {
+  if (typeof value !== "string") return false;
+  const match = value.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+  if (!match || !allowed.includes(match[1].toLowerCase()) || match[2].length > Math.ceil(maxBytes * 4 / 3) + 8) return false;
+  try {
+    const header = atob(match[2].slice(0, 32));
+    const bytes = Array.from(header).map((character) => character.charCodeAt(0));
+    const mime = match[1].toLowerCase();
+    if (mime === "image/png") return bytes.slice(0, 8).join(",") === "137,80,78,71,13,10,26,10";
+    if (mime === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    if (mime === "image/webp") return String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function getGenerationImages(db: ReturnType<typeof getServiceClient>, generation: any) {
+  const outputs = Array.isArray(generation?.output_images) ? generation.output_images : [];
+  if (outputs.length) return outputs.filter((item: any) => item && typeof item.url === "string");
+  return await signedImagePaths(db, generation?.storage_paths);
+}
+
+async function resolveOwnedImageInput(db: ReturnType<typeof getServiceClient>, userId: string, input: any) {
+  if (typeof input?.data_url === "string") {
+    if (!isValidImageDataUrl(input.data_url, 5 * 1024 * 1024)) {
+      throw Object.assign(new Error("Reference images must be PNG, JPG or WebP files up to 5 MB each."), { status: 400, definitive: true });
+    }
+    return input.data_url;
+  }
+  const generationId = String(input?.generation_id || "");
+  const index = Number(input?.image_index ?? 0);
+  if (!generationId || !Number.isInteger(index) || index < 0 || index > 15) {
+    throw Object.assign(new Error("A reference image could not be verified. Re-upload the image and try again."), { status: 400, definitive: true });
+  }
+  const generation = await loadOwnedGeneration(db, userId, generationId);
+  const outputs = Array.isArray(generation.output_images) ? generation.output_images : [];
+  const output = outputs[index];
+  if (output?.url) {
+    const expiry = normalizeExpiry(output.expires_at);
+    if (expiry && Date.parse(expiry) <= Date.now()) {
+      throw Object.assign(new Error("This generated reference has expired. Re-upload your downloaded original."), { status: 410, definitive: true });
+    }
+    return output.url;
+  }
+  const legacyPath = Array.isArray(generation.storage_paths) ? generation.storage_paths[index] : null;
+  if (!legacyPath) throw Object.assign(new Error("This image is no longer available. Re-upload your downloaded original."), { status: 410, definitive: true });
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(legacyPath, 900);
+  if (error || !data?.signedUrl) throw Object.assign(new Error("This historical image could not be opened. Re-upload your downloaded original."), { status: 410, definitive: true });
+  return data.signedUrl;
+}
+
+async function readJsonLimited(req: Request, maxBytes = 12 * 1024 * 1024) {
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw Object.assign(new Error("Image request is too large. Keep combined reference and markup images under 8 MB."), { status: 413, definitive: true });
+  }
+  if (!req.body) return {};
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw Object.assign(new Error("Image request is too large. Keep combined reference and markup images under 8 MB."), { status: 413, definitive: true });
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { throw Object.assign(new Error("Image request must contain valid JSON."), { status: 400, definitive: true }); }
+}
+
+async function readLimitedBytes(req: Request, maxBytes: number) {
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw Object.assign(new Error("Image upload is too large. Keep combined reference and markup files under 8 MB."), { status: 413, definitive: true });
+  }
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw Object.assign(new Error("Image upload is too large. Keep combined reference and markup files under 8 MB."), { status: 413, definitive: true });
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
 }
 
-async function persistImages(db: ReturnType<typeof getServiceClient>, userId: string, generationId: string, outputs: any[]) {
-  const paths: string[] = [];
-  const failures: string[] = [];
-  for (const [index, output] of outputs.entries()) {
-    const base64 = output?.b64_json || output?.b64Json;
-    if (typeof base64 !== "string" || !base64.length) continue;
-    const mediaType = String(output?.media_type || "image/png").split(";")[0];
-    if (!mediaType.startsWith("image/")) continue;
-    const path = `${userId}/image-studio/${generationId}-${index + 1}.${mediaExtension(mediaType)}`;
-    try {
-      const bytes = decodeBase64(base64);
-      const { error } = await db.storage.from(BUCKET).upload(path, bytes, {
-        contentType: mediaType,
-        upsert: false,
-      });
-      if (error) throw error;
-      paths.push(path);
-    } catch (error) {
-      failures.push(safeError(error, "Could not save a generated image."));
-    }
+async function fileToDataUrl(file: File, maxBytes: number, allowed: string[]) {
+  if (!file || file.size <= 0 || file.size > maxBytes || !allowed.includes(file.type)) {
+    throw Object.assign(new Error("Image files must use an allowed image format and stay within the per-file size limit."), { status: 400, definitive: true });
   }
-  return { paths, failures };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 32 * 1024;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  const dataUrl = "data:" + file.type + ";base64," + btoa(binary);
+  if (!isValidImageDataUrl(dataUrl, maxBytes, allowed)) {
+    throw Object.assign(new Error("The uploaded file content does not match its declared image type."), { status: 400, definitive: true });
+  }
+  return dataUrl;
 }
 
+async function readRequestBody(req: Request) {
+  const contentType = req.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("multipart/form-data")) return await readJsonLimited(req);
+  const bytes = await readLimitedBytes(req, 9 * 1024 * 1024);
+  let form: FormData;
+  try {
+    form = await new Response(bytes, { headers: { "content-type": contentType } }).formData();
+  } catch {
+    throw Object.assign(new Error("Image upload form data could not be read."), { status: 400, definitive: true });
+  }
+  const body: Record<string, any> = {};
+  const files: Record<string, File> = {};
+  for (const [key, value] of form.entries()) {
+    if (value instanceof File) files[key] = value;
+    else body[key] = value;
+  }
+  for (const key of ["settings", "input_images", "image_input"]) {
+    if (typeof body[key] === "string") {
+      try { body[key] = JSON.parse(body[key]); }
+      catch { throw Object.assign(new Error("Image request contains invalid structured fields."), { status: 400, definitive: true }); }
+    }
+  }
+
+  const allowedFileKeys = new Set(["markup_file", "image_file"]);
+  let totalBytes = 0;
+  if (Array.isArray(body.input_images)) {
+    for (const input of body.input_images) {
+      const fileKey = String(input?.file_key || "");
+      if (!fileKey) continue;
+      if (!/^reference_\d{1,2}$/.test(fileKey) || !files[fileKey]) {
+        throw Object.assign(new Error("A reference image upload is missing or invalid."), { status: 400, definitive: true });
+      }
+      allowedFileKeys.add(fileKey);
+      totalBytes += files[fileKey].size;
+      input.data_url = await fileToDataUrl(files[fileKey], 5 * 1024 * 1024, ["image/png", "image/jpeg", "image/webp"]);
+      delete input.file_key;
+    }
+  }
+  if (files.markup_file) {
+    allowedFileKeys.add("markup_file");
+    totalBytes += files.markup_file.size;
+    if (files.markup_file.size > 2 * 1024 * 1024) {
+      throw Object.assign(new Error("Markup overlays must be transparent PNG files up to 2 MB."), { status: 413, definitive: true });
+    }
+    body.markup_data_url = await fileToDataUrl(files.markup_file, 2 * 1024 * 1024, ["image/png"]);
+  }
+  if (body.image_input?.file_key === "image_file") {
+    if (!files.image_file) throw Object.assign(new Error("The image to analyze was not received."), { status: 400, definitive: true });
+    allowedFileKeys.add("image_file");
+    totalBytes += files.image_file.size;
+    body.image_input = { data_url: await fileToDataUrl(files.image_file, 5 * 1024 * 1024, ["image/png", "image/jpeg", "image/webp"]) };
+  }
+  if (Object.keys(files).some((key) => !allowedFileKeys.has(key))) {
+    throw Object.assign(new Error("The request contains an unsupported file field."), { status: 400, definitive: true });
+  }
+  if (totalBytes > 8 * 1024 * 1024) {
+    throw Object.assign(new Error("Combined reference and markup image data must be 8 MB or less."), { status: 413, definitive: true });
+  }
+  return body;
+}
+
+async function getVisionModel(modelId: string) {
+  if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) {
+    throw Object.assign(new Error("Choose a valid image-analysis model."), { status: 400, definitive: true });
+  }
+  const response = await openRouter("/models", { method: "GET" });
+  const payload = await response.json();
+  const model = (Array.isArray(payload?.data) ? payload.data : []).find((item: any) => item.id === modelId);
+  const inputs = model?.architecture?.input_modalities || [];
+  const outputs = model?.architecture?.output_modalities || [];
+  const promptPrice = Number(model?.pricing?.prompt);
+  const completionPrice = Number(model?.pricing?.completion);
+  const imagePrice = Number(model?.pricing?.image ?? 0);
+  const requestPrice = Number(model?.pricing?.request ?? 0);
+  if (!model || !inputs.includes("image") || !outputs.includes("text") ||
+      !Number.isFinite(promptPrice) || !Number.isFinite(completionPrice) ||
+      !Number.isFinite(imagePrice) || !Number.isFinite(requestPrice) ||
+      promptPrice < 0 || completionPrice < 0 || imagePrice < 0 || requestPrice < 0) {
+    throw Object.assign(new Error("This model does not have verified image-input, text-output and token-pricing capabilities."), { status: 409, definitive: true });
+  }
+  return model;
+}
+
+async function settleAnalysis(db: ReturnType<typeof getServiceClient>, record: any, cost: number, usage: any, generationId: string, startedAt: number) {
+  const providerCents = Math.ceil(cost * 100);
+  const multiplierValue = await getMultiplier(db);
+  const customerCents = Math.max(0, Math.ceil(providerCents * multiplierValue));
+  const inputTokens = Math.max(0, Number(usage?.prompt_tokens || record.input_tokens || 0));
+  const outputTokens = Math.max(0, Number(usage?.completion_tokens || record.output_tokens || 0));
+  const totalTokens = Math.max(0, Number(usage?.total_tokens || inputTokens + outputTokens));
+  const { data, error } = await db.rpc("settle_openrouter_usage", {
+    p_user_id: record.user_id,
+    p_request_id: record.request_id,
+    p_reserved_cents: record.reserved_cents,
+    p_customer_charge_cents: customerCents,
+    p_provider_cost_cents: providerCents,
+    p_source: "image_analysis",
+    p_model: record.model,
+    p_actual_model: record.actual_model || record.model,
+    p_input_tokens: inputTokens,
+    p_output_tokens: outputTokens,
+    p_total_tokens: totalTokens,
+    p_latency_ms: Math.max(0, Date.now() - startedAt),
+    p_generation_id: generationId || null,
+    p_provider_cost_estimated: false,
+    p_description: "Image analysis — " + record.model,
+    p_cache_miss_tokens: 0,
+    p_cache_hit_tokens: 0,
+    p_completion_tokens: outputTokens,
+  });
+  if (error) throw error;
+  return { providerCents, customerCents, usage: data };
+}
 async function getFinalProviderCost(apiKey: string, payload: any) {
   const rawCost = payload?.usage?.cost ?? payload?.usage?.total_cost;
   let cost = rawCost == null ? Number.NaN : Number(rawCost);
@@ -234,13 +512,27 @@ async function settleImage(db: ReturnType<typeof getServiceClient>, generation: 
   return data;
 }
 
+async function loadOwnedAnalysis(db: ReturnType<typeof getServiceClient>, userId: string, id: string) {
+  const { data, error } = await db.from("image_analysis_requests").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Image analysis request not found.");
+  return data;
+}
+
+async function updateAnalysis(db: ReturnType<typeof getServiceClient>, id: string, values: Record<string, unknown>) {
+  const { error } = await db.from("image_analysis_requests")
+    .update({ ...values, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const user = await getUser(req);
     const db = getServiceClient();
     const url = new URL(req.url);
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const body = req.method === "POST" ? await readRequestBody(req) : {};
     const action = String(body.action || url.searchParams.get("action") || "");
 
     if (action === "models") {
@@ -260,10 +552,40 @@ Deno.serve(async (req: Request) => {
       return json({ models, multiplier: await getMultiplier(db) });
     }
 
+    if (action === "vision_models") {
+      const response = await openRouter("/models", { method: "GET" });
+      const payload = await response.json();
+      const models = (Array.isArray(payload?.data) ? payload.data : [])
+        .filter((model: any) => {
+          const input = model?.architecture?.input_modalities || [];
+          const output = model?.architecture?.output_modalities || [];
+          const promptPrice = Number(model?.pricing?.prompt);
+          const completionPrice = Number(model?.pricing?.completion);
+          const imagePrice = Number(model?.pricing?.image ?? 0);
+          const requestPrice = Number(model?.pricing?.request ?? 0);
+          return model?.id && input.includes("image") && output.includes("text") &&
+            Number.isFinite(promptPrice) && Number.isFinite(completionPrice) &&
+            Number.isFinite(imagePrice) && Number.isFinite(requestPrice) &&
+            promptPrice >= 0 && completionPrice >= 0 && imagePrice >= 0 && requestPrice >= 0;
+        })
+        .map((model: any) => ({
+          id: model.id,
+          name: model.name || model.id,
+          description: model.description || "",
+          context_length: model.context_length || null,
+          pricing: { prompt: model.pricing.prompt, completion: model.pricing.completion, image: model.pricing.image ?? "0", request: model.pricing.request ?? "0" },
+        }));
+      return json({ models });
+    }
+
     if (action === "endpoints") {
       const modelId = String(body.model || "").trim();
       const model = await getModel(modelId);
       const endpoints = await getEndpoints(modelId);
+      const endpointsWithLimits = endpoints.map((item: any) => ({
+        ...item,
+        max_inline_image_bytes: getInlineImageLimit([item], item.provider_slug),
+      }));
       return json({
         model: {
           id: model.id,
@@ -272,29 +594,35 @@ Deno.serve(async (req: Request) => {
           supported_parameters: model.supported_parameters || {},
           supports_streaming: model.supports_streaming === true,
         },
-        endpoints,
+        endpoints: endpointsWithLimits,
       });
     }
 
     if (action === "list") {
       const { data, error } = await db.from("image_generations")
-        .select("id,model,actual_model,provider_slug,prompt,settings,storage_paths,status,estimated_provider_cost_cents,provider_cost_cents,customer_charge_cents,output_count,error_message,created_at,completed_at")
+        .select("id,request_id,model,actual_model,provider_slug,prompt,settings,storage_paths,output_images,status,estimated_provider_cost_cents,provider_cost_cents,customer_charge_cents,output_count,error_message,created_at,completed_at")
         .eq("user_id", user.id).order("created_at", { ascending: false }).limit(60);
       if (error) throw error;
       const generations = await Promise.all((data || []).map(async (item: any) => ({
         ...item,
-        images: await signedImagePaths(db, item.storage_paths),
+        images: await getGenerationImages(db, item),
       })));
       return json({ generations });
     }
 
     if (action === "reconcile") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
-      if (generation.status !== "completed_settlement_pending") {
+      if (!["submitting", "completed_settlement_pending", "submission_unknown"].includes(generation.status)) {
         return json({ error: "This image does not need billing reconciliation." }, 409);
       }
       if (!generation.openrouter_generation_id) {
-        return json({ error: "OpenRouter has not supplied a generation reference yet. The reservation remains protected; try again later." }, 409);
+        if (generation.status === "submitting") {
+          await updateGeneration(db, generation.id, {
+            status: "submission_unknown",
+            error_message: "The Edge Function did not save an OpenRouter generation reference. The outcome is uncertain; reserved credits remain held and this request will not be resubmitted automatically.",
+          });
+        }
+        return json({ error: "OpenRouter has not supplied a generation reference yet. The reservation remains protected; do not resubmit this request automatically." }, 409);
       }
       const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
       if (!Number.isFinite(cost) || cost < 0) {
@@ -312,27 +640,25 @@ Deno.serve(async (req: Request) => {
       }
       const providerCents = Math.ceil(cost * 100);
       const customerCents = cost > 0 ? Math.ceil(providerCents * multiplierValue) : 0;
+      const outputImages = Array.isArray(generation.output_images) ? generation.output_images : [];
+      const hasLegacyOutput = Array.isArray(generation.storage_paths) && generation.storage_paths.length > 0;
       await updateGeneration(db, generation.id, {
         provider_cost_cents: providerCents,
         customer_charge_cents: customerCents,
-        status: generation.storage_paths?.length ? "completed" : "failed",
-        error_message: generation.storage_paths?.length ? null : "OpenRouter billed the completed request but no image output was saved.",
+        status: outputImages.length || hasLegacyOutput ? "completed" : "completed_output_unavailable",
+        error_message: outputImages.length || hasLegacyOutput ? null : "OpenRouter completed and billed this request, but did not return a usable temporary image URL. No image copy was saved and this request will not be resubmitted.",
         completed_at: new Date().toISOString(),
       });
       const fresh = await loadOwnedGeneration(db, user.id, generation.id);
-      return json({
-        generation: {
-          ...fresh,
-          images: await signedImagePaths(db, fresh.storage_paths),
-        },
-      });
+      return json({ generation: { ...fresh, images: await getGenerationImages(db, fresh) } });
     }
 
     if (action === "delete") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
-      if (!["completed", "failed"].includes(generation.status)) {
+      if (!["completed", "completed_output_unavailable", "failed"].includes(generation.status)) {
         return json({ error: "Only finished generations can be removed from history." }, 409);
       }
+      // Only legacy HUDBY-managed paths are removed. OpenRouter signed URLs are external bearer references and are never deleted here.
       const inputPaths = Array.isArray(generation.settings?.input_storage_paths) ? generation.settings.input_storage_paths : [];
       const markupPath = typeof generation.settings?.markup_storage_path === "string" ? [generation.settings.markup_storage_path] : [];
       const paths = [...new Set([...(generation.storage_paths || []), ...inputPaths, ...markupPath].filter((path: any) =>
@@ -349,6 +675,17 @@ Deno.serve(async (req: Request) => {
       const prompt = String(body.prompt || "").trim().slice(0, 4000);
       if (!modelId || !prompt) return json({ error: "Choose a model and describe the image you want to create." }, 400);
 
+      const suppliedRequestId = String(body.request_id || "").trim();
+      const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId)
+        ? suppliedRequestId : crypto.randomUUID();
+      const { data: existingRequest, error: existingRequestError } = await db.from("image_generations")
+        .select("*").eq("request_id", requestId).maybeSingle();
+      if (existingRequestError) throw existingRequestError;
+      if (existingRequest) {
+        if (existingRequest.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+        return json({ generation: { ...existingRequest, images: await getGenerationImages(db, existingRequest) } });
+      }
+
       const model = await getModel(modelId);
       const endpoints = await getEndpoints(modelId);
       const requestedProvider = String(body.provider_slug || "").trim();
@@ -357,10 +694,15 @@ Deno.serve(async (req: Request) => {
         : endpoints[0];
       if (!endpoint) return json({ error: "The selected provider is no longer available for this model. Refresh its provider list." }, 409);
 
-      const supported = requestedProvider
-        ? endpoint.supported_parameters || {}
-        : model.supported_parameters || endpoint.supported_parameters || {};
+      const verifiedCapabilities = getVerifiedImageCapabilities(model, requestedProvider ? endpoint : null);
+      const supported = verifiedCapabilities.parameters;
       const settings = body.settings && typeof body.settings === "object" ? body.settings : {};
+      const workflow = String(settings.workflow || "create");
+      const tool = String(settings.tool || "text-to-image");
+      const workflowCapability = IMAGE_WORKFLOW_CAPABILITIES[tool];
+      if (!workflowCapability || workflowCapability.workspace !== workflow) {
+        return json({ error: "This image tool is not available in the selected workspace." }, 400);
+      }
       const requestPayload: Record<string, unknown> = { model: modelId, prompt, user: user.id };
       const addEnum = (key: string) => {
         const descriptor = supported[key];
@@ -392,20 +734,43 @@ Deno.serve(async (req: Request) => {
         requestPayload.frame_duration_ms = Math.max(durationMin, Math.min(durationMax, Math.floor(Number(settings.frame_duration_ms || 500))));
       }
 
-      const inputPaths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 20) : [];
-      const markupSourcePath = typeof body.markup_storage_path === "string" ? body.markup_storage_path : "";
+      const inputImages = Array.isArray(body.input_images) ? body.input_images : [];
+      if (inputImages.length > 16) return json({ error: "A maximum of 16 reference images can be submitted." }, 400);
       const inputDescriptor = supported.input_references;
-      const maxReferences = inputDescriptor?.type === "range" ? Number(inputDescriptor.max) : 0;
+      const maxReferences = inputDescriptor?.type === "range" ? Math.min(16, Number(inputDescriptor.max)) : 0;
       const minReferences = inputDescriptor?.type === "range" ? Number(inputDescriptor.min || 0) : 0;
-      if (inputPaths.length < minReferences || inputPaths.length > maxReferences) {
-        return json({ error: inputPaths.length ? "This model does not support that number of reference images." : "This model requires reference images. Upload the required image(s) first." }, 400);
+      if (inputImages.length < minReferences || inputImages.length > maxReferences) {
+        return json({ error: inputImages.length ? "This model does not support that number of reference images." : "This model requires reference images. Add the required image(s) first." }, 400);
       }
-      if (inputPaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/image-studio/`))) {
-        return json({ error: "One of the uploaded reference images could not be verified. Remove it and upload it again." }, 400);
+      if (workflowCapability.requiresReference && inputImages.length === 0) {
+        return json({ error: "This editing workflow requires at least one reference image." }, 400);
       }
-      const supportsMarkup = supported.markup?.type === "boolean" || modelId.startsWith("openai/gpt-image-2.6");
-      if (markupSourcePath && (!supportsMarkup || inputPaths.length === 0 || !markupSourcePath.startsWith(`${user.id}/image-studio/`))) {
-        return json({ error: "Markup overlays require a supported image-editing model and at least one reference image." }, 400);
+      const supportsMarkup = supported.markup?.type === "boolean";
+      const markupDataUrl = typeof body.markup_data_url === "string" ? body.markup_data_url : "";
+      if (markupDataUrl && (!supportsMarkup || inputImages.length === 0 || !isValidImageDataUrl(markupDataUrl, 2 * 1024 * 1024, ["image/png"]))) {
+        return json({ error: "Markup requires a supported editing model, a reference image and a transparent PNG overlay up to 2 MB." }, 400);
+      }
+      let totalReferenceBytes = markupDataUrl ? Math.ceil(markupDataUrl.length * 3 / 4) : 0;
+      const referenceUrls = [];
+      for (const input of inputImages) {
+        if (typeof input?.data_url === "string") {
+          if (!isValidImageDataUrl(input.data_url, 5 * 1024 * 1024)) {
+            return json({ error: "Reference images must be PNG, JPG or WebP files up to 5 MB each." }, 400);
+          }
+          totalReferenceBytes += Math.ceil(input.data_url.length * 3 / 4);
+        }
+        referenceUrls.push(await resolveOwnedImageInput(db, user.id, input));
+      }
+      const maxInlineImageBytes = getInlineImageLimit(endpoints, requestedProvider);
+      if (totalReferenceBytes > maxInlineImageBytes) {
+        const limitMb = (maxInlineImageBytes / (1024 * 1024)).toFixed(1);
+        return json({ error: `Combined reference and markup image data must be ${limitMb} MB or less for this routing option.` }, 413);
+      }
+      if (referenceUrls.length) {
+        requestPayload.input_references = referenceUrls.map((url: string) => ({ type: "image_url", image_url: { url } }));
+      }
+      if (markupDataUrl) {
+        requestPayload.markup = { type: "image_url", image_url: { url: markupDataUrl } };
       }
 
       const validSize = supported.size?.type === "boolean" && typeof settings.size === "string"
@@ -436,7 +801,10 @@ Deno.serve(async (req: Request) => {
       if (routing.data_collection === "allow" || routing.data_collection === "deny") {
         providerConfig.data_collection = routing.data_collection;
       }
-      if (routing.zdr === true) providerConfig.zdr = true;
+      if (routing.zdr === true) {
+        return json({ error: "URL-only image outputs are incompatible with OpenRouter zero-data-retention routing. Turn off ZDR to continue; HUDBY will not store a base64 fallback." }, 409);
+      }
+      requestPayload.response_format = "url";
       if (requestedProvider && endpoint.provider_tag) {
         providerConfig.only = [endpoint.provider_tag];
         providerConfig.allow_fallbacks = false;
@@ -450,7 +818,6 @@ Deno.serve(async (req: Request) => {
         return json({ error: "You need available Hudby Credits to generate an image.", code: "insufficient_credits" }, 402);
       }
 
-      const requestId = crypto.randomUUID();
       const generationId = crypto.randomUUID();
       const { data: reservation, error: reserveError } = await db.rpc("reserve_openrouter_credits", {
         p_user_id: user.id,
@@ -465,48 +832,13 @@ Deno.serve(async (req: Request) => {
         }, 402);
       }
 
-      // Copy inputs into generation-scoped paths. This preserves each generation's
-      // references even if the user later removes an upload or deletes its source image.
-      const generationInputPaths: string[] = [];
-      let generationMarkupPath = "";
-      try {
-        for (const [index, sourcePath] of inputPaths.entries()) {
-          const extension = String(sourcePath).split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "png";
-          const destinationPath = `${user.id}/image-studio/${generationId}-input-${index + 1}.${extension}`;
-          const { error } = await db.storage.from(BUCKET).copy(sourcePath, destinationPath);
-          if (error) throw error;
-          generationInputPaths.push(destinationPath);
-        }
-        if (generationInputPaths.length) {
-          const references = [];
-          for (const path of generationInputPaths) {
-            const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, 3600);
-            if (error || !data?.signedUrl) throw new Error("Could not securely access one of your reference images.");
-            references.push({ type: "image_url", image_url: { url: data.signedUrl } });
-          }
-          requestPayload.input_references = references;
-        }
-        if (markupSourcePath) {
-          generationMarkupPath = `${user.id}/image-studio/${generationId}-markup.png`;
-          const { error } = await db.storage.from(BUCKET).copy(markupSourcePath, generationMarkupPath);
-          if (error) throw error;
-          const { data, error: signedError } = await db.storage.from(BUCKET).createSignedUrl(generationMarkupPath, 3600);
-          if (signedError || !data?.signedUrl) throw new Error("Could not securely access the markup overlay.");
-          requestPayload.markup = { type: "image_url", image_url: { url: data.signedUrl } };
-        }
-      } catch (error) {
-        if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
-        if (generationMarkupPath) await db.storage.from(BUCKET).remove([generationMarkupPath]);
-        await releaseReservation(db, user.id, requestId);
-        throw error;
-      }
-
+      // Reference and markup bytes remain request-scoped memory only; no HUDBY image files are created.
       const initialSettings = {
         ...Object.fromEntries(Object.entries(requestPayload).filter(([key]) => !["model", "prompt", "input_references", "markup", "provider", "user"].includes(key))),
         provider_options: settings.provider_options || {},
-        input_storage_paths: generationInputPaths,
-        markup_storage_path: generationMarkupPath || null,
         routing: settings.routing || {},
+        workflow: String(settings.workflow || "create").slice(0, 32),
+        tool: String(settings.tool || "text-to-image").slice(0, 64),
       };
       const { error: insertError } = await db.from("image_generations").insert({
         id: generationId,
@@ -520,9 +852,12 @@ Deno.serve(async (req: Request) => {
         status: "submitting",
       });
       if (insertError) {
+        const { data: duplicate } = await db.from("image_generations").select("*").eq("request_id", requestId).maybeSingle();
+        if (duplicate) {
+          if (duplicate.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+          return json({ generation: { ...duplicate, images: await getGenerationImages(db, duplicate) } });
+        }
         await releaseReservation(db, user.id, requestId);
-        if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
-        if (generationMarkupPath) await db.storage.from(BUCKET).remove([generationMarkupPath]);
         throw insertError;
       }
 
@@ -531,7 +866,7 @@ Deno.serve(async (req: Request) => {
         const response = await openRouter("/images", {
           method: "POST",
           body: JSON.stringify(requestPayload),
-          signal: AbortSignal.timeout(180_000),
+          signal: AbortSignal.timeout(120_000),
         });
         let imagePayload: any;
         try { imagePayload = await response.json(); } catch {
@@ -543,25 +878,29 @@ Deno.serve(async (req: Request) => {
         }
 
         const outputs = Array.isArray(imagePayload?.data) ? imagePayload.data : [];
-        const persisted = await persistImages(db, user.id, generationId, outputs);
+        const outputImages = outputImagesFromResponse(imagePayload);
         const { cost: providerCost, generationId: openrouterGenerationId } = await getFinalProviderCost(getOpenRouterKey(), imagePayload);
         const actualModel = String(imagePayload?.model || modelId);
         const generation = await loadOwnedGeneration(db, user.id, generationId);
+        const base64Only = outputs.some((item: any) => typeof item?.b64_json === "string" || typeof item?.b64Json === "string");
+        const missingUrlMessage = base64Only
+          ? "OpenRouter returned base64-only output for this model/provider route. URL-only output is required, so HUDBY did not store the image. Choose a route that supports signed URL output."
+          : "OpenRouter completed the request but did not return a usable temporary image URL. No image file was stored; this request will not be resubmitted.";
 
         if (!Number.isFinite(providerCost) || providerCost < 0) {
           await updateGeneration(db, generationId, {
             actual_model: actualModel,
-            storage_paths: persisted.paths,
-            output_count: persisted.paths.length,
+            output_images: outputImages,
+            output_count: outputImages.length,
             openrouter_generation_id: openrouterGenerationId || null,
             status: "completed_settlement_pending",
-            error_message: "The image is ready, but OpenRouter has not returned verifiable final usage yet. Reserved credits remain held while billing is reconciled.",
+            error_message: outputImages.length ? "The image is ready, but OpenRouter usage is not yet verifiable. Reserved credits remain held while billing is reconciled." : missingUrlMessage + " Billing reconciliation is also pending.",
           });
           return json({
             generation: {
               id: generationId, model: modelId, actual_model: actualModel, prompt,
-              status: "completed_settlement_pending", images: await signedImagePaths(db, persisted.paths),
-              error_message: "Billing reconciliation is pending.",
+              status: "completed_settlement_pending", images: outputImages,
+              error_message: outputImages.length ? "Billing reconciliation is pending." : missingUrlMessage,
             },
           }, 202);
         }
@@ -576,29 +915,29 @@ Deno.serve(async (req: Request) => {
         } catch {
           await updateGeneration(db, generationId, {
             actual_model: actualModel,
-            storage_paths: persisted.paths,
-            output_count: persisted.paths.length,
+            output_images: outputImages,
+            output_count: outputImages.length,
             openrouter_generation_id: openrouterGenerationId || null,
             status: "completed_settlement_pending",
-            error_message: "The image is ready, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
+            error_message: "The image response was received, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
           });
           return json({
             generation: {
               id: generationId, model: modelId, actual_model: actualModel, prompt,
-              status: "completed_settlement_pending", images: await signedImagePaths(db, persisted.paths),
+              status: "completed_settlement_pending", images: outputImages,
               error_message: "Billing reconciliation is pending.",
             },
           }, 202);
         }
 
-        const status = persisted.paths.length ? "completed" : "failed";
-        const outputError = persisted.failures.length
-          ? "Some generated images could not be saved to your gallery."
-          : status === "failed" ? "OpenRouter returned no usable image data." : null;
+        const status = outputImages.length ? "completed" : "completed_output_unavailable";
+        const outputError = outputImages.length
+          ? (outputImages.length < outputs.length ? "Some requested outputs did not include signed URLs. HUDBY did not store any base64 fallback outputs." : null)
+          : missingUrlMessage;
         await updateGeneration(db, generationId, {
           actual_model: actualModel,
-          storage_paths: persisted.paths,
-          output_count: persisted.paths.length,
+          output_images: outputImages,
+          output_count: outputImages.length,
           provider_cost_cents: Math.ceil(providerCost * 100),
           customer_charge_cents: providerCost > 0 ? Math.ceil(Math.ceil(providerCost * 100) * multiplierValue) : 0,
           openrouter_generation_id: openrouterGenerationId || null,
@@ -613,15 +952,13 @@ Deno.serve(async (req: Request) => {
             prompt: fresh.prompt, settings: fresh.settings, status: fresh.status,
             provider_cost_cents: fresh.provider_cost_cents, customer_charge_cents: fresh.customer_charge_cents,
             output_count: fresh.output_count, error_message: fresh.error_message, created_at: fresh.created_at,
-            images: await signedImagePaths(db, fresh.storage_paths),
+            images: await getGenerationImages(db, fresh),
           },
         });
       } catch (error) {
         const status = Number((error as any)?.status || 0);
         if ((error as any)?.definitive && status >= 400) {
           await releaseReservation(db, user.id, requestId);
-          if (generationInputPaths.length) await db.storage.from(BUCKET).remove(generationInputPaths);
-          if (generationMarkupPath) await db.storage.from(BUCKET).remove([generationMarkupPath]);
           await updateGeneration(db, generationId, {
             status: "failed",
             error_message: safeError(error, "OpenRouter rejected the image request."),
@@ -630,8 +967,214 @@ Deno.serve(async (req: Request) => {
         } else {
           await updateGeneration(db, generationId, {
             status: "submission_unknown",
-            error_message: "The submission outcome is uncertain. Credits remain reserved and Hudby will not automatically submit a duplicate.",
+            error_message: "The submission outcome is uncertain. Credits remain reserved and HUDBY will not automatically submit a duplicate.",
           });
+          (error as any).code = "submission_unknown";
+        }
+        throw error;
+      }
+    }
+
+    if (action === "analysis_lookup") {
+      const requestId = String(body.request_id || "");
+      if (!requestId) return json({ error: "Analysis request reference is required." }, 400);
+      const { data, error } = await db.from("image_analysis_requests")
+        .select("*").eq("request_id", requestId).eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      if (!data) return json({ error: "No analysis request was found for this reference." }, 404);
+      return json({ analysis: data });
+    }
+
+    if (action === "analysis_reconcile") {
+      const record = await loadOwnedAnalysis(db, user.id, String(body.id || ""));
+      if (record.status !== "completed_settlement_pending" || !record.openrouter_generation_id) {
+        return json({ error: "This analysis does not have a reconciliable provider usage reference yet." }, 409);
+      }
+      const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: record.openrouter_generation_id });
+      if (!Number.isFinite(cost) || cost < 0) {
+        return json({ error: "OpenRouter has not returned final analysis usage yet. Reserved credits remain held safely." }, 409);
+      }
+      try {
+        const settled = await settleAnalysis(db, record, cost, {
+          prompt_tokens: record.input_tokens,
+          completion_tokens: record.output_tokens,
+          total_tokens: record.total_tokens,
+        }, generationId, new Date(record.created_at).getTime());
+        await updateAnalysis(db, record.id, {
+          status: "completed",
+          provider_cost_cents: settled.providerCents,
+          customer_charge_cents: settled.customerCents,
+          completed_at: new Date().toISOString(),
+          error_message: null,
+        });
+      } catch {
+        return json({ error: "Analysis usage is available, but credit settlement is still pending. Reserved credits remain held." }, 202);
+      }
+      return json({ analysis: await loadOwnedAnalysis(db, user.id, record.id) });
+    }
+
+    if (action === "analyze") {
+      const modelId = String(body.model || "").trim();
+      const analysisType = String(body.analysis_type || "understanding");
+      const requestPrompt = String(body.prompt || "").trim().slice(0, 3000);
+      const allowedTypes = ["understanding", "description", "ocr", "analyzer"];
+      if (!allowedTypes.includes(analysisType)) return json({ error: "Choose a supported image-analysis workflow." }, 400);
+      const suppliedRequestId = String(body.request_id || "").trim();
+      const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId)
+        ? suppliedRequestId : crypto.randomUUID();
+      const { data: existing, error: existingError } = await db.from("image_analysis_requests")
+        .select("*").eq("request_id", requestId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) {
+        if (existing.user_id !== user.id) return json({ error: "This analysis request identifier is already in use." }, 409);
+        if (existing.status === "submission_unknown") {
+          return json({ error: "The previous analysis submission has an uncertain outcome. It will not be submitted again automatically.", code: "submission_unknown", analysis: existing }, 409);
+        }
+        return json({ analysis: existing });
+      }
+
+      const model = await getVisionModel(modelId);
+      const imageInput = body.image_input;
+      if (!imageInput || (typeof imageInput.data_url !== "string" && typeof imageInput.generation_id !== "string")) {
+        return json({ error: "Add an image to analyze first." }, 400);
+      }
+      const imageUrl = await resolveOwnedImageInput(db, user.id, imageInput);
+      const promptByType: Record<string, string> = {
+        understanding: "Study the image carefully and answer the user's question with specific visual evidence.",
+        description: "Write a detailed, accurate description of the image, including the main subject, scene, composition, visible details and style.",
+        ocr: "Extract all visible text exactly as written. Preserve line breaks and reading order. Do not invent text that is unclear.",
+        analyzer: "Analyze the image in structured sections: subject, objects, composition, camera perspective, lighting, color palette, materials, textures, visual style, mood and notable details. Clearly distinguish visible facts from reasonable interpretation.",
+      };
+      const systemPrompt = promptByType[analysisType];
+      const userPrompt = analysisType === "understanding"
+        ? (requestPrompt || "What is shown in this image?")
+        : requestPrompt
+          ? systemPrompt + "\n\nAdditional focus: " + requestPrompt
+          : systemPrompt;
+
+      const pricing = model.pricing || {};
+      const promptPrice = Number(pricing.prompt);
+      const completionPrice = Number(pricing.completion);
+      const priceMultiplier = await getMultiplier(db);
+      const imagePrice = Number(pricing.image ?? 0);
+      const requestPrice = Number(pricing.request ?? 0);
+      const estimatedProviderCost = (32_000 * promptPrice) + (2_000 * completionPrice) + imagePrice + requestPrice;
+      const reservedCents = Math.max(1, Math.ceil(estimatedProviderCost * 100 * priceMultiplier * 1.25));
+      const { data: reservation, error: reserveError } = await db.rpc("reserve_openrouter_credits", {
+        p_user_id: user.id,
+        p_request_id: requestId,
+        p_reserved_cents: reservedCents,
+      });
+      if (reserveError) throw reserveError;
+      if (reservation?.reserved !== true) {
+        return json({ error: "There are not enough available Hudby Credits to reserve this image-analysis request. No analysis was submitted.", code: "insufficient_credits" }, 402);
+      }
+
+      const { data: inserted, error: insertError } = await db.from("image_analysis_requests").insert({
+        user_id: user.id,
+        request_id: requestId,
+        model: modelId,
+        prompt: userPrompt,
+        analysis_type: analysisType,
+        reserved_cents: reservedCents,
+        status: "submitting",
+      }).select("*").single();
+      if (insertError) {
+        const { data: duplicate } = await db.from("image_analysis_requests").select("*").eq("request_id", requestId).maybeSingle();
+        if (duplicate) {
+          if (duplicate.user_id !== user.id) return json({ error: "This analysis request identifier is already in use." }, 409);
+          return json({ analysis: duplicate });
+        }
+        await releaseReservation(db, user.id, requestId);
+        throw insertError;
+      }
+
+      const startedAt = Date.now();
+      try {
+        const response = await openRouter("/chat/completions", {
+          method: "POST",
+          body: JSON.stringify({
+            model: modelId,
+            stream: false,
+            max_tokens: 2000,
+            messages: [
+              { role: "system", content: systemPrompt },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: userPrompt },
+                  { type: "image_url", image_url: { url: imageUrl } },
+                ],
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(90_000),
+        });
+        const payload = await response.json();
+        const messageContent = payload?.choices?.[0]?.message?.content;
+        const resultText = typeof messageContent === "string"
+          ? messageContent
+          : Array.isArray(messageContent)
+            ? messageContent.map((part: any) => typeof part?.text === "string" ? part.text : "").filter(Boolean).join("\n")
+            : "";
+        if (!resultText.trim()) throw Object.assign(new Error("The selected vision model returned no readable analysis."), { status: 502, definitive: false });
+        const usage = payload?.usage || {};
+        const generationId = String(payload?.id || payload?.generation_id || "");
+        const actualModel = String(payload?.model || modelId);
+        const providerUsage = await getFinalProviderCost(getOpenRouterKey(), payload);
+        const cost = providerUsage.cost;
+        const tokenValues = {
+          input_tokens: Math.max(0, Number(usage.prompt_tokens || 0)),
+          output_tokens: Math.max(0, Number(usage.completion_tokens || 0)),
+          total_tokens: Math.max(0, Number(usage.total_tokens || 0)),
+        };
+        await updateAnalysis(db, inserted.id, {
+          actual_model: actualModel,
+          result: resultText,
+          input_tokens: tokenValues.input_tokens,
+          output_tokens: tokenValues.output_tokens,
+          total_tokens: tokenValues.total_tokens,
+          openrouter_generation_id: providerUsage.generationId || generationId || null,
+        });
+        if (!Number.isFinite(cost) || cost < 0) {
+          await updateAnalysis(db, inserted.id, {
+            status: "completed_settlement_pending",
+            error_message: "Analysis is ready, but OpenRouter has not returned verifiable token usage cost. Reserved credits remain held while billing is reconciled.",
+          });
+          return json({ analysis: { ...inserted, ...tokenValues, actual_model: actualModel, result: resultText, status: "completed_settlement_pending", openrouter_generation_id: providerUsage.generationId || generationId || null } }, 202);
+        }
+        try {
+          const settled = await settleAnalysis(db, { ...inserted, actual_model: actualModel, ...tokenValues }, cost, usage, providerUsage.generationId || generationId, startedAt);
+          await updateAnalysis(db, inserted.id, {
+            status: "completed",
+            provider_cost_cents: settled.providerCents,
+            customer_charge_cents: settled.customerCents,
+            completed_at: new Date().toISOString(),
+            error_message: null,
+          });
+        } catch {
+          await updateAnalysis(db, inserted.id, {
+            status: "completed_settlement_pending",
+            error_message: "Analysis is ready, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
+          });
+          return json({ analysis: { ...inserted, ...tokenValues, actual_model: actualModel, result: resultText, status: "completed_settlement_pending" } }, 202);
+        }
+        return json({ analysis: await loadOwnedAnalysis(db, user.id, inserted.id) });
+      } catch (error) {
+        const providerStatus = Number((error as any)?.status || 0);
+        if ((error as any)?.definitive && providerStatus >= 400 && providerStatus !== 408) {
+          await releaseReservation(db, user.id, requestId);
+          await updateAnalysis(db, inserted.id, {
+            status: "failed",
+            error_message: safeError(error, "OpenRouter rejected the image-analysis request."),
+            completed_at: new Date().toISOString(),
+          });
+        } else {
+          await updateAnalysis(db, inserted.id, {
+            status: "submission_unknown",
+            error_message: "The analysis submission outcome is uncertain. Reserved credits remain held and HUDBY will not automatically submit a duplicate.",
+          });
+          (error as any).code = "submission_unknown";
         }
         throw error;
       }
@@ -642,6 +1185,6 @@ Deno.serve(async (req: Request) => {
     const message = safeError(error, "Image request failed.");
     const status = Number((error as any)?.status || 0);
     console.error("[imageStudio]", message);
-    return json({ error: message }, status >= 400 && status < 500 ? status : 500);
+    return json({ error: message, ...((error as any)?.code ? { code: (error as any).code } : {}) }, status >= 400 && status < 500 ? status : 500);
   }
 });
