@@ -27,7 +27,7 @@ export default function DeleteAccountSection() {
         </div>
         {!deletion.showConfirm && <button onClick={deletion.openConfirm} className="settings-danger-action h-9 shrink-0 px-4 text-[12px]"><Trash2 size={13} /> Delete account</button>}
       </div>
-      <p className="hudby-muted mt-4 text-[12px] leading-relaxed">Conversations, generated code, bots, API keys and connector connections are permanently removed. Usage records and your registered email are retained for compliance. <span className="hudby-text font-medium">This cannot be undone.</span></p>
+      <p className="hudby-muted mt-4 text-[12px] leading-relaxed">Conversations, uploaded attachments, generated images and videos, code, bots, API keys, connector credentials and OAuth sessions are permanently removed. Billing, usage and audit records and your registered email are retained for compliance. <span className="hudby-text font-medium">This cannot be undone.</span></p>
 
       {/* Pre-deletion checklist — Whop subscriptions + connector disconnects */}
       <div className="mt-4 space-y-2.5">
