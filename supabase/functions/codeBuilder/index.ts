@@ -37,6 +37,27 @@ var MfaRequiredError = class extends Error {
     this.name = "MfaRequiredError";
   }
 };
+function isAllowedEmailOtpSession(claims) {
+  const email = typeof claims.email === "string" ? claims.email.trim() : "";
+  const phone = typeof claims.phone === "string" ? claims.phone.trim() : "";
+  if (!email || phone || !Array.isArray(claims.amr)) return false;
+  const methods = claims.amr.map((entry) => {
+    if (!entry || typeof entry !== "object") return null;
+    return entry.method;
+  });
+  const allowedMethods = /* @__PURE__ */ new Set([
+    "otp",
+    "email/signup",
+    "totp",
+    "email_change"
+  ]);
+  const firstFactors = /* @__PURE__ */ new Set(["otp", "email/signup", "email_change"]);
+  return methods.every(
+    (method) => typeof method === "string" && allowedMethods.has(method)
+  ) && methods.some(
+    (method) => typeof method === "string" && firstFactors.has(method)
+  );
+}
 function getAccessToken(req) {
   const authorization = req.headers.get("Authorization") || "";
   const match = /^Bearer\s+(\S+)$/i.exec(authorization);
@@ -79,7 +100,14 @@ async function getActiveAccountContext(userId, accessToken) {
       "unauthorized"
     );
   }
-  const adminClient = createClient(url, serviceRoleKey, {
+  if (!isAllowedEmailOtpSession(claimsData.claims)) {
+    throw httpError(
+      "Sign in using your email one-time code to continue.",
+      403,
+      "unsupported_auth_method"
+    );
+  }
+    const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
   let accountData;
