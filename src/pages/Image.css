@@ -1951,3 +1951,105 @@
   .image-studio__workspace-tabs { width: 100%; }
   .image-studio__workspace-tab { flex: 1 1 0; padding: 0 7px; }
 }
+
+
+/* Final Image Studio finish: consistent model control, compact action rail, and anchored primary action. */
+.image-studio__tool-picker > select,
+.image-studio__vision-control select,
+.image-studio .image-control select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 34px 0 11px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .92) !important;
+  border-radius: 8px !important;
+  background-color: rgb(var(--hudby-bg-rgb)) !important;
+  color: rgb(var(--hudby-text-rgb)) !important;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.35;
+  appearance: auto;
+}
+.image-studio__vision-control {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 16px;
+}
+.image-studio__vision-control > span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .09em;
+}
+.image-studio__vision-control select:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
+.image-studio__result-meta {
+  display: flex;
+  align-items: flex-start !important;
+  flex-wrap: wrap;
+}
+.image-studio__result-actions {
+  display: grid !important;
+  width: min(100%, 460px);
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  align-content: start;
+  gap: 7px !important;
+}
+.image-studio__result-actions > :is(button, a) {
+  display: inline-flex !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 9px !important;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .9);
+  border-radius: 8px !important;
+  background: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px !important;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+}
+.image-studio__result-actions > :is(button, a):hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-rgb) / .48);
+  background: rgb(var(--hudby-surface-3-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+}
+.image-studio__result-actions > :is(button, a):disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+.image-studio__composer-footer {
+  position: sticky;
+  z-index: 2;
+  bottom: -14px;
+  margin: auto -14px -14px !important;
+  padding: 13px 14px 14px !important;
+  border-top: 1px solid rgb(var(--hudby-border-rgb) / .78);
+  background: rgb(var(--hudby-surface-rgb));
+}
+.image-studio__composer-footer .image-studio__generate {
+  width: 100%;
+  justify-content: center;
+  gap: 9px;
+}
+@media (max-width: 759px) {
+  .image-studio__result-actions {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .image-studio__composer-footer {
+    bottom: -8px;
+    margin-right: -8px !important;
+    margin-left: -8px !important;
+    margin-bottom: -8px !important;
+    padding: 11px 8px 8px !important;
+  }
+}
