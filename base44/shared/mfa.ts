@@ -45,7 +45,9 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   let claimsData: Awaited<ReturnType<typeof userClient.auth.getClaims>>["data"];
-  let claimsError: Awaited<ReturnType<typeof userClient.auth.getClaims>>["error"];
+  let claimsError: Awaited<
+    ReturnType<typeof userClient.auth.getClaims>
+  >["error"];
   try {
     const result = await userClient.auth.getClaims(accessToken);
     claimsData = result.data;
@@ -72,8 +74,12 @@ async function getActiveAccountContext(userId: string, accessToken: string) {
   const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  let accountData: Awaited<ReturnType<typeof adminClient.auth.admin.getUserById>>["data"];
-  let accountError: Awaited<ReturnType<typeof adminClient.auth.admin.getUserById>>["error"];
+  let accountData: Awaited<
+    ReturnType<typeof adminClient.auth.admin.getUserById>
+  >["data"];
+  let accountError: Awaited<
+    ReturnType<typeof adminClient.auth.admin.getUserById>
+  >["error"];
   try {
     const result = await adminClient.auth.admin.getUserById(userId);
     accountData = result.data;
@@ -144,8 +150,12 @@ export async function requireMfaIfEnrolled(
     userId,
     accessToken,
   );
-  let factorData: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["data"];
-  let factorError: Awaited<ReturnType<typeof adminClient.auth.admin.mfa.listFactors>>["error"];
+  let factorData: Awaited<
+    ReturnType<typeof adminClient.auth.admin.mfa.listFactors>
+  >["data"];
+  let factorError: Awaited<
+    ReturnType<typeof adminClient.auth.admin.mfa.listFactors>
+  >["error"];
   try {
     const result = await adminClient.auth.admin.mfa.listFactors({ userId });
     factorData = result.data;
