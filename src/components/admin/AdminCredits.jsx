@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, Wallet, Loader2, ArrowRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -17,20 +17,28 @@ export default function AdminCredits() {
   const [note, setNote] = useState("");
   const [error, setError] = useState(null);
   const [flash, setFlash] = useState(null);
+  const listRequest = useRef(0);
 
   const loadUsers = useCallback(async () => {
+    const requestId = ++listRequest.current;
     setLoading(true);
     setError(null);
     try {
       const res = await base44.functions.invoke("adminAction", {
         action: "list_users", page, per_page: 25, search,
       });
-      setUsers(res.data?.users || []);
-      setTotal(res.data?.total || 0);
-      setPages(Math.max(1, res.data?.total_pages || 1));
+      if (listRequest.current === requestId) {
+        setUsers(res.data?.users || []);
+        setTotal(res.data?.total || 0);
+        setPages(Math.max(1, res.data?.total_pages || 1));
+      }
     } catch (e) {
-      setError(e?.response?.data?.error || e?.message || "Failed to load users");
-    } finally { setLoading(false); }
+      if (listRequest.current === requestId) {
+        setError(e?.response?.data?.error || e?.message || "Failed to load users");
+      }
+    } finally {
+      if (listRequest.current === requestId) setLoading(false);
+    }
   }, [page, search]);
 
   useEffect(() => { loadUsers(); }, [loadUsers]);
@@ -96,7 +104,9 @@ export default function AdminCredits() {
           const isUnavailable = u.deleted || u.permanently_removed;
           const enteredAmount = adjusting === u.id ? Number(amount) : 0;
           const canSubmit = Number.isFinite(enteredAmount) && enteredAmount > 0 &&
-            Number.isSafeInteger(Math.round(enteredAmount * 100)) && !savingId && !isUnavailable;
+            Number.isSafeInteger(Math.round(enteredAmount * 100)) &&
+          Math.abs(enteredAmount * 100 - Math.round(enteredAmount * 100)) <= 1e-7 &&
+          !savingId && !isUnavailable;
           return (
             <motion.div key={u.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
               className="hudby-surface hudby-border rounded-xl border p-4">
