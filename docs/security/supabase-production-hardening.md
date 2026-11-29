@@ -85,7 +85,7 @@ create or replace function public.hudby_reject_password_auth(event jsonb)
 returns jsonb
 language plpgsql
 set search_path = ''
-as $
+as $$
 declare
   auth_method text := event->>'authentication_method';
   authentication_methods jsonb := case
