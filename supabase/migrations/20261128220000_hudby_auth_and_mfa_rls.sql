@@ -104,18 +104,43 @@ grant usage on schema private to authenticated;
 
 create or replace function private.hudby_user_can_access()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
-as $$
-  select coalesce(
+as $
+declare
+  claims jsonb := auth.jwt();
+  current_user_id uuid := auth.uid();
+  methods jsonb;
+begin
+  methods := case
+    when jsonb_typeof(claims->'amr') = 'array' then claims->'amr'
+    else '[]'::jsonb
+  end;
+
+  -- Reject legacy password, magic-link, OAuth, phone, recovery and unknown sessions
+  -- at the database boundary, including access tokens minted before the hook was enabled.
+  if nullif(btrim(claims->>'email'), '') is null
+    or coalesce(claims->>'phone', '') <> ''
+    or not exists (
+      select 1 from jsonb_array_elements(methods) as amr(item)
+      where item->>'method' in ('otp', 'email/signup', 'email_change')
+    )
+    or exists (
+      select 1 from jsonb_array_elements(methods) as amr(item)
+      where item->>'method' not in ('otp', 'email/signup', 'totp', 'email_change')
+    ) then
+    return false;
+  end if;
+
+  return coalesce(
     (
       select
         coalesce(u.raw_app_meta_data->>'deleted', 'false') <> 'true'
         and coalesce(u.raw_app_meta_data->>'role', 'user') <> 'banned'
         and (
-          coalesce((select auth.jwt()->>'aal'), 'aal1') = 'aal2'
+          coalesce(claims->>'aal', 'aal1') = 'aal2'
           or not exists (
             select 1
             from auth.mfa_factors as f
@@ -125,11 +150,12 @@ as $$
           )
         )
       from auth.users as u
-      where u.id = (select auth.uid())
+      where u.id = current_user_id
     ),
     false
   );
-$$;
+end;
+$;
 
 revoke all on function private.hudby_user_can_access() from public, anon;
 grant execute on function private.hudby_user_can_access() to authenticated;

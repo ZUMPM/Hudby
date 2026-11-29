@@ -86,7 +86,7 @@ The migration creates two security boundaries:
 
 The migration installs a restrictive `FOR ALL TO authenticated` policy on each RLS-enabled public table with authenticated client privileges, and on `storage.objects`. Restrictive policies are combined with existing permissive ownership/visibility policies; they do not replace them. The internal `openrouter_credit_reservations` table remains service-role-only and receives no client policy.
 
-The policy helper is wrapped in a scalar subquery in each policy so PostgreSQL can evaluate it once per statement rather than once per row. The check uses current Auth metadata, so an already-issued JWT with stale `deleted=false` or stale role metadata cannot continue accessing PostgREST/Storage after the server-side account status is changed.
+The policy helper is wrapped in a scalar subquery in each policy so PostgreSQL can evaluate it once per statement rather than once per row. In addition to current Auth metadata and verified TOTP, it validates the JWT email/phone claims and AMR list. This rejects legacy password, magic-link, OAuth, phone, recovery and unknown sessions at the database boundary, including access tokens minted before the Auth Hook is enabled. The check uses current Auth metadata, so an already-issued JWT with stale `deleted=false` or stale role metadata cannot continue accessing PostgREST/Storage after the server-side account status is changed.
 
 ### Test and rollout
 

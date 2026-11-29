@@ -140,23 +140,30 @@ assert "error" in hook_result("token_refresh", "user@example.com", amr=[{"method
 assert "error" in hook_result("otp", "user@example.com", amr=[{"method": "otp", "timestamp": 1}], app_metadata={"role": "banned"})
 
 # An account without TOTP can use AAL1. Enrolled users need AAL2.
-active_claims = {"sub": USERS["active"], "aal": "aal1"}
+active_claims = {"sub": USERS["active"], "aal": "aal1", "email": "active@example.com", "phone": "", "amr": [{"method": "otp", "timestamp": 1}]}
 assert run_as_authenticated(active_claims, "SELECT * FROM public.security_probe")
 run_as_authenticated(active_claims, "INSERT INTO public.security_probe VALUES (2, 'active')")
 
-mfa_claims = {"sub": USERS["mfa"], "aal": "aal1"}
+mfa_claims = {"sub": USERS["mfa"], "aal": "aal1", "email": "mfa@example.com", "phone": "", "amr": [{"method": "otp", "timestamp": 1}]}
 assert run_as_authenticated(mfa_claims, "SELECT * FROM public.security_probe") == []
 run_as_authenticated(mfa_claims, "INSERT INTO public.security_probe VALUES (3, 'blocked')", expect_allowed=False)
 
-mfa_aal2_claims = {"sub": USERS["mfa"], "aal": "aal2"}
+mfa_aal2_claims = {"sub": USERS["mfa"], "aal": "aal2", "email": "mfa@example.com", "phone": "", "amr": [{"method": "totp", "timestamp": 2}, {"method": "otp", "timestamp": 1}]}
 assert run_as_authenticated(mfa_aal2_claims, "SELECT * FROM public.security_probe")
 run_as_authenticated(mfa_aal2_claims, "INSERT INTO public.security_probe VALUES (4, 'verified')")
 
 # Deleted and banned accounts are blocked even with previously-issued AAL2 claims.
 for key in ("deleted", "banned"):
-    claims = {"sub": USERS[key], "aal": "aal2"}
+    claims = {"sub": USERS[key], "aal": "aal2", "email": key + "@example.com", "phone": "", "amr": [{"method": "otp", "timestamp": 1}]}
     assert run_as_authenticated(claims, "SELECT * FROM public.security_probe") == []
     run_as_authenticated(claims, "INSERT INTO public.security_probe VALUES (5, 'blocked')", expect_allowed=False)
+
+# Previously-issued password and phone sessions are denied at the database boundary.
+legacy_password_claims = {"sub": USERS["active"], "aal": "aal1", "email": "active@example.com", "phone": "", "amr": [{"method": "password", "timestamp": 1}]}
+assert run_as_authenticated(legacy_password_claims, "SELECT * FROM public.security_probe") == []
+run_as_authenticated(legacy_password_claims, "INSERT INTO public.security_probe VALUES (6, 'legacy')", expect_allowed=False)
+phone_claims = {"sub": USERS["active"], "aal": "aal1", "email": "", "phone": "+15551234567", "amr": [{"method": "otp", "timestamp": 1}]}
+assert run_as_authenticated(phone_claims, "SELECT * FROM public.security_probe") == []
 
 # Storage receives the same restrictive account/MFA check without replacing ownership policies.
 assert run_as_authenticated(active_claims, "SELECT * FROM storage.objects")
