@@ -168,7 +168,10 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
 
   // app_metadata is server-controlled; user_metadata can be changed by the user.
   const appMetadata = data.user.app_metadata || {};
-  const update = {
+  const update: {
+    app_metadata: Record<string, unknown>;
+    user_metadata?: Record<string, unknown>;
+  } = {
     app_metadata: { ...appMetadata, deleted },
   };
   if (deleted) {
