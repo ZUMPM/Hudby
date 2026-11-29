@@ -81,7 +81,7 @@ export async function removeUserStorageObjects(
         }
 
         const path = `${directory}/${entry.name}`;
-        if (entry.id) {
+        if (entry.id !== null && entry.id !== undefined) {
           paths.push(path);
         } else {
           await walk(path, depth + 1);
