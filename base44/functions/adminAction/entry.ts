@@ -31,6 +31,8 @@ export default async function(req) {
     switch (action) {
       case 'list_users': return await listUsers(base44, body);
       case 'get_user_details': return await getUserDetails(body);
+      case 'get_admin_overview': return await getAdminOverview();
+      case 'list_system_logs': return await listSystemLogs(body);
       case 'update_role': return await updateRole(base44, body, user);
       case 'toggle_deleted': return await toggleDeleted(base44, body, user);
       case 'delete_user_data': return await deleteUserData(base44, body.user_id);
@@ -50,6 +52,43 @@ export default async function(req) {
       ...(Array.isArray(error?.failed_operations) ? { failed_operations: error.failed_operations } : {}),
     }, { status });
   }
+}
+
+async function getAdminOverview() {
+  const client = createAdminSupabaseClient();
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const [users, deleted, banned, restricted, audit, failures, usage] = await Promise.all([
+    client.schema('core').from('users').select('id', { count: 'exact', head: true }),
+    client.schema('core').from('users').select('id', { count: 'exact', head: true }).eq('deleted', true),
+    client.schema('core').from('users').select('id', { count: 'exact', head: true }).eq('role', 'banned'),
+    client.schema('core').from('users').select('id', { count: 'exact', head: true }).eq('role', 'high_risk'),
+    client.from('audit_logs').select('id', { count: 'exact', head: true }).eq('category', 'admin').gte('created_date', since),
+    client.from('api_requests').select('id', { count: 'exact', head: true }).gte('created_date', since).gte('status_code', 500),
+    client.from('usage_records').select('id', { count: 'exact', head: true }).gte('created_date', since),
+  ]);
+  for (const result of [users, deleted, banned, restricted, audit, failures, usage]) if (result.error) throw result.error;
+  return Response.json({
+    total_users: users.count || 0, deleted_users: deleted.count || 0,
+    banned_users: banned.count || 0, restricted_users: restricted.count || 0,
+    admin_events_30d: audit.count || 0, failed_requests_30d: failures.count || 0,
+    usage_records_30d: usage.count || 0,
+  });
+}
+
+async function listSystemLogs(body) {
+  const client = createAdminSupabaseClient();
+  const page = Math.max(1, Number.parseInt(body?.page, 10) || 1);
+  const perPage = Math.max(1, Math.min(100, Number.parseInt(body?.per_page, 10) || 50));
+  let query = client.from('api_requests')
+    .select('id,created_date,endpoint,status_code,method,user_id,error_type,model,latency_ms,source,request_id', { count: 'exact' })
+    .order('created_date', { ascending: false })
+    .range((page - 1) * perPage, page * perPage - 1);
+  if (body?.errors_only === true) query = query.gte('status_code', 400);
+  const search = typeof body?.search === 'string' ? body.search.trim().slice(0, 100).replace(/[,%()]/g, ' ') : '';
+  if (search) query = query.or(`endpoint.ilike.%${search}%,request_id.ilike.%${search}%,error_type.ilike.%${search}%`);
+  const { data, error, count } = await query;
+  if (error) throw error;
+  return Response.json({ logs: data || [], total: count || 0, page, per_page: perPage });
 }
 
 async function getUserDetails(body) {
