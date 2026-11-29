@@ -246,7 +246,14 @@ async function updateRole(base44, body, adminUser) {
   }
 
   const previousMetadata = data.user.app_metadata || {};
-  const previousRole = previousMetadata.role || 'user';
+  const { data: currentProfile, error: currentProfileError } = await adminClient.schema('core')
+    .from('users')
+    .select('id,role')
+    .eq('id', user_id)
+    .maybeSingle();
+  if (currentProfileError) throw currentProfileError;
+  if (!currentProfile) return Response.json({ error: 'The account profile record is missing.' }, { status: 409 });
+  const previousRole = previousMetadata.role || currentProfile.role || 'user';
   let effectiveRole = role;
   const nextMetadata = { ...previousMetadata, role };
   if (role === 'banned' && previousRole !== 'banned') {
@@ -491,7 +498,7 @@ async function deleteUserData(base44, userId) {
   });
 }
 
-// ─── Toggle a user's deleted status (admin restore / soft-delete) ───
+// ─── Restore a retained deleted account ───
 async function toggleDeleted(_base44, body, adminUser) {
   const { user_id, deleted } = body;
   if (typeof user_id !== 'string' || !user_id) return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
