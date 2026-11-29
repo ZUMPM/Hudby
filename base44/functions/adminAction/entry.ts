@@ -111,29 +111,31 @@ async function getUserDetails(body) {
   }
   const client = createAdminSupabaseClient();
   const { data: authResult, error: authError } = await client.auth.admin.getUserById(userId);
-  if (authError) throw authError;
-  if (!authResult?.user) return Response.json({ error: 'Account not found.' }, { status: 404 });
-  const authUser = authResult.user;
+  if (authError && authError.status !== 404 && authError.code !== 'user_not_found') throw authError;
+  const authUser = authResult?.user || null;
   const [profile, wallet, payments, transactions, usage, requests, factors] = await Promise.all([
     client.schema('core').from('users').select('id,email,full_name,role,deleted,created_date,updated_date').eq('id', userId).maybeSingle(),
     client.from('wallets').select('balance,reserved,total_credits,total_spent,currency').eq('user_id', userId).maybeSingle(),
     client.from('payments').select('id,created_date,amount_cents,credit_cents,status,provider,currency').eq('user_id', userId).order('created_date', { ascending: false }).limit(20),
-    client.from('transactions').select('id,created_date,amount,description,type,status,provider,balance_after').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
+    client.from('transactions').select('id,created_date,amount,type,status,provider,balance_after').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
     client.from('usage_records').select('id,created_date,provider,model,input_tokens,output_tokens,total_tokens,provider_cost_cents,customer_charge_cents,latency_ms,status,error_type').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
     client.from('api_requests').select('id,created_date,endpoint,status_code,method,error_type,model,latency_ms,source,request_id').eq('user_id', userId).order('created_date', { ascending: false }).limit(25),
-    client.auth.admin.mfa.listFactors({ userId }),
+    authUser ? client.auth.admin.mfa.listFactors({ userId }) : Promise.resolve({ data: { factors: [] }, error: null }),
   ]);
   for (const result of [profile, wallet, payments, transactions, usage, requests, factors]) {
     if (result.error) throw result.error;
   }
+  if (!authUser && !profile.data) return Response.json({ error: 'Account record not found.' }, { status: 404 });
   const verifiedFactors = (factors.data?.factors || []).filter(factor => factor.status === 'verified');
   return Response.json({
     account: {
-      id: authUser.id, email: authUser.email || null,
-      role: authUser.app_metadata?.role || profile.data?.role || 'user',
-      deleted: authUser.app_metadata?.deleted === true || profile.data?.deleted === true,
-      created_at: authUser.created_at, last_sign_in_at: authUser.last_sign_in_at || null,
-      banned_until: authUser.banned_until || null, mfa_enrolled: verifiedFactors.length > 0,
+      id: userId, email: authUser?.email || profile.data?.email || null,
+      role: authUser?.app_metadata?.role || profile.data?.role || 'user',
+      deleted: authUser?.app_metadata?.deleted === true || profile.data?.deleted === true,
+      permanently_removed: !authUser,
+      created_at: authUser?.created_at || profile.data?.created_date || null,
+      last_sign_in_at: authUser?.last_sign_in_at || null,
+      banned_until: authUser?.banned_until || null, mfa_enrolled: verifiedFactors.length > 0,
       mfa_factor_count: verifiedFactors.length,
     },
     profile: profile.data || null, wallet: wallet.data || null,
@@ -340,7 +342,7 @@ async function setUserDeletedStatus(adminClient, userId, deleted) {
   if (authError) throw authError;
   const { data: profile, error: profileError } = await adminClient.schema('core')
     .from('users')
-    .update({ deleted })
+    .update({ deleted, ...(deleted ? { full_name: null } : {}) })
     .eq('id', userId)
     .select('id')
     .maybeSingle();
