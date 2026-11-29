@@ -1,63 +1,60 @@
-import { useState, useEffect } from "react";
-import { ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { LayoutDashboard, Users, ShieldCheck, Activity, CreditCard, Settings, Workflow, FileSearch } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
-import AffiliateAdmin from "@/components/hudby/AffiliateAdmin";
 import AdminUsers from "@/components/admin/AdminUsers";
 import AdminBots from "@/components/admin/AdminBots";
 import AdminCredits from "@/components/admin/AdminCredits";
 import AdminSettings from "@/components/admin/AdminSettings";
+import AffiliateAdmin from "@/components/hudby/AffiliateAdmin";
 import "./Admin.css";
 
-export default function Admin() {
-  const [user, setUser] = useState(null);
-  const [tab, setTab] = useState("users");
-
-  useEffect(() => {
-    base44.auth.me().then(setUser).catch(() => {});
-  }, []);
-
-  if (user && user.role !== "admin") {
-    return (
-      <div className="flex h-full items-center justify-center px-6">
-        <div className="max-w-sm text-center">
-          <ShieldCheck size={32} className="hudby-muted mx-auto mb-3" />
-          <h2 className="hudby-text-bright text-[16px] font-semibold">Admin access required</h2>
-          <p className="hudby-muted mt-2 text-[13px]">Only workspace admins can manage this area.</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="hudby-admin-page hudby-scroll h-full overflow-y-auto px-6 py-6 md:px-10">
-      <div className="hudby-admin-container mx-auto max-w-3xl">
-        {/* Tabs */}
-        <div className="hudby-admin-tabs mb-6 flex items-center gap-1 rounded-xl border p-1 w-fit flex-wrap" style={{ borderColor: "rgba(var(--hudby-border-rgb),0.6)", background: "rgba(var(--hudby-surface-3-rgb),0.4)" }}>
-          <TabBtn active={tab === "users"} onClick={() => setTab("users")}>Users</TabBtn>
-          <TabBtn active={tab === "bots"} onClick={() => setTab("bots")}>Bots</TabBtn>
-          <TabBtn active={tab === "credits"} onClick={() => setTab("credits")}>Credits</TabBtn>
-          <TabBtn active={tab === "settings"} onClick={() => setTab("settings")}>Settings</TabBtn>
-          <TabBtn active={tab === "affiliate"} onClick={() => setTab("affiliate")}>Affiliate</TabBtn>
-        </div>
-
-        {tab === "users" && <AdminUsers />}
-        {tab === "bots" && <AdminBots />}
-        {tab === "credits" && <AdminCredits />}
-        {tab === "settings" && <AdminSettings />}
-        {tab === "affiliate" && <AffiliateAdmin />}
-      </div>
-    </div>
-  );
+const NAV=[["overview","Overview",LayoutDashboard],["users","Users & Accounts",Users],["activity","Activity & Audit",Activity],["logs","System Logs",FileSearch],["security","Access & Security",ShieldCheck],["billing","Billing & Usage",CreditCard],["platform","Platform",Workflow],["settings","Settings",Settings]];
+export default function Admin(){
+ const {user,isLoadingAuth}=useAuth(); const [tab,setTab]=useState("overview"); const [events,setEvents]=useState([]); const [eventsTotal,setEventsTotal]=useState(0); const [eventsPage,setEventsPage]=useState(1); const [logs,setLogs]=useState([]); const [logsTotal,setLogsTotal]=useState(0); const [logsLoading,setLogsLoading]=useState(false); const [logsError,setLogsError]=useState(""); const [loading,setLoading]=useState(false); const [error,setError]=useState("");
+ const loadLogs=useCallback(async({errorsOnly=false,search="",page=1}={})=>{setLogsLoading(true);setLogsError("");try{const r=await base44.functions.invoke("adminAction",{action:"list_system_logs",page,per_page:50,errors_only:errorsOnly,search});setLogs(r.data?.logs||[]);setLogsTotal(r.data?.total||0);}catch(e){setLogsError(e?.response?.data?.error||e?.message||"Unable to load request logs.");}finally{setLogsLoading(false);}},[]);
+ const loadEvents=async(page=1)=>{setLoading(true);setError("");try{const r=await base44.functions.invoke("adminAction",{action:"list_audit_logs",page,per_page:50});setEvents(r.data?.events||[]);setEventsTotal(r.data?.total||0);setEventsPage(page);}catch(e){setError(e?.response?.data?.error||e?.message||"Unable to load audit events.");}finally{setLoading(false);}};
+ if(isLoadingAuth)return <div className="hudby-admin-page p-8 hudby-muted">Verifying administrator access…</div>;
+ if(user?.role!=="admin")return <div className="hudby-admin-page flex h-full items-center justify-center p-8"><div className="max-w-sm text-center"><ShieldCheck size={30} className="hudby-muted mx-auto mb-3"/><h2 className="hudby-text-bright font-semibold">Admin access required</h2><p className="hudby-muted mt-2 text-sm">Your account is not authorized to access this workspace.</p></div></div>;
+ return <div className="hudby-admin-page hudby-scroll h-full overflow-y-auto px-5 py-6 md:px-9"><div className="mx-auto max-w-[1440px]">
+ <header className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="hudby-muted mb-1 text-[11px] font-semibold uppercase tracking-[.16em]">HUDBY / OPERATIONS</div><h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Admin console</h1><p className="hudby-muted mt-1 text-sm">Account administration, access control and platform oversight.</p></div><div className="hudby-border flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Authenticated administrator</div></header>
+ <nav className="hudby-admin-tabs mb-6 flex flex-wrap gap-1 rounded-xl border p-1" aria-label="Admin sections">{NAV.map(([id,label,Icon])=><button key={id} onClick={()=>{setTab(id);if(id==="activity")loadEvents(1);}} aria-current={tab===id?"page":undefined} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${tab===id?"hudby-text-bright":"hudby-muted hover:hudby-text"}`} style={tab===id?{background:"rgba(var(--hudby-accent-rgb),.12)",boxShadow:"inset 0 0 0 1px rgba(var(--hudby-accent-rgb),.25)"}:{}}><Icon size={14}/>{label}</button>)}</nav>
+ {tab==="users"&&<AdminUsers/>}
+ {tab==="overview"&&<Overview onUsers={()=>setTab("users")} onActivity={()=>{setTab("activity");loadEvents(1);}}/>}
+ {tab==="logs"&&<SystemLogs logs={logs} total={logsTotal} loading={logsLoading} error={logsError} refresh={loadLogs}/>}
+ {tab==="activity"&&<section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5"><div className="mb-4 flex items-center justify-between"><div><h2 className="hudby-text-bright font-semibold">Administrative activity</h2><p className="hudby-muted mt-1 text-xs">Account events only. No prompts or private messages.</p></div><button onClick={()=>loadEvents(eventsPage)} disabled={loading} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs">{loading?"Loading…":"Refresh"}</button></div>{error&&<p className="mb-3 text-sm text-red-400">{error}</p>}{loading?<p className="hudby-muted py-8 text-center text-sm">Loading…</p>:events.length===0?<p className="hudby-muted py-8 text-center text-sm">No administrative events recorded.</p>:<div className="divide-y divide-[rgba(var(--hudby-border-rgb),.6)]">{events.map(e=><div key={e.id} className="flex flex-wrap justify-between gap-3 py-3"><div><div className="hudby-text text-sm font-medium">{e.description||e.action}</div><div className="hudby-muted mt-1 text-xs">{e.actor_email||e.actor_id||"System"} · {e.target_type||"record"} · {e.target_id||"—"}</div></div><time className="hudby-muted text-xs">{e.created_date?new Date(e.created_date).toLocaleString():"—"}</time></div>)}</div>}<footer className="mt-4 flex flex-wrap items-center justify-between gap-3"><span className="hudby-muted text-xs">Showing {events.length?(eventsPage-1)*50+1:0}–{Math.min(eventsPage*50,eventsTotal)} of {eventsTotal.toLocaleString()} events</span><div className="flex items-center gap-2"><button disabled={eventsPage<=1||loading} onClick={()=>loadEvents(eventsPage-1)} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs disabled:opacity-40">Previous</button><span className="hudby-muted text-xs">{eventsPage} / {Math.max(1,Math.ceil(eventsTotal/50))}</span><button disabled={eventsPage>=Math.ceil(eventsTotal/50)||loading} onClick={()=>loadEvents(eventsPage+1)} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs disabled:opacity-40">Next</button></div></footer></section>}
+ {tab==="security"&&<SecurityOverview onUsers={()=>setTab("users")}/>}
+ {tab==="billing"&&<AdminCredits/>}{tab==="platform"&&<div className="space-y-6"><AdminBots/><AffiliateAdmin/></div>}{tab==="settings"&&<AdminSettings/>}
+ </div></div>;
 }
-
-function TabBtn({ active, onClick, children }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`relative rounded-lg px-4 py-2 text-[13px] font-medium transition-colors ${active ? "hudby-text-bright" : "hudby-muted hover:hudby-text"}`}
-      style={active ? { background: "rgba(var(--hudby-accent-rgb),0.12)", boxShadow: "inset 0 0 0 1px rgba(var(--hudby-accent-rgb),0.25)" } : {}}
-    >
-      {children}
-    </button>
-  );
+function Overview({onUsers,onActivity}) {
+ const [stats,setStats]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ useEffect(()=>{let active=true;base44.functions.invoke("adminAction",{action:"get_admin_overview"}).then(r=>{if(active)setStats(r.data||null);}).catch(e=>{if(active)setError(e?.response?.data?.error||e?.message||"Unable to load overview.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+ const cards=[["Registered accounts",stats?.total_users],["Deleted accounts",stats?.deleted_users],["Banned accounts",stats?.banned_users],["Restricted accounts",stats?.restricted_users],["Admin actions · 30 days",stats?.admin_events_30d],["Failed API requests · 30 days",stats?.failed_requests_30d],["Usage records · 30 days",stats?.usage_records_30d]];
+ return <section><div className="mb-4"><h2 className="hudby-text-bright text-lg font-semibold">Platform overview</h2><p className="hudby-muted mt-1 text-xs">Live account and operational counts. Usage covers the last 30 days.</p></div>{error&&<p className="mb-3 text-sm text-red-400">{error}</p>}<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(([label,value])=><div key={label} className="hudby-surface hudby-border rounded-xl border p-4"><div className="hudby-muted text-xs">{label}</div><div className="hudby-text-bright mt-2 text-2xl font-semibold tabular-nums">{loading?"—":Number(value||0).toLocaleString()}</div></div>)}</div><div className="mt-4 grid gap-4 md:grid-cols-2"><Panel title="Account administration" body="Search accounts, inspect access roles and restore retained accounts." action="Open users" onClick={onUsers}/><Panel title="Administrative audit" body="Review recorded account and administrative changes. Private conversation content is excluded." action="View activity" onClick={onActivity}/></div></section>;
 }
+function SystemLogs({logs,total,loading,error,refresh}) {
+ const [errorsOnly,setErrorsOnly]=useState(false);
+ const [searchText,setSearchText]=useState("");
+ const [search,setSearch]=useState("");
+ const [page,setPage]=useState(1);
+ useEffect(()=>{refresh({errorsOnly,search,page});},[errorsOnly,search,page,refresh]);
+ const pages=Math.max(1,Math.ceil(total/50));
+ return <section className="hudby-surface hudby-border rounded-xl border p-4 md:p-5">
+  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+   <div><h2 className="hudby-text-bright font-semibold">API request logs</h2><p className="hudby-muted mt-1 text-xs">Operational metadata only. Request bodies, prompts, credentials and IP addresses are excluded.</p></div>
+   <div className="flex items-center gap-3"><label className="hudby-muted flex items-center gap-2 text-xs"><input type="checkbox" checked={errorsOnly} onChange={e=>{setErrorsOnly(e.target.checked);setPage(1);}}/>Errors only</label><button onClick={()=>refresh({errorsOnly,search,page})} disabled={loading} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs">{loading?"Loading…":"Refresh"}</button></div>
+  </div>
+  <form onSubmit={e=>{e.preventDefault();setPage(1);setSearch(searchText.trim());}} className="hudby-border mb-4 flex items-center gap-2 rounded-lg border px-3 py-2"><FileSearch size={14} className="hudby-muted"/><input value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder="Search endpoint, request ID or error type" className="hudby-text min-w-0 flex-1 bg-transparent text-xs outline-none"/><button type="submit" className="hudby-glass-btn rounded-md px-3 py-1.5 text-xs">Search</button></form>
+  {error&&<p className="mb-3 text-sm text-red-400">{error}</p>}
+  {loading?<p className="hudby-muted py-8 text-center text-sm">Loading request logs…</p>:logs.length===0?<p className="hudby-muted py-8 text-center text-sm">No request records available.</p>:<div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-xs"><thead><tr className="hudby-muted border-b"><th className="py-2 pr-3 font-medium">Time</th><th className="py-2 pr-3 font-medium">Request</th><th className="py-2 pr-3 font-medium">Status</th><th className="py-2 pr-3 font-medium">Model</th><th className="py-2 pr-3 font-medium">Latency</th><th className="py-2 font-medium">Request ID</th></tr></thead><tbody>{logs.map(log=><tr key={log.id} className="hudby-border border-b last:border-0"><td className="hudby-muted py-3 pr-3 whitespace-nowrap">{log.created_date?new Date(log.created_date).toLocaleString():"—"}</td><td className="hudby-text py-3 pr-3"><div className="font-medium">{log.method||"API"} {log.endpoint||"—"}</div><div className="hudby-muted mt-1">{log.error_type||log.source||"—"}</div></td><td className="py-3 pr-3"><span className={Number(log.status_code)>=400?"text-red-400":"text-emerald-400"}>{log.status_code??"—"}</span></td><td className="hudby-muted py-3 pr-3">{log.model||"—"}</td><td className="hudby-muted py-3 pr-3">{log.latency_ms?Number(log.latency_ms).toLocaleString()+" ms":"—"}</td><td className="hudby-muted py-3 font-mono">{log.request_id||"—"}</td></tr>)}</tbody></table></div>}
+  <footer className="mt-4 flex flex-wrap items-center justify-between gap-3"><span className="hudby-muted text-xs">Showing {logs.length?(page-1)*50+1:0}–{Math.min(page*50,total)} of {total.toLocaleString()} requests</span><div className="flex items-center gap-2"><button disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs disabled:opacity-40">Previous</button><span className="hudby-muted text-xs">{page} / {pages}</span><button disabled={page>=pages||loading} onClick={()=>setPage(p=>p+1)} className="hudby-glass-btn rounded-lg px-3 py-2 text-xs disabled:opacity-40">Next</button></div></footer>
+ </section>;
+}
+function SecurityOverview({onUsers}) {
+ const [stats,setStats]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ useEffect(()=>{let active=true;base44.functions.invoke("adminAction",{action:"get_admin_overview"}).then(r=>{if(active)setStats(r.data||null);}).catch(e=>{if(active)setError(e?.response?.data?.error||e?.message||"Unable to load security summary.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+ const items=[["Deleted accounts",stats?.deleted_users,"Personal data deletion has been requested or completed."],["Banned accounts",stats?.banned_users,"Account role currently blocks normal access."],["Restricted accounts",stats?.restricted_users,"Accounts marked for elevated risk controls."]];
+ return <section><div className="mb-4"><h2 className="hudby-text-bright text-lg font-semibold">Access & security</h2><p className="hudby-muted mt-1 text-xs">Account access state is enforced server-side. MFA requirements are checked by protected admin operations.</p></div>{error&&<p className="mb-3 text-sm text-red-400">{error}</p>}<div className="grid gap-3 md:grid-cols-3">{items.map(([label,value,description])=><div key={label} className="hudby-surface hudby-border rounded-xl border p-4"><div className="hudby-muted text-xs">{label}</div><div className="hudby-text-bright mt-2 text-2xl font-semibold tabular-nums">{loading?"—":Number(value||0).toLocaleString()}</div><p className="hudby-muted mt-2 text-xs">{description}</p></div>)}</div><div className="hudby-surface hudby-border mt-4 rounded-xl border p-5"><h3 className="hudby-text-bright text-sm font-semibold">Administrative safeguards</h3><ul className="hudby-muted mt-3 list-disc space-y-2 pl-5 text-xs"><li>Administrator actions are verified by the Supabase Edge Function, not by frontend visibility alone.</li><li>Protected admin requests enforce the configured MFA policy.</li><li>Account roles and deleted state are stored in server-controlled Auth metadata and synchronized to the account profile.</li><li>Private conversations, message bodies, generation prompts and connector credentials are excluded from admin account detail views.</li></ul><button onClick={onUsers} className="hudby-glass-btn mt-4 rounded-lg px-3 py-2 text-xs">Manage accounts</button></div></section>;
+}
+function Panel({title,body,action,onClick}){return <div className="hudby-surface hudby-border rounded-xl border p-5"><h2 className="hudby-text-bright font-semibold">{title}</h2><p className="hudby-muted mt-2 text-sm">{body}</p><button onClick={onClick} className="hudby-glass-btn mt-4 rounded-lg px-3 py-2 text-xs">{action}</button></div>}
