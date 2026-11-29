@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, Check, ChevronDown, Download, Image as ImageIcon,
-  ImagePlus, Images, Loader2, Plus, RefreshCw, SlidersHorizontal,
-  Sparkles, Trash2, Upload, WandSparkles, X,
+  AlertCircle, ChevronDown, Download, Image as ImageIcon,
+  ImagePlus, Images, Loader2, Plus, SlidersHorizontal,
+  Sparkles, Trash2, Upload, WandSparkles, X, Search, Clock3, ExternalLink, Eye, Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -37,11 +37,62 @@ const statusLabels = {
   submission_unknown: "Checking request",
   completed: "Ready",
   completed_settlement_pending: "Billing check",
+  completed_output_unavailable: "Output unavailable",
   failed: "Failed",
 };
 
 const providerName = (endpoint) => endpoint?.provider_name || endpoint?.provider_slug || "Default provider";
 const enumValues = (capabilities, key) => capabilities?.[key]?.type === "enum" ? capabilities[key].values || [] : [];
+
+const TOOL_CATALOG = {
+  CREATE: [
+    { id: "text-to-image", label: "Text to Image", description: "Create a new image from a written prompt." },
+    { id: "portrait", label: "AI Portrait Generator", description: "Prompt-guided portraits with control over expression, lens, lighting and styling." },
+    { id: "product-photography", label: "AI Product Photography", description: "Create polished product scenes, studio setups and commercial compositions." },
+    { id: "logo", label: "AI Logo Generator", description: "Explore logo concepts and brand marks. Vector output is available only when the selected model advertises SVG." },
+    { id: "character", label: "AI Character Generator", description: "Create character concepts, turnarounds and consistent visual descriptions." },
+    { id: "art", label: "AI Art Generator", description: "Explore illustration, concept art and expressive visual styles." },
+  ],
+  EDIT: [
+    { id: "image-to-image", label: "Image to Image", description: "Use a reference image to guide a new composition." , requiresReference: true },
+    { id: "image-editing", label: "Image Editing", description: "Make prompt-guided changes while using your image as visual reference.", requiresReference: true },
+    { id: "inpainting", label: "Inpainting Guidance", description: "Guide a localized edit with a supported transparent markup overlay. Not a dedicated pixel inpainting engine.", requiresReference: true },
+    { id: "outpainting", label: "Outpainting", description: "Assist an expanded composition with prompt-guided reference editing; canvas expansion depends on the selected model.", requiresReference: true },
+    { id: "background", label: "Background Generator", description: "Generate a replacement scene or background using reference-image editing.", requiresReference: true },
+    { id: "enhancer", label: "Image Enhancer", description: "Prompt-guided clarity, detail and lighting improvements. Not a dedicated upscaler or restoration engine.", requiresReference: true },
+    { id: "style-transfer", label: "Image Style Transfer", description: "Apply a new visual direction while retaining important reference details.", requiresReference: true },
+  ],
+  ANALYZE: [
+    { id: "understanding", label: "Image Understanding", description: "Ask questions about an image and receive a grounded visual answer." },
+    { id: "description", label: "Image Description", description: "Generate a detailed description of the scene, subjects and visual details." },
+    { id: "ocr", label: "OCR · Text Extraction", description: "Extract visible text and preserve its reading order." },
+    { id: "analyzer", label: "Image Analyzer", description: "Review composition, lighting, colors, objects, materials and style." },
+  ],
+};
+
+const TOOL_PROMPT_GUIDANCE = {
+  portrait: "Create a refined, natural-looking portrait. Prioritize facial anatomy, expression, lens choice, skin texture, styling and intentional lighting.",
+  "product-photography": "Create premium commercial product photography. Preserve product geometry and materials; use deliberate studio lighting, controlled reflections and a clean art-directed set.",
+  logo: "Create a distinctive, legible brand mark with a clear silhouette, restrained geometry and a professional identity-system sensibility. Avoid mockup scenes unless requested.",
+  character: "Develop a visually coherent character design with distinctive silhouette, readable features, consistent materials and intentional costume details.",
+  art: "Create a considered art direction with a clear visual hierarchy, deliberate composition, cohesive palette and strong material treatment.",
+  "image-to-image": "Use the supplied reference as the visual foundation. Preserve the important subject identity and details while following the requested changes.",
+  "image-editing": "Edit the supplied reference carefully. Preserve unaffected details and make only the requested visual changes.",
+  inpainting: "Use the supplied transparent markup overlay as localized edit guidance where the selected model supports it. Preserve the rest of the image.",
+  outpainting: "Assist an expanded scene composition around the supplied reference. Continue perspective, lighting, materials and background naturally; canvas expansion itself depends on provider support.",
+  background: "Replace or redesign the background while preserving the primary subject, its edges, scale, lighting and contact shadows.",
+  enhancer: "Enhance or gently restore the photograph: improve clarity, lighting and tonal balance, reduce visible noise or scratches where the model can, and preserve subject identity and original detail. This is prompt-guided editing, not a dedicated restoration or upscaling engine.",
+  "style-transfer": "Apply the requested visual style while preserving the subject, composition and key details from the reference.",
+};
+
+const formatRemaining = (expiresAt, now) => {
+  if (!expiresAt) return "Expiry time unavailable";
+  const remaining = Date.parse(expiresAt) - now;
+  if (remaining <= 0) return "Expired";
+  const hours = Math.floor(remaining / 3_600_000);
+  const minutes = Math.floor((remaining % 3_600_000) / 60_000);
+  return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
+};
 
 function defaultsFor(values = {}) {
   const choose = (key, preferred) => {
@@ -76,7 +127,6 @@ export default function ImageStudio() {
   const [providerOptionsText, setProviderOptionsText] = useState("{}");
   const [providerSort, setProviderSort] = useState("price");
   const [dataCollection, setDataCollection] = useState("deny");
-  const [zdrOnly, setZdrOnly] = useState(false);
   const [references, setReferences] = useState([]);
   const [markupReference, setMarkupReference] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -86,25 +136,62 @@ export default function ImageStudio() {
   const [submitting, setSubmitting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
+  const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
+  const [selectedTool, setSelectedTool] = useState("text-to-image");
+  const [toolSearch, setToolSearch] = useState("");
+  const [visionModels, setVisionModels] = useState([]);
+  const [visionModelId, setVisionModelId] = useState("");
+  const [visionLoading, setVisionLoading] = useState(false);
+  const [visionLoaded, setVisionLoaded] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState(null);
+  const [analysisPendingId, setAnalysisPendingId] = useState(null);
+  const [pendingRequestId, setPendingRequestId] = useState(null);
+  const [now, setNow] = useState(Date.now());
   const fileRef = useRef(null);
   const markupFileRef = useRef(null);
   const previewUrlsRef = useRef([]);
-  const referencePathsRef = useRef([]);
   const endpointRequestRef = useRef(0);
 
+  const availableImageModels = useMemo(() => {
+    const candidates = activeWorkspace === "EDIT"
+      ? models.filter((item) => item.supported_parameters?.input_references?.type === "range")
+      : models;
+    if (activeWorkspace === "CREATE" && selectedTool === "logo") {
+      const supportsSvg = (item) => item.supported_parameters?.output_format?.type === "enum" &&
+        item.supported_parameters.output_format.values?.includes("svg");
+      return [...candidates].sort((a, b) => Number(supportsSvg(b)) - Number(supportsSvg(a)));
+    }
+    return candidates;
+  }, [activeWorkspace, models, selectedTool]);
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const selectedEndpoint = endpoints.find((item) => item.provider_slug === providerSlug) || endpoints[0] || null;
+  const isAnalyze = activeWorkspace === "ANALYZE";
+  const maxInlineImageBytes = isAnalyze
+    ? 5 * 1024 * 1024
+    : providerSlug
+      ? Number(selectedEndpoint?.max_inline_image_bytes || 8 * 1024 * 1024)
+      : endpoints.length
+        ? Math.min(...endpoints.map((item) => Number(item.max_inline_image_bytes || 8 * 1024 * 1024)))
+        : 8 * 1024 * 1024;
+  const maxInlineImageLabel = (maxInlineImageBytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "");
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const activeImages = activeGeneration?.images || [];
   const activeImage = activeImages[activeImageIndex] || activeImages[0] || null;
-  const supported = providerSlug
-    ? selectedEndpoint?.supported_parameters || {}
-    : selectedModel?.supported_parameters || selectedEndpoint?.supported_parameters || {};
+  const workspaceTools = TOOL_CATALOG[activeWorkspace] || TOOL_CATALOG.CREATE;
+  const selectedToolConfig = workspaceTools.find((item) => item.id === selectedTool) || workspaceTools[0];
+  const supported = !selectedModel
+    ? {}
+    : providerSlug
+      ? selectedEndpoint?.supported_parameters || selectedModel.supported_parameters || {}
+      : selectedModel.supported_parameters || {};
   const referenceRange = supported.input_references?.type === "range" ? supported.input_references : null;
   const maxReferences = referenceRange ? Number(referenceRange.max || 0) : 0;
-  const supportsMarkup = supported.markup?.type === "boolean" || modelId.startsWith("openai/gpt-image-2.6");
-  const supportsGif = enumValues(supported, "output_format").includes("gif");
   const minReferences = referenceRange ? Number(referenceRange.min || 0) : 0;
+  const effectiveMaxReferences = isAnalyze ? 1 : maxReferences;
+  const activeImageExpiry = activeImage?.expires_at ? Date.parse(activeImage.expires_at) : null;
+  const activeImageExpired = Number.isFinite(activeImageExpiry) && activeImageExpiry <= now;
+  const supportsMarkup = supported.markup?.type === "boolean";
+  const supportsGif = enumValues(supported, "output_format").includes("gif");
   const loadHistory = useCallback(async () => {
     setHistoryError("");
     try {
@@ -126,14 +213,28 @@ export default function ImageStudio() {
       const available = data.models || [];
       if (!available.length) throw new Error("OpenRouter returned no image-generation models.");
       setModels(available);
-      const preferred = ["openai/gpt-image-2.6-flare", "bytedance-seed/seedream-5-0-flash", "google/gemini-nano-banana-2.1"];
       setModelId((current) => current && available.some((item) => item.id === current)
         ? current
-        : preferred.find((id) => available.some((item) => item.id === id)) || available[0]?.id || "");
+        : available[0]?.id || "");
       return available;
     } catch (error) {
       setModelsError(error.message || "Could not load image models.");
       throw error;
+    }
+  }, []);
+
+  const loadVisionModels = useCallback(async () => {
+    setVisionLoading(true);
+    try {
+      const data = await invokeImage({ action: "vision_models" });
+      const available = data.models || [];
+      setVisionModels(available);
+      setVisionModelId((current) => current && available.some((item) => item.id === current) ? current : available[0]?.id || "");
+    } catch (error) {
+      toast.error(error.message || "Could not load image-analysis models.");
+    } finally {
+      setVisionLoading(false);
+      setVisionLoaded(true);
     }
   }, []);
 
@@ -174,7 +275,28 @@ export default function ImageStudio() {
 
   useEffect(() => {
     if (modelId) loadEndpoints(modelId);
+    else {
+      setEndpoints([]);
+      setProviderSlug("");
+    }
   }, [modelId, loadEndpoints]);
+
+  useEffect(() => {
+    if (activeWorkspace !== "EDIT" || !models.length) return;
+    const current = models.find((item) => item.id === modelId);
+    if (current?.supported_parameters?.input_references?.type === "range") return;
+    setModelId(availableImageModels[0]?.id || "");
+  }, [activeWorkspace, models, modelId, availableImageModels]);
+
+  useEffect(() => {
+    if (activeWorkspace === "CREATE" && models.length && !modelId) setModelId(models[0].id);
+  }, [activeWorkspace, models, modelId]);
+
+  useEffect(() => {
+    if (activeWorkspace === "EDIT" && providerSlug && selectedEndpoint?.supported_parameters?.input_references?.type !== "range") {
+      setProviderSlug("");
+    }
+  }, [activeWorkspace, providerSlug, selectedEndpoint]);
 
   useEffect(() => {
     if (!selectedModel) {
@@ -189,115 +311,112 @@ export default function ImageStudio() {
   }, [modelId, providerSlug, selectedEndpoint]);
 
   useEffect(() => {
-    referencePathsRef.current = [...references.map((item) => item.path), ...(markupReference?.path ? [markupReference.path] : [])];
-  }, [references, markupReference]);
-
-  useEffect(() => {
     return () => {
       for (const url of previewUrlsRef.current) URL.revokeObjectURL(url);
-      if (referencePathsRef.current.length) {
-        supabase.storage.from("chat-attachments").remove(referencePathsRef.current).catch(() => {});
-      }
+      previewUrlsRef.current = [];
     };
+  }, []);
+
+  useEffect(() => {
+    if (activeWorkspace === "ANALYZE" && !visionLoaded && !visionLoading) loadVisionModels();
+  }, [activeWorkspace, visionLoaded, visionLoading, loadVisionModels]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(interval);
   }, []);
 
   const updateSetting = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
 
   const onSelectReferences = async (event) => {
     const files = Array.from(event.target.files || []);
-    const room = Math.max(0, maxReferences - references.length);
+    const room = Math.max(0, effectiveMaxReferences - references.length);
     const selected = files.slice(0, room);
-    if (!maxReferences || !selected.length) {
+    if (!selected.length) {
       event.target.value = "";
       return;
     }
-    if (selected.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) ||
-      selected.reduce((sum, file) => sum + file.size, 0) > 40 * 1024 * 1024) {
-      toast.error("Use PNG, JPG or WebP images, up to 10 MB each and 40 MB total per upload.");
+    const existingBytes = references.reduce((sum, item) => sum + Number(item.file?.size || 0), 0) + Number(markupReference?.file?.size || 0);
+    if (
+      selected.some((file) => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) ||
+      existingBytes + selected.reduce((sum, file) => sum + file.size, 0) > maxInlineImageBytes
+    ) {
+      toast.error(`Use PNG, JPG or WebP images, up to 5 MB each and ${maxInlineImageLabel} MB combined for this routing option. Files stay in browser memory.`);
       event.target.value = "";
       return;
     }
-    const uploaded = [];
-    try {
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError || !authData?.user?.id) throw new Error("Sign in again before uploading reference images.");
-      for (const file of selected) {
-        const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1] || "png";
-        const path = `${authData.user.id}/image-studio/${crypto.randomUUID()}-reference.${extension}`;
-        const { error } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: file.type, upsert: false });
-        if (error) throw error;
-        const preview_url = URL.createObjectURL(file);
-        previewUrlsRef.current.push(preview_url);
-        uploaded.push({ path, name: file.name, type: file.type, preview_url });
-      }
-      setReferences((current) => [...current, ...uploaded]);
-    } catch (error) {
-      if (uploaded.length) await supabase.storage.from("chat-attachments").remove(uploaded.map((item) => item.path));
-      toast.error(error.message || "Could not upload reference images.");
-    }
+    const added = selected.map((file) => {
+      const preview_url = URL.createObjectURL(file);
+      previewUrlsRef.current.push(preview_url);
+      return { file, name: file.name, type: file.type, preview_url };
+    });
+    setReferences((current) => [...current, ...added]);
     event.target.value = "";
   };
 
   const onSelectMarkup = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.type !== "image/png" || file.size > 10 * 1024 * 1024) {
-      toast.error("Markup overlays must be transparent PNG files up to 10 MB.");
+    if (file.type !== "image/png" || file.size > 2 * 1024 * 1024) {
+      toast.error("Markup overlays must be transparent PNG files up to 2 MB.");
       event.target.value = "";
       return;
     }
     if (!references.length) {
-      toast.error("Upload a reference image before adding a markup overlay.");
+      toast.error("Add a reference image before adding a markup overlay.");
       event.target.value = "";
       return;
     }
-    try {
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError || !authData?.user?.id) throw new Error("Sign in again before uploading a markup overlay.");
-      const path = `${authData.user.id}/image-studio/${crypto.randomUUID()}-markup.png`;
-      const { error } = await supabase.storage.from("chat-attachments").upload(path, file, { contentType: "image/png", upsert: false });
-      if (error) throw error;
-      const preview_url = URL.createObjectURL(file);
-      previewUrlsRef.current.push(preview_url);
-      if (markupReference) {
-        if (markupReference.preview_url?.startsWith("blob:")) {
-          URL.revokeObjectURL(markupReference.preview_url);
-          previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== markupReference.preview_url);
-        }
-        await supabase.storage.from("chat-attachments").remove([markupReference.path]);
-      }
-      setMarkupReference({ path, name: file.name, preview_url });
-    } catch (error) {
-      toast.error(error.message || "Could not upload the markup overlay.");
+    const existingBytes = references.reduce((sum, item) => sum + Number(item.file?.size || 0), 0);
+    if (existingBytes + file.size > maxInlineImageBytes) {
+      toast.error(`Reference and markup data must stay under ${maxInlineImageLabel} MB combined for this routing option.`);
+      event.target.value = "";
+      return;
     }
+    const preview_url = URL.createObjectURL(file);
+    previewUrlsRef.current.push(preview_url);
+    if (markupReference?.preview_url) {
+      URL.revokeObjectURL(markupReference.preview_url);
+      previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== markupReference.preview_url);
+    }
+    setMarkupReference({ file, name: file.name, preview_url });
     event.target.value = "";
   };
 
-  const removeMarkup = async () => {
+  const removeMarkup = () => {
     if (!markupReference) return;
     if (markupReference.preview_url?.startsWith("blob:")) {
       URL.revokeObjectURL(markupReference.preview_url);
       previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== markupReference.preview_url);
     }
-    const path = markupReference.path;
     setMarkupReference(null);
-    const { error } = await supabase.storage.from("chat-attachments").remove([path]);
-    if (error) console.warn("[imageStudio] markup cleanup failed:", error.message);
   };
 
-  const removeReference = async (reference) => {
-    setReferences((current) => current.filter((item) => item.path !== reference.path));
-    if (reference.preview_url?.startsWith("blob:")) {
-      URL.revokeObjectURL(reference.preview_url);
-      previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== reference.preview_url);
+  const replaceReferences = (nextReferences) => {
+    const retained = new Set(nextReferences.map((item) => item.preview_url).filter(Boolean));
+    for (const item of references) {
+      if (item.preview_url?.startsWith("blob:") && !retained.has(item.preview_url)) {
+        URL.revokeObjectURL(item.preview_url);
+        previewUrlsRef.current = previewUrlsRef.current.filter((url) => url !== item.preview_url);
+      }
     }
-    const { error } = await supabase.storage.from("chat-attachments").remove([reference.path]);
-    if (error) console.warn("[imageStudio] reference cleanup failed:", error.message);
+    setReferences(nextReferences);
+  };
+
+  const removeReference = (reference) => {
+    replaceReferences(references.filter((item) => item !== reference));
   };
 
   const createImage = async () => {
+    if (pendingRequestId) {
+      await loadHistory().catch(() => {});
+      toast.message("This request may already have reached OpenRouter. Check its history status before starting another generation.");
+      return;
+    }
     if (!selectedModel || !prompt.trim()) return toast.error("Choose a model and describe the image you want.");
     if (loadingEndpoints || !selectedEndpoint) return toast.error("Model capabilities are still loading.");
+    // ZDR is intentionally unavailable in this URL-only workflow.
+    if (selectedToolConfig?.requiresReference && references.length === 0) return toast.error("Add a reference image for this editing workflow.");
     if (references.length < minReferences || references.length > maxReferences) {
       return toast.error(minReferences ? `This model requires at least ${minReferences} reference image(s).` : "This model does not accept reference images.");
     }
@@ -305,6 +424,8 @@ export default function ImageStudio() {
       return toast.error("Remove the markup overlay or choose a supported image-editing model with a reference image.");
     }
     setSubmitting(true);
+    const requestId = crypto.randomUUID();
+    let requestSubmitted = false;
     try {
       let provider_options = {};
       try {
@@ -313,32 +434,186 @@ export default function ImageStudio() {
       } catch {
         throw new Error("Provider options must be a valid JSON object.");
       }
-      const data = await invokeImage({
-        action: "create",
-        model: modelId,
-        provider_slug: providerSlug,
-        prompt: prompt.trim(),
-        settings: {
-          ...settings,
-          provider_options,
-          routing: { sort: providerSort, data_collection: dataCollection, zdr: zdrOnly },
-        },
-        input_storage_paths: references.map((item) => item.path),
-        markup_storage_path: markupReference?.path || null,
+      const input_images = references.map((item, index) => {
+        if (item.file) return { file_key: "reference_" + index };
+        return { generation_id: item.generation_id, image_index: item.image_index || 0 };
       });
+      const guidance = TOOL_PROMPT_GUIDANCE[selectedTool];
+      const finalPrompt = guidance && !isAnalyze ? guidance + "\n\nUser direction: " + prompt.trim() : prompt.trim();
+      const formData = new FormData();
+      formData.append("action", "create");
+      formData.append("request_id", requestId);
+      formData.append("model", modelId);
+      formData.append("provider_slug", providerSlug);
+      formData.append("prompt", finalPrompt);
+      formData.append("settings", JSON.stringify({
+        ...settings,
+        provider_options,
+        workflow: activeWorkspace.toLowerCase(),
+        tool: selectedTool,
+        routing: { sort: providerSort, data_collection: dataCollection, zdr: false },
+      }));
+      formData.append("input_images", JSON.stringify(input_images));
+      references.forEach((item, index) => {
+        if (item.file) formData.append("reference_" + index, item.file, item.file.name);
+      });
+      if (markupReference?.file) formData.append("markup_file", markupReference.file, markupReference.file.name);
+      requestSubmitted = true;
+      const data = await invokeImage(formData);
       const created = data.generation;
+      setPendingRequestId(null);
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setActiveId(created.id);
       setActiveImageIndex(0);
-      toast.success("Image generation complete.");
+      if (created.status === "completed_output_unavailable") {
+        toast.error(created.error_message || "The provider did not return a temporary image URL.");
+      } else {
+        toast.success(created.status === "completed_settlement_pending" ? "Image ready. Billing reconciliation is pending." : "Image generation complete.");
+      }
     } catch (error) {
       toast.error(error.message || "Could not generate image.");
-      if (error.code === "submission_unknown") {
-        loadHistory().catch(() => {});
+      if (error.code === "submission_unknown" || (requestSubmitted && (!error.status || error.status >= 500))) {
+        setPendingRequestId(requestId);
+        loadHistory().then((items) => {
+          const pending = items.find((item) => item.request_id === requestId);
+          if (pending) setActiveId(pending.id);
+        }).catch(() => {});
       }
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const runAnalysis = async () => {
+    if (analysisPendingId) {
+      toast.message("This analysis request has an uncertain outcome and will not be resubmitted.");
+      return;
+    }
+    const reference = references[0];
+    if (!reference) return toast.error("Add an image to analyze first.");
+    if (!visionModelId) return toast.error("Choose an image-analysis model.");
+    setSubmitting(true);
+    const requestId = crypto.randomUUID();
+    let requestSubmitted = false;
+    try {
+      const formData = new FormData();
+      formData.append("action", "analyze");
+      formData.append("request_id", requestId);
+      formData.append("model", visionModelId);
+      formData.append("analysis_type", selectedTool);
+      formData.append("prompt", prompt.trim());
+      if (reference.file) {
+        formData.append("image_input", JSON.stringify({ file_key: "image_file" }));
+        formData.append("image_file", reference.file, reference.file.name);
+      } else {
+        formData.append("image_input", JSON.stringify({ generation_id: reference.generation_id, image_index: reference.image_index || 0 }));
+      }
+      requestSubmitted = true;
+      const data = await invokeImage(formData);
+      setAnalysisResult(data.analysis || null);
+      setAnalysisPendingId(null);
+      if (data.analysis?.status === "completed_settlement_pending") {
+        toast.message("Analysis is ready. Token billing reconciliation is pending.");
+      } else {
+        toast.success("Image analysis complete.");
+      }
+    } catch (error) {
+      toast.error(error.message || "Could not analyze this image.");
+      if (error.code === "submission_unknown" || (requestSubmitted && (!error.status || error.status >= 500))) setAnalysisPendingId(requestId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const reconcileAnalysis = async () => {
+    if (!analysisResult?.id) return;
+    try {
+      const data = await invokeImage({ action: "analysis_reconcile", id: analysisResult.id });
+      setAnalysisResult(data.analysis || null);
+      toast.success("Image-analysis billing has been reconciled.");
+    } catch (error) {
+      toast.error(error.message || "Analysis billing is still being reconciled.");
+    }
+  };
+
+  const checkAnalysisRequest = async () => {
+    if (!analysisPendingId) return;
+    try {
+      const data = await invokeImage({ action: "analysis_lookup", request_id: analysisPendingId });
+      setAnalysisResult(data.analysis || null);
+      if (["completed", "completed_settlement_pending", "failed"].includes(data.analysis?.status)) {
+        setAnalysisPendingId(null);
+      }
+      toast.message(data.analysis?.status === "submission_unknown"
+        ? "The provider outcome is still uncertain. HUDBY will not resubmit this request."
+        : "Analysis request status refreshed.");
+    } catch (error) {
+      toast.error(error.message || "Could not check the analysis request.");
+    }
+  };
+
+  const improvePrompt = (style) => {
+    const additions = {
+      detail: "Add precise subject details, material qualities, environmental context and fine visual texture.",
+      photorealistic: "Use a photorealistic treatment, natural proportions, believable materials and physically plausible light.",
+      cinematic: "Use cinematic lighting with motivated key light, controlled contrast, subtle atmospheric depth and intentional color grading.",
+      composition: "Strengthen the composition with a clear focal point, balanced negative space, deliberate framing and a coherent visual hierarchy.",
+      product: "Use premium commercial product-photography direction, clean reflections, accurate materials and a controlled studio environment.",
+      portrait: "Prioritize expressive eyes, natural skin texture, believable anatomy, flattering lens perspective and refined portrait lighting.",
+      logo: "Prioritize a distinctive silhouette, strong legibility at small sizes, restrained geometry and a coherent brand mark.",
+      concept: "Develop a cohesive concept-art direction with clear shape language, material contrast and a deliberate palette.",
+    };
+    const addition = additions[style];
+    if (!addition) return;
+    setPrompt((current) => current.trim() ? current.trim() + "\n\n" + addition : addition);
+  };
+
+  const addImageAsReference = (image, generation = activeGeneration, imageIndex = activeImageIndex) => {
+    if (!image?.url || !generation?.id) return;
+    if (references.length >= Math.max(1, effectiveMaxReferences)) {
+      toast.error("Remove a reference image before adding another.");
+      return;
+    }
+    setReferences((current) => [...current, {
+      generation_id: generation.id,
+      image_index: imageIndex,
+      name: "Generated image",
+      type: image.media_type || "image/*",
+      preview_url: image.url,
+    }]);
+    setShowReferences(true);
+    toast.success("Added as a temporary reference.");
+  };
+
+  const analyzeThisImage = (image) => {
+    if (!image?.url || !activeGeneration) return;
+    replaceReferences([{
+      generation_id: activeGeneration.id,
+      image_index: activeImageIndex,
+      name: "Selected generated image",
+      type: image.media_type || "image/*",
+      preview_url: image.url,
+    }]);
+    setAnalysisResult(null);
+    setActiveWorkspace("ANALYZE");
+    setSelectedTool("understanding");
+    setShowReferences(true);
+  };
+
+  const startImageFollowup = (tool, nextPrompt) => {
+    if (!activeImage?.url || !activeGeneration?.id || activeImageExpired) return;
+    replaceReferences([{
+      generation_id: activeGeneration.id,
+      image_index: activeImageIndex,
+      name: "Selected generated image",
+      type: activeImage.media_type || "image/*",
+      preview_url: activeImage.url,
+    }]);
+    setActiveWorkspace("EDIT");
+    setSelectedTool(tool);
+    setPrompt(nextPrompt);
+    setAnalysisResult(null);
+    setShowReferences(true);
   };
 
   const reconcileGeneration = async (generation) => {
@@ -348,6 +623,7 @@ export default function ImageStudio() {
       toast.success("Image billing has been reconciled.");
     } catch (error) {
       toast.error(error.message || "Billing is still being reconciled.");
+      loadHistory().catch(() => {});
     }
   };
 
@@ -368,47 +644,33 @@ export default function ImageStudio() {
 
   const downloadImage = async (image) => {
     if (!image?.url) return;
+    if (image.expires_at && Date.parse(image.expires_at) <= Date.now()) {
+      toast.error("This temporary image has expired. HUDBY cannot recover it.");
+      return;
+    }
     try {
-      const response = await fetch(image.url);
-      if (!response.ok) throw new Error("Image download failed.");
+      const response = await fetch(image.url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!response.ok) throw new Error("Image download failed. The temporary link may have expired.");
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = objectUrl;
-      anchor.download = image.path?.split("/").pop() || "hudby-image.png";
+      const extension = ({ "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif" })[image.media_type] || "png";
+      anchor.download = "hudby-image." + extension;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(objectUrl);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
     } catch (error) {
-      toast.error(error.message || "Could not download image.");
-    }
-  };
-
-  const addImageAsReference = async (image) => {
-    if (!image?.path || references.length >= maxReferences) return;
-    try {
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError || !authData?.user?.id) throw new Error("Sign in again before using a generated image as a reference.");
-      const extension = image.path.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "png";
-      const path = `${authData.user.id}/image-studio/${crypto.randomUUID()}-reference.${extension}`;
-      const { error: copyError } = await supabase.storage.from("chat-attachments").copy(image.path, path);
-      if (copyError) throw copyError;
-      const { data, error } = await supabase.storage.from("chat-attachments").createSignedUrl(path, 3600);
-      if (error || !data?.signedUrl) {
-        await supabase.storage.from("chat-attachments").remove([path]);
-        throw new Error("Could not prepare this image as a reference.");
-      }
-      setReferences((current) => [...current, {
-        path,
-        name: path.split("/").pop() || "Generated image",
-        type: "image/*",
-        preview_url: data.signedUrl,
-      }]);
-      setShowReferences(true);
-      toast.success("Added to reference images.");
-    } catch (error) {
-      toast.error(error.message || "Could not use this image as a reference.");
+      const fallback = document.createElement("a");
+      fallback.href = image.url;
+      fallback.target = "_blank";
+      fallback.rel = "noreferrer";
+      fallback.referrerPolicy = "no-referrer";
+      document.body.appendChild(fallback);
+      fallback.click();
+      fallback.remove();
+      toast.message("Opened the temporary image link. If it opens in a tab, save the image before it expires.");
     }
   };
 
@@ -451,6 +713,29 @@ export default function ImageStudio() {
 
   return (
     <div className="image-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
+      <div className="image-studio__workspaces">
+        <div className="image-studio__workspace-heading">
+          <div>
+            <div className="text-sm font-semibold hudby-text-bright">Image Studio</div>
+            <div className="text-[10px] hudby-muted">Create, edit and understand images in one workspace</div>
+          </div>
+          <div className="image-studio__workspace-tabs" role="tablist" aria-label="Image workspaces">
+            {["CREATE", "EDIT", "ANALYZE"].map((workspace) => (
+              <button key={workspace} type="button" role="tab" aria-selected={activeWorkspace === workspace}
+                className={activeWorkspace === workspace ? "image-studio__workspace-tab is-active" : "image-studio__workspace-tab"}
+                onClick={() => {
+                  setActiveWorkspace(workspace);
+                  setSelectedTool(TOOL_CATALOG[workspace][0].id);
+                  if (workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
+                  setAnalysisResult(null);
+                }}>
+                {workspace === "CREATE" ? <Sparkles size={13} /> : workspace === "EDIT" ? <Pencil size={13} /> : <Eye size={13} />}
+                {workspace}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
       <div className="image-studio__layout grid min-h-0 flex-1 gap-4">
         <aside className="image-studio__history hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3">
           <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
@@ -468,12 +753,18 @@ export default function ImageStudio() {
               <button type="button" key={item.id} onClick={() => { setActiveId(item.id); setActiveImageIndex(0); }}
                 className={activeGeneration?.id === item.id ? "image-studio__history-item is-active" : "image-studio__history-item"}>
                 <span className="image-studio__history-thumb">
-                  {item.images?.[0]?.url ? <img src={item.images[0].url} alt="" /> : <ImageIcon size={19} />}
+                  {item.images?.[0]?.url && (!item.images[0].expires_at || Date.parse(item.images[0].expires_at) > now)
+                    ? <img src={item.images[0].url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                    : <ImageIcon size={19} />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11px] font-medium hudby-text-bright">{item.prompt || "Untitled image"}</span>
-                  <span className="mt-1 block truncate text-[9px] hudby-muted">{item.actual_model || item.model}</span>
-                  <span className="mt-1 block text-[9px] hudby-muted">{statusLabels[item.status] || item.status}</span>
+                  <span className="mt-1 block truncate text-[9px] hudby-muted">{item.settings?.tool || "Text to Image"} · {item.actual_model || item.model}</span>
+                  <span className="mt-1 block text-[9px] hudby-muted">
+                    {statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {item.images?.[0]?.hosted_by === "openrouter"
+                      ? formatRemaining(item.images[0].expires_at, now)
+                      : item.images?.[0] ? "Legacy saved" : "No output"}
+                  </span>
                 </span>
               </button>
             ))}
@@ -483,17 +774,45 @@ export default function ImageStudio() {
         <section className="image-studio__workspace hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3 sm:p-4">
           {activeGeneration && <span className="image-studio__status image-studio__floating-status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
           <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
-            {activeImages.length > 0 ? (
+            {isAnalyze && analysisResult ? (
+              <div className="image-studio__analysis-result">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold hudby-text-bright">{analysisResult.analysis_type || selectedToolConfig?.label || "Image analysis"}</div>
+                    <div className="mt-1 text-[10px] hudby-muted">{analysisResult.actual_model || analysisResult.model} · {Number(analysisResult.total_tokens || 0).toLocaleString()} tokens</div>
+                  </div>
+                  {analysisResult.status === "completed_settlement_pending" && (
+                    <button type="button" onClick={reconcileAnalysis} className="hudby-glass-btn px-3 py-2 text-[10px]">Reconcile billing</button>
+                  )}
+                </div>
+                <div className="image-studio__analysis-copy">{analysisResult.result || analysisResult.error_message || "No analysis text was returned."}</div>
+                {analysisResult.status === "completed_settlement_pending" && (
+                  <div className="image-studio__notice"><AlertCircle size={14} /><span>Analysis is ready. Token-based credit settlement is still being reconciled; reserved credits remain held.</span></div>
+                )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => { setPrompt(analysisResult.result || ""); setActiveWorkspace("CREATE"); setSelectedTool("text-to-image"); }}
+                    className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-3 text-[10px]"><Sparkles size={12} /> Turn analysis into a prompt</button>
+                  <button type="button" onClick={() => { setAnalysisResult(null); setPrompt(""); }}
+                    className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-3 text-[10px]"><Plus size={12} /> New analysis</button>
+                </div>
+              </div>
+            ) : activeImages.length > 0 ? (
               <div className="image-studio__result-wrap">
                 <div className="image-studio__main-image">
-                  {activeImage?.url ? <img src={activeImage.url} alt={activeGeneration?.prompt || "Generated image"} /> : <Loader2 className="animate-spin" />}
+                  {activeImage?.url && !activeImageExpired
+                    ? <img src={activeImage.url} alt={activeGeneration?.prompt || "Generated image"} decoding="async" referrerPolicy="no-referrer" />
+                    : activeImageExpired
+                      ? <div className="image-studio__expired"><Clock3 size={25} /><strong>Temporary image expired</strong><span>HUDBY does not retain a copy and cannot recover this image. Re-upload your downloaded original to continue editing.</span></div>
+                      : <Loader2 className="animate-spin" />}
                 </div>
                 {activeImages.length > 1 && (
                   <div className="image-studio__thumbnails">
                     {activeImages.map((image, index) => (
-                      <button type="button" key={image.path} onClick={() => setActiveImageIndex(index)}
+                      <button type="button" key={image.url || image.path || index} onClick={() => setActiveImageIndex(index)}
                         className={activeImageIndex === index ? "image-studio__thumbnail is-active" : "image-studio__thumbnail"}>
-                        <img src={image.url} alt={`Generated variation ${index + 1}`} />
+                        {image.url && (!image.expires_at || Date.parse(image.expires_at) > now)
+                          ? <img src={image.url} alt={`Generated variation ${index + 1}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                          : <span className="image-studio__thumbnail-expired"><Clock3 size={13} /></span>}
                       </button>
                     ))}
                   </div>
@@ -502,21 +821,62 @@ export default function ImageStudio() {
                   <div className="min-w-0">
                     <div className="truncate text-xs font-medium hudby-text-bright">{activeGeneration?.actual_model || activeGeneration?.model}</div>
                     <p className="mt-1 line-clamp-2 text-[10px] hudby-muted">{activeGeneration?.prompt}</p>
+                    <p className="mt-1 text-[9px] hudby-muted">{activeGeneration?.settings?.tool || "Text to Image"} · {new Date(activeGeneration?.created_at).toLocaleString()}</p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={!maxReferences || references.length >= maxReferences}
+                    <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
-                    <button type="button" onClick={() => downloadImage(activeImage)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
-                    {activeGeneration && ["completed", "failed"].includes(activeGeneration.status) &&
+                    <button type="button" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")}
+                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Pencil size={12} /> Edit image</button>
+                    <button type="button" onClick={() => {
+                      startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
+                      if (outputRange && Number(outputRange.max) >= 2) {
+                        setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
+                      }
+                    }} disabled={activeImageExpired || !activeImage?.url}
+                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Images size={12} /> {outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"}</button>
+                    <button type="button" onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")}
+                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Sparkles size={12} /> Change style</button>
+                    <button type="button" onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")}
+                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImageIcon size={12} /> Change background</button>
+                    <button type="button" onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")}
+                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><WandSparkles size={12} /> Improve lighting</button>
+                    <button type="button" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
+                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Eye size={12} /> Analyze</button>
+                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ExternalLink size={12} /> Open image</a>}
+                    <button type="button" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
+                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
+                    {activeGeneration && ["completed", "completed_output_unavailable", "failed"].includes(activeGeneration.status) &&
                       <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Trash2 size={12} /> Remove</button>}
                   </div>
                 </div>
+                {activeImage?.expires_at && (
+                  <div className={activeImageExpired ? "image-studio__notice is-expired" : "image-studio__notice"}>
+                    <Clock3 size={14} />
+                    <span className="flex-1">{activeImageExpired ? "This OpenRouter-hosted image has expired." : "Temporarily hosted by OpenRouter. Download before the link expires."} Expires {new Date(activeImage.expires_at).toLocaleString()} · {formatRemaining(activeImage.expires_at, now)}.</span>
+                  </div>
+                )}
+                {activeImage?.url && activeImage?.hosted_by === "openrouter" && !activeImage?.expires_at && (
+                  <div className="image-studio__notice"><Clock3 size={14} /><span>OpenRouter did not return an exact expiry timestamp. Signed image links are temporary (normally 24 hours); download this image now.</span></div>
+                )}
                 {activeGeneration?.status === "completed_settlement_pending" && (
                   <div className="image-studio__notice">
                     <AlertCircle size={14} />
                     <span className="flex-1">Your image is ready, but final billing reconciliation is pending. Reserved credits remain held.</span>
                     <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="underline">Check billing</button>
                   </div>
+                )}
+                {activeGeneration?.status === "submission_unknown" && (
+                  <div className="image-studio__notice">
+                    <AlertCircle size={14} /><span className="flex-1">The provider submission outcome is uncertain. HUDBY will not submit a duplicate automatically.</span>
+                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="underline">Check status</button>
+                  </div>
+                )}
+                {activeGeneration?.status === "completed" && activeGeneration.error_message && (
+                  <div className="image-studio__notice"><AlertCircle size={14} /><span>{activeGeneration.error_message}</span></div>
+                )}
+                {activeGeneration?.status === "completed_output_unavailable" && activeGeneration.error_message && (
+                  <div className="image-studio__error">{activeGeneration.error_message}</div>
                 )}
                 {activeGeneration?.status === "failed" && activeGeneration.error_message && (
                   <div className="image-studio__error">{activeGeneration.error_message}</div>
@@ -525,29 +885,29 @@ export default function ImageStudio() {
             ) : activeGeneration ? (
               <div className="image-studio__welcome">
                 <div className="image-studio__welcome-mark">
-                  {activeGeneration.status === "failed" ? <AlertCircle size={27} /> : <Loader2 size={27} className="animate-spin" />}
+                  {["failed", "completed_output_unavailable"].includes(activeGeneration.status) ? <AlertCircle size={27} /> : <Loader2 size={27} className="animate-spin" />}
                 </div>
                 <div className="max-w-md text-center">
-                  <h2 className="hudby-text-bright text-lg font-semibold">{statusLabels[activeGeneration.status] || "Image request"}</h2>
-                  <p className="hudby-muted mt-2 text-xs leading-relaxed">{activeGeneration.error_message || "This image request has not returned a saved output yet."}</p>
+                  <h2 className="hudby-text-bright text-lg font-semibold">{statusLabels[activeGeneration.status] || activeGeneration.status}</h2>
+                  <p className="hudby-muted mt-2 text-xs leading-relaxed">{activeGeneration.error_message || "This image request has not returned an available output yet."}</p>
                   <p className="hudby-muted mt-3 line-clamp-3 text-[10px]">{activeGeneration.prompt}</p>
-                  {activeGeneration.status === "completed_settlement_pending" && (
-                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Check billing</button>
+                  {["submitting", "completed_settlement_pending", "submission_unknown"].includes(activeGeneration.status) && (
+                    <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Check request and billing</button>
                   )}
-                  {activeGeneration.status === "failed" && (
+                  {["failed", "completed_output_unavailable"].includes(activeGeneration.status) && (
                     <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Remove from history</button>
                   )}
                 </div>
               </div>
             ) : (
               <div className="image-studio__welcome">
-                <div className="image-studio__welcome-mark"><WandSparkles size={29} /></div>
+                <div className="image-studio__welcome-mark">{isAnalyze ? <Eye size={29} /> : <WandSparkles size={29} />}</div>
                 <div className="max-w-md text-center">
-                  <h2 className="hudby-text-bright text-lg font-semibold">Bring your ideas to life</h2>
-                  <p className="hudby-muted mt-2 text-xs leading-relaxed">Choose an image model, describe what you want to create, and fine-tune the result with professional controls.</p>
+                  <h2 className="hudby-text-bright text-lg font-semibold">{isAnalyze ? "Understand what you see" : activeWorkspace === "EDIT" ? "Refine an existing image" : "Bring your ideas to life"}</h2>
+                  <p className="hudby-muted mt-2 text-xs leading-relaxed">{isAnalyze ? "Add an image, choose an analysis workflow and ask a question. Analysis uses a separately billed vision model." : activeWorkspace === "EDIT" ? "Add a reference image and describe the changes you want. Editing capabilities depend on the selected model." : "Choose an image model, describe what you want to create, and fine-tune the result with professional controls."}</p>
                 </div>
                 <div className="image-studio__welcome-hints">
-                  <span>Text to image</span><span>Image editing</span><span>High resolution</span><span>Multiple variations</span>
+                  {isAnalyze ? <><span>Image understanding</span><span>OCR</span><span>Composition</span><span>Visual details</span></> : <><span>Text to image</span><span>Reference editing</span><span>High resolution</span><span>Multiple variations</span></>}
                 </div>
               </div>
             )}
@@ -555,41 +915,103 @@ export default function ImageStudio() {
         </section>
 
         <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
-          <label className="image-control-label">MODEL</label>
-          <ModelPicker kind="image" models={models} value={modelId} onChange={setModelId} disabled={loading} loading={loading} error={modelsError} onRetry={loadModels} />
-          {selectedModel?.description && <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
+          <div className="image-studio__tool-picker">
+            <label className="image-control-label">WORKFLOW TOOL</label>
+            <div className="image-studio__tool-search">
+              <Search size={13} />
+              <input value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Search image tools…" aria-label="Search image tools" />
+            </div>
+            <select value={selectedTool} onChange={(event) => {
+                 const nextTool = event.target.value;
+                 setSelectedTool(nextTool);
+                 setAnalysisResult(null);
+                 if (nextTool === "logo") {
+                   const vectorModel = availableImageModels.find((item) =>
+                     item.supported_parameters?.output_format?.type === "enum" &&
+                     item.supported_parameters.output_format.values?.includes("svg")
+                   );
+                   if (vectorModel) setModelId(vectorModel.id);
+                 }
+               }}>
+              {workspaceTools.filter((tool) => !toolSearch || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.toLowerCase()))
+                .map((tool) => <option key={tool.id} value={tool.id}>{tool.label}</option>)}
+            </select>
+            {selectedToolConfig?.description && <p className="image-studio__tool-description">{selectedToolConfig.description}</p>}
+             {activeWorkspace === "CREATE" && selectedTool === "logo" && (
+               <p className="mt-1 text-[9px] hudby-muted">
+                 {availableImageModels.some((item) => item.supported_parameters?.output_format?.type === "enum" && item.supported_parameters.output_format.values?.includes("svg"))
+                   ? "Vector-capable models are prioritized. SVG output is shown only when the selected endpoint supports it."
+                   : "No discovered image model currently advertises SVG output; available raster formats remain usable."}
+               </p>
+             )}
+          </div>
 
-          <label className="image-control-label mt-4">PROMPT</label>
-          <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
-            placeholder="Describe the subject, composition, camera, lighting, materials, mood and visual style…"
+          {!isAnalyze ? (
+            <>
+              <label className="image-control-label mt-4">IMAGE MODEL</label>
+              <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || (activeWorkspace === "EDIT" && !availableImageModels.length)} loading={loading} error={modelsError} onRetry={loadModels} />
+              {activeWorkspace === "EDIT" && !availableImageModels.length && <p className="mt-2 text-[10px] text-amber-500">No currently discovered image models advertise reference-image input.</p>}
+              {selectedModel?.description && <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
+            </>
+          ) : (
+            <>
+              <label className="image-control-label mt-4">VISION MODEL</label>
+              <select className="image-studio__vision-select" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
+                {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+              </select>
+              <p className="mt-2 text-[9px] hudby-muted">{visionLoading ? "Discovering image-input models…" : visionModels.length ? "Models are discovered live and filtered for image input, text output and published token pricing." : "No verified image-analysis models are currently available."}</p>
+              {!visionLoading && visionLoaded && !visionModels.length && <button type="button" onClick={() => setVisionLoaded(false)} className="mt-1 text-[10px] underline hudby-muted">Retry model discovery</button>}
+            </>
+          )}
+
+          <label className="image-control-label mt-4">{isAnalyze ? (selectedTool === "understanding" ? "QUESTION ABOUT THE IMAGE" : "OPTIONAL FOCUS") : "PROMPT"}</label>
+          <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isAnalyze ? 3000 : 4000}
+            placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : "Describe the subject, composition, camera, lighting, materials, mood and visual style…"}
             className="image-studio__prompt" />
-          <div className="mt-1 flex justify-end text-[9px] hudby-muted">{prompt.length}/4000</div>
-
+          <div className="mt-1 flex justify-between text-[9px] hudby-muted">
+            <span>{isAnalyze ? "Vision analysis uses actual token usage for billing." : "Prompt assistance is local and never submits or charges a request."}</span>
+            <span>{prompt.length}/{isAnalyze ? 3000 : 4000}</span>
+          </div>
+          {!isAnalyze && (
+            <div className="image-studio__prompt-tools">
+              <button type="button" onClick={() => improvePrompt("detail")} className="image-studio__prompt-improve"><WandSparkles size={12} /> Improve prompt</button>
+              {[
+                ["detail", "Expand details"],
+                ["photorealistic", "Photorealistic"],
+                ["cinematic", "Cinematic lighting"],
+                ["composition", "Better composition"],
+                ["product", "Product photography"],
+                ["portrait", "Portrait"],
+                ["logo", "Logo"],
+                ["concept", "Concept art"],
+              ].map(([key, label]) => <button type="button" key={key} onClick={() => improvePrompt(key)} className="image-studio__prompt-chip">{label}</button>)}
+            </div>
+          )}
           <div className="mt-4">
             <button type="button" onClick={() => setShowReferences((value) => !value)} className="flex w-full items-center justify-between text-left">
-              <span className="flex items-center gap-2 text-xs font-semibold hudby-text-bright"><ImagePlus size={14} /> Reference images <span className="hudby-muted font-normal">({references.length}/{maxReferences})</span></span>
+              <span className="flex items-center gap-2 text-xs font-semibold hudby-text-bright"><ImagePlus size={14} /> {isAnalyze ? "Image to analyze" : "Reference images"} <span className="hudby-muted font-normal">({references.length}/{effectiveMaxReferences})</span></span>
               <ChevronDown size={14} className={showReferences ? "rotate-180 transition-transform" : "transition-transform"} />
             </button>
             {showReferences && (
               <div className="mt-2">
-                {maxReferences > 0 ? (
+                {(isAnalyze || maxReferences > 0) ? (
                   <>
-                    <button type="button" disabled={references.length >= maxReferences || loadingEndpoints} onClick={() => fileRef.current?.click()}
+                    <button type="button" disabled={references.length >= effectiveMaxReferences || (!isAnalyze && loadingEndpoints)} onClick={() => fileRef.current?.click()}
                       className="image-studio__upload">
-                      <Upload size={16} /><span className="text-[11px] font-medium">Upload reference images</span>
-                      <span className="text-[9px] hudby-muted">PNG, JPG or WebP · up to 10 MB each</span>
+                      <Upload size={16} /><span className="text-[11px] font-medium">{isAnalyze ? "Upload image to analyze" : "Upload reference images"}</span>
+                      <span className="text-[9px] hudby-muted">PNG, JPG or WebP · 5 MB each · 8 MB combined</span>
                     </button>
-                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectReferences} className="hidden" />
+                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple={!isAnalyze} onChange={onSelectReferences} className="hidden" />
                     {references.length > 0 && <div className="image-studio__reference-grid">
-                      {references.map((item) => (
-                        <div key={item.path} className="image-studio__reference">
-                          <img src={item.preview_url} alt={item.name} />
+                      {references.map((item, index) => (
+                        <div key={item.preview_url || item.name + index} className="image-studio__reference">
+                          <img src={item.preview_url} alt={item.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                           <button type="button" title="Remove reference" onClick={() => removeReference(item)}><X size={12} /></button>
                           <span>{item.name}</span>
                         </div>
                       ))}
                     </div>}
-                    {supportsMarkup && (
+                    {!isAnalyze && supportsMarkup && selectedTool === "inpainting" && (
                       <div className="image-studio__markup">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-medium hudby-text-bright">Markup overlay</span>
@@ -607,23 +1029,24 @@ export default function ImageStudio() {
                           </button>
                         )}
                         <input ref={markupFileRef} type="file" accept="image/png" onChange={onSelectMarkup} className="hidden" />
-                        <p className="text-[9px] hudby-muted">Overlay dimensions should match the first reference image. Supported by select image-editing models.</p>
+                        <p className="text-[9px] hudby-muted">Use a transparent PNG with dimensions matching the reference. This is markup-guided editing, not a dedicated inpainting endpoint.</p>
                       </div>
                     )}
-                    {markupReference && !supportsMarkup && (
+                    {markupReference && (!supportsMarkup || isAnalyze) && (
                       <div className="image-studio__notice">
-                        <AlertCircle size={13} /><span className="flex-1">The selected model does not support markup overlays.</span>
+                        <AlertCircle size={13} /><span className="flex-1">The selected workflow or model does not support markup overlays.</span>
                         <button type="button" onClick={removeMarkup} className="underline">Remove</button>
                       </div>
                     )}
-                    {minReferences > 0 && <p className="mt-2 text-[9px] hudby-muted">This model requires at least {minReferences} reference image(s).</p>}
+                    {!isAnalyze && minReferences > 0 && <p className="mt-2 text-[9px] hudby-muted">This model requires at least {minReferences} reference image(s).</p>}
+                    {isAnalyze && <p className="mt-2 text-[9px] hudby-muted">The image is processed in request memory only. HUDBY does not upload or retain a copy.</p>}
                   </>
-                ) : <p className="mt-2 rounded-lg bg-[rgba(var(--hudby-border-rgb),0.12)] p-3 text-[10px] hudby-muted">This model is text-to-image only and does not accept reference images.</p>}
+                ) : <p className="mt-2 rounded-lg bg-[rgba(var(--hudby-border-rgb),0.12)] p-3 text-[10px] hudby-muted">This model does not advertise reference-image input. Choose a model with verified reference support to use editing tools.</p>}
               </div>
             )}
           </div>
 
-          <div className="mt-4">
+          {!isAnalyze && <div className="mt-4">
             <label className="image-control-label">OUTPUT SETTINGS</label>
             <div className="image-studio__controls">
               {renderEnum("resolution", "Resolution")}
@@ -647,8 +1070,9 @@ export default function ImageStudio() {
                 </label>
               )}
             </div>
-          </div>
+          </div>}
 
+          {!isAnalyze && <>
           <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="mt-4 flex items-center justify-between border-t pt-3 text-xs hudby-muted" style={{ borderColor: "rgba(var(--hudby-border-rgb),.55)" }}>
             <span className="flex items-center gap-2"><SlidersHorizontal size={13} /> Advanced controls</span>
             <ChevronDown size={14} className={showAdvanced ? "rotate-180 transition-transform" : "transition-transform"} />
@@ -663,7 +1087,7 @@ export default function ImageStudio() {
                 <span>Provider</span>
                 <select value={providerSlug} onChange={(event) => setProviderSlug(event.target.value)}>
                   <option value="">Automatic routing</option>
-                  {endpoints.filter((item) => item.provider_tag).map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}</option>)}
+                  {endpoints.filter((item) => item.provider_tag && (activeWorkspace !== "EDIT" || item.supported_parameters?.input_references?.type === "range")).map((item) => <option key={item.provider_slug} value={item.provider_slug}>{providerName(item)}</option>)}
                 </select>
               </label>
               <label className="image-control">
@@ -681,10 +1105,9 @@ export default function ImageStudio() {
                   <option value="allow">Provider default</option>
                 </select>
               </label>
-              <label className="image-control image-control--check">
-                <input type="checkbox" checked={zdrOnly} onChange={(event) => setZdrOnly(event.target.checked)} />
-                <span>Zero data retention providers only</span>
-              </label>
+              <div className="image-studio__capability-note">
+                URL-only image output is required. This request does not enable ZDR or streaming. Account-level OpenRouter ZDR can still force base64; if that happens, HUDBY will not store the output and will reconcile actual provider usage.
+              </div>
               {allowedPassthrough.length > 0 && providerSlug && (
                 <label className="image-control">
                   <span>Provider-specific options · JSON</span>
@@ -697,14 +1120,30 @@ export default function ImageStudio() {
               </div>
             </div>
           )}
+          </>}
 
           <div className="mt-auto pt-4">
-            <button type="button" onClick={createImage} disabled={loading || loadingEndpoints || submitting || !selectedModel || !selectedEndpoint || !prompt.trim() || references.length < minReferences || references.length > maxReferences || (markupReference && (!supportsMarkup || references.length === 0))}
+            <button type="button" onClick={isAnalyze ? runAnalysis : createImage}
+              disabled={submitting || (isAnalyze
+                ? (!visionModelId || !references.length || visionLoading || analysisPendingId)
+                : (loading || loadingEndpoints || !selectedModel || !selectedEndpoint || !prompt.trim() ||
+                  references.length < minReferences || references.length > maxReferences ||
+                  (selectedToolConfig?.requiresReference && !references.length) ||
+                  (markupReference && (!supportsMarkup || references.length === 0)) || !!pendingRequestId))}
               className="image-studio__generate hudby-glass-btn mt-3">
-              {submitting ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-              {submitting ? "Generating image…" : "Generate image"}
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : isAnalyze ? <Eye size={16} /> : <Sparkles size={16} />}
+              {submitting ? (isAnalyze ? "Analyzing image…" : "Generating image…") : isAnalyze ? "Analyze image" : "Generate image"}
             </button>
-            <p className="mt-2 text-center text-[9px] hudby-muted">Powered by OpenRouter · Final credit charge uses actual provider usage.</p>
+            <p className="mt-2 text-center text-[9px] hudby-muted">
+              {isAnalyze ? "Vision analysis is billed separately using actual token usage." : "Powered by OpenRouter · Final image charge uses actual provider usage."}
+            </p>
+            {pendingRequestId && <p className="mt-2 text-center text-[9px] text-amber-500">A previous submission is uncertain. Refresh history and reconcile before generating again.</p>}
+            {analysisPendingId && (
+              <div className="mt-2 text-center">
+                <p className="text-[9px] text-amber-500">Analysis submission is uncertain. It will not be automatically resubmitted.</p>
+                <button type="button" onClick={checkAnalysisRequest} className="mt-2 text-[10px] underline hudby-muted">Check analysis status</button>
+              </div>
+            )}
           </div>
         </aside>
       </div>
