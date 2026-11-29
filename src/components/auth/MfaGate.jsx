@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, ShieldCheck, LogOut, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { supabase } from "@/lib/supabaseClient";
@@ -10,6 +10,16 @@ export default function MfaGate({ error: checkError, onRetry }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // A failed initial factor lookup can leave this gate mounted with no selected
+  // factor. Keep the selection synchronized when a retry successfully loads factors.
+  useEffect(() => {
+    setFactorId((current) =>
+      verifiedFactors.some((factor) => factor.id === current)
+        ? current
+        : verifiedFactors[0]?.id || ""
+    );
+  }, [mfaFactors]);
 
   const submit = async (event) => {
     event.preventDefault();
