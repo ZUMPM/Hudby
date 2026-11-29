@@ -87,6 +87,9 @@ export const AuthProvider = ({ children }) => {
       if (authUserError || !authData?.user) {
         throw authUserError || new Error('Unable to verify the current account.');
       }
+      if (!currentUser || currentUser.id !== authData.user.id) {
+        throw new Error('The authenticated account session did not match.');
+      }
       const secureDeleted = authData.user.app_metadata?.deleted === true;
       const legacyDeleted = authData.user.app_metadata?.deleted === undefined && currentUser.deleted === true;
       if (secureDeleted || legacyDeleted) {
@@ -97,19 +100,12 @@ export const AuthProvider = ({ children }) => {
         base44.auth.logout();
         return;
       }
-      if (currentUser.role === 'banned') {
+      const currentRole = authData.user.app_metadata?.role ?? currentUser.role;
+      if (currentRole === 'banned') {
         setAuthError({ type: 'banned', message: 'Your account has been banned' });
         setIsAuthenticated(false);
         setIsLoadingAuth(false);
         setAuthChecked(true);
-        return;
-      }
-      if (currentUser.deleted) {
-        setAuthError({ type: 'deleted', message: 'Your account has been deleted' });
-        setIsAuthenticated(false);
-        setIsLoadingAuth(false);
-        setAuthChecked(true);
-        base44.auth.logout();
         return;
       }
       // Check Supabase MFA state before releasing the authenticated application.
