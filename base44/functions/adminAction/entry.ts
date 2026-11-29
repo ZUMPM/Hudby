@@ -35,7 +35,11 @@ export default async function(req) {
       case 'list_system_logs': return await listSystemLogs(body);
       case 'update_role': return await updateRole(base44, body, user);
       case 'toggle_deleted': return await toggleDeleted(base44, body, user);
-      case 'delete_user_data': return await deleteUserData(base44, body.user_id);
+      case 'delete_user_data': {
+        if (typeof body.user_id !== 'string' || !body.user_id) return Response.json({ error: 'A valid user_id is required.' }, { status: 400 });
+        await writeAdminAudit(createAdminSupabaseClient(), user, body.user_id, 'account.personal_data_deletion_requested');
+        return await deleteUserData(base44, body.user_id);
+      }
       case 'list_audit_logs': return await listAuditLogs(body);
       case 'list_pending_bots': return await listPendingBots(base44);
       case 'approve_bot': return await setBotApproval(base44, body.bot_id, 'approved');
