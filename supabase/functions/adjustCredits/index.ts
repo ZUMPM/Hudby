@@ -108,7 +108,7 @@ async function getActiveAccountContext(userId, accessToken) {
       "unsupported_auth_method"
     );
   }
-    const adminClient = createClient(url, serviceRoleKey, {
+  const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
   let accountData;

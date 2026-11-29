@@ -111,7 +111,7 @@ async function getActiveAccountContext(userId, accessToken) {
       "unsupported_auth_method"
     );
   }
-    const adminClient = createClient(url, serviceRoleKey, {
+  const adminClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
   let accountData;
@@ -149,7 +149,7 @@ function accountAccessErrorResponse(error) {
   if (!(error instanceof Error)) return null;
   const candidate = error;
   const code = candidate.code;
-  if (code !== "unauthorized" && code !== "account_deleted" && code !== "account_banned" && code !== "account_status_unavailable" && code !== "mfa_required" && code !== "mfa_unavailable") {
+  if (code !== "unauthorized" && code !== "unsupported_auth_method" && code !== "account_deleted" && code !== "account_banned" && code !== "account_status_unavailable" && code !== "mfa_required" && code !== "mfa_unavailable") {
     return null;
   }
   const status = candidate.status;
