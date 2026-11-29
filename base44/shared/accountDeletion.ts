@@ -1,4 +1,7 @@
-export type DeletionOperation = readonly [name: string, run: () => Promise<unknown>];
+export type DeletionOperation = readonly [
+  name: string,
+  run: () => Promise<unknown>,
+];
 
 export async function runDeletionOperations(
   operations: DeletionOperation[],
@@ -11,14 +14,20 @@ export async function runDeletionOperations(
   );
 }
 
- 
 type StorageListEntry = { name: string; id?: string | null };
 
 type StorageBucketLike = {
   list: (
     path: string,
-    options: { limit: number; offset: number; sortBy: { column: "name"; order: "asc" } },
-  ) => Promise<{ data: StorageListEntry[] | null; error: unknown | null }>;
+    options: {
+      limit: number;
+      offset: number;
+      sortBy: { column: "name"; order: "asc" };
+    },
+  ) => Promise<{
+    data: StorageListEntry[] | null;
+    error: unknown | null;
+  }>;
   remove: (paths: string[]) => Promise<{ error: unknown | null }>;
 };
 
@@ -45,7 +54,9 @@ export async function removeUserStorageObjects(
   const paths: string[] = [];
 
   const walk = async (directory: string, depth = 0): Promise<void> => {
-    if (depth > 12) throw new Error("Storage folder nesting is unexpectedly deep.");
+    if (depth > 12) {
+      throw new Error("Storage folder nesting is unexpectedly deep.");
+    }
     let offset = 0;
 
     while (true) {
@@ -70,8 +81,11 @@ export async function removeUserStorageObjects(
         }
 
         const path = `${directory}/${entry.name}`;
-        if (entry.id) paths.push(path);
-        else await walk(path, depth + 1);
+        if (entry.id) {
+          paths.push(path);
+        } else {
+          await walk(path, depth + 1);
+        }
       }
 
       if (entries.length < 1000) break;

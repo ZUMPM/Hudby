@@ -2,83 +2,115 @@ import { removeUserStorageObjects, runDeletionOperations } from "./accountDeleti
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+    throw new Error(
+      `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`,
+    );
   }
 }
 
-Deno.test("runs every cleanup operation and reports only failures", async () => {
-  const completed: string[] = [];
-  const failed = await runDeletionOperations([
-    ["conversations", async () => { completed.push("conversations"); }],
-    ["messages", async () => { completed.push("messages"); throw new Error("database unavailable"); }],
-    ["bots", async () => { completed.push("bots"); }],
-  ]);
+Deno.test(
+  "runs every cleanup operation and reports only failures",
+  async () => {
+    const completed: string[] = [];
+    const failed = await runDeletionOperations([
+      ["conversations", async () => {
+        completed.push("conversations");
+      }],
+      ["messages", async () => {
+        completed.push("messages");
+        throw new Error("database unavailable");
+      }],
+      ["bots", async () => {
+        completed.push("bots");
+      }],
+    ]);
 
-  assertEquals(completed, ["conversations", "messages", "bots"]);
-  assertEquals(failed, ["messages"]);
-});
+    assertEquals(completed, ["conversations", "messages", "bots"]);
+    assertEquals(failed, ["messages"]);
+  },
+);
 
-Deno.test("returns no failures when cleanup operations all succeed", async () => {
-  const failed = await runDeletionOperations([
-    ["conversations", async () => undefined],
-    ["messages", async () => undefined],
-  ]);
+Deno.test(
+  "returns no failures when cleanup operations all succeed",
+  async () => {
+    const failed = await runDeletionOperations([
+      ["conversations", async () => undefined],
+      ["messages", async () => undefined],
+    ]);
 
-  assertEquals(failed, []);
-});
+    assertEquals(failed, []);
+  },
+);
 
-Deno.test("removes only files under the requested user prefix, including nested folders", async () => {
-  const removed: string[] = [];
-  const folders: Record<string, Array<{ name: string; id: string | null }>> = {
-    "user-123": [
-      { name: "chat.png", id: "file-1" },
-      { name: "image-studio", id: null },
-      { name: "video-studio", id: null },
-    ],
-    "user-123/image-studio": [{ name: "generated.png", id: "file-2" }],
-    "user-123/video-studio": [{ name: "references", id: null }],
-    "user-123/video-studio/references": [{ name: "source.png", id: "file-3" }],
-  };
-  const storage = {
-    from: (bucket: string) => {
-      assertEquals(bucket, "chat-attachments");
-      return {
-        list: async (path: string) => ({ data: folders[path] || [], error: null }),
-        remove: async (paths: string[]) => {
-          removed.push(...paths);
-          return { error: null };
-        },
-      };
-    },
-  };
+type TestStorageEntry = { name: string; id: string | null };
 
-  const count = await removeUserStorageObjects(storage, "chat-attachments", "user-123");
-  assertEquals(count, 3);
-  assertEquals(removed.sort(), [
-    "user-123/chat.png",
-    "user-123/image-studio/generated.png",
-    "user-123/video-studio/references/source.png",
-  ]);
-});
-
-Deno.test("rejects unsafe storage prefixes before listing", async () => {
-  let listed = false;
-  const storage = {
-    from: () => ({
-      list: async () => {
-        listed = true;
-        return { data: [], error: null };
+Deno.test(
+  "removes only files under the requested user prefix, including nested folders",
+  async () => {
+    const removed: string[] = [];
+    const folders: Record<string, TestStorageEntry[]> = {
+      "user-123": [
+        { name: "chat.png", id: "file-1" },
+        { name: "image-studio", id: null },
+        { name: "video-studio", id: null },
+      ],
+      "user-123/image-studio": [{ name: "generated.png", id: "file-2" }],
+      "user-123/video-studio": [{ name: "references", id: null }],
+      "user-123/video-studio/references": [
+        { name: "source.png", id: "file-3" },
+      ],
+    };
+    const storage = {
+      from: (bucket: string) => {
+        assertEquals(bucket, "chat-attachments");
+        return {
+          list: async (path: string) => ({
+            data: folders[path] || [],
+            error: null,
+          }),
+          remove: async (paths: string[]) => {
+            removed.push(...paths);
+            return { error: null };
+          },
+        };
       },
-      remove: async () => ({ error: null }),
-    }),
-  };
+    };
 
-  let rejected = false;
-  try {
-    await removeUserStorageObjects(storage, "chat-attachments", "../other-user");
-  } catch {
-    rejected = true;
-  }
-  assertEquals(rejected, true);
-  assertEquals(listed, false);
-});
+    const count = await removeUserStorageObjects(
+      storage,
+      "chat-attachments",
+      "user-123",
+    );
+    assertEquals(count, 3);
+    assertEquals(removed.sort(), [
+      "user-123/chat.png",
+      "user-123/image-studio/generated.png",
+      "user-123/video-studio/references/source.png",
+    ]);
+  },
+);
+
+Deno.test(
+  "rejects unsafe storage prefixes before listing",
+  async () => {
+    let listed = false;
+    const storage = {
+      from: () => ({
+        list: async () => {
+          listed = true;
+          return { data: [], error: null };
+        },
+        remove: async () => ({ error: null }),
+      }),
+    };
+
+    let rejected = false;
+    try {
+      await removeUserStorageObjects(storage, "chat-attachments", "../other-user");
+    } catch {
+      rejected = true;
+    }
+    assertEquals(rejected, true);
+    assertEquals(listed, false);
+  },
+);
