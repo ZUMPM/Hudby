@@ -2053,3 +2053,26 @@
     padding: 11px 8px 8px !important;
   }
 }
+
+
+/* Edit workspace: keep source upload and its instructions visually connected. */
+.image-studio__edit-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 2px;
+}
+.image-studio__edit-prompt .image-studio__prompt {
+  min-height: 112px;
+}
+.image-studio__composer .image-studio__tool-picker {
+  margin-bottom: 2px;
+}
+.image-studio__composer .image-studio__upload {
+  min-height: 92px;
+}
+@media (max-width: 640px) {
+  .image-studio__edit-prompt .image-studio__prompt {
+    min-height: 96px;
+  }
+}
