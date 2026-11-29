@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search, Users, Loader2, RotateCcw, Trash2, Copy, Check,
   ChevronLeft, ChevronRight, RefreshCw, ShieldCheck, Eye,
@@ -33,25 +33,31 @@ export default function AdminUsers() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const detailsRequest = useRef(0);
+  const listRequest = useRef(0);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    const requestId = ++listRequest.current;
     setLoading(true);
     setError("");
     try {
       const response = await base44.functions.invoke("adminAction", {
         action: "list_users", page, per_page: SIZE, search,
       });
-      setUsers(response.data?.users || []);
-      setTotal(response.data?.total || 0);
-      setPages(Math.max(1, response.data?.total_pages || 1));
+      if (listRequest.current === requestId) {
+        setUsers(response.data?.users || []);
+        setTotal(response.data?.total || 0);
+        setPages(Math.max(1, response.data?.total_pages || 1));
+      }
     } catch (err) {
-      setError(err?.response?.data?.error || err?.message || "Could not load accounts.");
+      if (listRequest.current === requestId) {
+        setError(err?.response?.data?.error || err?.message || "Could not load accounts.");
+      }
     } finally {
-      setLoading(false);
+      if (listRequest.current === requestId) setLoading(false);
     }
-  };
+  }, [page, search]);
 
-  useEffect(() => { load(); }, [page, search]);
+  useEffect(() => { load(); }, [load]);
 
   const openDetails = async (user) => {
     const requestId = ++detailsRequest.current;
@@ -214,7 +220,7 @@ export default function AdminUsers() {
       </footer>
 
       {selected && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 md:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 md:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) detailsRequest.current += 1; setSelected(null); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="admin-account-title"
             className="hudby-surface hudby-border hudby-scroll max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border shadow-2xl">
             <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b p-5"
@@ -224,7 +230,7 @@ export default function AdminUsers() {
                 <h3 id="admin-account-title" className="hudby-text-bright mt-1 truncate text-lg font-semibold">{selected.full_name || selected.email || selected.id}</h3>
                 <p className="hudby-muted mt-1 break-all text-xs">{selected.email} · {selected.id}</p>
               </div>
-              <button onClick={() => setSelected(null)} aria-label="Close account details" className="hudby-muted rounded-lg p-2 hover:bg-white/5"><X size={18} /></button>
+              <button onClick={() => { detailsRequest.current += 1; setSelected(null); }} aria-label="Close account details" className="hudby-muted rounded-lg p-2 hover:bg-white/5"><X size={18} /></button>
             </header>
             {detailsLoading ? (
               <div className="hudby-muted flex items-center justify-center gap-2 p-12 text-sm"><Loader2 size={17} className="animate-spin" />Loading account records…</div>
