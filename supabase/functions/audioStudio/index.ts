@@ -359,7 +359,7 @@ async function readAudioGenerationStream(response: Response) {
     await reader.cancel().catch(() => {});
     throw error;
   }
-  if (!fragments.length) throw httpError("OpenRouter completed without returning audio data.", 502, false, "audio_output_missing");
+  if (!fragments.length) return { bytes: new Uint8Array(), mimeType: "audio/wav", extension: "wav", generationId, usage };
   const encoded = fragments.join("");
   let binary: string;
   try { binary = atob(encoded); } catch { throw httpError("OpenRouter returned invalid encoded audio.", 502, false, "invalid_audio_response"); }
@@ -1608,6 +1608,7 @@ Deno.serve(async (req: Request) => {
       let stored: { path: string; expiresAt: string } | null = null;
       let outputError: string | null = null;
       try {
+        if (!audio.bytes.length) throw new Error("The provider completed the request without returning an audio file.");
         stored = await persistGeneratedAudio(db, user.id, generationId, audio.bytes, audio.mimeType, audio.extension);
       } catch (error) {
         outputError = safeError(error, "Audio was generated, but HUDBY could not securely store the output.");
