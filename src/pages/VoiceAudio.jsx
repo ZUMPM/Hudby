@@ -231,6 +231,7 @@ export default function VoiceAudio() {
   const [understandingModelId, setUnderstandingModelId] = useState("");
   const [translationModels, setTranslationModels] = useState([]);
   const [translationModelId, setTranslationModelId] = useState("");
+  const [scriptModelId, setScriptModelId] = useState("");
   const [translationTargetLanguage, setTranslationTargetLanguage] = useState("Spanish");
   const [modelId, setModelId] = useState("");
   const [capabilities, setCapabilities] = useState(null);
@@ -319,7 +320,7 @@ export default function VoiceAudio() {
   const scriptedReady = !isScriptedTool || (
     Boolean(selectedMultiSpeakerProvider) && capabilities?.supports_multi_speaker === true &&
     capabilities?.multi_speaker_formats?.includes(format) &&
-    translationModels.some((item) => item.id === translationModelId) &&
+    translationModels.some((item) => item.id === scriptModelId) &&
     activeSpeakers.every((speaker) => speaker.name.trim() && speaker.voice && scriptedVoiceChoices.includes(speaker.voice)) &&
     new Set(activeSpeakers.map((speaker) => speaker.name.trim().toLowerCase())).size === speakerCount &&
     new Set(activeSpeakers.map((speaker) => speaker.voice)).size >= 2
@@ -362,6 +363,9 @@ export default function VoiceAudio() {
       ? current
       : audioInputModels[0]?.id || "");
     setTranslationModelId((current) => current && textModels.some((item) => item.id === current)
+      ? current
+      : textModels[0]?.id || "");
+    setScriptModelId((current) => current && textModels.some((item) => item.id === current)
       ? current
       : textModels[0]?.id || "");
     setCatalogError("");
@@ -420,7 +424,7 @@ export default function VoiceAudio() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setEstimateLoading(true);
-      invokeAudio({ action: "estimate", model: modelId, text: prompt, tool: toolId, ...(isScriptedTool ? { script_model: translationModelId } : {}) })
+      invokeAudio({ action: "estimate", model: modelId, text: prompt, tool: toolId, ...(isScriptedTool ? { script_model: scriptModelId } : {}) })
         .then((data) => { if (!cancelled) setEstimate(data); })
         .catch(() => { if (!cancelled) setEstimate({ estimate_available: false }); })
         .finally(() => { if (!cancelled) setEstimateLoading(false); });
@@ -429,7 +433,7 @@ export default function VoiceAudio() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [modelId, prompt, voiceReady, toolId, translationModelId]);
+  }, [modelId, prompt, voiceReady, toolId, scriptModelId]);
 
 
   useEffect(() => {
@@ -611,7 +615,7 @@ export default function VoiceAudio() {
           instructions: toolId === "voice-emotion" ? voicePresets.find((item) => item.value === emotion)?.label || emotion : instructions,
         } : {}),
         ...(isCloningTool ? {
-          reference_audio: { data: await fileToBase64(voiceReferenceFile), mime_type: voiceReferenceFile.type || (voiceReferenceFile.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg") },
+          reference_audio: { data: await fileToBase64(voiceReferenceFile!), mime_type: voiceReferenceFile!.type || (voiceReferenceFile!.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg") },
           consent_confirmed: voiceCloneConsent,
         } : {}),
         ...(isScriptedTool ? {
@@ -987,7 +991,7 @@ export default function VoiceAudio() {
                       <div className="voice-audio__control-grid">
                         <label className="voice-audio__field">
                           <span>SCRIPT MODEL</span>
-                          <select className="voice-audio__select" value={translationModelId} onChange={(event) => setTranslationModelId(event.target.value)} disabled={!translationModels.length || submitting}>
+                          <select className="voice-audio__select" value={scriptModelId} onChange={(event) => setScriptModelId(event.target.value)} disabled={!translationModels.length || submitting}>
                             {translationModels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                           </select>
                         </label>
