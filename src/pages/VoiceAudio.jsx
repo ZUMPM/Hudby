@@ -120,8 +120,8 @@ const categories = [
       { id: "text-to-speech", label: "Text to Speech", icon: AudioLines, ready: true, description: "Convert written text into natural speech." },
       { id: "voice-generator", label: "AI Voice Generator", icon: Wand2, ready: true, description: "Create a voice track from your writing." },
       { id: "voiceover", label: "Voiceover Generator", icon: Headphones, ready: true, description: "Create a polished voiceover for your content." },
-      { id: "narrator", label: "AI Narrator", icon: BookOpen, ready: false, description: "Long-form narration with paragraph-aware generation." },
-      { id: "audiobook", label: "AI Audiobook Maker", icon: BookOpen, ready: false, description: "Generate consistent chapter-by-chapter audiobooks." },
+      { id: "narrator", label: "AI Narrator", icon: BookOpen, ready: true, description: "Long-form narration with paragraph-aware generation." },
+      { id: "audiobook", label: "AI Audiobook Maker", icon: BookOpen, ready: true, description: "Generate consistent chapter-by-chapter audiobooks." },
       { id: "podcast", label: "AI Podcast Generator", icon: Podcast, ready: false, description: "Turn a topic into a multi-speaker podcast." },
       { id: "conversation", label: "AI Conversation Generator", icon: Users, ready: false, description: "Create dialogue between multiple speakers." },
       { id: "voice-emotion", label: "Voice Emotion", icon: Sparkles, ready: true, description: "Use expressive delivery instructions when supported." },
@@ -268,8 +268,10 @@ export default function VoiceAudio() {
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
+  const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   const canGenerate = voiceReady && Boolean(selectedModel) && Boolean(voice) && Boolean(format) &&
-    Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported;
+    Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported &&
+    (!isLongFormTool || (capabilities?.supports_long_form === true && ["mp3", "wav"].includes(format)));
   const processingDiarizationRequired = toolId !== "translation" && (["speaker-identification", "diarization"].includes(toolId) || diarize);
   const processingTimestampsRequired = toolId !== "translation" && (toolId === "captioning" || includeTimestamps);
   const canTranscribe = categoryId === "processing" && activeTool.ready && Boolean(audioFile) && Boolean(selectedTranscriptionModel) &&
@@ -887,7 +889,7 @@ export default function VoiceAudio() {
                     <label className="voice-audio__field">
                       <span>OUTPUT FORMAT</span>
                       <select className="voice-audio__select" value={format} onChange={(event) => setFormat(event.target.value)} disabled={!capabilities?.supported_formats?.length || submitting}>
-                        {(capabilities?.supported_formats || []).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
+                        {(capabilities?.supported_formats || []).filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item)).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
                       </select>
                     </label>
                   </div>
@@ -907,9 +909,10 @@ export default function VoiceAudio() {
                   )}
 
                   <label className="voice-audio__field voice-audio__script-field">
-                    <span>YOUR SCRIPT <small>{prompt.length.toLocaleString()} / {(selectedModel?.max_input_characters || 200000).toLocaleString()}</small></span>
-                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={selectedModel?.max_input_characters || 200000}
-                      placeholder="Write or paste the text you want to turn into speech…" rows={9} disabled={submitting} />
+                    <span>{toolId === "audiobook" ? "YOUR MANUSCRIPT" : toolId === "narrator" ? "NARRATION TEXT" : "YOUR SCRIPT"} <small>{prompt.length.toLocaleString()} / {(isLongFormTool ? 200000 : selectedModel?.max_input_characters || 2000).toLocaleString()}</small></span>
+                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isLongFormTool ? 200000 : selectedModel?.max_input_characters || 2000}
+                      placeholder={toolId === "audiobook" ? "Paste your manuscript. Markdown headings or Chapter 1, Chapter 2 labels are detected as chapter boundaries…" : toolId === "narrator" ? "Paste the long-form text you want narrated…" : "Write or paste the text you want to turn into speech…"} rows={9} disabled={submitting} />
+                    {isLongFormTool && <small className="voice-audio__hint">{capabilities?.supports_long_form ? "Text is split at paragraph boundaries into model-sized segments and combined into one audio file. Audiobooks also detect Markdown or Chapter headings." : "Select a speech model with a published input limit and MP3 or WAV support to enable long-form generation."}</small>}
                   </label>
 
                   {toolId === "voice-emotion" && capabilities?.supports_instructions && (
@@ -945,14 +948,14 @@ export default function VoiceAudio() {
 
                   <div className="voice-audio__generate-row">
                     <div className="voice-audio__estimate">
-                      <span>{toolId === "translation" ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
+                      <span>{toolId === "translation" || estimate?.estimate_kind === "token_maximum" ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
                       {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
                         : estimate?.estimate_available ? <strong>{formatCredits(estimate.customer_charge_cents)} credits</strong>
                         : <strong className="is-muted">Pricing unavailable</strong>}
-                      <small>{estimate?.estimate_available ? "Final charge is reconciled against OpenRouter usage." : "Generation stays disabled until a safe estimate is available."}</small>
+                      <small>{estimate?.estimate_available ? estimate.estimate_kind === "token_maximum" ? "Conservative maximum uses the model context and output limit; final billing uses actual provider usage." : "Final charge is reconciled against OpenRouter usage." : "Generation stays disabled until a safe estimate is available."}</small>
                     </div>
                     <button type="button" className="voice-audio__generate" onClick={generate} disabled={!canGenerate}>
-                      {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Sparkles size={15} /> Generate audio</>}
+                      {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Sparkles size={15} /> {toolId === "audiobook" ? "Create audiobook" : toolId === "narrator" ? "Generate narration" : "Generate audio"}</>}
                     </button>
                   </div>
                 </div>
