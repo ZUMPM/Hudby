@@ -948,7 +948,7 @@ Deno.serve(async (req: Request) => {
       const targetLanguage = String(body.target_language || "").trim();
       const file = formData?.get("file");
       if (!(file instanceof File)) return json({ error: "Choose an audio file to translate." }, 400);
-      if (!/^[\p{L}\p{M}][\p{L}\p{M}\s-]{1,39}$/u.test(targetLanguage)) return json({ error: "Enter a valid target language, such as Spanish or Japanese." }, 400);
+      if (!/^[\p{L}\p{M}][\p{L}\p{M}\s().,-]{1,49}$/u.test(targetLanguage)) return json({ error: "Enter a valid target language, such as Spanish or Japanese." }, 400);
       const catalog = await fetchModelCatalog();
       const transcriptionModel = modelFor(catalog, "transcription", transcriptionModelId);
       const translationModel = modelFor(catalog, "translation", translationModelId);

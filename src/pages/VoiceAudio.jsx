@@ -33,6 +33,20 @@ const invokeAudioForm = async (formData) => {
 };
 
 
+function canReconcileGeneration(generation) {
+  if (!generation?.openrouter_generation_id) return false;
+  if (generation.tool !== "translation") return true;
+  try {
+    const refs = JSON.parse(generation.openrouter_generation_id);
+    const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
+    const known = generation.settings?.known_provider_costs || {};
+    return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage])) ||
+      (pending.length === 0 && Object.keys(known).length > 0);
+  } catch {
+    return false;
+  }
+}
+
 async function fileToBase64(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
@@ -411,6 +425,7 @@ export default function VoiceAudio() {
       if (toolId === "translation") {
         form.set("translation_model", translationModelId);
         form.set("target_language", translationTargetLanguage.trim());
+        if (processingLanguage) form.set("language", processingLanguage);
       }
       invokeAudioForm(form)
         .then((data) => {
@@ -616,7 +631,7 @@ export default function VoiceAudio() {
         error: data.translation_error || created.error_message,
       });
       if (created.status === "completed_settlement_pending") {
-        toast.message("Transcript received. Credit settlement is being reconciled.");
+        toast.message(isTranslation ? "Translation received. Credit settlement is being reconciled." : "Transcript received. Credit settlement is being reconciled.");
       } else if (created.status === "completed_output_unavailable") {
         toast.error(created.error_message || "The provider did not return a usable transcript.");
       } else {
@@ -967,7 +982,7 @@ export default function VoiceAudio() {
                         </label>
                         <label className="voice-audio__field">
                           <span>TRANSLATE INTO</span>
-                          <input className="voice-audio__text-input" value={translationTargetLanguage} onChange={(event) => setTranslationTargetLanguage(event.target.value)} maxLength={40} placeholder="e.g. Spanish" />
+                          <input className="voice-audio__text-input" value={translationTargetLanguage} onChange={(event) => setTranslationTargetLanguage(event.target.value)} maxLength={50} placeholder="e.g. Spanish or Chinese (Traditional)" />
                         </label>
                       </div>
                     )}
@@ -1072,7 +1087,7 @@ export default function VoiceAudio() {
                             {transcriptResult.originalTranscript && <button type="button" onClick={() => downloadTranscript("original")}><ArrowDownToLine size={13} /> Original TXT</button>}
                             {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("srt")}><Captions size={13} /> SRT</button>}
                             {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("vtt")}><Captions size={13} /> VTT</button>}
-                            {transcriptResult.status === "completed_settlement_pending" && activeGeneration?.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
+                            {transcriptResult.status === "completed_settlement_pending" && canReconcileGeneration(activeGeneration) && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
                           </div>
                         </div>
                         {transcriptResult.transcript ? (
