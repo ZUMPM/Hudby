@@ -1577,6 +1577,7 @@ Deno.serve(async (req: Request) => {
 
       const startedAt = Date.now();
       let audio: Awaited<ReturnType<typeof readAudioGenerationStream>>;
+      let providerGenerationId = "";
       try {
         const response = await openRouter("/chat/completions", {
           method: "POST",
@@ -1588,6 +1589,7 @@ Deno.serve(async (req: Request) => {
           }),
           signal: AbortSignal.timeout(180_000),
         });
+        providerGenerationId = response.headers.get("X-Generation-Id") || "";
         audio = await readAudioGenerationStream(response);
       } catch (error) {
         const candidate = error as HttpError;
@@ -1597,6 +1599,7 @@ Deno.serve(async (req: Request) => {
         } else {
           await updateGeneration(db, generationId, {
             status: "submission_unknown",
+            openrouter_generation_id: providerGenerationId || null,
             error_message: "The provider outcome could not be verified. Reserved credits remain held and HUDBY will not automatically resubmit this request.",
           });
         }
