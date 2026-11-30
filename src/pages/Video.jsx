@@ -403,11 +403,15 @@ export default function Video() {
       handoffProcessedRef.current = false;
       return;
     }
-    if (handoffProcessedRef.current || handoff.target !== "video" || handoff.kind !== "image" || loading) return;
+    if (handoff.target !== "video" || handoff.kind !== "image") {
+      handoffProcessedRef.current = false;
+      return;
+    }
+    if (handoffProcessedRef.current || loading) return;
 
     const tool = VIDEO_STUDIO_TOOLS.find((item) => item.id === handoff.toolId);
     const file = handoff.file;
-    if (!tool || tool.id !== "image-to-video" || tool.enabled === false || !file || typeof file.type !== "string") {
+    if (!tool || tool.id !== "image-to-video" || tool.enabled === false || !(typeof File !== "undefined" && file instanceof File)) {
       handoffProcessedRef.current = true;
       toast.error(tool?.disabledReason || "This image handoff is not supported.");
       navigate(location.pathname, { replace: true, state: null });
@@ -627,8 +631,11 @@ export default function Video() {
   };
 
   const activeOutputExpired = Boolean(
-    activeGeneration?.settings?.output_expired ||
-    (activeGeneration?.status === "completed" && activeGeneration?.expires_at && Date.parse(activeGeneration.expires_at) <= Date.now())
+    activeGeneration?.status === "completed" &&
+    (
+      activeGeneration?.settings?.output_expired ||
+      (activeGeneration?.expires_at && Date.parse(activeGeneration.expires_at) <= Date.now())
+    )
   );
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   
@@ -652,7 +659,7 @@ export default function Video() {
                   </div>
                   <div className="hudby-muted text-[11px] mt-1 flex items-center justify-between gap-2">
                     <span className="truncate">{item.model}</span>
-                    <span className="shrink-0">{item.settings?.output_expired ? "Output expired" : statusLabels[item.status] || item.status}</span>
+                    <span className="shrink-0">{item.status === "completed" && item.settings?.output_expired ? "Output expired" : statusLabels[item.status] || item.status}</span>
                   </div>
                 </button>
               ))}
