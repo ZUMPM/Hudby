@@ -1150,7 +1150,7 @@ export default function VoiceAudio() {
                 catalogLoading ? (
                   <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading transcription models…</div>
                 ) : !transcriptionModels.length ? (
-                  <div className="voice-audio__empty"><FileAudio size={28} /><strong>No duration-priced transcription models are available</strong><span>Token-priced routes remain disabled until HUDBY can reserve their usage safely.</span></div>
+                  <div className="voice-audio__empty"><FileAudio size={28} /><strong>No supported transcription models are currently available</strong><span>Refresh the live model catalogue and try again.</span></div>
                 ) : (
                   <div className="voice-audio__processing">
                     <div className="voice-audio__control-grid voice-audio__processing-model">
