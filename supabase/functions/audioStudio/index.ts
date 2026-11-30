@@ -1584,7 +1584,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const generationId = crypto.randomUUID();
-      const settings = { prompt, workflow: tool, duration_seconds: modelId === "google/lyria-3-clip-preview" ? 30 : null, response_format: "wav" };
+      const settings = { prompt, workflow: tool, duration_seconds: modelId === "google/lyria-3-clip-preview" ? 30 : null, response_format: "wav", fixed_provider_cost_usd: estimate.providerCostUsd };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId, user_id: user.id, request_id: requestId, tool, model: modelId,
         settings, status: "submitting", estimated_provider_cost_cents: estimate.providerCostCents,
@@ -3115,13 +3115,17 @@ Deno.serve(async (req: Request) => {
 
     if (action === "reconcile") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
-      if (generation.status !== "completed_settlement_pending" || !generation.openrouter_generation_id) {
-        return json({ error: "This generation does not have a verifiable pending provider usage reference. Reserved credits remain held for manual reconciliation." }, 409);
+      const fixedAudioTools = ["music-generation", "sound-effects", "background-music"];
+      const fixedAudioCost = Number(generation.settings?.fixed_provider_cost_usd);
+      const canUseFixedAudioCost = fixedAudioTools.includes(generation.tool) && Number.isFinite(fixedAudioCost) && fixedAudioCost > 0;
+      if (generation.status !== "completed_settlement_pending" || (!generation.openrouter_generation_id && !canUseFixedAudioCost)) {
+        return json({ error: "This generation does not have a verifiable pending provider usage reference or fixed published price. Reserved credits remain held for manual reconciliation." }, 409);
       }
       try {
         let cost = Number.NaN;
-        let generationId = String(generation.openrouter_generation_id);
+        let generationId = String(generation.openrouter_generation_id || "");
         let finalStatus = "completed";
+        let providerCostEstimated = false;
         if (generation.tool === "translation") {
           let refs: ModelRecord = {};
           try { refs = JSON.parse(generation.openrouter_generation_id); } catch { refs = {}; }
@@ -3215,6 +3219,19 @@ Deno.serve(async (req: Request) => {
             pending_provider_indexes: [],
             workflow_stage: "reconciled",
           };
+        } else if (canUseFixedAudioCost) {
+          let result = { cost: Number.NaN, generationId: generation.openrouter_generation_id || "" };
+          if (generation.openrouter_generation_id) {
+            result = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
+          }
+          if (Number.isFinite(result.cost) && result.cost > 0) {
+            cost = result.cost;
+            generationId = result.generationId || generationId;
+          } else {
+            cost = fixedAudioCost;
+            providerCostEstimated = true;
+          }
+          finalStatus = generation.output_storage_path ? "completed" : "completed_output_unavailable";
         } else {
           const result = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
           cost = result.cost;
@@ -3243,6 +3260,7 @@ Deno.serve(async (req: Request) => {
           usage,
           generationId,
           new Date(generation.created_at).getTime(),
+          providerCostEstimated,
         );
         await updateGeneration(db, generation.id, {
           status: finalStatus,
