@@ -320,7 +320,7 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
   if (!generation?.openrouter_job_id) return { archived: false, permanent: true, error: "Provider job reference is missing." };
   const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
   const recordedExpiry = Date.parse(String(originalSettings.expires_at || ""));
-  const availableAt = String(originalSettings.output_available_at || generation.completed_at || new Date().toISOString());
+  const availableAt = String(originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || new Date().toISOString());
   const availableAtMs = Date.parse(availableAt);
   const expiresAt = Number.isFinite(recordedExpiry)
     ? new Date(recordedExpiry).toISOString()

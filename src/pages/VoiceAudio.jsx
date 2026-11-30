@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
@@ -230,6 +231,8 @@ function toolName(toolId) {
 }
 
 export default function VoiceAudio() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [categoryId, setCategoryId] = useState("voice");
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
@@ -290,6 +293,7 @@ export default function VoiceAudio() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
+  const handoffHandledRef = useRef(false);
   const fileInputRef = useRef(null);
 
   const activeCategory = categories.find((item) => item.id === categoryId) || categories[0];
@@ -299,6 +303,35 @@ export default function VoiceAudio() {
   const selectedUnderstandingModel = understandingModels.find((item) => item.id === understandingModelId) || null;
   const selectedTranslationModel = translationModels.find((item) => item.id === translationModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
+
+  useEffect(() => {
+    const handoff = location.state?.hudbyHandoff;
+    if (!handoff || handoff.target !== "voice-audio") {
+      handoffHandledRef.current = false;
+      return;
+    }
+    if (handoffHandledRef.current) return;
+    const category = categories.find((item) => item.tools.some((tool) => tool.id === handoff.toolId));
+    if (!category) {
+      handoffHandledRef.current = true;
+      toast.error("This audio handoff is not supported.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    handoffHandledRef.current = true;
+    setCategoryId(category.id);
+    setToolId(handoff.toolId);
+    setPrompt(String(handoff.prompt || "").slice(0, 2000));
+    setActiveId(null);
+    setVoiceReferenceFile(null);
+    setVoiceCloneConsent(false);
+    setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+    toast.info(handoff.toolId === "voiceover"
+      ? "The video's prompt was imported as a starting voiceover script. Review and edit it before generating."
+      : "The video's creative brief was imported. Adjust the audio prompt before generating; the video file itself is not attached.");
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
+
   useEffect(() => {
     if (activeGeneration?.script_content) {
       setGeneratedScript(activeGeneration.script_content);

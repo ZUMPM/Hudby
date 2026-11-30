@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus, SlidersHorizontal,
-  Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil,
+  Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil, Film,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -116,6 +117,7 @@ function defaultsFor(values = {}) {
 }
 
 export default function ImageStudio() {
+  const navigate = useNavigate();
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState("");
   const [endpoints, setEndpoints] = useState([]);
@@ -606,6 +608,50 @@ export default function ImageStudio() {
     toast.success("Added as a temporary reference.");
   };
 
+  const animateImageInVideo = async () => {
+    if (!activeImage?.url || activeImageExpired || (activeImage.expires_at && Date.parse(activeImage.expires_at) <= Date.now())) {
+      toast.error("This image is no longer available to use as a video reference.");
+      return;
+    }
+    if (activeImage.hosted_by !== "supabase") {
+      toast.error("Only privately stored HUDBY images can be transferred securely. Download this older image and upload it in Video Studio.");
+      return;
+    }
+    try {
+      const response = await fetch(activeImage.url, {
+        cache: "no-store",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) throw new Error("The private image could not be opened. It may have expired.");
+      const blob = await response.blob();
+      if (activeImage.expires_at && Date.parse(activeImage.expires_at) <= Date.now()) {
+        throw new Error("This image expired while it was being prepared. Generate or select a new image.");
+      }
+      const mimeType = String(blob.type || activeImage.media_type || "").toLowerCase();
+      if (!["image/png", "image/jpeg", "image/webp"].includes(mimeType)) {
+        throw new Error("Video references currently support PNG, JPEG, and WebP images.");
+      }
+      if (!blob.size || blob.size > 2 * 1024 * 1024) {
+        throw new Error("Video Studio's existing reference limit is 2 MB per image. Download and optimize this image before transferring it.");
+      }
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1];
+      const file = new File([blob], `hudby-image-reference.${extension}`, { type: mimeType });
+      navigate("/video", {
+        state: {
+          hudbyHandoff: {
+            target: "video",
+            kind: "image",
+            toolId: "image-to-video",
+            file,
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(error.message || "Could not send this image to Video Studio.");
+    }
+  };
+
   const analyzeThisImage = (image) => {
     if (!image?.url || !activeGeneration) return;
     replaceReferences([{
@@ -859,6 +905,10 @@ export default function ImageStudio() {
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
                     <button type="button" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")}
                       disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Pencil size={12} /> Edit image</button>
+                    <button type="button" onClick={animateImageInVideo}
+                      disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}
+                      title="Send this private HUDBY image to Video Studio as a temporary reference"
+                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Film size={12} /> Animate in Video</button>
                     <button type="button" onClick={() => {
                       startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
                       if (outputRange && Number(outputRange.max) >= 2) {

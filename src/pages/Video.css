@@ -1692,3 +1692,59 @@
     transition-duration: .01ms !important;
   }
 }
+
+
+.video-studio__audio-handoff {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  border: 1px solid var(--video-border-soft);
+  border-radius: 12px;
+  padding: 11px 12px;
+  background: var(--video-surface-2);
+}
+.video-studio__audio-handoff-copy {
+  display: flex;
+  min-width: 180px;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+.video-studio__audio-handoff-copy strong {
+  color: var(--video-bright);
+  font-size: 11px;
+  font-weight: 650;
+}
+.video-studio__audio-handoff-copy span {
+  color: var(--video-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.video-studio__audio-handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.video-studio__audio-handoff-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 31px;
+  padding: 0 9px;
+  font-size: 10px;
+}
+@media (max-width: 560px) {
+  .video-studio__audio-handoff {
+    align-items: stretch;
+  }
+  .video-studio__audio-handoff-actions {
+    width: 100%;
+  }
+  .video-studio__audio-handoff-actions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

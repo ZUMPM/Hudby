@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown, Clock3,
+  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown, Clock3, Mic, Music2,
   Film, Loader2, Plus, RefreshCw,
   Sparkles, Trash2, Upload, X
 } from "lucide-react";
@@ -64,6 +65,8 @@ const statusLabels = {
 };
 
 export default function Video() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [models, setModels] = useState([]);
   const [toolModels, setToolModels] = useState({ editing: [], upscale: [], avatar: [], continuation: [] });
   const [analysisModels, setAnalysisModels] = useState([]);
@@ -96,6 +99,8 @@ export default function Video() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
+  const pendingHandoffRef = useRef(null);
+  const handoffProcessedRef = useRef(false);
   const requestIdRef = useRef(null);
   const videoUploadRef = useRef(null);
   const imagesRef = useRef([]);
@@ -392,6 +397,55 @@ export default function Video() {
     setModelId(pool[0]?.id || "");
   };
 
+  useEffect(() => {
+    const handoff = location.state?.hudbyHandoff;
+    if (!handoff) {
+      handoffProcessedRef.current = false;
+      return;
+    }
+    if (handoffProcessedRef.current || handoff.target !== "video" || handoff.kind !== "image" || loading) return;
+
+    const tool = VIDEO_STUDIO_TOOLS.find((item) => item.id === handoff.toolId);
+    const file = handoff.file;
+    if (!tool || tool.id !== "image-to-video" || tool.enabled === false || !file || typeof file.type !== "string") {
+      handoffProcessedRef.current = true;
+      toast.error(tool?.disabledReason || "This image handoff is not supported.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      handoffProcessedRef.current = true;
+      toast.error("This image does not meet Video Studio's existing reference upload requirements.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    if (!getVideoStudioModelPool(tool, modelCatalog).length) {
+      handoffProcessedRef.current = true;
+      toast.error("No verified image-to-video model is currently available.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+
+    handoffProcessedRef.current = true;
+    pendingHandoffRef.current = { ...handoff, toolId: tool.id };
+    setActiveId("new");
+    selectTool(tool).catch((error) => {
+      pendingHandoffRef.current = null;
+      toast.error(error.message || "Could not prepare the image-to-video handoff.");
+      navigate(location.pathname, { replace: true, state: null });
+    });
+  }, [location.state, location.pathname, navigate, loading, modelCatalog, selectTool]);
+
+  useEffect(() => {
+    const handoff = pendingHandoffRef.current;
+    if (!handoff || activeToolId !== handoff.toolId) return;
+    pendingHandoffRef.current = null;
+    setPrompt("");
+    void onSelectImages({ target: { files: [handoff.file], value: "" } });
+    navigate(location.pathname, { replace: true, state: null });
+    toast.info("Image added as a temporary Video Studio reference. Add a motion prompt to continue.");
+  }, [activeToolId, location.pathname, navigate, onSelectImages]);
+
   const uploadVideoFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -555,6 +609,23 @@ export default function Video() {
     anchor.remove();
   };
 
+  const continueInAudio = (toolId) => {
+    const videoPrompt = String(activeGeneration?.prompt || "").trim();
+    if (!videoPrompt) {
+      toast.error("This video has no saved creative prompt to reuse.");
+      return;
+    }
+    let prompt = videoPrompt;
+    if (toolId === "background-music") {
+      prompt = `Instrumental background music for a video with this creative brief:\n${videoPrompt}\nCreate a music bed that matches the visual mood and pacing.`;
+    } else if (toolId === "sound-effects") {
+      prompt = `Sound effects for a video with this creative brief:\n${videoPrompt}\nCreate effects that match the described action and environment.`;
+    }
+    navigate("/voice-audio", {
+      state: { hudbyHandoff: { target: "voice-audio", toolId, prompt, source: "video-prompt" } },
+    });
+  };
+
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   
 
@@ -610,7 +681,20 @@ export default function Video() {
                 }}
               />
             )}
-            {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
+            {activeGeneration?.status === "completed" && activeGeneration?.mode !== "analysis" && activeGeneration?.prompt?.trim() && (
+              <div className="video-studio__audio-handoff">
+                <div className="video-studio__audio-handoff-copy">
+                  <strong>Continue in Voice &amp; Audio</strong>
+                  <span>Use this video's creative prompt as a starting point. The video file itself is not sent to audio generation.</span>
+                </div>
+                <div className="video-studio__audio-handoff-actions">
+                  <button type="button" onClick={() => continueInAudio("voiceover")} className="hudby-glass-btn"><Mic size={13} /> Voiceover</button>
+                  <button type="button" onClick={() => continueInAudio("background-music")} className="hudby-glass-btn"><Music2 size={13} /> Soundtrack</button>
+                  <button type="button" onClick={() => continueInAudio("sound-effects")} className="hudby-glass-btn"><AudioLines size={13} /> Sound effects</button>
+                </div>
+              </div>
+            )}
+                        {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
             {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500"><div className="font-medium">Video generation failed</div><div className="mt-1">{activeGeneration.error_message || "The video provider could not complete this request."}</div><div className="mt-2 text-[11px] opacity-80">Your reserved credits have been released. Try again with another model if this provider continues to fail.</div></div>}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 shrink-0">
               <span className="hudby-muted text-xs">{activeGeneration?.model || "No video selected"}</span>
