@@ -1756,23 +1756,23 @@ Deno.serve(async (req: Request) => {
 
     if (action === "content") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || url.searchParams.get("id") || ""));
-      if (!generation.output_storage_path || !generation.expires_at || Date.parse(generation.expires_at) <= Date.now()) {
+      const remainingSeconds = Math.floor((Date.parse(generation.expires_at || "") - Date.now()) / 1000);
+      if (!generation.output_storage_path || !Number.isFinite(remainingSeconds) || remainingSeconds <= 0) {
         return json({ error: "This audio output has expired or was removed." }, 410);
       }
       const expectedPrefix = `${user.id}/generated-audio/audio-studio/${generation.id}.`;
       if (!generation.output_storage_path.startsWith(expectedPrefix) || generation.output_storage_path.includes("..")) {
         throw httpError("The audio output path could not be verified.", 403);
       }
-      const { data, error } = await db.storage.from(AUDIO_BUCKET).download(generation.output_storage_path);
-      if (error || !data) return json({ error: "The audio output is no longer available." }, 410);
-      return new Response(data, {
-        status: 200,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": generation.output_mime_type || "application/octet-stream",
-          "Content-Length": String(generation.output_bytes || data.size),
-          "Content-Disposition": `inline; filename="hudby-audio-${generation.id}.${String(generation.output_mime_type || "audio/mpeg").split("/")[1] || "mp3"}"`,
-        },
+      const signedUrlTtl = Math.min(300, remainingSeconds);
+      const { data, error } = await db.storage.from(AUDIO_BUCKET)
+        .createSignedUrl(generation.output_storage_path, signedUrlTtl);
+      if (error || !data?.signedUrl) return json({ error: "A secure audio link could not be created." }, 404);
+      return json({
+        signed_url: data.signedUrl,
+        url_expires_at: new Date(Date.now() + signedUrlTtl * 1000).toISOString(),
+        file_expires_at: generation.expires_at,
+        mime_type: generation.output_mime_type || "audio/mpeg",
       });
     }
 

@@ -492,11 +492,13 @@ export default function VoiceAudio() {
           apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
         },
       });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(payload.error || "This audio output is no longer available.");
+      const signedPayload = await response.json().catch(() => ({}));
+      if (!response.ok || !signedPayload.signed_url) {
+        throw new Error(signedPayload.error || "This audio output is no longer available.");
       }
-      const blob = await response.blob();
+      const audioResponse = await fetch(signedPayload.signed_url, { cache: "no-store" });
+      if (!audioResponse.ok) throw new Error("The secure audio link expired. Select the output again to refresh it.");
+      const blob = await audioResponse.blob();
       const nextUrl = URL.createObjectURL(blob);
       if (request !== previewRequestRef.current) {
         URL.revokeObjectURL(nextUrl);
