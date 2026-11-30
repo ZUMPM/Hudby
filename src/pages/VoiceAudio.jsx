@@ -20,6 +20,54 @@ const invokeAudio = async (body) => {
   return data;
 };
 
+
+const invokeAudioForm = async (formData) => {
+  const { data, error } = await supabase.functions.invoke("audioStudio", { body: formData });
+  if (error) throw new Error(error.message || "Audio processing request failed.");
+  if (data?.error) {
+    const failure = new Error(data.error);
+    failure.code = data.code;
+    throw failure;
+  }
+  return data;
+};
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(Number(seconds)) || Number(seconds) < 0) return "—";
+  const total = Math.floor(Number(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainder = total % 60;
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+    : `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
+function captionTimestamp(seconds, separator = ",") {
+  const safe = Math.max(0, Number(seconds) || 0);
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const whole = Math.floor(safe % 60);
+  const millis = Math.floor((safe - Math.floor(safe)) * 1000);
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(whole).padStart(2, "0")}${separator}${String(millis).padStart(3, "0")}`;
+}
+
+function captionRows(result) {
+  const rows = Array.isArray(result?.segments) ? result.segments : [];
+  if (rows.length) return rows.map((item) => ({
+    start: Number(item.start || 0),
+    end: Number(item.end || 0),
+    text: String(item.text || item.transcript || ""),
+    speaker: item.speaker_id ?? item.speaker ?? null,
+  })).filter((item) => item.text.trim());
+  const words = Array.isArray(result?.words) ? result.words : [];
+  return words.map((item) => ({
+    start: Number(item.start || 0),
+    end: Number(item.end || 0),
+    text: String(item.word || item.text || ""),
+    speaker: item.speaker_id ?? item.speaker ?? null,
+  })).filter((item) => item.text.trim());
+}
+
 const categories = [
   {
     id: "voice",
@@ -42,12 +90,12 @@ const categories = [
     label: "Audio Processing",
     icon: FileAudio,
     tools: [
-      { id: "speech-to-text", label: "Speech to Text", icon: FileAudio, ready: false, description: "Convert spoken audio into text." },
-      { id: "transcription", label: "Audio Transcription", icon: Captions, ready: false, description: "Create timestamped transcripts." },
+      { id: "speech-to-text", label: "Speech to Text", icon: FileAudio, ready: true, description: "Convert spoken audio into text." },
+      { id: "transcription", label: "Audio Transcription", icon: Captions, ready: true, description: "Create timestamped transcripts." },
       { id: "translation", label: "Audio Translation", icon: Languages, ready: false, description: "Transcribe and translate spoken content." },
-      { id: "speaker-identification", label: "Speaker Identification", icon: Users, ready: false, description: "Distinguish speakers within a recording." },
-      { id: "diarization", label: "Speaker Diarization", icon: Users, ready: false, description: "Separate speech into timestamped speaker turns." },
-      { id: "captioning", label: "Audio Captioning", icon: Captions, ready: false, description: "Create editable captions with SRT and VTT export." },
+      { id: "speaker-identification", label: "Speaker Identification", icon: Users, ready: true, description: "Distinguish speakers within a recording." },
+      { id: "diarization", label: "Speaker Diarization", icon: Users, ready: true, description: "Separate speech into timestamped speaker turns." },
+      { id: "captioning", label: "Audio Captioning", icon: Captions, ready: true, description: "Create editable captions with SRT and VTT export." },
     ],
   },
   {
@@ -118,8 +166,12 @@ export default function VoiceAudio() {
   const [categoryId, setCategoryId] = useState("voice");
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
+  const [transcriptionModels, setTranscriptionModels] = useState([]);
+  const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [modelId, setModelId] = useState("");
   const [capabilities, setCapabilities] = useState(null);
+  const [transcriptionCapabilities, setTranscriptionCapabilities] = useState(null);
+  const [transcriptionCapabilityLoading, setTranscriptionCapabilityLoading] = useState(false);
   const [capabilityLoading, setCapabilityLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
@@ -135,19 +187,41 @@ export default function VoiceAudio() {
   const [generations, setGenerations] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [audioFile, setAudioFile] = useState(null);
+  const [audioDuration, setAudioDuration] = useState(null);
+  const [transcriptionEstimate, setTranscriptionEstimate] = useState(null);
+  const [transcriptionEstimateLoading, setTranscriptionEstimateLoading] = useState(false);
+  const [transcriptionSubmitting, setTranscriptionSubmitting] = useState(false);
+  const [processingLanguage, setProcessingLanguage] = useState("");
+  const [processingPrompt, setProcessingPrompt] = useState("");
+  const [includeTimestamps, setIncludeTimestamps] = useState(false);
+  const [timestampGranularity, setTimestampGranularity] = useState("segment");
+  const [diarize, setDiarize] = useState(false);
+  const [numSpeakers, setNumSpeakers] = useState(2);
+  const [transcriptResult, setTranscriptResult] = useState(null);
+  const [draggingFile, setDraggingFile] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
+  const fileInputRef = useRef(null);
 
   const activeCategory = categories.find((item) => item.id === categoryId) || categories[0];
   const activeTool = activeCategory.tools.find((item) => item.id === toolId) || activeCategory.tools[0];
   const selectedModel = models.find((item) => item.id === modelId) || null;
+  const selectedTranscriptionModel = transcriptionModels.find((item) => item.id === transcriptionModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
   const canGenerate = voiceReady && Boolean(selectedModel) && Boolean(voice) && Boolean(format) &&
     Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported;
+  const processingDiarizationRequired = ["speaker-identification", "diarization"].includes(toolId) || diarize;
+  const processingTimestampsRequired = toolId === "captioning" || includeTimestamps;
+  const canTranscribe = categoryId === "processing" && activeTool.ready && Boolean(audioFile) && Boolean(selectedTranscriptionModel) &&
+    transcriptionEstimate?.estimate_available === true && !transcriptionSubmitting && !transcriptionCapabilityLoading &&
+    (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
+    (!processingTimestampsRequired || transcriptionCapabilities?.supports_timestamps === true) &&
+    (timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true);
 
   const loadHistory = useCallback(async () => {
     const data = await invokeAudio({ action: "list" });
@@ -158,10 +232,16 @@ export default function VoiceAudio() {
   const loadModels = useCallback(async () => {
     const data = await invokeAudio({ action: "models" });
     const speechModels = Array.isArray(data.models?.speech) ? data.models.speech : [];
+    const durationModels = (Array.isArray(data.models?.transcription) ? data.models.transcription : [])
+      .filter((item) => item.pricing_basis === "duration");
     setModels(speechModels);
+    setTranscriptionModels(durationModels);
     setModelId((current) => current && speechModels.some((item) => item.id === current)
       ? current
-      : speechModels.find((item) => Array.isArray(item.supported_voices) && item.supported_voices.length)?.id || speechModels[0]?.id || "");
+      : speechModels[0]?.id || "");
+    setTranscriptionModelId((current) => current && durationModels.some((item) => item.id === current)
+      ? current
+      : durationModels[0]?.id || "");
     setCatalogError("");
     return speechModels;
   }, []);
@@ -228,6 +308,85 @@ export default function VoiceAudio() {
       window.clearTimeout(timer);
     };
   }, [modelId, prompt, voiceReady]);
+
+
+  useEffect(() => {
+    if (categoryId !== "processing" || !transcriptionModelId) {
+      setTranscriptionCapabilities(null);
+      return;
+    }
+    let cancelled = false;
+    setTranscriptionCapabilityLoading(true);
+    invokeAudio({ action: "capabilities", kind: "transcription", model: transcriptionModelId })
+      .then((data) => {
+        if (cancelled) return;
+        setTranscriptionCapabilities(data);
+        setProcessingLanguage("");
+        setProcessingPrompt("");
+        setDiarize(false);
+        setIncludeTimestamps(false);
+        setTimestampGranularity("segment");
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setTranscriptionCapabilities(null);
+          toast.error(error.message || "Could not load transcription capabilities.");
+        }
+      })
+      .finally(() => { if (!cancelled) setTranscriptionCapabilityLoading(false); });
+    return () => { cancelled = true; };
+  }, [categoryId, transcriptionModelId]);
+
+  useEffect(() => {
+    if (!audioFile) {
+      setAudioDuration(null);
+      setTranscriptionEstimate(null);
+      return;
+    }
+    let cancelled = false;
+    const objectUrl = URL.createObjectURL(audioFile);
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.src = objectUrl;
+    audio.onloadedmetadata = () => {
+      if (!cancelled && Number.isFinite(audio.duration)) setAudioDuration(audio.duration);
+      URL.revokeObjectURL(objectUrl);
+    };
+    audio.onerror = () => {
+      if (!cancelled) setAudioDuration(null);
+      URL.revokeObjectURL(objectUrl);
+    };
+    return () => {
+      cancelled = true;
+      audio.src = "";
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [audioFile]);
+
+  useEffect(() => {
+    setTranscriptionEstimate(null);
+    if (!audioFile || !audioDuration || !transcriptionModelId || categoryId !== "processing") {
+      setTranscriptionEstimateLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setTranscriptionEstimateLoading(true);
+      invokeAudio({
+        action: "estimate",
+        kind: "transcription",
+        model: transcriptionModelId,
+        audio_seconds: audioDuration,
+      })
+        .then((data) => { if (!cancelled) setTranscriptionEstimate(data); })
+        .catch(() => { if (!cancelled) setTranscriptionEstimate({ estimate_available: false }); })
+        .finally(() => { if (!cancelled) setTranscriptionEstimateLoading(false); });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [audioFile, audioDuration, transcriptionModelId, categoryId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -333,6 +492,108 @@ export default function VoiceAudio() {
     }
   };
 
+
+  const chooseAudioFile = (file) => {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("Audio uploads are limited to 20 MB.");
+      return;
+    }
+    setAudioFile(file);
+    setTranscriptResult(null);
+    setTranscriptionEstimate(null);
+  };
+
+  const processAudio = async () => {
+    if (!canTranscribe) {
+      if (processingDiarizationRequired && !transcriptionCapabilities?.supports_diarization) toast.error("This model does not have verified diarization support.");
+      else if (processingTimestampsRequired && !transcriptionCapabilities?.supports_timestamps) toast.error("This model does not have verified timestamp support.");
+      else toast.error("Choose a supported audio file and model with a verified cost estimate.");
+      return;
+    }
+    setTranscriptionSubmitting(true);
+    try {
+      const form = new FormData();
+      form.set("action", "transcribe");
+      form.set("request_id", crypto.randomUUID());
+      form.set("tool", toolId);
+      form.set("model", transcriptionModelId);
+      form.set("file", audioFile);
+      if (processingLanguage) form.set("language", processingLanguage);
+      if (processingPrompt) form.set("prompt", processingPrompt);
+      if (processingDiarizationRequired) {
+        form.set("diarize", "true");
+        if (numSpeakers) form.set("num_speakers", String(numSpeakers));
+      }
+      if (processingTimestampsRequired) form.append("timestamp_granularities[]", toolId === "captioning" ? timestampGranularity : "segment");
+      const data = await invokeAudioForm(form);
+      const created = data.generation;
+      setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      setActiveId(created.id);
+      setTranscriptResult({
+        generationId: created.id,
+        transcript: data.transcript,
+        segments: data.segments || [],
+        words: data.words || [],
+        language: data.language || null,
+        duration: data.duration || audioDuration,
+        status: created.status,
+        error: created.error_message,
+      });
+      if (created.status === "completed_settlement_pending") {
+        toast.message("Transcript received. Credit settlement is being reconciled.");
+      } else if (created.status === "completed_output_unavailable") {
+        toast.error(created.error_message || "The provider did not return a usable transcript.");
+      } else {
+        toast.success("Audio processed successfully.");
+      }
+    } catch (error) {
+      toast.error(error.message || "Could not process this audio.");
+      if (error.code === "insufficient_credits") await loadHistory().catch(() => {});
+    } finally {
+      setTranscriptionSubmitting(false);
+    }
+  };
+
+  const downloadTranscript = (formatName = "txt") => {
+    if (!transcriptResult) return;
+    const rows = captionRows(transcriptResult);
+    let content = transcriptResult.transcript || "";
+    if (formatName === "srt" || formatName === "vtt") {
+      if (!rows.length) {
+        toast.error("This model did not return timestamped segments.");
+        return;
+      }
+      const blocks = rows.map((row, index) => {
+        const speaker = row.speaker != null ? `Speaker ${String(row.speaker).replace(/^speaker[_ -]?/i, "")}: ` : "";
+        const text = speaker + row.text.trim();
+        const start = captionTimestamp(row.start, formatName === "srt" ? "," : ".");
+        const end = captionTimestamp(row.end, formatName === "srt" ? "," : ".");
+        return formatName === "srt" ? `${index + 1}\n${start} --> ${end}\n${text}` : `${start} --> ${end}\n${text}`;
+      });
+      content = (formatName === "vtt" ? "WEBVTT\n\n" : "") + blocks.join("\n\n");
+    }
+    const blob = new Blob([content], { type: formatName === "vtt" ? "text/vtt;charset=utf-8" : "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `hudby-transcript-${transcriptResult.generationId}.${formatName}`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const copyTranscript = async () => {
+    if (!transcriptResult?.transcript) return;
+    try {
+      await navigator.clipboard.writeText(transcriptResult.transcript);
+      toast.success("Transcript copied.");
+    } catch {
+      toast.error("Clipboard access is unavailable in this browser.");
+    }
+  };
+
   const reconcile = async (generation) => {
     try {
       const data = await invokeAudio({ action: "reconcile", id: generation.id });
@@ -348,6 +609,7 @@ export default function VoiceAudio() {
       await invokeAudio({ action: "delete", id: generation.id });
       setGenerations((current) => current.filter((item) => item.id !== generation.id));
       if (activeId === generation.id) setActiveId(null);
+      if (transcriptResult?.generationId === generation.id) setTranscriptResult(null);
       toast.success("Audio removed. Billing records remain protected.");
     } catch (error) {
       toast.error(error.message || "Could not remove this audio.");
@@ -367,6 +629,7 @@ export default function VoiceAudio() {
 
   const selectedCategoryTools = activeCategory.tools;
   const currentToolIsReady = activeTool.ready;
+  const ActiveToolIcon = activeTool.icon;
 
   return (
     <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden">
@@ -439,13 +702,14 @@ export default function VoiceAudio() {
                 <span className="voice-audio__status"><span className="voice-audio__live-dot" /> READY</span>
               </div>
 
-              {catalogLoading ? (
-                <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading live speech models…</div>
-              ) : catalogError ? (
-                <div className="voice-audio__error"><AlertCircle size={16} /> {catalogError}<button type="button" onClick={() => { setCatalogLoading(true); Promise.all([loadModels(), loadHistory()]).finally(() => setCatalogLoading(false)); }}><RefreshCw size={13} /> Retry</button></div>
-              ) : !models.length ? (
-                <div className="voice-audio__empty"><AudioLines size={28} /><strong>No speech models are currently available</strong><span>Refresh the model catalogue and try again.</span></div>
-              ) : (
+              {categoryId === "voice" ? (
+                catalogLoading ? (
+                  <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading live speech models…</div>
+                ) : catalogError ? (
+                  <div className="voice-audio__error"><AlertCircle size={16} /> {catalogError}<button type="button" onClick={() => { setCatalogLoading(true); Promise.all([loadModels(), loadHistory()]).finally(() => setCatalogLoading(false)); }}><RefreshCw size={13} /> Retry</button></div>
+                ) : !models.length ? (
+                  <div className="voice-audio__empty"><AudioLines size={28} /><strong>No speech models are currently available</strong><span>Refresh the model catalogue and try again.</span></div>
+                ) : (
                 <div className="voice-audio__composer">
                   <div className="voice-audio__control-grid">
                     <label className="voice-audio__field voice-audio__field--model">
@@ -530,11 +794,148 @@ export default function VoiceAudio() {
                     </button>
                   </div>
                 </div>
-              )}
+                )
+              ) : categoryId === "processing" ? (
+                catalogLoading ? (
+                  <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading transcription models…</div>
+                ) : !transcriptionModels.length ? (
+                  <div className="voice-audio__empty"><FileAudio size={28} /><strong>No duration-priced transcription models are available</strong><span>Token-priced routes remain disabled until HUDBY can reserve their usage safely.</span></div>
+                ) : (
+                  <div className="voice-audio__processing">
+                    <div className="voice-audio__control-grid voice-audio__processing-model">
+                      <label className="voice-audio__field voice-audio__field--model">
+                        <span>TRANSCRIPTION MODEL</span>
+                        <ModelPicker kind="audio" models={transcriptionModels} value={transcriptionModelId} onChange={setTranscriptionModelId} disabled={transcriptionSubmitting} loading={transcriptionCapabilityLoading} />
+                      </label>
+                      <div className="voice-audio__processing-model-note">
+                        <span>PRICING</span>
+                        <strong>Per audio second</strong>
+                        <small>Token-priced models are withheld until a safe reservation estimate is available.</small>
+                      </div>
+                    </div>
+
+                    <div className={draggingFile ? "voice-audio__dropzone is-dragging" : "voice-audio__dropzone"}
+                      onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }}
+                      onDragLeave={(event) => { event.preventDefault(); setDraggingFile(false); }}
+                      onDrop={(event) => { event.preventDefault(); setDraggingFile(false); chooseAudioFile(event.dataTransfer.files?.[0]); }}>
+                      <input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden
+                        onChange={(event) => chooseAudioFile(event.target.files?.[0])} />
+                      {audioFile ? (
+                        <div className="voice-audio__file-selected">
+                          <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
+                          <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {formatDuration(audioDuration)} · {audioFile.type || "Audio file"}</small></span>
+                          <button type="button" onClick={() => { setAudioFile(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="voice-audio__drop-icon"><FileAudio size={22} /></span>
+                          <strong>Drop an audio file here</strong>
+                          <span>or <button type="button" onClick={() => fileInputRef.current?.click()}>browse files</button></span>
+                          <small>WAV · MP3 · FLAC · M4A · OGG · WebM · AAC · Up to 20 MB</small>
+                        </>
+                      )}
+                    </div>
+
+                    {audioFile && (
+                      <>
+                        <div className="voice-audio__processing-controls">
+                          {transcriptionCapabilities?.supports_language && (
+                            <label className="voice-audio__field">
+                              <span>LANGUAGE HINT <small>OPTIONAL · ISO-639-1</small></span>
+                              <input className="voice-audio__text-input" value={processingLanguage} onChange={(event) => setProcessingLanguage(event.target.value.toLowerCase())} maxLength={2} placeholder="e.g. en" />
+                            </label>
+                          )}
+                          {transcriptionCapabilities?.supports_prompt && (
+                            <label className="voice-audio__field voice-audio__field--wide">
+                              <span>TRANSCRIPTION HINT <small>OPTIONAL</small></span>
+                              <input className="voice-audio__text-input" value={processingPrompt} onChange={(event) => setProcessingPrompt(event.target.value)} maxLength={1000} placeholder="Names, technical terms or vocabulary to recognize…" />
+                            </label>
+                          )}
+                        </div>
+
+                        {transcriptionCapabilities?.supports_timestamps && !["speaker-identification", "diarization"].includes(toolId) && (
+                          <div className="voice-audio__option-row">
+                            <label className="voice-audio__check"><input type="checkbox" checked={includeTimestamps || toolId === "captioning"} onChange={(event) => setIncludeTimestamps(event.target.checked)} disabled={toolId === "captioning"} /><span>Include timestamps</span></label>
+                            {(includeTimestamps || toolId === "captioning") && (
+                              <select className="voice-audio__select voice-audio__granularity" value={timestampGranularity} onChange={(event) => setTimestampGranularity(event.target.value)}>
+                                <option value="segment">Segment timestamps</option>
+                                {transcriptionCapabilities.supports_word_timestamps && <option value="word">Word timestamps</option>}
+                              </select>
+                            )}
+                          </div>
+                        )}
+
+                        {transcriptionCapabilities?.supports_diarization && (
+                          <div className="voice-audio__option-row">
+                            <label className="voice-audio__check">
+                              <input type="checkbox" checked={diarize || ["speaker-identification", "diarization"].includes(toolId)}
+                                onChange={(event) => setDiarize(event.target.checked)} disabled={["speaker-identification", "diarization"].includes(toolId)} />
+                              <span>Separate speakers</span>
+                            </label>
+                            {processingDiarizationRequired && (
+                              <label className="voice-audio__speaker-count"><span>Speakers</span><input type="number" min="2" max="10" value={numSpeakers} onChange={(event) => setNumSpeakers(Number(event.target.value))} /></label>
+                            )}
+                          </div>
+                        )}
+
+                        {transcriptionCapabilityLoading && <div className="voice-audio__inline-note"><Loader2 size={13} className="animate-spin" /> Verifying provider capabilities…</div>}
+                        {["speaker-identification", "diarization"].includes(toolId) && !transcriptionCapabilities?.supports_diarization && (
+                          <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not have verified diarization support across its provider routes. Choose a compatible model.</div>
+                        )}
+                        {toolId === "captioning" && !transcriptionCapabilities?.supports_timestamps && (
+                          <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not have verified timestamp support. Choose a compatible model for caption export.</div>
+                        )}
+                        {audioDuration && transcriptionCapabilities?.max_audio_seconds && audioDuration > transcriptionCapabilities.max_audio_seconds && (
+                          <div className="voice-audio__notice"><AlertCircle size={14} /> This model accepts up to {Math.floor(transcriptionCapabilities.max_audio_seconds / 60)} minutes per request.</div>
+                        )}
+
+                        <div className="voice-audio__generate-row">
+                          <div className="voice-audio__estimate">
+                            <span>ESTIMATED COST</span>
+                            {transcriptionEstimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
+                              : transcriptionEstimate?.estimate_available ? <strong>{formatCredits(transcriptionEstimate.customer_charge_cents)} credits</strong>
+                              : <strong className="is-muted">Pricing unavailable</strong>}
+                            <small>Estimate uses detected audio duration. Final billing uses provider-reported usage.</small>
+                          </div>
+                          <button type="button" className="voice-audio__generate" onClick={processAudio} disabled={!canTranscribe}>
+                            {transcriptionSubmitting ? <><Loader2 size={15} className="animate-spin" /> Processing…</> : <><Sparkles size={15} /> {toolId === "captioning" ? "Generate captions" : "Transcribe audio"}</>}
+                          </button>
+                        </div>
+                      </>
+                    )}
+
+                    {transcriptResult?.generationId === activeId && (
+                      <div className="voice-audio__transcript">
+                        <div className="voice-audio__transcript-heading">
+                          <div><span className="voice-audio__eyebrow">RESULT</span><strong>Transcript</strong><small>{transcriptResult.language || "Language not detected"} · {formatDuration(transcriptResult.duration)}</small></div>
+                          <div className="voice-audio__transcript-actions">
+                            <button type="button" onClick={copyTranscript} disabled={!transcriptResult.transcript}><Check size={13} /> Copy</button>
+                            <button type="button" onClick={() => downloadTranscript("txt")} disabled={!transcriptResult.transcript}><ArrowDownToLine size={13} /> TXT</button>
+                            {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("srt")}><Captions size={13} /> SRT</button>}
+                            {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("vtt")}><Captions size={13} /> VTT</button>}
+                            {transcriptResult.status === "completed_settlement_pending" && activeGeneration?.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
+                          </div>
+                        </div>
+                        {transcriptResult.transcript !== null ? (
+                          <div className="voice-audio__transcript-body">
+                            {captionRows(transcriptResult).length > 0 ? captionRows(transcriptResult).map((segment, index) => (
+                              <div className="voice-audio__transcript-segment" key={index}>
+                                <span>{formatDuration(segment.start)}</span>
+                                <p>{segment.speaker != null && <b>Speaker {String(segment.speaker).replace(/^speaker[_ -]?/i, "")}: </b>}{segment.text}</p>
+                              </div>
+                            )) : <p className="voice-audio__transcript-plain">{transcriptResult.transcript || "No speech was detected in this recording."}</p>}
+                          </div>
+                        ) : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {transcriptResult.error || "The provider did not return transcript text."}</div>}
+                        <small className="voice-audio__retention-note">Transcript content is held in this session only and is not stored in your HUDBY history.</small>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : null}
             </>
           ) : (
             <div className="voice-audio__coming-soon">
-              <span className="voice-audio__coming-icon"><activeTool.icon size={25} /></span>
+              <span className="voice-audio__coming-icon"><ActiveToolIcon size={25} /></span>
               <span className="voice-audio__eyebrow">{activeCategory.label}</span>
               <h2>{activeTool.label}</h2>
               <p>{activeTool.description}</p>
