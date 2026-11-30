@@ -5,6 +5,7 @@ import {
   getPerSecondRateCents,
   getUpscaleRates,
   getVideoStudioCatalog,
+  getVideoOutputExpiry,
   deleteVideoUpload,
 } from "./helpers.ts";
 
@@ -134,4 +135,28 @@ Deno.test("video upload deletion rejects paths outside the authenticated user's 
   } catch { rejected = true; }
   assert(rejected, "cross-user upload deletion must be rejected");
   assertEquals(touchedStorage, false);
+});
+
+
+Deno.test("video output expiry is absolute, stable, and excludes analysis results", () => {
+  assertEquals(
+    getVideoOutputExpiry({ settings: { expires_at: "2026-12-01T12:00:00.000Z" }, created_at: "2026-11-30T12:00:00.000Z" }),
+    "2026-12-01T12:00:00.000Z",
+    "a recorded expiry must never be recalculated",
+  );
+  assertEquals(
+    getVideoOutputExpiry({ settings: { output_archived_at: "2026-11-30T12:00:00.000Z" } }),
+    "2026-12-01T12:00:00.000Z",
+    "legacy archived outputs derive expiry from their archive timestamp",
+  );
+  assertEquals(
+    getVideoOutputExpiry({ completed_at: "2026-11-30T12:00:00.000Z" }),
+    "2026-12-01T12:00:00.000Z",
+    "provider-only completed outputs derive expiry from completion",
+  );
+  assertEquals(
+    getVideoOutputExpiry({ mode: "analysis", settings: { output_archived_at: "2026-11-30T12:00:00.000Z" } }),
+    null,
+    "analysis results are not temporary video media",
+  );
 });

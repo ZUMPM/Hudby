@@ -1,0 +1,99 @@
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+
+const BUCKET = "video-studio";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+
+function getServiceClient() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw new Error("Video cleanup is not configured.");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok");
+  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+
+  try {
+    const db = getServiceClient();
+    const token = req.headers.get("x-cleanup-token") || "";
+    const { data: authorized, error: authError } = await db.rpc("verify_video_studio_cleanup_token", { p_token: token });
+    if (authError || authorized !== true) return json({ error: "Unauthorized." }, 401);
+
+    const { data: rows, error: listError } = await db.rpc("list_expired_generated_video_records");
+    if (listError) throw listError;
+
+    let expiredCount = 0;
+    let skippedCount = 0;
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const id = String(row?.id || "");
+      const userId = String(row?.user_id || "");
+      const path = row?.storage_path == null ? "" : String(row.storage_path);
+      if (!UUID.test(id) || !UUID.test(userId)) {
+        skippedCount++;
+        continue;
+      }
+
+      const expectedPath = `${userId}/outputs/${id}/output.mp4`;
+      if (path && path !== expectedPath) {
+        // Never delete a path that does not exactly belong to this user and generation.
+        skippedCount++;
+        continue;
+      }
+
+      if (path) {
+        const { error: removeError } = await db.storage.from(BUCKET).remove([path]);
+        if (removeError) {
+          skippedCount++;
+          continue;
+        }
+      }
+
+      const { data: generation, error: readError } = await db.from("video_generations")
+        .select("settings,status")
+        .eq("id", id)
+        .eq("user_id", userId)
+        .in("status", ["completed", "expired"])
+        .maybeSingle();
+      if (readError || !generation) {
+        skippedCount++;
+        continue;
+      }
+
+      const now = new Date().toISOString();
+      const settings = {
+        ...(generation.settings && typeof generation.settings === "object" ? generation.settings : {}),
+        output_storage_path: null,
+        output_mime_type: null,
+        output_bytes: null,
+        output_expired: true,
+        output_expired_at: now,
+      };
+      const { error: updateError } = await db.from("video_generations")
+        .update({ status: "expired", settings, updated_at: now })
+        .eq("id", id)
+        .eq("user_id", userId)
+        .in("status", ["completed", "expired"]);
+      if (updateError) {
+        skippedCount++;
+        continue;
+      }
+      expiredCount++;
+    }
+
+    console.info("[cleanupVideoFiles] completed", JSON.stringify({
+      records_checked: Array.isArray(rows) ? rows.length : 0,
+      records_expired: expiredCount,
+      skipped: skippedCount,
+    }));
+    return json({ ok: true, expired_count: expiredCount, skipped_count: skippedCount });
+  } catch (error) {
+    console.error("[cleanupVideoFiles]", error instanceof Error ? error.message : "cleanup failed");
+    return json({ error: "Generated video cleanup failed." }, 500);
+  }
+});

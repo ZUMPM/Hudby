@@ -8,6 +8,7 @@ import {
   deleteVideoUpload,
   extractResponseText,
   getStoredVideoMetadata,
+  getVideoOutputExpiry,
   getVideoStudioCatalog,
 } from "./helpers.ts";
 
@@ -766,12 +767,49 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === "GET" && url.searchParams.get("action") === "content") {
       const generation = await loadOwnedGeneration(db, user.id, url.searchParams.get("id") || "");
+      if (generation.status === "expired") {
+        return json({ error: "This temporary video has expired and cannot be recovered." }, 410);
+      }
       if (generation.status !== "completed" && generation.status !== "completed_settlement_pending") {
         return json({ error: "This video is not ready yet." }, 409);
       }
+      // Analysis text is not a retained video output and has no 24-hour media expiry.
       if (generation.mode === "analysis" && generation.settings?.analysis_result) return json({ result: generation.settings.analysis_result });
+
+      const expiresAt = getVideoOutputExpiry(generation);
+      const expiresAtMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+      const billingPending = generation.status === "completed_settlement_pending";
+      if (expiresAt && generation.settings?.expires_at !== expiresAt) {
+        await updateGeneration(db, generation.id, {
+          settings: { ...(generation.settings || {}), expires_at: expiresAt },
+        });
+      }
+      if (!billingPending && Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+        await updateGeneration(db, generation.id, {
+          status: "expired",
+          settings: {
+            ...(generation.settings || {}),
+            expires_at: expiresAt,
+            output_expired: true,
+            output_expired_at: new Date().toISOString(),
+          },
+        });
+        return json({ error: "This temporary video has expired. HUDBY cannot recover it after 24 hours." }, 410);
+      }
+
       if (generation.settings?.output_storage_path) {
-        const { data: signed, error: signedError } = await db.storage.from(VIDEO_BUCKET).createSignedUrl(generation.settings.output_storage_path, 90);
+        const expectedPath = `${generation.user_id}/outputs/${generation.id}/output.mp4`;
+        if (generation.settings.output_storage_path !== expectedPath) {
+          return json({ error: "The private video output path could not be verified." }, 403);
+        }
+        const remainingSeconds = Number.isFinite(expiresAtMs) ? Math.floor((expiresAtMs - Date.now()) / 1000) : 90;
+        // Settlement-pending outputs remain accessible until billing is reconciled,
+        // but a URL issued after the scheduled expiry is deliberately very short-lived.
+        const signedUrlTtl = billingPending && remainingSeconds <= 0
+          ? 15
+          : Math.max(1, Math.min(90, remainingSeconds));
+        const { data: signed, error: signedError } = await db.storage.from(VIDEO_BUCKET)
+          .createSignedUrl(generation.settings.output_storage_path, signedUrlTtl);
         if (signedError || !signed?.signedUrl) return json({ error: "The private video output could not be opened." }, 500);
         const headers = new Headers(corsHeaders);
         headers.set("Location", signed.signedUrl);
@@ -822,7 +860,12 @@ Deno.serve(async (req: Request) => {
         .select("id,model,prompt,mode,settings,status,estimated_provider_cost_cents,provider_cost_cents,customer_charge_cents,output_count,error_message,created_at,completed_at")
         .eq("user_id", user.id).order("created_at", { ascending: false }).limit(40);
       if (error) throw error;
-      return json({ generations: data || [] });
+      return json({
+        generations: (data || []).map((generation: any) => ({
+          ...generation,
+          expires_at: getVideoOutputExpiry(generation),
+        })),
+      });
     }
 
     if (action === "create") {
