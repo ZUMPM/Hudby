@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
 import {
   VIDEO_BUCKET,
+  VIDEO_BUCKET_MAX_BYTES,
   archiveVideoOutput,
   createVideoUpload,
   deleteVideoUpload,
@@ -584,13 +585,13 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
       });
       return json({ error: result?.error?.message || result?.message || "The provider rejected this video operation." }, response.status || 502);
     }
-    const updated = await updateGeneration(db, generation.id, {
+    await updateGeneration(db, generation.id, {
       status: normalizeProviderSubmissionStatus(result.status),
       openrouter_job_id: result.id,
       openrouter_generation_id: result.generation_id || null,
       error_message: null,
     });
-    return json({ generation: updated || { ...generation, openrouter_job_id: result.id, status: result.status || "processing" } }, 202);
+    return json({ generation: { ...generation, openrouter_job_id: result.id, openrouter_generation_id: result.generation_id || null, status: normalizeProviderSubmissionStatus(result.status), error_message: null } }, 202);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if ((error as any)?.definitive === true) {
