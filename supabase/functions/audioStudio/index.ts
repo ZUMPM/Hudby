@@ -939,7 +939,9 @@ async function removeLongFormSegmentFiles(db: ReturnType<typeof getServiceClient
 async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient>, generationId: string) {
   const { data: generation, error: generationError } = await db.from("audio_generations").select("*").eq("id", generationId).maybeSingle();
   if (generationError) throw generationError;
-  if (!generation || generation.settings?.long_form !== true || !["processing", "finalizing"].includes(generation.status)) return;
+  const isScripted = generation?.settings?.scripted_background === true;
+  if (!generation || (generation.settings?.long_form !== true && !isScripted) || !["processing", "finalizing"].includes(generation.status)) return;
+
   const { data: segments, error: segmentError } = await db.from("audio_generation_segments").select("*").eq("generation_id", generationId).order("segment_index", { ascending: true });
   if (segmentError) throw segmentError;
   if (!Array.isArray(segments) || !segments.length || segments.some((segment) => ["queued", "processing"].includes(segment.status))) return;
@@ -956,25 +958,41 @@ async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient
     if (!claimed) return;
   }
 
-  const refs = segments.map((segment) => typeof segment.provider_generation_id === "string" ? segment.provider_generation_id : null);
-  const knownCosts = segments.map((segment) => {
+  const speechRefs = segments.map((segment) => typeof segment.provider_generation_id === "string" ? segment.provider_generation_id : null);
+  const speechCosts = segments.map((segment) => {
     if (segment.status === "failed" && segment.provider_cost_usd == null) return 0;
     const value = Number(segment.provider_cost_usd);
     return segment.provider_cost_usd != null && Number.isFinite(value) && value >= 0 ? value : null;
   });
-  const pendingIndexes = knownCosts.map((value, index) => value == null ? index : -1).filter((index) => index >= 0);
+  const pendingIndexes = speechCosts.map((value, index) => value == null ? index : -1).filter((index) => index >= 0);
   const failed = segments.some((segment) => segment.status === "failed");
   const completedChunks = segments.filter((segment) => ["completed", "usage_pending", "failed"].includes(segment.status)).length;
   const settingsBase = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
-  const refsJson = JSON.stringify({ refs });
   const outputError = segments.find((segment) => segment.error_message)?.error_message || null;
+  const scriptCostValue = Number(settingsBase.known_provider_costs?.script);
+  const scriptCost = isScripted && settingsBase.known_provider_costs?.script != null &&
+    Number.isFinite(scriptCostValue) && scriptCostValue >= 0 ? scriptCostValue : null;
+  const speechCost = speechCosts.length === 1 ? speechCosts[0] : null;
+  const pendingProviderStages = isScripted
+    ? [...(scriptCost == null ? ["script"] : []), ...(speechCost == null ? ["speech"] : [])]
+    : [];
+  const refsJson = isScripted
+    ? JSON.stringify({ script: settingsBase.script_generation_id || null, speech: speechRefs[0] || null })
+    : JSON.stringify({ refs: speechRefs });
 
   if (segments.some((segment) => segment.status === "submission_unknown")) {
     await updateGeneration(db, generationId, {
       status: "submission_unknown",
       openrouter_generation_id: refsJson,
-      settings: { ...settingsBase, workflow_stage: "long_form_submission_unknown", known_provider_costs: { chunks: knownCosts }, pending_provider_indexes: pendingIndexes, completed_chunks: completedChunks },
-      error_message: "A narration segment has an uncertain provider submission. Reserved credits remain held and HUDBY will not automatically resubmit it.",
+      settings: {
+        ...settingsBase,
+        workflow_stage: isScripted ? "scripted_submission_unknown" : "long_form_submission_unknown",
+        known_provider_costs: isScripted ? { script: scriptCost, speech: speechCost } : { chunks: speechCosts },
+        pending_provider_stages: pendingProviderStages,
+        pending_provider_indexes: pendingIndexes,
+        completed_chunks: completedChunks,
+      },
+      error_message: "An audio segment has an uncertain provider submission. Reserved credits remain held and HUDBY will not automatically resubmit it.",
     });
     await removeLongFormSegmentFiles(db, segments, generation.user_id, generationId);
     return;
@@ -992,37 +1010,43 @@ async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient
       const prefix = String(generation.user_id) + "/generated-audio/audio-studio/" + generationId + "/segments/";
       for (const segment of segments) {
         const path = String(segment.output_storage_path || "");
-        if (!path.startsWith(prefix) || path.includes("..") || path.slice(prefix.length).includes("/")) throw httpError("A narration segment path could not be verified.", 403, true);
+        if (!path.startsWith(prefix) || path.includes("..") || path.slice(prefix.length).includes("/")) throw httpError("An audio segment path could not be verified.", 403, true);
         const { data: file, error } = await db.storage.from(AUDIO_BUCKET).download(path);
-        if (error || !file) throw httpError("A narration segment is no longer available for assembly.", 410, true);
+        if (error || !file) throw httpError("An audio segment is no longer available for assembly.", 410, true);
         const bytes = new Uint8Array(await file.arrayBuffer());
         totalBytes += bytes.byteLength;
-        if (totalBytes > 80 * 1024 * 1024) throw httpError("The combined narration exceeds HUDBY's 80 MB output limit.", 413, true);
+        if (totalBytes > 80 * 1024 * 1024) throw httpError("The combined audio exceeds HUDBY's 80 MB output limit.", 413, true);
         chunks.push(bytes);
       }
       const combined = combineLongFormAudio(chunks, String(settingsBase.response_format || "mp3"));
-      if (combined.bytes.byteLength > 80 * 1024 * 1024) throw httpError("The combined narration exceeds HUDBY's 80 MB output limit.", 413, true);
+      if (combined.bytes.byteLength > 80 * 1024 * 1024) throw httpError("The combined audio exceeds HUDBY's 80 MB output limit.", 413, true);
       stored = await persistGeneratedAudio(db, generation.user_id, generationId, combined.bytes, combined.mimeType, combined.extension, true);
       outputMimeType = combined.mimeType;
       outputBytes = combined.bytes.byteLength;
       finalOutputError = null;
     } catch (error) {
-      finalOutputError = safeError(error, "The generated narration segments could not be combined into one audio file.");
+      finalOutputError = safeError(error, "The generated audio segments could not be combined into one audio file.");
       stored = null;
       outputMimeType = null;
       outputBytes = 0;
     }
   }
 
+  const workflowStage = stored && !failed ? "completed" : isScripted ? "scripted_failed" : "long_form_failed";
+  const knownProviderCosts = isScripted
+    ? { script: scriptCost, speech: speechCost }
+    : { chunks: speechCosts };
   const settings = {
     ...settingsBase,
-    workflow_stage: stored && !failed ? "completed" : "long_form_failed",
-    known_provider_costs: { chunks: knownCosts },
-    pending_provider_indexes: pendingIndexes,
+    workflow_stage: workflowStage,
+    known_provider_costs: knownProviderCosts,
+    pending_provider_stages: pendingProviderStages,
+    pending_provider_indexes: isScripted ? [] : pendingIndexes,
     completed_chunks: completedChunks,
   };
-  const providerCost = knownCosts.reduce((sum, value) => sum + (value == null ? 0 : Number(value)), 0);
-  const providerRefs = refs.filter((value): value is string => typeof value === "string" && Boolean(value)).join(",");
+  const providerCost = speechCosts.reduce((sum, value) => sum + (value == null ? 0 : Number(value)), 0) + (scriptCost == null ? 0 : scriptCost);
+  const providerRefs = (isScripted ? [settingsBase.script_generation_id, speechRefs[0]] : speechRefs)
+    .filter((value): value is string => typeof value === "string" && Boolean(value)).join(",");
   const outputValues = {
     openrouter_generation_id: refsJson,
     output_storage_path: stored?.path || null,
@@ -1032,11 +1056,11 @@ async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient
     settings,
   };
 
-  if (pendingIndexes.length) {
+  if (pendingIndexes.length || pendingProviderStages.length) {
     await updateGeneration(db, generationId, {
       ...outputValues,
       status: "completed_settlement_pending",
-      error_message: stored ? "The narration is ready, but provider usage is still being verified. Reserved credits remain held." : finalOutputError || "Narration output is unavailable while provider usage is reconciled.",
+      error_message: stored ? "The audio is ready, but provider usage is still being verified. Reserved credits remain held." : finalOutputError || "Audio output is unavailable while provider usage is reconciled.",
     });
     await removeLongFormSegmentFiles(db, segments, generation.user_id, generationId);
     return;
@@ -1045,26 +1069,28 @@ async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient
   if (providerCost <= 0 && !stored) {
     try {
       await releaseReservation(db, generation.user_id, generation.request_id);
-      await updateGeneration(db, generationId, { ...outputValues, status: "failed", completed_at: new Date().toISOString(), error_message: finalOutputError || "No narration output was produced." });
+      await updateGeneration(db, generationId, { ...outputValues, status: "failed", completed_at: new Date().toISOString(), error_message: finalOutputError || "No audio output was produced." });
     } catch {
-      await updateGeneration(db, generationId, { ...outputValues, status: "completed_settlement_pending", error_message: "The unused narration reservation could not be released automatically. Reserved credits remain held." });
+      await updateGeneration(db, generationId, { ...outputValues, status: "completed_settlement_pending", error_message: "The unused audio reservation could not be released automatically. Reserved credits remain held." });
     }
     await removeLongFormSegmentFiles(db, segments, generation.user_id, generationId);
     return;
   }
 
   try {
-    const settled = await settleAudio(db, { ...generation, actual_model: generation.model }, providerCost, {}, providerRefs, Date.parse(generation.created_at));
+    const actualModel = isScripted ? generation.model + " + " + String(settingsBase.script_model || "script model") : generation.model;
+    const usage = isScripted && settingsBase.script_usage && typeof settingsBase.script_usage === "object" ? settingsBase.script_usage : {};
+    const settled = await settleAudio(db, { ...generation, actual_model: actualModel }, providerCost, usage, providerRefs, Date.parse(generation.created_at));
     await updateGeneration(db, generationId, {
       ...outputValues,
       status: stored && !failed ? "completed" : "completed_output_unavailable",
       provider_cost_cents: settled.providerCents,
       customer_charge_cents: settled.customerCents,
       completed_at: new Date().toISOString(),
-      error_message: stored && !failed ? null : finalOutputError || "Some narration segments could not be completed.",
+      error_message: stored && !failed ? null : finalOutputError || "Some audio segments could not be completed.",
     });
   } catch {
-    await updateGeneration(db, generationId, { ...outputValues, status: "completed_settlement_pending", error_message: "The narration workflow finished, but credit settlement is pending. Reserved credits remain held while billing is reconciled." });
+    await updateGeneration(db, generationId, { ...outputValues, status: "completed_settlement_pending", error_message: "The audio workflow finished, but credit settlement is pending. Reserved credits remain held while billing is reconciled." });
   }
   await removeLongFormSegmentFiles(db, segments, generation.user_id, generationId);
 }
@@ -1074,16 +1100,23 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   if (claimError) throw claimError;
   const segment = Array.isArray(claimed) ? claimed[0] : claimed;
   if (!segment) {
-    const { data: pending, error } = await db.from("audio_generations").select("id").eq("status", "processing").contains("settings", { long_form: true }).limit(10);
+    const { data: pending, error } = await db.from("audio_generations").select("id,settings").eq("status", "processing").limit(20);
     if (error) throw error;
-    for (const item of Array.isArray(pending) ? pending : []) await finalizeLongFormGeneration(db, item.id);
+    for (const item of Array.isArray(pending) ? pending : []) {
+      if (item.settings?.long_form === true || item.settings?.scripted_background === true) await finalizeLongFormGeneration(db, item.id);
+    }
     return json({ ok: true, idle: true });
   }
 
   const { data: generation, error: generationError } = await db.from("audio_generations").select("*").eq("id", segment.generation_id).maybeSingle();
   if (generationError) throw generationError;
-  if (!generation || generation.status !== "processing" || generation.settings?.long_form !== true) {
-    await db.from("audio_generation_segments").update({ status: "failed", input_text: null, request_settings: {}, provider_cost_usd: 0, error_message: "The parent narration job is no longer active.", updated_at: new Date().toISOString() }).eq("id", segment.id).eq("status", "processing");
+  const isScripted = generation?.settings?.scripted_background === true;
+  const isLongForm = generation?.settings?.long_form === true;
+  if (!generation || generation.status !== "processing" || (!isLongForm && !isScripted)) {
+    await db.from("audio_generation_segments").update({
+      status: "failed", input_text: null, request_settings: {}, provider_cost_usd: 0,
+      error_message: "The parent audio job is no longer active.", updated_at: new Date().toISOString(),
+    }).eq("id", segment.id).eq("status", "processing");
     return json({ ok: true, skipped: true });
   }
 
@@ -1099,25 +1132,58 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
     }).eq("id", segment.id).eq("status", "processing");
     if (error) throw error;
     if (status === "submission_unknown") {
-      await updateGeneration(db, generation.id, { status: "submission_unknown", error_message: "A narration segment has an uncertain provider submission. Reserved credits remain held and HUDBY will not automatically resubmit it." });
+      await updateGeneration(db, generation.id, { status: "submission_unknown", error_message: "An audio segment has an uncertain provider submission. Reserved credits remain held and HUDBY will not automatically resubmit it." });
     } else {
       await finalizeLongFormGeneration(db, generation.id);
     }
     return json({ ok: true, generation_id: generation.id, segment_index: segmentIndex, status });
   };
 
-  if (!modelId || !textValue.trim() || textValue.length > Number(generation.settings.max_input_characters || 0)) return await failSegment("A narration segment failed server-side validation.");
+  if (!modelId) return await failSegment("The selected speech model could not be verified.");
   const catalog = await fetchModelCatalog();
   const model = modelFor(catalog, "speech", modelId);
   if (!model) return await failSegment("The selected speech model is no longer available.");
   const capabilities = await voiceCapabilities(model);
-  if (!capabilities.supports_long_form || !["mp3", "wav"].includes(requestedFormat)) return await failSegment("The selected model no longer supports this long-form audio configuration.");
+  let payload: Record<string, unknown>;
 
-  const payload: Record<string, unknown> = {
-    model: modelId, input: textValue, voice: String(requestSettings.voice || generation.settings.voice || ""), response_format: requestedFormat,
-  };
-  if (requestSettings.speed != null) payload.speed = Number(requestSettings.speed);
-  if (requestSettings.language) payload.language = String(requestSettings.language);
+  if (isScripted) {
+    const provider = String(requestSettings.multi_speaker_provider || "");
+    const dialogue = Array.isArray(requestSettings.multi_speaker_input) ? requestSettings.multi_speaker_input : [];
+    const providerCandidates = capabilities.multi_speaker_providers_by_format?.[requestedFormat] || [];
+    const providerVoices = capabilities.multi_speaker_voices_by_provider?.[provider] || [];
+    const cleanDialogue = dialogue.map((turn: ModelRecord) => ({
+      text: String(turn?.text || "").trim(),
+      voice: String(turn?.voice || "").trim(),
+    }));
+    const totalCharacters = cleanDialogue.reduce((sum: number, turn: ModelRecord) => sum + String(turn.text || "").length, 0);
+    if (!capabilities.supports_multi_speaker || !providerCandidates.includes(provider) ||
+        cleanDialogue.length < 2 || cleanDialogue.length > 24 ||
+        totalCharacters > Number(generation.settings.max_script_characters || 0) ||
+        cleanDialogue.some((turn: ModelRecord) => !turn.text || !turn.voice || !providerVoices.includes(turn.voice)) ||
+        new Set(cleanDialogue.map((turn: ModelRecord) => turn.voice)).size < 2) {
+      return await failSegment("The selected multi-speaker route or dialogue no longer passes server-side validation.");
+    }
+    payload = {
+      model: modelId,
+      input: cleanDialogue,
+      response_format: requestedFormat,
+      provider: { only: [provider] },
+    };
+  } else {
+    if (!textValue.trim() || textValue.length > Number(generation.settings.max_input_characters || 0) ||
+        !capabilities.supports_long_form || !["mp3", "wav"].includes(requestedFormat)) {
+      return await failSegment("A narration segment failed server-side validation.");
+    }
+    payload = {
+      model: modelId,
+      input: textValue,
+      voice: String(requestSettings.voice || generation.settings.voice || ""),
+      response_format: requestedFormat,
+    };
+    if (requestSettings.speed != null) payload.speed = Number(requestSettings.speed);
+    if (requestSettings.language) payload.language = String(requestSettings.language);
+  }
+
   if (requestSettings.instructions) {
     const params = model.supported_parameters || {};
     const instructionKey = ["instructions", "voice_instructions", "prompt"].find((key) => params[key]);
@@ -1128,13 +1194,13 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   let response: Response;
   try {
     response = await openRouter("/audio/speech", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(180_000),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(90_000),
     });
   } catch (error) {
     const candidate = error as HttpError;
-    const message = safeError(error, "A narration segment could not be generated.");
+    const message = safeError(error, "An audio segment could not be generated.");
     if (candidate.definitive && Number(candidate.status || 0) >= 400 && Number(candidate.status || 0) < 500) return await failSegment(message, "failed", null, 0);
-    return await failSegment("A narration segment has an uncertain provider outcome. Reserved credits remain held and HUDBY will not automatically resubmit it.", "submission_unknown", null, null);
+    return await failSegment("An audio segment has an uncertain provider outcome. Reserved credits remain held and HUDBY will not automatically resubmit it.", "submission_unknown", null, null);
   }
 
   const responseRef = response.headers.get("X-Generation-Id") || "";
@@ -1144,8 +1210,8 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   } catch (error) {
     const costResult = await getFinalProviderCost(getOpenRouterKey(), { id: responseRef });
     const providerRef = costResult.generationId || responseRef || null;
-    if (Number.isFinite(costResult.cost) && costResult.cost >= 0) return await failSegment(safeError(error, "A narration segment failed audio validation."), "failed", providerRef, costResult.cost);
-    return await failSegment("A narration segment was returned, but its output or provider usage could not be verified. Reserved credits remain held.", "usage_pending", providerRef, null);
+    if (Number.isFinite(costResult.cost) && costResult.cost >= 0) return await failSegment(safeError(error, "An audio segment failed validation."), "failed", providerRef, costResult.cost);
+    return await failSegment("An audio segment was returned, but its output or provider usage could not be verified. Reserved credits remain held.", "usage_pending", providerRef, null);
   }
 
   const costResult = await getFinalProviderCost(getOpenRouterKey(), { id: responseRef });
@@ -1155,10 +1221,10 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   try {
     outputPath = await persistLongFormSegmentAudio(db, generation.user_id, generation.id, segmentIndex, audio.bytes, audio.mimeType, audio.extension);
   } catch (error) {
-    storageError = safeError(error, "The narration segment could not be stored temporarily.");
+    storageError = safeError(error, "The audio segment could not be stored temporarily.");
   }
   const usageVerified = Number.isFinite(costResult.cost) && costResult.cost >= 0;
-  if (!outputPath) return await failSegment(storageError || "The narration segment output could not be stored.", usageVerified ? "failed" : "usage_pending", providerRef, usageVerified ? costResult.cost : null);
+  if (!outputPath) return await failSegment(storageError || "The audio segment output could not be stored.", usageVerified ? "failed" : "usage_pending", providerRef, usageVerified ? costResult.cost : null);
 
   const segmentStatus = usageVerified ? "completed" : "usage_pending";
   const { error: updateError } = await db.from("audio_generation_segments").update({
@@ -1174,7 +1240,7 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
   const completedChunks = (Array.isArray(allSegments) ? allSegments : []).filter((item) => !["queued", "processing"].includes(item.status)).length;
   await updateGeneration(db, generation.id, { settings: { ...generation.settings, completed_chunks: completedChunks } });
   await finalizeLongFormGeneration(db, generation.id);
-  return json({ ok: true, generation_id: generation.id, segment_index: segmentIndex, status: segmentStatus, completed_chunks: completedChunks, chunk_count: Number(generation.settings.chunk_count || 0) });
+  return json({ ok: true, generation_id: generation.id, segment_index: segmentIndex, status: segmentStatus, completed_chunks: completedChunks, chunk_count: Number(generation.settings.chunk_count || 1) });
 }
 
 Deno.serve(async (req: Request) => {
@@ -1562,7 +1628,7 @@ Deno.serve(async (req: Request) => {
               max_tokens: 2_048,
               temperature: 0.7,
             }),
-            signal: AbortSignal.timeout(120_000),
+            signal: AbortSignal.timeout(90_000),
           });
           const scriptHeader = scriptResponse.headers.get("X-Generation-Id") || "";
           scriptRef = scriptHeader || null;
@@ -1584,10 +1650,6 @@ Deno.serve(async (req: Request) => {
             return json({ error: message }, Number(candidate.status || 502));
           }
           return await saveScriptedPending("The script request has an uncertain provider outcome. Reserved credits remain held and HUDBY will not automatically resubmit it.", scriptRef ? ["script"] : []);
-        }
-
-        if (!Number.isFinite(scriptCost) || scriptCost < 0) {
-          return await saveScriptedPending("The script was generated, but its provider usage is not yet verifiable. Reserved credits remain held.", scriptRef ? ["script"] : []);
         }
 
         let parsedScript: { title: string; dialogue: ModelRecord[] };
@@ -1615,87 +1677,50 @@ Deno.serve(async (req: Request) => {
           text: String(turn.text),
           voice: String(turn.voice),
         }));
-        let speechResponse: Response;
+        const requestSettings = {
+          response_format: requestedFormat,
+          multi_speaker_provider: multiSpeakerProvider,
+          multi_speaker_input: ttsInput,
+        };
+        const knownScriptCost = Number.isFinite(scriptCost) && scriptCost >= 0 ? scriptCost : null;
+        const pendingScriptStages = knownScriptCost == null ? ["script"] : [];
+        const scriptedSettings = {
+          ...settings,
+          scripted_background: true,
+          script_generation_id: scriptRef,
+          script_title: parsedScript.title,
+          script_usage: scriptUsage,
+          known_provider_costs: { script: knownScriptCost, speech: null },
+          pending_provider_stages: pendingScriptStages,
+          pending_provider_indexes: [],
+          workflow_stage: "speech_queued",
+          chunk_count: 1,
+          completed_chunks: 0,
+        };
         try {
-          const speechPayload: Record<string, unknown> = {
-            model: modelId,
-            input: ttsInput,
-            response_format: requestedFormat,
-            provider: { only: [multiSpeakerProvider] },
-          };
-          
-          speechResponse = await openRouter("/audio/speech", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(speechPayload),
-            signal: AbortSignal.timeout(180_000),
-          });
-        } catch (error) {
-          const candidate = error as HttpError;
-          const message = safeError(error, "The multi-speaker audio could not be generated.");
-          if (candidate.definitive && Number(candidate.status || 0) >= 400) return await settleScriptFailure(message);
-          return await saveScriptedPending("The speech request has an uncertain provider outcome. The generated script is available, but reserved credits remain held.", ["speech"]);
-        }
-
-        const speechHeader = speechResponse.headers.get("X-Generation-Id") || "";
-        speechRef = speechHeader || null;
-        let speechAudio: { bytes: Uint8Array; mimeType: string; extension: string };
-        try { speechAudio = await readAudioResponse(speechResponse, requestedFormat); }
-        catch (error) {
-          const speechCostResult = await getFinalProviderCost(getOpenRouterKey(), { id: speechHeader });
-          speechRef = speechCostResult.generationId || speechHeader || null;
-          speechCost = speechCostResult.cost;
-          if (Number.isFinite(speechCost) && speechCost >= 0) return await settleScriptFailure(safeError(error, "The generated multi-speaker audio failed validation."));
-          return await saveScriptedPending("The audio response could not be validated and provider usage is not yet verifiable. Reserved credits remain held.", ["speech"]);
-        }
-
-        const speechCostResult = await getFinalProviderCost(getOpenRouterKey(), { id: speechHeader });
-        speechRef = speechCostResult.generationId || speechHeader || null;
-        speechCost = speechCostResult.cost;
-
-        let stored: { path: string; expiresAt: string };
-        try {
-          stored = await persistGeneratedAudio(db, user.id, generationId, speechAudio.bytes, speechAudio.mimeType, speechAudio.extension);
-        } catch {
-          if (Number.isFinite(speechCost) && speechCost >= 0) return await settleScriptFailure("The script and audio were generated, but HUDBY could not store the audio output.");
-          return await saveScriptedPending("The audio was generated, but storage failed while provider usage remains unverified. Reserved credits remain held.", ["speech"]);
-        }
-
-        if (!Number.isFinite(speechCost) || speechCost < 0) {
-          return await saveScriptedPending("The audio is ready, but its final provider usage is not yet verifiable. Reserved credits remain held.", ["speech"], {
-            path: stored.path, mimeType: speechAudio.mimeType, bytes: speechAudio.bytes.byteLength, expiresAt: stored.expiresAt,
-          });
-        }
-
-        const totalProviderCost = scriptCost + speechCost;
-        const refsJson = JSON.stringify({ script: scriptRef, speech: speechRef });
-        try {
-          const settled = await settleAudio(db, { ...inserted, actual_model: modelId + " + " + scriptModelId }, totalProviderCost, scriptUsage, [scriptRef, speechRef].filter(Boolean).join(","), startedAt);
           await updateGeneration(db, generationId, {
-            status: "completed",
-            openrouter_generation_id: refsJson,
-            output_storage_path: stored.path,
-            output_mime_type: speechAudio.mimeType,
-            output_bytes: speechAudio.bytes.byteLength,
-            expires_at: stored.expiresAt,
-            provider_cost_cents: settled.providerCents,
-            customer_charge_cents: settled.customerCents,
-            completed_at: new Date().toISOString(),
-            settings: { ...settings, workflow_stage: "completed", known_provider_costs: { script: scriptCost, speech: speechCost }, pending_provider_stages: [] },
-            error_message: null,
+            status: "processing",
+            openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: null }),
+            settings: scriptedSettings,
           });
+          const { error: queueError } = await db.from("audio_generation_segments").insert([{
+            generation_id: generationId,
+            user_id: user.id,
+            segment_index: 0,
+            input_text: readableScript,
+            request_settings: requestSettings,
+            status: "queued",
+          }]);
+          if (queueError) throw queueError;
         } catch {
-          return await saveScriptedPending("The audio is ready, but credit settlement is pending. Reserved credits remain held.", [], {
-            path: stored.path, mimeType: speechAudio.mimeType, bytes: speechAudio.bytes.byteLength, expiresAt: stored.expiresAt,
-          });
+          return await settleScriptFailure("The script was generated, but its audio could not be queued.");
         }
-
         return json({
           generation: await loadOwnedGeneration(db, user.id, generationId),
           script: readableScript,
           script_title: parsedScript.title,
           estimate: { customer_charge_cents: estimate.customerChargeCents, estimate_kind: estimate.estimate_kind },
-        });
+        }, 202);
       }
 
       if (isLongForm && longFormPlan) {
@@ -1710,20 +1735,20 @@ Deno.serve(async (req: Request) => {
           generation_id: generationId, user_id: user.id, segment_index: index,
           input_text: chunk, request_settings: requestSettings, status: "queued",
         }));
-        const { error: segmentInsertError } = await db.from("audio_generation_segments").insert(segmentRows);
-        if (segmentInsertError) {
+        const queuedSettings = { ...settings, max_input_characters: Number(capabilities.max_input_characters), workflow_stage: "queued", completed_chunks: 0 };
+        try {
+          await updateGeneration(db, generationId, { status: "processing", settings: queuedSettings });
+          const { error: segmentInsertError } = await db.from("audio_generation_segments").insert(segmentRows);
+          if (segmentInsertError) throw segmentInsertError;
+        } catch (error) {
           await releaseReservation(db, user.id, requestId);
           await updateGeneration(db, generationId, {
-            status: "failed", settings: { ...settings, workflow_stage: "queue_failed" },
+            status: "failed", settings: { ...queuedSettings, workflow_stage: "queue_failed" },
             error_message: "The narration job could not be queued. No provider request was submitted.",
             completed_at: new Date().toISOString(),
           });
-          throw segmentInsertError;
+          throw error;
         }
-        await updateGeneration(db, generationId, {
-          status: "processing",
-          settings: { ...settings, max_input_characters: Number(capabilities.max_input_characters), workflow_stage: "queued", completed_chunks: 0 },
-        });
         return json({ generation: await loadOwnedGeneration(db, user.id, generationId) }, 202);
       }
 
@@ -2787,7 +2812,9 @@ Deno.serve(async (req: Request) => {
             }
             knownCosts[stage] = result.cost;
           }
-          const requiredStages = ["script", "speech"];
+          const scriptOnly = pendingStages.length === 1 && pendingStages[0] === "script" ||
+            (pendingStages.length === 0 && settings.workflow_stage === "scripted_incomplete" && knownCosts.speech == null);
+          const requiredStages = scriptOnly ? ["script"] : ["script", "speech"];
           if (requiredStages.some((stage) => knownCosts[stage] == null || !Number.isFinite(Number(knownCosts[stage])) || Number(knownCosts[stage]) < 0)) {
             return json({ error: "Final provider usage could not be verified for the scripted audio workflow. Reserved credits remain held." }, 409);
           }

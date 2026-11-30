@@ -127,7 +127,7 @@ begin
         join public.audio_generations as g on g.id = s.generation_id
        where s.status = 'queued'
          and g.status = 'processing'
-         and g.settings ->> 'long_form' = 'true'
+         and (g.settings ->> 'long_form' = 'true' or g.settings ->> 'scripted_background' = 'true')
        order by s.created_at asc, s.segment_index asc
        limit 1
        for update of s skip locked

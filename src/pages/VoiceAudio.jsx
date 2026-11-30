@@ -55,8 +55,11 @@ function canReconcileGeneration(generation) {
     if (["podcast", "conversation"].includes(generation.tool)) {
       const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
       const known = generation.settings?.known_provider_costs || {};
+      const scriptOnly = pending.length === 1 && pending[0] === "script" ||
+        (pending.length === 0 && generation.settings?.workflow_stage === "scripted_incomplete" && known.speech == null);
+      const requiredStages = scriptOnly ? ["script"] : ["script", "speech"];
       if (pending.length) return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage]));
-      return ["script", "speech"].every((stage) => known[stage] != null && Number.isFinite(Number(known[stage])) && Number(known[stage]) >= 0);
+      return requiredStages.every((stage) => known[stage] != null && Number.isFinite(Number(known[stage])) && Number(known[stage]) >= 0);
     }
     return true;
   } catch {
@@ -338,7 +341,7 @@ export default function VoiceAudio() {
     return data.generations || [];
   }, []);
 
-  const hasLongFormInProgress = generations.some((item) => item.settings?.long_form === true && ["processing", "finalizing"].includes(item.status));
+  const hasLongFormInProgress = generations.some((item) => (item.settings?.long_form === true || item.settings?.scripted_background === true) && ["processing", "finalizing"].includes(item.status));
   useEffect(() => {
     if (!hasLongFormInProgress) return;
     const timer = window.setInterval(() => { loadHistory().catch(() => {}); }, 5000);
@@ -622,7 +625,7 @@ export default function VoiceAudio() {
           consent_confirmed: voiceCloneConsent,
         } : {}),
         ...(isScriptedTool ? {
-          script_model: translationModelId,
+          script_model: scriptModelId,
           speaker_count: speakerCount,
           speakers: activeSpeakers,
           style: scriptStyle,
@@ -640,8 +643,8 @@ export default function VoiceAudio() {
       }
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setActiveId(created.id);
-      if (created.status === "processing" && created.settings?.long_form) {
-        toast.message("Narration queued. Progress will update automatically.");
+      if (created.status === "processing" && (created.settings?.long_form || created.settings?.scripted_background)) {
+        toast.message("Audio queued. Progress will update automatically.");
       } else if (created.status === "completed_settlement_pending") {
         toast.message("Audio is ready. Credit settlement is being reconciled.");
       } else if (created.status === "completed_output_unavailable") {
@@ -1392,7 +1395,7 @@ catalogLoading ? (
               <button type="button" onClick={() => setActiveId(null)} className="voice-audio__icon-button" aria-label="Close output"><X size={14} /></button>
             </div>
           </div>
-          {activeGeneration.settings?.long_form && ["processing", "finalizing"].includes(activeGeneration.status) ? (
+          {(activeGeneration.settings?.long_form || activeGeneration.settings?.scripted_background) && ["processing", "finalizing"].includes(activeGeneration.status) ? (
             <div className="voice-audio__long-form-progress">
               <div className="voice-audio__progress-track"><span style={{ width: Math.min(100, Number(activeGeneration.settings.completed_chunks || 0) / Math.max(1, Number(activeGeneration.settings.chunk_count || 1)) * 100) + "%" }} /></div>
               <small>{Number(activeGeneration.settings.completed_chunks || 0)} of {Number(activeGeneration.settings.chunk_count || 0)} audio segments completed. HUDBY will assemble the final file automatically.</small>
