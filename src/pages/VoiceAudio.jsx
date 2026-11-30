@@ -347,7 +347,7 @@ export default function VoiceAudio() {
   const processingDiarizationRequired = categoryId === "processing" && toolId !== "translation" &&
     (["speaker-identification", "diarization"].includes(toolId) || diarize);
   const processingTimestampsRequired = categoryId === "processing" && toolId !== "translation" &&
-    (toolId === "captioning" || includeTimestamps);
+    (["transcription", "captioning"].includes(toolId) || includeTimestamps);
   const canTranscribe = categoryId === "processing" &&
     Boolean(audioFile && audioFile.size <= 20 * 1024 * 1024 && Number(audioDuration) > 0 && selectedTranscriptionModel) &&
     Boolean(transcriptionCapabilities) && transcriptionEstimate?.estimate_available === true &&
@@ -379,7 +379,7 @@ export default function VoiceAudio() {
     const data = await invokeAudio({ action: "models" });
     const speechModels = Array.isArray(data.models?.speech) ? data.models.speech : [];
     const durationModels = (Array.isArray(data.models?.transcription) ? data.models.transcription : [])
-      .filter((item) => item.pricing_basis === "duration");
+      .filter((item) => ["duration", "token"].includes(item.pricing_basis));
     const audioInputModels = Array.isArray(data.models?.understanding) ? data.models.understanding : [];
     const textModels = Array.isArray(data.models?.translation) ? data.models.translation : [];
     setModels(speechModels);
@@ -927,7 +927,7 @@ export default function VoiceAudio() {
           <span className="voice-audio__brand-icon"><AudioLines size={21} /></span>
           <div className="min-w-0">
             <h1>Voice &amp; Audio Studio</h1>
-            <p>Generate natural voice tracks now. Audio processing and understanding are being verified.</p>
+            <p>Generate speech, process recordings and understand audio with live OpenRouter models.</p>
           </div>
         </div>
         <div className="voice-audio__header-meta">
@@ -1218,8 +1218,8 @@ export default function VoiceAudio() {
 
                         {toolId !== "translation" && transcriptionCapabilities?.supports_timestamps && !["speaker-identification", "diarization"].includes(toolId) && (
                           <div className="voice-audio__option-row">
-                            <label className="voice-audio__check"><input type="checkbox" checked={includeTimestamps || toolId === "captioning"} onChange={(event) => setIncludeTimestamps(event.target.checked)} disabled={toolId === "captioning"} /><span>Include timestamps</span></label>
-                            {(includeTimestamps || toolId === "captioning") && (
+                            <label className="voice-audio__check"><input type="checkbox" checked={includeTimestamps || ["transcription", "captioning"].includes(toolId)} onChange={(event) => setIncludeTimestamps(event.target.checked)} disabled={["transcription", "captioning"].includes(toolId)} /><span>Include timestamps</span></label>
+                            {(includeTimestamps || ["transcription", "captioning"].includes(toolId)) && (
                               <select className="voice-audio__select voice-audio__granularity" value={timestampGranularity} onChange={(event) => setTimestampGranularity(event.target.value)}>
                                 <option value="segment">Segment timestamps</option>
                                 {transcriptionCapabilities.supports_word_timestamps && <option value="word">Word timestamps</option>}
@@ -1254,11 +1254,11 @@ export default function VoiceAudio() {
 
                         <div className="voice-audio__generate-row">
                           <div className="voice-audio__estimate">
-                            <span>ESTIMATED COST</span>
+                            <span>{transcriptionEstimate?.estimate_kind === "token_maximum" ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
                             {transcriptionEstimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
                               : transcriptionEstimate?.estimate_available ? <strong>{formatCredits(transcriptionEstimate.customer_charge_cents)} credits</strong>
                               : <strong className="is-muted">Pricing unavailable</strong>}
-                            <small>{toolId === "translation" ? "Maximum reservation covers transcription and translation; final billing uses actual provider usage." : "Estimate uses detected audio duration. Final billing uses provider-reported usage."}</small>
+                            <small>{toolId === "translation" ? "Maximum reservation covers transcription and translation; final billing uses actual provider usage." : transcriptionEstimate?.estimate_kind === "token_maximum" ? "Conservative maximum uses the model context and output limit; final billing uses actual provider usage." : "Estimate uses detected audio duration. Final billing uses provider-reported usage."}</small>
                           </div>
                           <button type="button" className="voice-audio__generate" onClick={processAudio} disabled={!canTranscribe}>
                             {transcriptionSubmitting ? <><Loader2 size={15} className="animate-spin" /> Processing…</> : <><Sparkles size={15} /> {toolId === "captioning" ? "Generate captions" : toolId === "translation" ? "Translate audio" : "Transcribe audio"}</>}
