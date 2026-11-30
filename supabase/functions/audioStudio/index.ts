@@ -1133,6 +1133,13 @@ async function processLongFormSegment(db: ReturnType<typeof getServiceClient>) {
     if (error) throw error;
     if (status === "submission_unknown") {
       await updateGeneration(db, generation.id, { status: "submission_unknown", error_message: "An audio segment has an uncertain provider submission. Reserved credits remain held and HUDBY will not automatically resubmit it." });
+      await db.from("audio_generation_segments").update({
+        status: "failed",
+        input_text: null,
+        request_settings: {},
+        error_message: "This segment was not submitted because another segment has an uncertain provider outcome.",
+        updated_at: new Date().toISOString(),
+      }).eq("generation_id", generation.id).eq("status", "queued");
     } else {
       await finalizeLongFormGeneration(db, generation.id);
     }
@@ -1741,10 +1748,19 @@ Deno.serve(async (req: Request) => {
           const { error: segmentInsertError } = await db.from("audio_generation_segments").insert(segmentRows);
           if (segmentInsertError) throw segmentInsertError;
         } catch (error) {
-          await releaseReservation(db, user.id, requestId);
+          let reservationReleased = false;
+          try {
+            await releaseReservation(db, user.id, requestId);
+            reservationReleased = true;
+          } catch {
+            reservationReleased = false;
+          }
           await updateGeneration(db, generationId, {
-            status: "failed", settings: { ...queuedSettings, workflow_stage: "queue_failed" },
-            error_message: "The narration job could not be queued. No provider request was submitted.",
+            status: reservationReleased ? "failed" : "completed_settlement_pending",
+            settings: { ...queuedSettings, workflow_stage: "queue_failed" },
+            error_message: reservationReleased
+              ? "The narration job could not be queued. No provider request was submitted and the reservation was released."
+              : "The narration job could not be queued and the unused reservation could not be released automatically. No provider request was submitted; reserved credits remain held.",
             completed_at: new Date().toISOString(),
           });
           throw error;

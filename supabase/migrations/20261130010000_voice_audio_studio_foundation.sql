@@ -108,6 +108,18 @@ begin
         where s.generation_id = g.id and s.status = 'submission_unknown'
      );
 
+  update public.audio_generation_segments as s
+     set status = 'failed',
+         error_message = 'This segment was not submitted because another segment has an uncertain provider outcome.',
+         input_text = null,
+         request_settings = '{}'::jsonb,
+         updated_at = pg_catalog.now()
+   where s.status = 'queued'
+     and exists (
+       select 1 from public.audio_generations as g
+        where g.id = s.generation_id and g.status = 'submission_unknown'
+     );
+
   update public.audio_generations
      set status = 'processing', updated_at = pg_catalog.now()
    where status = 'finalizing'
