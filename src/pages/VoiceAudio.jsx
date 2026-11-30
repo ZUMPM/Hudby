@@ -134,7 +134,7 @@ const categories = [
       { id: "podcast", label: "AI Podcast Generator", icon: Podcast, ready: false, description: "Turn a topic into a multi-speaker podcast." },
       { id: "conversation", label: "AI Conversation Generator", icon: Users, ready: false, description: "Create dialogue between multiple speakers." },
       { id: "voice-emotion", label: "Voice Emotion", icon: Sparkles, ready: true, description: "Use expressive delivery instructions when supported." },
-      { id: "voice-cloning", label: "AI Voice Cloning", icon: Mic, ready: false, description: "Reference-voice generation with consent controls." },
+      { id: "voice-cloning", label: "AI Voice Cloning", icon: Mic, ready: true, description: "Reference-voice generation with consent controls." },
     ],
   },
   {
@@ -236,6 +236,8 @@ export default function VoiceAudio() {
   const [catalogError, setCatalogError] = useState("");
   const [prompt, setPrompt] = useState("");
   const [voice, setVoice] = useState("");
+  const [voiceReferenceFile, setVoiceReferenceFile] = useState(null);
+  const [voiceCloneConsent, setVoiceCloneConsent] = useState(false);
   const [language, setLanguage] = useState("");
   const [format, setFormat] = useState("mp3");
   const [speed, setSpeed] = useState(1);
@@ -279,10 +281,12 @@ export default function VoiceAudio() {
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   useEffect(() => {
-    if (!isLongFormTool || !capabilities?.supported_formats?.length) return;
-    const available = capabilities.supported_formats.filter((item) => ["mp3", "wav"].includes(item));
+    if (!isLongFormTool && !isCloningTool) return;
+    const source = isCloningTool ? capabilities?.voice_cloning_formats : capabilities?.supported_formats;
+    if (!source?.length) return;
+    const available = source.filter((item) => ["mp3", "wav"].includes(item));
     if (available.length && !available.includes(format)) setFormat(available[0]);
-  }, [isLongFormTool, capabilities, format]);
+  }, [isLongFormTool, isCloningTool, capabilities, format]);
 
   const canGenerate = voiceReady && Boolean(selectedModel) && Boolean(voice) && Boolean(format) &&
     Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported &&
@@ -565,12 +569,16 @@ export default function VoiceAudio() {
         tool: toolId,
         model: modelId,
         text: prompt.trim(),
-        voice,
+        ...(!isCloningTool ? { voice } : {}),
         response_format: format,
-        ...(capabilities?.supports_language && language ? { language } : {}),
-        ...(capabilities?.supports_speed ? { speed } : {}),
+        ...(!isCloningTool && capabilities?.supports_language && language ? { language } : {}),
+        ...(!isCloningTool && capabilities?.supports_speed ? { speed } : {}),
         ...(capabilities?.supports_instructions ? {
           instructions: toolId === "voice-emotion" ? voicePresets.find((item) => item.value === emotion)?.label || emotion : instructions,
+        } : {}),
+        ...(isCloningTool ? {
+          reference_audio: { data: await fileToBase64(voiceReferenceFile), mime_type: voiceReferenceFile.type },
+          consent_confirmed: voiceCloneConsent,
         } : {}),
       });
       const created = data.generation;
@@ -895,21 +903,21 @@ export default function VoiceAudio() {
                       <span>MODEL</span>
                       <ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} />
                     </label>
-                    <label className="voice-audio__field">
+                    {!isCloningTool && <label className="voice-audio__field">
                       <span>VOICE</span>
                       <select className="voice-audio__select" value={voice} onChange={(event) => setVoice(event.target.value)} disabled={!capabilities?.voices?.length || submitting}>
                         {(capabilities?.voices || []).map((item) => <option key={item} value={item}>{item}</option>)}
                       </select>
-                    </label>
+                    </label>}
                     <label className="voice-audio__field">
                       <span>OUTPUT FORMAT</span>
                       <select className="voice-audio__select" value={format} onChange={(event) => setFormat(event.target.value)} disabled={!capabilities?.supported_formats?.length || submitting}>
-                        {(capabilities?.supported_formats || []).filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item)).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
+                        {(isCloningTool ? (capabilities?.voice_cloning_formats || []) : (capabilities?.supported_formats || [])).filter((item) => (!isLongFormTool && !isCloningTool) || ["mp3", "wav"].includes(item)).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
                       </select>
                     </label>
                   </div>
 
-                  {capabilities?.supports_language && capabilities.languages?.length > 0 && (
+                  {!isCloningTool && capabilities?.supports_language && capabilities.languages?.length > 0 && (
                     <label className="voice-audio__field">
                       <span>LANGUAGE</span>
                       <select className="voice-audio__select" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={submitting}>
@@ -919,8 +927,24 @@ export default function VoiceAudio() {
                   )}
 
                   {capabilityLoading && <div className="voice-audio__inline-note"><Loader2 size={13} className="animate-spin" /> Checking model-specific voice and format support…</div>}
-                  {!capabilityLoading && capabilities && !capabilities.voices?.length && (
+                  {!capabilityLoading && capabilities && !isCloningTool && !capabilities.voices?.length && (
                     <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not publish a verified voice list. Select another model.</div>
+                  )}
+
+                  {isCloningTool && (
+                    <div className="voice-audio__clone-panel">
+                      <label className="voice-audio__field">
+                        <span>REFERENCE VOICE RECORDING <small>MP3 or WAV · up to 5 MB · max 3 minutes</small></span>
+                        <input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" disabled={submitting}
+                          onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { toast.error("Voice reference recordings are limited to 5 MB."); event.target.value = ""; return; } setVoiceReferenceFile(file); setVoiceCloneConsent(false); }} />
+                      </label>
+                      <label className="voice-audio__consent">
+                        <input type="checkbox" checked={voiceCloneConsent} onChange={(event) => setVoiceCloneConsent(event.target.checked)} disabled={submitting} />
+                        <span>I own this voice or have explicit permission to use this recording. I will not use generated speech to impersonate, deceive, defraud, or misrepresent another person.</span>
+                      </label>
+                      <div className="voice-audio__notice"><ShieldCheck size={14} /> The reference recording is processed in memory for this request and is not saved to HUDBY storage or generation history.</div>
+                      {!capabilityLoading && !capabilities?.supports_voice_cloning && <div className="voice-audio__notice"><AlertCircle size={14} /> This model has no provider endpoint with verified voice-cloning support. Select a compatible model.</div>}
+                    </div>
                   )}
 
                   <label className="voice-audio__field voice-audio__script-field">
