@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
-  Podcast, RefreshCw, Sparkles, Trash2, Users, Wand2, X,
+  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -577,7 +577,7 @@ export default function VoiceAudio() {
           instructions: toolId === "voice-emotion" ? voicePresets.find((item) => item.value === emotion)?.label || emotion : instructions,
         } : {}),
         ...(isCloningTool ? {
-          reference_audio: { data: await fileToBase64(voiceReferenceFile), mime_type: voiceReferenceFile.type },
+          reference_audio: { data: await fileToBase64(voiceReferenceFile), mime_type: voiceReferenceFile.type || (voiceReferenceFile.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg") },
           consent_confirmed: voiceCloneConsent,
         } : {}),
       });
