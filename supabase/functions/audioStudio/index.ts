@@ -661,6 +661,140 @@ async function readAudioResponse(response: Response, requestedFormat: string) {
   return { bytes, mimeType, extension };
 }
 
+
+function splitLongFormText(text: string, maxCharacters: number, splitChapters: boolean) {
+  const sections: string[] = [];
+  if (splitChapters) {
+    const headings = [...text.matchAll(/^(?:#{1,3}\s+.+|chapter\s+\d+\b.*|prologue\b.*|epilogue\b.*)$/gim)];
+    if (headings.length) {
+      let cursor = 0;
+      for (const heading of headings) {
+        const position = heading.index || 0;
+        if (position > cursor) sections.push(text.slice(cursor, position));
+        cursor = position;
+      }
+      if (cursor < text.length) sections.push(text.slice(cursor));
+    }
+  }
+  if (!sections.length) sections.push(text);
+  const chunks: string[] = [];
+  for (const section of sections) {
+    let remaining = section.trim();
+    while (remaining.length > maxCharacters) {
+      let splitAt = remaining.lastIndexOf("\n\n", maxCharacters);
+      if (splitAt < Math.floor(maxCharacters * 0.5)) splitAt = remaining.lastIndexOf("\n", maxCharacters);
+      if (splitAt < Math.floor(maxCharacters * 0.5)) splitAt = remaining.lastIndexOf(" ", maxCharacters);
+      if (splitAt <= 0) splitAt = maxCharacters;
+      const chunk = remaining.slice(0, splitAt).trim();
+      if (chunk) chunks.push(chunk);
+      remaining = remaining.slice(splitAt).trim();
+    }
+    if (remaining) chunks.push(remaining);
+  }
+  return { chunks, chapterCount: sections.length };
+}
+
+function concatAudioBytes(parts: Uint8Array[]) {
+  const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) { result.set(part, offset); offset += part.byteLength; }
+  return result;
+}
+
+function stripMp3LeadingId3(bytes: Uint8Array) {
+  if (bytes.length < 10 || bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return bytes;
+  const size = ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f);
+  const footer = (bytes[5] & 0x10) ? 10 : 0;
+  return bytes.slice(Math.min(bytes.length, 10 + size + footer));
+}
+
+function stripMp3TrailingId3(bytes: Uint8Array) {
+  const offset = bytes.length - 128;
+  if (offset >= 0 && bytes[offset] === 0x54 && bytes[offset + 1] === 0x41 && bytes[offset + 2] === 0x47) {
+    return bytes.slice(0, offset);
+  }
+  return bytes;
+}
+
+function combineMp3Chunks(chunks: Uint8Array[]) {
+  const parts = chunks.map((chunk, index) => {
+    let part = index === 0 ? chunk : stripMp3LeadingId3(chunk);
+    if (index < chunks.length - 1) part = stripMp3TrailingId3(part);
+    return part;
+  });
+  return concatAudioBytes(parts);
+}
+
+function readUint32LE(bytes: Uint8Array, offset: number) {
+  return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+}
+
+function writeUint32LE(bytes: Uint8Array, offset: number, value: number) {
+  bytes[offset] = value & 0xff;
+  bytes[offset + 1] = (value >>> 8) & 0xff;
+  bytes[offset + 2] = (value >>> 16) & 0xff;
+  bytes[offset + 3] = (value >>> 24) & 0xff;
+}
+
+function combineWavChunks(chunks: Uint8Array[]) {
+  const parsed = chunks.map((bytes) => {
+    const ascii = (start: number, end: number) => String.fromCharCode(...bytes.slice(start, end));
+    if (bytes.length < 44 || ascii(0, 4) !== "RIFF" || ascii(8, 12) !== "WAVE") {
+      throw httpError("A WAV segment could not be safely combined.", 422, true);
+    }
+    let offset = 12;
+    let format: Uint8Array | null = null;
+    const dataParts: Uint8Array[] = [];
+    while (offset + 8 <= bytes.length) {
+      const id = ascii(offset, offset + 4);
+      const size = readUint32LE(bytes, offset + 4);
+      const start = offset + 8;
+      const end = start + size;
+      if (end > bytes.length) throw httpError("A WAV segment contains an invalid chunk size.", 422, true);
+      if (id === "fmt ") format = bytes.slice(start, end);
+      if (id === "data") dataParts.push(bytes.slice(start, end));
+      offset = end + (size % 2);
+    }
+    if (!format || !dataParts.length || format.length < 14) {
+      throw httpError("A WAV segment is missing its format or audio data.", 422, true);
+    }
+    return { format, data: concatAudioBytes(dataParts) };
+  });
+  const format = parsed[0].format;
+  if (parsed.some((item) => item.format.length !== format.length || item.format.some((byte, index) => byte !== format[index]))) {
+    throw httpError("WAV segments use incompatible audio formats and cannot be combined.", 422, true);
+  }
+  const blockAlign = format[12] | (format[13] << 8);
+  const data = concatAudioBytes(parsed.map((item) => item.data));
+  if (!blockAlign || data.length % blockAlign !== 0) {
+    throw httpError("WAV segments are not aligned and cannot be combined safely.", 422, true);
+  }
+  const formatPadding = format.length % 2;
+  const dataPadding = data.length % 2;
+  const output = new Uint8Array(12 + 8 + format.length + formatPadding + 8 + data.length + dataPadding);
+  const writeAscii = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index++) output[offset + index] = value.charCodeAt(index);
+  };
+  writeAscii(0, "RIFF");
+  writeUint32LE(output, 4, output.length - 8);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  writeUint32LE(output, 16, format.length);
+  output.set(format, 20);
+  const offset = 20 + format.length + formatPadding;
+  writeAscii(offset, "data");
+  writeUint32LE(output, offset + 4, data.length);
+  output.set(data, offset + 8);
+  return output;
+}
+
+function combineLongFormAudio(chunks: Uint8Array[], format: string) {
+  if (format === "mp3") return { bytes: combineMp3Chunks(chunks), mimeType: "audio/mpeg", extension: "mp3" };
+  if (format === "wav") return { bytes: combineWavChunks(chunks), mimeType: "audio/wav", extension: "wav" };
+  throw httpError("This audio format cannot be concatenated safely for long-form generation.", 422, true);
+}
+
 async function persistGeneratedAudio(
   db: ReturnType<typeof getServiceClient>,
   userId: string,
@@ -779,7 +913,7 @@ Deno.serve(async (req: Request) => {
       const requestId = String(body.request_id || "").trim();
       const modelId = validModelId(body.model);
       const tool = String(body.tool || "text-to-speech");
-      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion"]);
+      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook"]);
       const textValue = typeof body.text === "string" ? body.text : "";
       const voice = String(body.voice || "").trim();
       const requestedFormat = String(body.response_format || "mp3").toLowerCase();
@@ -793,8 +927,21 @@ Deno.serve(async (req: Request) => {
       const catalog = await fetchModelCatalog();
       const model = modelFor(catalog, "speech", modelId);
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
-      if (textValue.length > maxInputCharacters(model)) return json({ error: `This model accepts up to ${maxInputCharacters(model).toLocaleString()} characters per request.` }, 413);
       const capabilities = await voiceCapabilities(model);
+      const isLongForm = ["narrator", "audiobook"].includes(tool);
+      if (isLongForm && !capabilities.supports_long_form) {
+        return json({ error: "Long-form narration requires a model with a published input limit and MP3 or WAV output support. Choose a compatible speech model.", code: "long_form_unsupported" }, 409);
+      }
+      if (isLongForm && !["mp3", "wav"].includes(requestedFormat)) {
+        return json({ error: "Long-form narration currently supports only MP3 or WAV output so HUDBY can combine segments safely." }, 400);
+      }
+      if (!isLongForm && textValue.length > maxInputCharacters(model)) {
+        return json({ error: "This model accepts up to " + maxInputCharacters(model).toLocaleString() + " characters per request." }, 413);
+      }
+      const longFormPlan = isLongForm ? splitLongFormText(textValue, Number(capabilities.max_input_characters), tool === "audiobook") : null;
+      if (longFormPlan && longFormPlan.chunks.length > 40) {
+        return json({ error: "This manuscript would require more than 40 audio segments. Shorten the text or choose a model with a larger published input limit." }, 413);
+      }
       if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
         return json({ error: "Choose a voice supported by the selected model." }, 400);
       }
@@ -862,6 +1009,7 @@ Deno.serve(async (req: Request) => {
         ...(suppliedSpeed !== null ? { speed: suppliedSpeed } : {}),
         ...(instructions ? { has_voice_instructions: true } : {}),
         ...(language ? { language } : {}),
+        ...(isLongForm ? { long_form: true, chunk_count: longFormPlan?.chunks.length || 0, chapter_count: longFormPlan?.chapterCount || 1 } : {}),
       };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId,
