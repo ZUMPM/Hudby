@@ -89,7 +89,6 @@ function mp3Duration(bytes: Uint8Array) {
 
 function flacDuration(bytes: Uint8Array) {
   if (bytes.length < 26) return Number.NaN;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const blockType = bytes[4] & 0x7f;
   const blockLength = (bytes[5] << 16) | (bytes[6] << 8) | bytes[7];
   if (blockType !== 0 || blockLength < 34 || bytes.length < 8 + 18) return Number.NaN;

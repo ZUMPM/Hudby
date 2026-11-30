@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions,
+  AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
   Podcast, RefreshCw, Sparkles, Trash2, Users, Wand2, X,
 } from "lucide-react";
@@ -338,55 +338,39 @@ export default function VoiceAudio() {
   }, [categoryId, transcriptionModelId]);
 
   useEffect(() => {
-    if (!audioFile) {
-      setAudioDuration(null);
-      setTranscriptionEstimate(null);
-      return;
-    }
-    let cancelled = false;
-    const objectUrl = URL.createObjectURL(audioFile);
-    const audio = new Audio();
-    audio.preload = "metadata";
-    audio.src = objectUrl;
-    audio.onloadedmetadata = () => {
-      if (!cancelled && Number.isFinite(audio.duration)) setAudioDuration(audio.duration);
-      URL.revokeObjectURL(objectUrl);
-    };
-    audio.onerror = () => {
-      if (!cancelled) setAudioDuration(null);
-      URL.revokeObjectURL(objectUrl);
-    };
-    return () => {
-      cancelled = true;
-      audio.src = "";
-      URL.revokeObjectURL(objectUrl);
-    };
-  }, [audioFile]);
-
-  useEffect(() => {
     setTranscriptionEstimate(null);
-    if (!audioFile || !audioDuration || !transcriptionModelId || categoryId !== "processing") {
+    setAudioDuration(null);
+    if (!audioFile || !transcriptionModelId || categoryId !== "processing") {
       setTranscriptionEstimateLoading(false);
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setTranscriptionEstimateLoading(true);
-      invokeAudio({
-        action: "estimate",
-        kind: "transcription",
-        model: transcriptionModelId,
-        audio_seconds: audioDuration,
-      })
-        .then((data) => { if (!cancelled) setTranscriptionEstimate(data); })
-        .catch(() => { if (!cancelled) setTranscriptionEstimate({ estimate_available: false }); })
+      const form = new FormData();
+      form.set("action", "inspect");
+      form.set("model", transcriptionModelId);
+      form.set("file", audioFile);
+      invokeAudioForm(form)
+        .then((data) => {
+          if (cancelled) return;
+          setAudioDuration(Number(data.duration_seconds));
+          setTranscriptionEstimate(data);
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            setAudioDuration(null);
+            setTranscriptionEstimate({ estimate_available: false });
+            toast.error(error.message || "This audio file could not be inspected.");
+          }
+        })
         .finally(() => { if (!cancelled) setTranscriptionEstimateLoading(false); });
-    }, 350);
+    }, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [audioFile, audioDuration, transcriptionModelId, categoryId]);
+  }, [audioFile, transcriptionModelId, categoryId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);

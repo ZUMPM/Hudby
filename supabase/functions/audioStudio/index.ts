@@ -857,6 +857,32 @@ Deno.serve(async (req: Request) => {
     }
 
 
+
+    if (action === "inspect") {
+      const modelId = validModelId(body.model);
+      const file = formData?.get("file");
+      if (!(file instanceof File)) return json({ error: "Choose an audio file to inspect." }, 400);
+      const catalog = await fetchModelCatalog();
+      const model = modelFor(catalog, "transcription", modelId);
+      if (!model) return json({ error: "Choose a supported transcription model." }, 404);
+      let audio;
+      try { audio = await inspectAudioFile(file); }
+      catch (error) { return json({ error: safeError(error, "The audio file could not be validated.") }, 415); }
+      const maxSeconds = maxAudioDurationSeconds(model);
+      if (audio.durationSeconds > maxSeconds) {
+        return json({ error: `This model accepts audio up to ${Math.floor(maxSeconds / 60)} minutes per request.` }, 413);
+      }
+      const estimate = estimateTranscription(model, audio.durationSeconds, await getMultiplier(db));
+      return json({
+        format: audio.format,
+        size_bytes: audio.bytes.byteLength,
+        duration_seconds: audio.durationSeconds,
+        max_audio_seconds: maxSeconds,
+        estimate_available: Boolean(estimate),
+        ...(estimate || {}),
+      });
+    }
+
     if (action === "transcribe") {
       const requestId = String(body.request_id || "").trim();
       const modelId = validModelId(body.model);
@@ -1010,7 +1036,7 @@ Deno.serve(async (req: Request) => {
       let payload: ModelRecord = {};
       try { payload = await providerResponse.json(); }
       catch { payload = {}; }
-      const transcript = typeof payload.text === "string" ? payload.text : null;
+      const transcript = typeof payload.text === "string" ? payload.text : Array.isArray(payload.segments) ? payload.segments.map((item: ModelRecord) => String(item.text || "")).filter(Boolean).join(" ") : null;
       const usage = payload.usage && typeof payload.usage === "object" ? payload.usage : {};
       const { cost, generationId: providerGenerationId } = await getFinalProviderCost(getOpenRouterKey(), {
         ...payload,
@@ -1143,7 +1169,9 @@ Deno.serve(async (req: Request) => {
       try {
         const settled = await settleAudio(db, generation, cost, {}, generationId, new Date(generation.created_at).getTime());
         await updateGeneration(db, generation.id, {
-          status: generation.output_storage_path ? "completed" : "completed_output_unavailable",
+          status: ["text-to-speech", "voice-generator", "voiceover", "voice-emotion"].includes(generation.tool)
+            ? (generation.output_storage_path ? "completed" : "completed_output_unavailable")
+            : "completed",
           provider_cost_cents: settled.providerCents,
           customer_charge_cents: settled.customerCents,
           completed_at: new Date().toISOString(),
