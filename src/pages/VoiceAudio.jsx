@@ -550,6 +550,7 @@ export default function VoiceAudio() {
     }
     setAudioFile(file);
     setTranscriptResult(null);
+    setUnderstandingResult(null);
     setTranscriptionEstimate(null);
   };
 
@@ -941,7 +942,7 @@ export default function VoiceAudio() {
                         <div className="voice-audio__file-selected">
                           <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
                           <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {formatDuration(audioDuration)} · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                          <button type="button" onClick={() => { setAudioFile(null); setTranscriptResult(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
                         </div>
                       ) : (
                         <>
@@ -1076,7 +1077,7 @@ export default function VoiceAudio() {
                         <div className="voice-audio__file-selected">
                           <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
                           <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                          <button type="button" onClick={() => { setAudioFile(null); setUnderstandingResult(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
                         </div>
                       ) : (
                         <>
@@ -1102,15 +1103,9 @@ export default function VoiceAudio() {
                     {audioFile && audioFile.size > 5 * 1024 * 1024 && (
                       <div className="voice-audio__notice"><AlertCircle size={14} /> Audio understanding is limited to 5 MB per request to keep in-memory processing bounded.</div>
                     )}
-                    {understandingCapabilities?.estimate_available ? (
-                      <div className="voice-audio__understanding-estimate">
-                        <span>MAXIMUM CREDIT RESERVATION</span>
-                        <strong>{formatCredits(understandingCapabilities.customer_charge_cents)} credits</strong>
-                        <small>HUDBY reserves against the model's full context limit, then settles the actual OpenRouter usage and releases unused credits.</small>
-                      </div>
-                    ) : !understandingCapabilityLoading && understandingModelId ? (
+                    {!understandingCapabilities?.estimate_available && !understandingCapabilityLoading && understandingModelId && (
                       <div className="voice-audio__notice"><AlertCircle size={14} /> HUDBY cannot verify a safe maximum reservation for this model. Choose another audio-input model.</div>
-                    ) : null}
+                    )}
 
                     <div className="voice-audio__generate-row">
                       <div className="voice-audio__estimate">
