@@ -707,7 +707,8 @@ Deno.serve(async (req: Request) => {
         .select("id,request_id,model,actual_model,provider_slug,prompt,settings,storage_paths,output_images,status,estimated_provider_cost_cents,provider_cost_cents,customer_charge_cents,output_count,error_message,created_at,completed_at")
         .eq("user_id", user.id).order("created_at", { ascending: false }).limit(60);
       if (error) throw error;
-      const generations = await Promise.all((data || []).map(async (item: any) => ({
+      const visibleGenerations = (data || []).filter((item: any) => item.settings?.hidden_from_history !== true);
+      const generations = await Promise.all(visibleGenerations.map(async (item: any) => ({
         ...item,
         images: await getGenerationImages(db, item),
       })));
@@ -772,8 +773,15 @@ Deno.serve(async (req: Request) => {
           const { error: storageError } = await db.storage.from(BUCKET).remove([...new Set(outputPaths)]);
           if (storageError) throw storageError;
         }
-        await updateGeneration(db, generation.id, { output_images: [], output_count: 0 });
-        return json({ ok: true, output_removed: true });
+        const retainedSettings = generation.settings && typeof generation.settings === "object" && !Array.isArray(generation.settings)
+          ? generation.settings
+          : {};
+        await updateGeneration(db, generation.id, {
+          output_images: [],
+          output_count: 0,
+          settings: { ...retainedSettings, hidden_from_history: true },
+        });
+        return json({ ok: true, output_removed: true, hidden_from_history: true });
       }
       if (!["completed", "completed_output_unavailable", "failed"].includes(generation.status)) {
         return json({ error: "Only finished generations can be removed from history." }, 409);

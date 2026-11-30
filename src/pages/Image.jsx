@@ -651,11 +651,13 @@ export default function ImageStudio() {
     try {
       const data = await invokeImage({ action: "delete", id: generation.id });
       if (data.output_removed) {
-        setGenerations((current) => current.map((item) => item.id === generation.id
-          ? { ...item, output_images: [], output_count: 0, images: [] }
-          : item));
+        setGenerations((current) => current.filter((item) => item.id !== generation.id));
+        if (activeId === generation.id) {
+          const next = generations.find((item) => item.id !== generation.id);
+          setActiveId(next?.id || null);
+        }
         setActiveImageIndex(0);
-        toast.success("Image removed. Billing reconciliation will continue safely.");
+        toast.success("Removed from history. Billing records remain protected.");
         return;
       }
       setGenerations((current) => current.filter((item) => item.id !== generation.id));
@@ -922,7 +924,7 @@ export default function ImageStudio() {
                   {["submitting", "completed_settlement_pending", "submission_unknown"].includes(activeGeneration.status) && (
                     <button type="button" onClick={() => reconcileGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Check request and billing</button>
                   )}
-                  {["failed", "completed_output_unavailable"].includes(activeGeneration.status) && (
+                  {["failed", "completed_output_unavailable", "completed_settlement_pending"].includes(activeGeneration.status) && (
                     <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn mt-4 px-3 py-2 text-[10px]">Remove from history</button>
                   )}
                 </div>
