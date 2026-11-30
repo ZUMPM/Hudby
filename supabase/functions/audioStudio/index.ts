@@ -304,9 +304,9 @@ function transcriptionCapabilities(model: ModelRecord, endpoints: ModelRecord[])
 
 function maxAudioDurationSeconds(model: ModelRecord) {
   const description = String(model?.description || "").toLowerCase();
-  const minuteMatch = description.match(/up to\\s+(\\d+)\\s+minutes?/);
+  const minuteMatch = description.match(/up to\s+(\d+)\s+minutes?/);
   if (minuteMatch) return Math.min(MAX_AUDIO_DURATION_SECONDS, Number(minuteMatch[1]) * 60);
-  const hourMatch = description.match(/up to\\s+(\\d+)\\s+hours?/);
+  const hourMatch = description.match(/up to\s+(\d+)\s+hours?/);
   if (hourMatch) return Math.min(MAX_AUDIO_DURATION_SECONDS, Number(hourMatch[1]) * 3600);
   if (/up to one hour/.test(description)) return 3600;
   return MAX_AUDIO_DURATION_SECONDS;
@@ -346,7 +346,7 @@ function completionText(payload: ModelRecord) {
   if (Array.isArray(content)) return content
     .filter((part: ModelRecord) => part?.type === "text" && typeof part.text === "string")
     .map((part: ModelRecord) => part.text)
-    .join("\\n");
+    .join("\n");
   return "";
 }
 
@@ -383,7 +383,7 @@ function buildTranscriptionProviderOptions(
       options.groq = { ...(options.groq || {}), prompt: optionsInput.prompt };
     }
     if (optionsInput.prompt && optionsInput.promptMode === "azure" && tag === "azure") {
-      const phrases = optionsInput.prompt.split(/[,;\\n]/).map((item) => item.trim()).filter(Boolean).slice(0, 20);
+      const phrases = optionsInput.prompt.split(/[,;\n]/).map((item) => item.trim()).filter(Boolean).slice(0, 20);
       if (phrases.length) options.azure = { ...(options.azure || {}), phraseList: { phrases } };
     }
   }
