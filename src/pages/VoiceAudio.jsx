@@ -1049,7 +1049,8 @@ export default function VoiceAudio() {
                     )}
                   </div>
                 )
-              ) : categoryId === "understanding" ? (\ncatalogLoading ? (
+              ) : categoryId === "understanding" ? (
+catalogLoading ? (
                   <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading audio-input models…</div>
                 ) : !understandingModels.length ? (
                   <div className="voice-audio__empty"><Headphones size={28} /><strong>No audio-input models are currently available</strong><span>Choose another audio workflow or refresh the model catalogue.</span></div>
