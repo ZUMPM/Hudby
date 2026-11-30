@@ -13,6 +13,7 @@ export const STRINGS = {
   "nav.connectors": "Connectors",
   "nav.code": "Code",
   "nav.video": "Video",
+  "nav.voiceAudio": "Voice & Audio",
   "nav.image": "Image",
   "nav.admin": "Admin",
   "nav.billing": "Billing",

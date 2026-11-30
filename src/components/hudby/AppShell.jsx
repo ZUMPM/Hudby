@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Clapperboard,
   Image as ImageIcon,
+  AudioLines,
 } from "lucide-react";
 import HudbyLogo from "./HudbyLogo";
 import "./AppShell.css";
@@ -40,6 +41,7 @@ const mainNav = [
   { to: "/code", key: "nav.code", label: "Code", icon: Code2 },
   { to: "/image", key: "nav.image", label: "Image", icon: ImageIcon },
   { to: "/video", key: "nav.video", label: "Video", icon: Clapperboard },
+  { to: "/voice-audio", key: "nav.voiceAudio", label: "Voice & Audio", icon: AudioLines },
   { to: "/bots", key: "nav.bots", label: "Bots", icon: Bot },
   { to: "/api-keys", key: "nav.apiKeys", label: "API Keys", icon: KeyRound },
   { to: "/connectors", key: "nav.connectors", label: "Connectors", icon: Plug },
