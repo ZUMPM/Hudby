@@ -633,7 +633,7 @@ export default function VoiceAudio() {
           instructions: toolId === "voice-emotion" ? voicePresets.find((item) => item.value === emotion)?.label || emotion : instructions,
         } : {}),
         ...(isCloningTool ? {
-          reference_audio: { data: await fileToBase64(voiceReferenceFile!), mime_type: voiceReferenceFile!.type || (voiceReferenceFile!.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg") },
+          reference_audio: { data: await fileToBase64(voiceReferenceFile), mime_type: voiceReferenceFile.type || (voiceReferenceFile.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg") },
           consent_confirmed: voiceCloneConsent,
         } : {}),
         ...(isScriptedTool ? {
