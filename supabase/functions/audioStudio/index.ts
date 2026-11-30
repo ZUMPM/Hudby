@@ -1381,7 +1381,7 @@ Deno.serve(async (req: Request) => {
         }
         const estimate = estimateTranscription(model, durationSeconds, await getMultiplier(db));
         if (!estimate) return json({ estimate_available: false, reason: "This model uses token pricing that HUDBY cannot yet reserve conservatively." });
-        return json({ estimate_available: true, estimate_kind: "duration", audio_seconds: durationSeconds, ...estimate });
+        return json({ estimate_available: true, audio_seconds: durationSeconds, ...estimate });
       }
       const textValue = typeof body.text === "string" ? body.text : "";
       if (!modelId || !textValue.trim() || textValue.length > MAX_TEXT_CHARACTERS) {
