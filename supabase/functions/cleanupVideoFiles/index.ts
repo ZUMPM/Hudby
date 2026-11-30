@@ -33,52 +33,72 @@ Deno.serve(async (req: Request) => {
     for (const row of Array.isArray(rows) ? rows : []) {
       const id = String(row?.id || "");
       const userId = String(row?.user_id || "");
-      const path = row?.storage_path == null ? "" : String(row.storage_path);
-      if (!UUID.test(id) || !UUID.test(userId)) {
+      const listedPath = row?.storage_path == null ? "" : String(row.storage_path);
+      const listedExpiry = Date.parse(String(row?.expires_at || ""));
+      if (!UUID.test(id) || !UUID.test(userId) || !Number.isFinite(listedExpiry) || listedExpiry > Date.now()) {
         skippedCount++;
         continue;
       }
 
       const expectedPath = `${userId}/outputs/${id}/output.mp4`;
-      if (path && path !== expectedPath) {
+      if (listedPath && listedPath !== expectedPath) {
         // Never delete a path that does not exactly belong to this user and generation.
         skippedCount++;
         continue;
-      }
-
-      if (path) {
-        const { error: removeError } = await db.storage.from(BUCKET).remove([path]);
-        if (removeError) {
-          skippedCount++;
-          continue;
-        }
       }
 
       const { data: generation, error: readError } = await db.from("video_generations")
         .select("settings,status")
         .eq("id", id)
         .eq("user_id", userId)
-        .in("status", ["completed", "expired"])
+        .eq("status", "completed")
         .maybeSingle();
       if (readError || !generation) {
         skippedCount++;
         continue;
       }
 
+      const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+      const currentExpiry = Date.parse(String(originalSettings.expires_at || row.expires_at || ""));
+      if (!Number.isFinite(currentExpiry) || currentExpiry > Date.now()) {
+        skippedCount++;
+        continue;
+      }
+
+      const currentPath = String(originalSettings.output_storage_path || "");
+      if (currentPath && currentPath !== expectedPath) {
+        skippedCount++;
+        continue;
+      }
+      if (listedPath && currentPath && listedPath !== currentPath) {
+        skippedCount++;
+        continue;
+      }
+
+      const pathToDelete = currentPath || listedPath;
+      if (pathToDelete) {
+        const { error: removeError } = await db.storage.from(BUCKET).remove([pathToDelete]);
+        if (removeError) {
+          skippedCount++;
+          continue;
+        }
+      }
+
       const now = new Date().toISOString();
       const settings = {
-        ...(generation.settings && typeof generation.settings === "object" ? generation.settings : {}),
+        ...originalSettings,
         output_storage_path: null,
         output_mime_type: null,
         output_bytes: null,
+        output_status: "expired",
         output_expired: true,
-        output_expired_at: now,
+        output_expired_at: originalSettings.output_expired_at || now,
       };
       const { error: updateError } = await db.from("video_generations")
-        .update({ status: "expired", settings, updated_at: now })
+        .update({ settings, updated_at: now })
         .eq("id", id)
         .eq("user_id", userId)
-        .in("status", ["completed", "expired"]);
+        .eq("status", "completed");
       if (updateError) {
         skippedCount++;
         continue;

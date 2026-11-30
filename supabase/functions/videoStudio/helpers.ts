@@ -320,6 +320,14 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
   if (!generation?.openrouter_job_id) return { archived: false, permanent: true, error: "Provider job reference is missing." };
   const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
   const recordedExpiry = Date.parse(String(originalSettings.expires_at || ""));
+  const previousOutputBase = originalSettings.output_archived_at || originalSettings.output_available_at || generation.completed_at;
+  const previousOutputBaseMs = Date.parse(String(previousOutputBase || ""));
+  const previousExpiryMs = Number.isFinite(recordedExpiry)
+    ? recordedExpiry
+    : Number.isFinite(previousOutputBaseMs) ? previousOutputBaseMs + VIDEO_OUTPUT_TTL_MS : Number.NaN;
+  if (originalSettings.output_expired === true || (Number.isFinite(previousExpiryMs) && previousExpiryMs <= Date.now())) {
+    return { archived: false, permanent: true, error: "This temporary video output has expired." };
+  }
   const availableAt = String(originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || new Date().toISOString());
   const availableAtMs = Date.parse(availableAt);
   const expiresAt = Number.isFinite(recordedExpiry)
@@ -351,7 +359,9 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
       output_available_at: availableAt,
       expires_at: expiresAt,
       output_storage_error: null,
+      output_status: "available",
       output_expired: false,
+      output_retention_policy_version: 1,
     };
     const { error: updateError } = await db.from("video_generations").update({
       settings, updated_at: new Date().toISOString(),
@@ -367,6 +377,9 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
       ...originalSettings,
       output_available_at: availableAt,
       expires_at: expiresAt,
+      output_status: /410|expired/i.test(message) ? "unavailable" : "available",
+      output_expired: false,
+      output_retention_policy_version: 1,
       output_storage_error: message.slice(0, 400),
     };
     await db.from("video_generations").update({ settings: fallbackSettings, updated_at: new Date().toISOString() }).eq("id", generation.id);

@@ -4,6 +4,17 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
+-- Existing videos have no historical retention timestamp. Give them a one-time
+-- 24-hour grace period from rollout so users are not surprised by immediate deletion.
+update public.video_generations as g
+set settings = coalesce(g.settings, '{}'::jsonb) || jsonb_build_object(
+  'expires_at', (now() + interval '24 hours')::text,
+  'output_retention_policy_version', 1
+)
+where g.mode <> 'analysis'
+  and g.status in ('completed', 'completed_settlement_pending')
+  and nullif(g.settings->>'expires_at', '') is null;
+
 do $block$
 begin
   if not exists (select 1 from vault.secrets where name = 'video_studio_cleanup_token') then
@@ -53,9 +64,10 @@ as $function$
     )
   from public.video_generations as g
   where g.mode <> 'analysis'
+    and g.status = 'completed'
     and (
-      g.status = 'completed'
-      or (g.status = 'expired' and nullif(g.settings->>'output_storage_path', '') is not null)
+      coalesce((g.settings->>'output_expired')::boolean, false) = false
+      or nullif(g.settings->>'output_storage_path', '') is not null
     )
     and coalesce(
       nullif(g.settings->>'expires_at', '')::timestamptz,

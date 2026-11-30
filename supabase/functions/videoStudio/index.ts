@@ -767,9 +767,6 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === "GET" && url.searchParams.get("action") === "content") {
       const generation = await loadOwnedGeneration(db, user.id, url.searchParams.get("id") || "");
-      if (generation.status === "expired") {
-        return json({ error: "This temporary video has expired and cannot be recovered." }, 410);
-      }
       if (generation.status !== "completed" && generation.status !== "completed_settlement_pending") {
         return json({ error: "This video is not ready yet." }, 409);
       }
@@ -779,16 +776,24 @@ Deno.serve(async (req: Request) => {
       const expiresAt = getVideoOutputExpiry(generation);
       const expiresAtMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
       const billingPending = generation.status === "completed_settlement_pending";
-      if (!billingPending && Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
-        await updateGeneration(db, generation.id, {
-          status: "expired",
-          settings: {
-            ...(generation.settings || {}),
-            expires_at: expiresAt,
-            output_expired: true,
-            output_expired_at: new Date().toISOString(),
-          },
-        });
+      if (!billingPending && (
+        generation.settings?.output_expired === true ||
+        (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now())
+      )) {
+        const expiredAt = generation.settings?.output_expired_at || new Date().toISOString();
+        try {
+          await updateGeneration(db, generation.id, {
+            settings: {
+              ...(generation.settings || {}),
+              expires_at: expiresAt || generation.settings?.expires_at || null,
+              output_status: "expired",
+              output_expired: true,
+              output_expired_at: expiredAt,
+            },
+          });
+        } catch (error) {
+          console.error("[videoStudio] Could not persist output expiry metadata:", error instanceof Error ? error.message : "update failed");
+        }
         return json({ error: "This temporary video has expired. HUDBY cannot recover it after 24 hours." }, 410);
       }
 
