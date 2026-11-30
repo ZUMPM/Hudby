@@ -131,6 +131,10 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
   const selectedModel = allowedModels.find((model) => model.id === modelId) || null;
 
   useEffect(() => {
+    if (allowedModels.length && !allowedModels.some((model) => model.id === modelId)) setModelId(allowedModels[0].id);
+  }, [allowedModels, modelId]);
+
+  useEffect(() => {
     let cancelled = false;
     setModelsLoading(true);
     invokeAudio({ action: "models" })
