@@ -1087,14 +1087,14 @@ export default function VoiceAudio() {
                             <button type="button" onClick={copyTranscript} disabled={!transcriptResult.transcript}><Check size={13} /> Copy</button>
                             <button type="button" onClick={() => downloadTranscript("txt")} disabled={!transcriptResult.transcript}><ArrowDownToLine size={13} /> TXT</button>
                             {transcriptResult.originalTranscript && <button type="button" onClick={() => downloadTranscript("original")}><ArrowDownToLine size={13} /> Original TXT</button>}
-                            {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("srt")}><Captions size={13} /> SRT</button>}
-                            {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("vtt")}><Captions size={13} /> VTT</button>}
+                            {transcriptResult.tool !== "translation" && captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("srt")}><Captions size={13} /> SRT</button>}
+                            {transcriptResult.tool !== "translation" && captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("vtt")}><Captions size={13} /> VTT</button>}
                             {transcriptResult.status === "completed_settlement_pending" && canReconcileGeneration(activeGeneration) && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
                           </div>
                         </div>
                         {transcriptResult.transcript ? (
                           <div className="voice-audio__transcript-body">
-                            {captionRows(transcriptResult).length > 0 ? captionRows(transcriptResult).map((segment, index) => (
+                            {transcriptResult.tool !== "translation" && captionRows(transcriptResult).length > 0 ? captionRows(transcriptResult).map((segment, index) => (
                               <div className="voice-audio__transcript-segment" key={index}>
                                 <span>{formatDuration(segment.start)}</span>
                                 <p>{segment.speaker != null && <b>Speaker {String(segment.speaker).replace(/^speaker[_ -]?/i, "")}: </b>}{segment.text}</p>
