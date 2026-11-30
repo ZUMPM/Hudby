@@ -659,11 +659,11 @@ export default function VoiceAudio() {
         return;
       }
       const blocks = rows.map((row, index) => {
-        const speaker = row.speaker != null ? \`Speaker \${String(row.speaker).replace(/^speaker[_ -]?/i, "")}: \` : "";
+        const speaker = row.speaker != null ? `Speaker ${String(row.speaker).replace(/^speaker[_ -]?/i, "")}: ` : "";
         const text = speaker + row.text.trim();
         const start = captionTimestamp(row.start, exportFormat === "srt" ? "," : ".");
         const end = captionTimestamp(row.end, exportFormat === "srt" ? "," : ".");
-        return exportFormat === "srt" ? \`\${index + 1}\n\${start} --> \${end}\n\${text}\` : \`\${start} --> \${end}\n\${text}\`;
+        return exportFormat === "srt" ? `${index + 1}\n${start} --> ${end}\n${text}` : `${start} --> ${end}\n${text}`;
       });
       content = (exportFormat === "vtt" ? "WEBVTT\n\n" : "") + blocks.join("\n\n");
     }
@@ -671,7 +671,7 @@ export default function VoiceAudio() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = \`hudby-transcript-\${transcriptResult.generationId}.\${exportFormat}\`;
+    anchor.download = `hudby-transcript-${transcriptResult.generationId}.${exportFormat}`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
