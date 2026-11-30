@@ -276,7 +276,7 @@ export default function VoiceAudio() {
     transcriptionEstimate?.estimate_available === true && !transcriptionSubmitting && !transcriptionCapabilityLoading &&
     (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
     (!processingTimestampsRequired || transcriptionCapabilities?.supports_timestamps === true) &&
-    (timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true) &&
+    (toolId === "translation" || timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true) &&
     (toolId !== "translation" || (Boolean(selectedTranslationModel) && Boolean(translationTargetLanguage.trim())));
   const canUnderstand = categoryId === "understanding" && activeTool.ready && Boolean(audioFile) && audioFile.size <= 5 * 1024 * 1024 &&
     Boolean(selectedUnderstandingModel) && understandingCapabilities?.estimate_available === true && !understandingSubmitting && !understandingCapabilityLoading &&
