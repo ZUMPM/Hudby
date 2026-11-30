@@ -1223,10 +1223,11 @@ Deno.serve(async (req: Request) => {
       });
       const providerRef = providerGenerationId || providerGenerationHeader || null;
       const audioSeconds = Math.max(0, Number(usage.seconds || payload.duration || audio.durationSeconds));
+      const hasTranscript = typeof transcript === "string" && Boolean(transcript.trim());
       const baseValues = {
         openrouter_generation_id: providerRef,
         audio_seconds: audioSeconds,
-        error_message: transcript === null ? "OpenRouter did not return a transcript payload." : null,
+        error_message: hasTranscript ? null : "OpenRouter did not return a usable transcript payload.",
       };
 
       if (!Number.isFinite(cost) || cost < 0) {
@@ -1264,7 +1265,7 @@ Deno.serve(async (req: Request) => {
         }, 202);
       }
 
-      const finalStatus = transcript === null ? "completed_output_unavailable" : "completed";
+      const finalStatus = hasTranscript ? "completed" : "completed_output_unavailable";
       await updateGeneration(db, generationId, {
         ...baseValues,
         status: finalStatus,
@@ -1659,7 +1660,14 @@ Deno.serve(async (req: Request) => {
       if (!allowedTools.has(tool)) return json({ error: "This audio-understanding workflow is not available yet." }, 409);
       if (typeof inputAudio.data !== "string") return json({ error: "Choose an audio file to analyze." }, 400);
 
-      const bytes = base64ToBytes(inputAudio.data);
+      const encodedAudio = inputAudio.data;
+      if (encodedAudio.length > Math.ceil(MAX_AUDIO_UNDERSTANDING_BYTES * 4 / 3) + 8) {
+        return json({ error: "Audio-understanding uploads are limited to 5 MB." }, 413);
+      }
+      const bytes = base64ToBytes(encodedAudio);
+      if (bytes.byteLength > MAX_AUDIO_UNDERSTANDING_BYTES) {
+        return json({ error: "Audio-understanding uploads are limited to 5 MB." }, 413);
+      }
       let audio: Awaited<ReturnType<typeof inspectAudioFile>>;
       try {
         audio = await inspectAudioFile(new File([bytes], "hudby-audio-input", { type: "application/octet-stream" }));
@@ -1859,7 +1867,7 @@ Deno.serve(async (req: Request) => {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
       if (generation.output_storage_path) {
         const expectedPrefix = `${user.id}/generated-audio/audio-studio/${generation.id}.`;
-        if (!generation.output_storage_path.startsWith(expectedPrefix)) throw httpError("The audio output path could not be verified.", 403);
+        if (!generation.output_storage_path.startsWith(expectedPrefix) || generation.output_storage_path.includes("..")) throw httpError("The audio output path could not be verified.", 403);
         const { error } = await db.storage.from(AUDIO_BUCKET).remove([generation.output_storage_path]);
         if (error) throw error;
       }
