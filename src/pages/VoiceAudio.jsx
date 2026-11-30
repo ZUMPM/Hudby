@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
+  AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
   Podcast, RefreshCw, Sparkles, Trash2, Users, Wand2, X,
 } from "lucide-react";
@@ -119,7 +119,6 @@ export default function VoiceAudio() {
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState("");
-  const [multiplier, setMultiplier] = useState(10);
   const [capabilities, setCapabilities] = useState(null);
   const [capabilityLoading, setCapabilityLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -159,7 +158,6 @@ export default function VoiceAudio() {
     const data = await invokeAudio({ action: "models" });
     const speechModels = Array.isArray(data.models?.speech) ? data.models.speech : [];
     setModels(speechModels);
-    setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
     setModelId((current) => current && speechModels.some((item) => item.id === current)
       ? current
       : speechModels.find((item) => Array.isArray(item.supported_voices) && item.supported_voices.length)?.id || speechModels[0]?.id || "");
@@ -209,8 +207,9 @@ export default function VoiceAudio() {
   }, [modelId]);
 
   useEffect(() => {
+    setEstimate(null);
     if (!modelId || !prompt.trim() || !voiceReady) {
-      setEstimate(null);
+      setEstimateLoading(false);
       return;
     }
     let cancelled = false;
@@ -363,7 +362,7 @@ export default function VoiceAudio() {
   };
 
   const selectedCategoryTools = activeCategory.tools;
-  const currentToolIsReady = activeTool.ready && (toolId !== "voice-emotion" || emotionSupported);
+  const currentToolIsReady = activeTool.ready;
 
   return (
     <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden">
@@ -372,7 +371,7 @@ export default function VoiceAudio() {
           <span className="voice-audio__brand-icon"><AudioLines size={21} /></span>
           <div className="min-w-0">
             <h1>Voice &amp; Audio Studio</h1>
-            <p>Create speech, process recordings and understand audio in one workspace.</p>
+            <p>Generate natural voice tracks now. Audio processing and understanding are being verified.</p>
           </div>
         </div>
         <div className="voice-audio__header-meta">
@@ -406,8 +405,7 @@ export default function VoiceAudio() {
             {selectedCategoryTools.map((tool) => {
               const Icon = tool.icon;
               return (
-                <button key={tool.id} type="button" disabled={!tool.ready}
-                  className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
+                <button key={tool.id} type="button" className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
                   onClick={() => { setToolId(tool.id); setEstimate(null); }}>
                   <span className="voice-audio__tool-icon"><Icon size={15} /></span>
                   <span className="voice-audio__tool-copy">
@@ -470,8 +468,8 @@ export default function VoiceAudio() {
                   )}
 
                   <label className="voice-audio__field voice-audio__script-field">
-                    <span>YOUR SCRIPT <small>{prompt.length.toLocaleString()} / 200,000</small></span>
-                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={200000}
+                    <span>YOUR SCRIPT <small>{prompt.length.toLocaleString()} / {(selectedModel?.max_input_characters || 200000).toLocaleString()}</small></span>
+                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={selectedModel?.max_input_characters || 200000}
                       placeholder="Write or paste the text you want to turn into speech…" rows={9} disabled={submitting} />
                   </label>
 
@@ -563,7 +561,7 @@ export default function VoiceAudio() {
           <div className="voice-audio__output-heading">
             <div><span className="voice-audio__eyebrow">GENERATION OUTPUT</span><strong>{toolName(activeGeneration.tool)}</strong></div>
             <div className="voice-audio__output-actions">
-              {activeGeneration.status === "completed_settlement_pending" && <button type="button" onClick={() => reconcile(activeGeneration)} className="voice-audio__secondary"><RefreshCw size={13} /> Reconcile billing</button>}
+              {activeGeneration.status === "completed_settlement_pending" && activeGeneration.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)} className="voice-audio__secondary"><RefreshCw size={13} /> Reconcile billing</button>}
               {previewUrl && <button type="button" onClick={downloadAudio} className="voice-audio__secondary"><ArrowDownToLine size={13} /> Download</button>}
               <button type="button" onClick={() => removeGeneration(activeGeneration)} className="voice-audio__icon-button" aria-label="Remove audio"><Trash2 size={14} /></button>
               <button type="button" onClick={() => setActiveId(null)} className="voice-audio__icon-button" aria-label="Close output"><X size={14} /></button>

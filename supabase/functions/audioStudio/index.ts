@@ -5,7 +5,6 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const AUDIO_BUCKET = "audio-studio";
 const GENERATED_AUDIO_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TEXT_CHARACTERS = 200_000;
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const corsHeaders = {
@@ -119,11 +118,56 @@ async function getMultiplier(db: ReturnType<typeof getServiceClient>) {
 type ModelRecord = Record<string, any>;
 let modelCache: { expiresAt: number; data: { speech: ModelRecord[]; transcription: ModelRecord[]; understanding: ModelRecord[] } } | null = null;
 
+function commonSpeechParameters(speechModel: ModelRecord) {
+  const endpoints = Array.isArray(speechModel?.endpoints) ? speechModel.endpoints : [];
+  const parameterSets = endpoints.length
+    ? endpoints.map((endpoint: ModelRecord) => endpoint?.output_modalities?.find((item: any) => item?.type === "speech")?.supported_parameters || {})
+    : [speechModel?.output_modalities?.find((item: any) => item?.type === "speech")?.supported_parameters || {}];
+  if (!parameterSets.length) return {};
+  const common: ModelRecord = {};
+  const keys = Object.keys(parameterSets[0]);
+  for (const key of keys) {
+    const values = parameterSets.map((set: ModelRecord) => set[key]);
+    if (values.some((value: any) => !value || typeof value !== "object")) continue;
+    const first = values[0];
+    if (first.type === "enum" && Array.isArray(first.values)) {
+      if (!values.every((value: any) => value.type === "enum" && Array.isArray(value.values))) continue;
+      const shared = first.values.filter((item: string) => values.every((value: any) => value.values.includes(item)));
+      if (shared.length) common[key] = { type: "enum", values: shared };
+    } else if (first.type === "range") {
+      if (!values.every((value: any) => value.type === "range" && Number.isFinite(Number(value.min)) && Number.isFinite(Number(value.max)))) continue;
+      const min = Math.max(...values.map((value: any) => Number(value.min)));
+      const max = Math.min(...values.map((value: any) => Number(value.max)));
+      if (min <= max) common[key] = { type: "range", min, max };
+    } else if (values.every((value: any) => value.type === first.type)) {
+      common[key] = first;
+    }
+  }
+  return common;
+}
+
+function maxInputCharacters(model: ModelRecord) {
+  const description = String(model?.description || "");
+  const patterns = [
+    /(?:up to|maximum|max(?:imum)?(?: request)? of?)\\s*([\\d,]+)\\s*characters?/i,
+    /([\\d,]+)[ -]character(?:s)? (?:request )?limit/i,
+  ];
+  for (const pattern of patterns) {
+    const match = description.match(pattern);
+    if (match) {
+      const value = Number(match[1].replace(/,/g, ""));
+      if (Number.isFinite(value) && value > 0) return Math.min(MAX_TEXT_CHARACTERS, value);
+    }
+  }
+  return MAX_TEXT_CHARACTERS;
+}
+
 function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
-  const params = speechModel?.output_modalities?.find((item: any) => item?.type === "speech")?.supported_parameters
-    || speechModel?.supported_parameters
-    || model.supported_parameters
-    || {};
+  const params = speechModel ? commonSpeechParameters(speechModel) : (model.supported_parameters || {});
+  const endpoints = Array.isArray(speechModel?.endpoints) ? speechModel.endpoints : [];
+  const supportedVoices = params.voice?.type === "enum" && Array.isArray(params.voice.values)
+    ? params.voice.values
+    : endpoints.length <= 1 && Array.isArray(model.supported_voices) ? model.supported_voices : [];
   return {
     id: String(model.id),
     name: String(model.name || model.id),
@@ -131,9 +175,22 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
     architecture: model.architecture || {},
     pricing: model.pricing || {},
     context_length: Number(model.context_length || 0),
+    max_input_characters: maxInputCharacters(model),
     supported_parameters: params,
-    supported_voices: Array.isArray(model.supported_voices) ? model.supported_voices : [],
+    supported_voices: supportedVoices,
     supports_streaming: model.supports_streaming === true,
+  };
+}
+
+function publicModelSummary(model: ModelRecord) {
+  return {
+    id: model.id,
+    name: model.name,
+    description: model.description,
+    architecture: model.architecture,
+    pricing: model.pricing,
+    context_length: model.context_length,
+    max_input_characters: model.max_input_characters,
   };
 }
 
@@ -179,8 +236,11 @@ function modelFor(catalog: Awaited<ReturnType<typeof fetchModelCatalog>>, kind: 
 
 function estimateSpeech(model: ModelRecord, text: string, multiplier: number) {
   const rate = Number(model?.pricing?.prompt);
-  if (!Number.isFinite(rate) || rate <= 0 || !text.length) return null;
-  // OpenRouter speech catalog prompt pricing is character-based for the TTS endpoint.
+  const completionRate = Number(model?.pricing?.completion || 0);
+  if (!Number.isFinite(rate) || rate < 0 || !Number.isFinite(completionRate) || completionRate > 0 || !text.length) return null;
+  // OpenRouter documents character pricing for most TTS models. Token-priced models
+  // expose a completion rate and are intentionally blocked until their output usage
+  // can be reserved conservatively.
   const providerCostUsd = text.length * rate;
   const providerCostCents = Math.ceil(providerCostUsd * 100);
   const customerChargeCents = Math.ceil(providerCostCents * multiplier);
@@ -260,7 +320,11 @@ async function settleAudio(db: ReturnType<typeof getServiceClient>, generation: 
     p_completion_tokens: outputTokens,
   });
   if (error) throw error;
-  return { providerCents, customerCents, usage: data };
+  return {
+    providerCents: Number(data?.provider_cost_cents ?? providerCents),
+    customerCents: Number(data?.customer_charge_cents ?? customerCents),
+    usage: data,
+  };
 }
 
 async function loadOwnedGeneration(db: ReturnType<typeof getServiceClient>, userId: string, id: string) {
@@ -317,7 +381,27 @@ async function readAudioResponse(response: Response, requestedFormat: string) {
     await response.body?.cancel().catch(() => {});
     throw httpError("Generated audio exceeds the 100 MB temporary output limit.", 413, false, "audio_too_large");
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const reader = response.body?.getReader();
+  if (!reader) throw httpError("The provider returned an empty audio stream.", 502, false, "empty_audio_response");
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 100 * 1024 * 1024) {
+        await reader.cancel();
+        throw httpError("Generated audio exceeds the 100 MB temporary output limit.", 413, false, "audio_too_large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   if (!validateAudioBytes(bytes, mimeType)) {
     throw httpError("The provider response did not pass audio-file validation.", 502, false, "invalid_audio_file");
   }
@@ -345,14 +429,6 @@ async function persistGeneratedAudio(
   };
 }
 
-async function signedAudioUrl(db: ReturnType<typeof getServiceClient>, generation: ModelRecord) {
-  if (!generation.output_storage_path || !generation.expires_at || Date.parse(generation.expires_at) <= Date.now()) return null;
-  const remaining = Math.max(1, Math.floor((Date.parse(generation.expires_at) - Date.now()) / 1000));
-  const { data, error } = await db.storage.from(AUDIO_BUCKET).createSignedUrl(generation.output_storage_path, Math.min(3600, remaining));
-  if (error || !data?.signedUrl) return null;
-  return data.signedUrl;
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -365,7 +441,11 @@ Deno.serve(async (req: Request) => {
     if (action === "models") {
       const catalog = await fetchModelCatalog();
       return json({
-        models: catalog,
+        models: {
+          speech: catalog.speech.map(publicModelSummary),
+          transcription: catalog.transcription.map(publicModelSummary),
+          understanding: catalog.understanding.map(publicModelSummary),
+        },
         multiplier: await getMultiplier(db),
         capabilities_verified_at: new Date().toISOString(),
       });
@@ -399,6 +479,7 @@ Deno.serve(async (req: Request) => {
       const catalog = await fetchModelCatalog();
       const model = modelFor(catalog, "speech", modelId);
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
+      if (textValue.length > maxInputCharacters(model)) return json({ error: `This model accepts up to ${maxInputCharacters(model).toLocaleString()} characters per request.` }, 413);
       const estimate = estimateSpeech(model, textValue, await getMultiplier(db));
       if (!estimate) return json({ estimate_available: false, reason: "Verified pricing is not available for this model." });
       return json({ estimate_available: true, characters: textValue.length, ...estimate });
@@ -423,6 +504,7 @@ Deno.serve(async (req: Request) => {
       const catalog = await fetchModelCatalog();
       const model = modelFor(catalog, "speech", modelId);
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
+      if (textValue.length > maxInputCharacters(model)) return json({ error: `This model accepts up to ${maxInputCharacters(model).toLocaleString()} characters per request.` }, 413);
       const capabilities = voiceCapabilities(model);
       if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
         return json({ error: "Choose a voice supported by the selected model." }, 400);
@@ -677,7 +759,7 @@ Deno.serve(async (req: Request) => {
     if (action === "reconcile") {
       const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
       if (generation.status !== "completed_settlement_pending" || !generation.openrouter_generation_id) {
-        return json({ error: "This generation does not have a pending provider usage reference." }, 409);
+        return json({ error: "This generation does not have a verifiable pending provider usage reference. Reserved credits remain held for manual reconciliation." }, 409);
       }
       const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
       if (!Number.isFinite(cost) || cost < 0) {
