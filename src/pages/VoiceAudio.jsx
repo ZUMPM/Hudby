@@ -137,8 +137,8 @@ const categories = [
       { id: "voiceover", label: "Voiceover Generator", icon: Headphones, ready: true, description: "Create a polished voiceover for your content." },
       { id: "narrator", label: "AI Narrator", icon: BookOpen, ready: true, description: "Long-form narration with paragraph-aware generation." },
       { id: "audiobook", label: "AI Audiobook Maker", icon: BookOpen, ready: true, description: "Generate consistent chapter-by-chapter audiobooks." },
-      { id: "podcast", label: "AI Podcast Generator", icon: Podcast, ready: false, description: "Turn a topic into a multi-speaker podcast." },
-      { id: "conversation", label: "AI Conversation Generator", icon: Users, ready: false, description: "Create dialogue between multiple speakers." },
+      { id: "podcast", label: "AI Podcast Generator", icon: Podcast, ready: true, description: "Turn a topic into a multi-speaker podcast." },
+      { id: "conversation", label: "AI Conversation Generator", icon: Users, ready: true, description: "Create dialogue between multiple speakers." },
       { id: "voice-emotion", label: "Voice Emotion", icon: Sparkles, ready: true, description: "Use expressive delivery instructions when supported." },
       { id: "voice-cloning", label: "AI Voice Cloning", icon: Mic, ready: true, description: "Reference-voice generation with consent controls." },
     ],
@@ -244,6 +244,12 @@ export default function VoiceAudio() {
   const [voice, setVoice] = useState("");
   const [voiceReferenceFile, setVoiceReferenceFile] = useState(null);
   const [voiceCloneConsent, setVoiceCloneConsent] = useState(false);
+  const [speakerCount, setSpeakerCount] = useState(2);
+  const [speakerConfigs, setSpeakerConfigs] = useState([{ name: "Host", voice: "" }, { name: "Guest", voice: "" }, { name: "Speaker 3", voice: "" }, { name: "Speaker 4", voice: "" }]);
+  const [scriptStyle, setScriptStyle] = useState("Conversational");
+  const [generatedScript, setGeneratedScript] = useState("");
+  const [generatedScriptTitle, setGeneratedScriptTitle] = useState("");
+  const [generatedScriptGenerationId, setGeneratedScriptGenerationId] = useState(null);
   const [language, setLanguage] = useState("");
   const [format, setFormat] = useState("mp3");
   const [speed, setSpeed] = useState(1);
@@ -286,28 +292,39 @@ export default function VoiceAudio() {
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
+  const isCloningTool = toolId === "voice-cloning";
+  const isScriptedTool = ["podcast", "conversation"].includes(toolId);
+  const selectedMultiSpeakerProvider = capabilities?.multi_speaker_providers_by_format?.[format]?.[0] || "";
+  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || capabilities?.multi_speaker_voices || [];
+  const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
   useEffect(() => {
-    if (!isLongFormTool && !isCloningTool) return;
-    const source = isCloningTool ? capabilities?.voice_cloning_formats : capabilities?.supported_formats;
+    if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
+    const source = isCloningTool ? capabilities?.voice_cloning_formats : isScriptedTool ? capabilities?.multi_speaker_formats : capabilities?.supported_formats;
     if (!source?.length) return;
     const available = source.filter((item) => ["mp3", "wav"].includes(item));
     if (available.length && !available.includes(format)) setFormat(available[0]);
-  }, [isLongFormTool, isCloningTool, capabilities, format]);
+  }, [isLongFormTool, isCloningTool, isScriptedTool, capabilities, format]);
 
-  const canGenerate = voiceReady && Boolean(selectedModel) && Boolean(voice) && Boolean(format) &&
-    Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported &&
+  useEffect(() => {
+    if (!isScriptedTool || !scriptedVoiceChoices.length) return;
+    setSpeakerConfigs((current) => current.map((speaker, index) => ({
+      ...speaker,
+      voice: scriptedVoiceChoices.includes(speaker.voice) ? speaker.voice : scriptedVoiceChoices[index % scriptedVoiceChoices.length],
+    })));
+  }, [isScriptedTool, scriptedVoiceChoiceKey]);
+
+  const activeSpeakers = speakerConfigs.slice(0, speakerCount);
+  const scriptedReady = !isScriptedTool || (
+    capabilities?.supports_multi_speaker === true &&
+    capabilities?.multi_speaker_formats?.includes(format) &&
+    translationModels.some((item) => item.id === translationModelId) &&
+    activeSpeakers.every((speaker) => speaker.name.trim() && speaker.voice && scriptedVoiceChoices.includes(speaker.voice)) &&
+    new Set(activeSpeakers.map((speaker) => speaker.name.trim().toLowerCase())).size === speakerCount &&
+    new Set(activeSpeakers.map((speaker) => speaker.voice)).size >= 2
+  );
+  const canGenerate = voiceReady && Boolean(selectedModel) && (isCloningTool || isScriptedTool || Boolean(voice)) && Boolean(format) &&
+    Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported && cloneReady && scriptedReady &&
     (!isLongFormTool || (capabilities?.supports_long_form === true && ["mp3", "wav"].includes(format)));
-  const processingDiarizationRequired = toolId !== "translation" && (["speaker-identification", "diarization"].includes(toolId) || diarize);
-  const processingTimestampsRequired = toolId !== "translation" && (toolId === "captioning" || includeTimestamps);
-  const canTranscribe = categoryId === "processing" && activeTool.ready && Boolean(audioFile) && Boolean(selectedTranscriptionModel) &&
-    transcriptionEstimate?.estimate_available === true && !transcriptionSubmitting && !transcriptionCapabilityLoading &&
-    (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
-    (!processingTimestampsRequired || transcriptionCapabilities?.supports_timestamps === true) &&
-    (toolId === "translation" || timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true) &&
-    (toolId !== "translation" || (Boolean(selectedTranslationModel) && Boolean(translationTargetLanguage.trim())));
-  const canUnderstand = categoryId === "understanding" && activeTool.ready && Boolean(audioFile) && audioFile.size <= 5 * 1024 * 1024 &&
-    Boolean(selectedUnderstandingModel) && understandingCapabilities?.estimate_available === true && !understandingSubmitting && !understandingCapabilityLoading &&
-    (toolId !== "audio-understanding" || Boolean(understandingQuestion.trim()));
 
   const loadHistory = useCallback(async () => {
     const data = await invokeAudio({ action: "list" });
@@ -394,7 +411,7 @@ export default function VoiceAudio() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setEstimateLoading(true);
-      invokeAudio({ action: "estimate", model: modelId, text: prompt, tool: toolId })
+      invokeAudio({ action: "estimate", model: modelId, text: prompt, tool: toolId, ...(isScriptedTool ? { script_model: translationModelId } : {}) })
         .then((data) => { if (!cancelled) setEstimate(data); })
         .catch(() => { if (!cancelled) setEstimate({ estimate_available: false }); })
         .finally(() => { if (!cancelled) setEstimateLoading(false); });
@@ -403,7 +420,7 @@ export default function VoiceAudio() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [modelId, prompt, voiceReady]);
+  }, [modelId, prompt, voiceReady, toolId, translationModelId]);
 
 
   useEffect(() => {
@@ -564,6 +581,7 @@ export default function VoiceAudio() {
   const generate = async () => {
     if (!canGenerate) {
       if (toolId === "voice-emotion" && !emotionSupported) toast.error("This model does not support expressive voice instructions.");
+      else if (isScriptedTool && !scriptedReady) toast.error("Choose a compatible multi-speaker route, script model, and distinct voices for every speaker.");
       else if (!estimate?.estimate_available) toast.error("A verified price estimate is required before generation.");
       return;
     }
@@ -575,19 +593,34 @@ export default function VoiceAudio() {
         tool: toolId,
         model: modelId,
         text: prompt.trim(),
-        ...(!isCloningTool ? { voice } : {}),
+        ...(!isCloningTool && !isScriptedTool ? { voice } : {}),
         response_format: format,
-        ...(!isCloningTool && capabilities?.supports_language && language ? { language } : {}),
-        ...(!isCloningTool && capabilities?.supports_speed ? { speed } : {}),
-        ...(capabilities?.supports_instructions ? {
+        ...(!isCloningTool && !isScriptedTool && capabilities?.supports_language && language ? { language } : {}),
+        ...(!isCloningTool && !isScriptedTool && capabilities?.supports_speed ? { speed } : {}),
+        ...(capabilities?.supports_instructions && !isScriptedTool ? {
           instructions: toolId === "voice-emotion" ? voicePresets.find((item) => item.value === emotion)?.label || emotion : instructions,
         } : {}),
         ...(isCloningTool ? {
           reference_audio: { data: await fileToBase64(voiceReferenceFile), mime_type: voiceReferenceFile.type || (voiceReferenceFile.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg") },
           consent_confirmed: voiceCloneConsent,
         } : {}),
+        ...(isScriptedTool ? {
+          script_model: translationModelId,
+          speaker_count: speakerCount,
+          speakers: activeSpeakers,
+          style: scriptStyle,
+        } : {}),
       });
       const created = data.generation;
+      if (isScriptedTool) {
+        setGeneratedScript(data.script || "");
+        setGeneratedScriptTitle(data.script_title || "");
+        setGeneratedScriptGenerationId(created.id);
+      } else {
+        setGeneratedScript("");
+        setGeneratedScriptTitle("");
+        setGeneratedScriptGenerationId(null);
+      }
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setActiveId(created.id);
       if (created.status === "completed_settlement_pending") {
@@ -909,7 +942,7 @@ export default function VoiceAudio() {
                       <span>MODEL</span>
                       <ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} />
                     </label>
-                    {!isCloningTool && <label className="voice-audio__field">
+                    {!isCloningTool && !isScriptedTool && <label className="voice-audio__field">
                       <span>VOICE</span>
                       <select className="voice-audio__select" value={voice} onChange={(event) => setVoice(event.target.value)} disabled={!capabilities?.voices?.length || submitting}>
                         {(capabilities?.voices || []).map((item) => <option key={item} value={item}>{item}</option>)}
@@ -917,13 +950,13 @@ export default function VoiceAudio() {
                     </label>}
                     <label className="voice-audio__field">
                       <span>OUTPUT FORMAT</span>
-                      <select className="voice-audio__select" value={format} onChange={(event) => setFormat(event.target.value)} disabled={!capabilities?.supported_formats?.length || submitting}>
-                        {(isCloningTool ? (capabilities?.voice_cloning_formats || []) : (capabilities?.supported_formats || [])).filter((item) => (!isLongFormTool && !isCloningTool) || ["mp3", "wav"].includes(item)).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
+                      <select className="voice-audio__select" value={format} onChange={(event) => setFormat(event.target.value)} disabled={!(isCloningTool ? capabilities?.voice_cloning_formats : isScriptedTool ? capabilities?.multi_speaker_formats : capabilities?.supported_formats)?.length || submitting}>
+                        {(isCloningTool ? (capabilities?.voice_cloning_formats || []) : isScriptedTool ? (capabilities?.multi_speaker_formats || []) : (capabilities?.supported_formats || [])).filter((item) => (!isLongFormTool && !isCloningTool && !isScriptedTool) || ["mp3", "wav"].includes(item)).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
                       </select>
                     </label>
                   </div>
 
-                  {!isCloningTool && capabilities?.supports_language && capabilities.languages?.length > 0 && (
+                  {!isCloningTool && !isScriptedTool && capabilities?.supports_language && capabilities.languages?.length > 0 && (
                     <label className="voice-audio__field">
                       <span>LANGUAGE</span>
                       <select className="voice-audio__select" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={submitting}>
@@ -933,8 +966,51 @@ export default function VoiceAudio() {
                   )}
 
                   {capabilityLoading && <div className="voice-audio__inline-note"><Loader2 size={13} className="animate-spin" /> Checking model-specific voice and format support…</div>}
-                  {!capabilityLoading && capabilities && !isCloningTool && !capabilities.voices?.length && (
+                  {!capabilityLoading && capabilities && !isCloningTool && !isScriptedTool && !capabilities.voices?.length && (
                     <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not publish a verified voice list. Select another model.</div>
+                  )}
+
+                  {isScriptedTool && (
+                    <div className="voice-audio__scripted-panel">
+                      <div className="voice-audio__control-grid">
+                        <label className="voice-audio__field">
+                          <span>SCRIPT MODEL</span>
+                          <select className="voice-audio__select" value={translationModelId} onChange={(event) => setTranslationModelId(event.target.value)} disabled={!translationModels.length || submitting}>
+                            {translationModels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                        </label>
+                        <label className="voice-audio__field">
+                          <span>NUMBER OF SPEAKERS</span>
+                          <select className="voice-audio__select" value={speakerCount} onChange={(event) => setSpeakerCount(Number(event.target.value))} disabled={submitting}>
+                            {[2, 3, 4].map((count) => <option key={count} value={count}>{count} speakers</option>)}
+                          </select>
+                        </label>
+                        <label className="voice-audio__field">
+                          <span>SHOW STYLE</span>
+                          <select className="voice-audio__select" value={scriptStyle} onChange={(event) => setScriptStyle(event.target.value)} disabled={submitting}>
+                            {["Conversational", "Educational", "Interview", "Storytelling", "Professional", "Debate"].map((style) => <option key={style} value={style}>{style}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="voice-audio__speaker-grid">
+                        {activeSpeakers.map((speaker, index) => (
+                          <div className="voice-audio__speaker-row" key={index}>
+                            <label className="voice-audio__field">
+                              <span>SPEAKER {index + 1} NAME</span>
+                              <input className="voice-audio__select" value={speaker.name} maxLength={32} onChange={(event) => setSpeakerConfigs((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} disabled={submitting} />
+                            </label>
+                            <label className="voice-audio__field">
+                              <span>ASSIGNED VOICE</span>
+                              <select className="voice-audio__select" value={speaker.voice} onChange={(event) => setSpeakerConfigs((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, voice: event.target.value } : item))} disabled={!scriptedVoiceChoices.length || submitting}>
+                                {scriptedVoiceChoices.map((item) => <option key={item} value={item}>{item}</option>)}
+                              </select>
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                      {!capabilityLoading && !capabilities?.supports_multi_speaker && <div className="voice-audio__notice"><AlertCircle size={14} /> This model has no verified multi-speaker provider route. Select a compatible TTS model.</div>}
+                      <small className="voice-audio__hint">HUDBY generates the dialogue with your selected text model, then sends speaker-labelled turns to a provider-verified multi-speaker TTS route. The script is returned in this session and is not saved to history.</small>
+                    </div>
                   )}
 
                   {isCloningTool && (
@@ -954,9 +1030,10 @@ export default function VoiceAudio() {
                   )}
 
                   <label className="voice-audio__field voice-audio__script-field">
-                    <span>{toolId === "audiobook" ? "YOUR MANUSCRIPT" : toolId === "narrator" ? "NARRATION TEXT" : "YOUR SCRIPT"} <small>{prompt.length.toLocaleString()} / {(isLongFormTool ? 200000 : selectedModel?.max_input_characters || 2000).toLocaleString()}</small></span>
-                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isLongFormTool ? 200000 : selectedModel?.max_input_characters || 2000}
-                      placeholder={toolId === "audiobook" ? "Paste your manuscript. Markdown headings or Chapter 1, Chapter 2 labels are detected as chapter boundaries…" : toolId === "narrator" ? "Paste the long-form text you want narrated…" : "Write or paste the text you want to turn into speech…"} rows={9} disabled={submitting} />
+                    <span>{isScriptedTool ? (toolId === "podcast" ? "PODCAST TOPIC" : "CONVERSATION PROMPT") : toolId === "audiobook" ? "YOUR MANUSCRIPT" : toolId === "narrator" ? "NARRATION TEXT" : "YOUR SCRIPT"} <small>{prompt.length.toLocaleString()} / {(isLongFormTool ? 200000 : isScriptedTool ? 2000 : selectedModel?.max_input_characters || 2000).toLocaleString()}</small></span>
+                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isLongFormTool ? 200000 : isScriptedTool ? 2000 : selectedModel?.max_input_characters || 2000}
+                      placeholder={isScriptedTool ? "Describe the topic, key points, and direction for the episode or conversation…" : toolId === "audiobook" ? "Paste your manuscript. Markdown headings or Chapter 1, Chapter 2 labels are detected as chapter boundaries…" : toolId === "narrator" ? "Paste the long-form text you want narrated…" : "Write or paste the text you want to turn into speech…"} rows={9} disabled={submitting} />
+                    {isScriptedTool && <small className="voice-audio__hint">The topic is used to generate a spoken dialogue. The script model and TTS model are billed together using a conservative maximum reservation.</small>}
                     {isLongFormTool && <small className="voice-audio__hint">{capabilities?.supports_long_form ? "Text is split at paragraph boundaries into model-sized segments and combined into one audio file. Audiobooks also detect Markdown or Chapter headings." : "Select a speech model with a published input limit and MP3 or WAV support to enable long-form generation."}</small>}
                   </label>
 
@@ -970,7 +1047,7 @@ export default function VoiceAudio() {
                     </label>
                   )}
 
-                  {toolId !== "voice-emotion" && capabilities?.supports_instructions && (
+                  {toolId !== "voice-emotion" && !isScriptedTool && capabilities?.supports_instructions && (
                     <label className="voice-audio__field">
                       <span>VOICE INSTRUCTIONS <small>OPTIONAL</small></span>
                       <textarea className="voice-audio__instructions" value={instructions} onChange={(event) => setInstructions(event.target.value)}
@@ -978,7 +1055,7 @@ export default function VoiceAudio() {
                     </label>
                   )}
 
-                  {capabilities?.supports_speed && capabilities.speed_range && (
+                  {!isCloningTool && !isScriptedTool && capabilities?.supports_speed && capabilities.speed_range && (
                     <div className="voice-audio__speed-row">
                       <div><span>Speaking speed</span><small>{Number(speed).toFixed(2)}×</small></div>
                       <input type="range" min={capabilities.speed_range.min} max={capabilities.speed_range.max} step="0.05"
@@ -993,14 +1070,14 @@ export default function VoiceAudio() {
 
                   <div className="voice-audio__generate-row">
                     <div className="voice-audio__estimate">
-                      <span>{toolId === "translation" || ["token_maximum", "long_form_maximum"].includes(estimate?.estimate_kind) ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
+                      <span>{toolId === "translation" || ["token_maximum", "long_form_maximum", "script_and_audio_maximum"].includes(estimate?.estimate_kind) ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
                       {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
                         : estimate?.estimate_available ? <strong>{formatCredits(estimate.customer_charge_cents)} credits</strong>
                         : <strong className="is-muted">Pricing unavailable</strong>}
-                      <small>{estimate?.estimate_available ? estimate.estimate_kind === "token_maximum" ? "Conservative maximum uses the model context and output limit; final billing uses actual provider usage." : "Final charge is reconciled against OpenRouter usage." : "Generation stays disabled until a safe estimate is available."}</small>
+                      <small>{estimate?.estimate_available ? ["token_maximum", "long_form_maximum"].includes(estimate.estimate_kind) ? "Conservative maximum uses the model context and output limit; final billing uses actual provider usage." : estimate.estimate_kind === "script_and_audio_maximum" ? "Maximum reservation covers both script generation and multi-speaker audio. Final billing uses actual provider usage." : "Final charge is reconciled against OpenRouter usage." : "Generation stays disabled until a safe estimate is available."}</small>
                     </div>
                     <button type="button" className="voice-audio__generate" onClick={generate} disabled={!canGenerate}>
-                      {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Sparkles size={15} /> {toolId === "audiobook" ? "Create audiobook" : toolId === "narrator" ? "Generate narration" : "Generate audio"}</>}
+                      {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Sparkles size={15} /> {toolId === "audiobook" ? "Create audiobook" : toolId === "narrator" ? "Generate narration" : toolId === "podcast" ? "Generate podcast" : toolId === "conversation" ? "Generate conversation" : "Generate audio"}</>}
                     </button>
                   </div>
                 </div>
@@ -1283,7 +1360,7 @@ catalogLoading ? (
         </aside>
       </div>
 
-      {activeGeneration && ["text-to-speech", "voice-generator", "voiceover", "voice-emotion"].includes(activeGeneration.tool) && (
+      {activeGeneration && ["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning", "podcast", "conversation"].includes(activeGeneration.tool) && (
         <section className="voice-audio__output hudby-glass-card">
           <div className="voice-audio__output-heading">
             <div><span className="voice-audio__eyebrow">GENERATION OUTPUT</span><strong>{toolName(activeGeneration.tool)}</strong></div>
@@ -1297,6 +1374,15 @@ catalogLoading ? (
           {previewLoading ? <div className="voice-audio__player-loading"><Loader2 size={16} className="animate-spin" /> Loading secure audio preview…</div>
             : previewUrl ? <audio className="voice-audio__player" controls src={previewUrl} />
             : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {activeGeneration.error_message || "This output is unavailable or has expired."}</div>}
+          {["podcast", "conversation"].includes(activeGeneration.tool) && generatedScriptGenerationId === activeGeneration.id && generatedScript && (
+            <div className="voice-audio__script-output">
+              <div className="voice-audio__script-output-heading">
+                <strong>{generatedScriptTitle || "Generated dialogue"}</strong>
+                <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(generatedScript); toast.success("Script copied."); } catch { toast.error("Clipboard access is unavailable in this browser."); } }}><Check size={13} /> Copy script</button>
+              </div>
+              <pre>{generatedScript}</pre>
+            </div>
+          )}
           <div className="voice-audio__output-meta">
             <span><Clock3 size={12} /> {formatRemaining(activeGeneration.expires_at, now)}</span>
             <span>Actual charge: {activeGeneration.customer_charge_cents == null ? "Pending" : formatCredits(activeGeneration.customer_charge_cents) + " credits"}</span>
