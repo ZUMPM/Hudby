@@ -1289,7 +1289,7 @@ Deno.serve(async (req: Request) => {
       const supportedRequestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId);
       if (!supportedRequestId) return json({ error: "A valid request identifier is required." }, 400);
       if (!(file instanceof File)) return json({ error: "Choose an audio file to translate." }, 400);
-      (!/^[\p{L}\p{M}][\p{L}\p{M}\s().,-]{1,49}$/u.test(targetLanguage)).test(targetLanguage)) {
+      if (!/^[\p{L}\p{M}][\p{L}\p{M}\s().,-]{1,49}$/u.test(targetLanguage)) {
         return json({ error: "Enter a valid target language, such as Spanish or Japanese." }, 400);
       }
       if (sourceLanguage && !/^[a-z]{2}$/.test(sourceLanguage)) return json({ error: "Source language must be a two-letter ISO-639-1 code." }, 400);
