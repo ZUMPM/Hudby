@@ -75,7 +75,7 @@ values (
   104857600,
   array[
     'audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/ogg',
-    'audio/flac','audio/mp4','audio/x-m4a','audio/aac','audio/webm',
+    'audio/flac','audio/opus','audio/mp4','audio/x-m4a','audio/aac','audio/webm',
     'audio/pcm','application/octet-stream'
   ]
 )

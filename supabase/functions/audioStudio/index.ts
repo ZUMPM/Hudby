@@ -518,7 +518,7 @@ async function updateGeneration(db: ReturnType<typeof getServiceClient>, id: str
 function audioExtension(mimeType: string, requestedFormat: string) {
   const byMime: Record<string, string> = {
     "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav",
-    "audio/ogg": "ogg", "audio/flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a",
+    "audio/ogg": "ogg", "audio/opus": "opus", "audio/flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a",
     "audio/aac": "aac", "audio/webm": "webm", "audio/pcm": "pcm",
   };
   return byMime[mimeType] || (requestedFormat === "pcm" ? "pcm" : "");
@@ -531,7 +531,7 @@ function validateAudioBytes(bytes: Uint8Array, mimeType: string) {
     return ascii(0, 3) === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
   }
   if (mimeType === "audio/wav" || mimeType === "audio/x-wav") return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE";
-  if (mimeType === "audio/ogg") return ascii(0, 4) === "OggS";
+  if (mimeType === "audio/ogg" || mimeType === "audio/opus") return ascii(0, 4) === "OggS";
   if (mimeType === "audio/flac") return ascii(0, 4) === "fLaC";
   if (mimeType === "audio/mp4" || mimeType === "audio/x-m4a") return ascii(4, 8) === "ftyp";
   if (mimeType === "audio/aac") return bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0;
