@@ -68,3 +68,12 @@ verify_jwt = true
 
 [functions.cleanupGeneratedImages]
 verify_jwt = false
+
+[functions.audioStudio]
+verify_jwt = true
+
+[functions.cleanupAudioFiles]
+verify_jwt = false
+
+[functions.audioStudioWorker]
+verify_jwt = false

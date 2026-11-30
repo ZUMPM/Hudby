@@ -763,11 +763,13 @@ Deno.serve(async (req: Request) => {
       if (generation.status === "completed_settlement_pending") {
         // A pending billing record must remain intact so its reservation can still be reconciled.
         // Only remove this user's generated output objects; never delete the billing row or inputs.
-        const outputPaths = Array.isArray(generation.output_images)
-          ? generation.output_images.map((item: any) => item?.path).filter((path: any) =>
-            typeof path === "string" &&
-            (path.startsWith(`${user.id}/generated-images/image-studio/`) || path.startsWith(`${user.id}/image-studio/`))
-          )
+        const outputPaths: string[] = Array.isArray(generation.output_images)
+          ? generation.output_images
+            .map((item: { path?: unknown } | null) => item?.path)
+            .filter((path: unknown): path is string =>
+              typeof path === "string" &&
+              (path.startsWith(`${user.id}/generated-images/image-studio/`) || path.startsWith(`${user.id}/image-studio/`))
+            )
           : [];
         if (outputPaths.length) {
           const { error: storageError } = await db.storage.from(BUCKET).remove([...new Set(outputPaths)]);

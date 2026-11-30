@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Image as ImageIcon, Search, Video } from "lucide-react";
+import { AudioLines, Check, ChevronDown, Image as ImageIcon, Search, Video } from "lucide-react";
 import { createPortal } from "react-dom";
 import "./ModelPicker.css";
 
@@ -33,7 +33,7 @@ function providerFor(model) {
 }
 
 function ModelMark({ model, kind }) {
-  const Icon = kind === "video" ? Video : ImageIcon;
+  const Icon = kind === "video" ? Video : kind === "audio" ? AudioLines : ImageIcon;
   const provider = providerFor(model);
   const src = "https://www.google.com/s2/favicons?domain=" + provider.domain + "&sz=64";
 
@@ -69,7 +69,8 @@ export default function ModelPicker({
   const [activeIndex, setActiveIndex] = useState(0);
   const selected = models.find((item) => item.id === value) || null;
   const isVideo = kind === "video";
-  const noun = isVideo ? "video" : "image";
+  const isAudio = kind === "audio";
+  const noun = isVideo ? "video" : isAudio ? "audio" : "image";
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -203,11 +204,11 @@ export default function ModelPicker({
   };
 
   const triggerTitle = selected?.name || (error
-    ? (isVideo ? "Video models unavailable" : "Image models unavailable")
+    ? (isVideo ? "Video models unavailable" : isAudio ? "Audio models unavailable" : "Image models unavailable")
     : loading ? "Loading " + noun + " models…" : "Choose a " + noun + " model");
   const triggerSubtitle = selected
-    ? (isVideo ? providerFor(selected).name + " · OpenRouter Video" : selected.id)
-    : (error || (isVideo ? "Production video catalogue" : "Live OpenRouter image catalogue"));
+    ? (isVideo ? providerFor(selected).name + " · OpenRouter Video" : isAudio ? providerFor(selected).name + " · OpenRouter Audio" : selected.id)
+    : (error || (isVideo ? "Production video catalogue" : isAudio ? "Live OpenRouter speech catalogue" : "Live OpenRouter image catalogue"));
 
   return (
     <div className="hudby-model-picker" ref={rootRef}>

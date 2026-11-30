@@ -23,6 +23,7 @@ const BotBuilder = lazy(() => import("@/pages/BotBuilder"));
 const Code = lazy(() => import("@/pages/Code"));
 const Video = lazy(() => import("@/pages/Video"));
 const ImageStudio = lazy(() => import("@/pages/Image"));
+const VoiceAudio = lazy(() => import("@/pages/VoiceAudio"));
 const Admin = lazy(() => import("@/pages/Admin"));
 const Login = lazy(() => import("@/pages/Login"));
 const Register = lazy(() => import("@/pages/Register"));
@@ -169,6 +170,7 @@ const AuthenticatedApp = () => {
         <Route path="/code" element={<Code />} />
         <Route path="/image" element={<ImageStudio />} />
         <Route path="/video" element={<Video />} />
+        <Route path="/voice-audio" element={<VoiceAudio />} />
         <Route path="/affiliate" element={<Affiliate />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/" element={<Chat />} />
