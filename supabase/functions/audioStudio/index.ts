@@ -7,6 +7,7 @@ const AUDIO_BUCKET = "audio-studio";
 const GENERATED_AUDIO_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TEXT_CHARACTERS = 200_000;
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_AUDIO_UNDERSTANDING_BYTES = 5 * 1024 * 1024;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -323,6 +324,30 @@ function estimateTranscription(model: ModelRecord, durationSeconds: number, mult
   const customerChargeCents = Math.ceil(providerCostCents * multiplier);
   const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
   return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents };
+}
+
+
+function base64ToBytes(value: string) {
+  if (!value || value.length > Math.ceil(MAX_AUDIO_UNDERSTANDING_BYTES * 4 / 3) + 8 ||
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(value) || value.length % 4 !== 0) {
+    throw httpError("Audio input must be valid base64 and no larger than 5 MB.", 413);
+  }
+  let binary: string;
+  try { binary = atob(value); } catch { throw httpError("Audio input is not valid base64.", 400); }
+  if (binary.length > MAX_AUDIO_UNDERSTANDING_BYTES) throw httpError("Audio understanding uploads are limited to 5 MB.", 413);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function completionText(payload: ModelRecord) {
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content
+    .filter((part: ModelRecord) => part?.type === "text" && typeof part.text === "string")
+    .map((part: ModelRecord) => part.text)
+    .join("\\n");
+  return "";
 }
 
 function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutputTokens = 2048) {
@@ -1125,6 +1150,182 @@ Deno.serve(async (req: Request) => {
         language: payload.language || language || null,
         duration: payload.duration || audioSeconds,
       });
+    }
+
+
+    if (action === "understand") {
+      const requestId = String(body.request_id || "").trim();
+      const modelId = validModelId(body.model);
+      const tool = String(body.tool || "audio-understanding");
+      const allowedTools = new Set(["audio-summary", "audio-understanding"]);
+      const supportedRequestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId);
+      const inputAudio = body.input_audio && typeof body.input_audio === "object" ? body.input_audio : {};
+      if (!supportedRequestId) return json({ error: "A valid request identifier is required." }, 400);
+      if (!allowedTools.has(tool)) return json({ error: "This audio-understanding workflow is not available yet." }, 409);
+      if (typeof inputAudio.data !== "string") return json({ error: "Choose an audio file to analyze." }, 400);
+
+      const bytes = base64ToBytes(inputAudio.data);
+      let audio: Awaited<ReturnType<typeof inspectAudioFile>>;
+      try {
+        audio = await inspectAudioFile(new File([bytes], "hudby-audio-input", { type: "application/octet-stream" }));
+      } catch (error) {
+        return json({ error: safeError(error, "The audio file could not be validated.") }, 415);
+      }
+
+      const catalog = await fetchModelCatalog();
+      const model = modelFor(catalog, "understanding", modelId);
+      if (!model) return json({ error: "Choose a model that supports audio input and text output." }, 404);
+      const estimate = estimateUnderstanding(model, await getMultiplier(db));
+      if (!estimate) {
+        return json({ error: "HUDBY cannot calculate a safe maximum reservation for this audio model. Choose another model.", code: "pricing_unverified" }, 409);
+      }
+
+      const question = tool === "audio-summary"
+        ? "Summarize this recording. Provide a concise overview, main topics, key points, decisions, and action items where relevant. Do not infer real-world speaker identities; use neutral speaker labels only when the audio clearly distinguishes speakers."
+        : String(body.question || "").trim();
+      if (!question) return json({ error: "Enter a question about the recording." }, 400);
+      if (question.length > 3000) return json({ error: "The audio question must be 3,000 characters or fewer." }, 400);
+
+      const { data: existing, error: existingError } = await db.from("audio_generations")
+        .select("*").eq("request_id", requestId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) {
+        if (existing.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+        if (existing.status === "submission_unknown") {
+          return json({ error: "The previous audio-analysis submission has an uncertain outcome. HUDBY will not automatically resubmit it.", code: "submission_unknown", generation: existing }, 409);
+        }
+        return json({ generation: existing }, existing.status === "completed" ? 200 : 202);
+      }
+
+      const { data: reservation, error: reserveError } = await db.rpc("reserve_openrouter_credits", {
+        p_user_id: user.id,
+        p_request_id: requestId,
+        p_reserved_cents: estimate.reservedCents,
+      });
+      if (reserveError) throw reserveError;
+      if (reservation?.reserved !== true) {
+        return json({
+          error: "There are not enough available Hudby Credits to reserve the maximum audio-analysis cost. No audio was submitted.",
+          code: "insufficient_credits",
+          required_credits: estimate.reservedCents,
+          available_credits: Number(reservation?.balance_cents || 0),
+        }, 402);
+      }
+
+      const generationId = crypto.randomUUID();
+      const settings = {
+        format: audio.format,
+        max_output_tokens: estimate.max_output_tokens,
+        question_length: question.length,
+      };
+      const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
+        id: generationId,
+        user_id: user.id,
+        request_id: requestId,
+        tool,
+        model: modelId,
+        settings,
+        status: "submitting",
+        estimated_provider_cost_cents: estimate.providerCostCents,
+        reserved_cents: estimate.reservedCents,
+        audio_seconds: audio.durationSeconds,
+      }).select("*").single();
+      if (insertError) {
+        const { data: duplicate } = await db.from("audio_generations").select("*").eq("request_id", requestId).maybeSingle();
+        if (duplicate) {
+          if (duplicate.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+          return json({ generation: duplicate }, duplicate.status === "completed" ? 200 : 202);
+        }
+        await releaseReservation(db, user.id, requestId);
+        throw insertError;
+      }
+
+      const startedAt = Date.now();
+      let providerResponse: Response;
+      try {
+        providerResponse = await openRouter("/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [{
+              role: "user",
+              content: [
+                { type: "text", text: question },
+                { type: "input_audio", input_audio: { data: inputAudio.data, format: audio.format } },
+              ],
+            }],
+            max_tokens: estimate.max_output_tokens,
+          }),
+          signal: AbortSignal.timeout(55_000),
+        });
+      } catch (error) {
+        const candidate = error as HttpError;
+        if (candidate.definitive && Number(candidate.status || 0) >= 400) {
+          await releaseReservation(db, user.id, requestId);
+          await updateGeneration(db, generationId, {
+            status: "failed",
+            error_message: safeError(error, "OpenRouter rejected the audio-analysis request."),
+            completed_at: new Date().toISOString(),
+          });
+        } else {
+          await updateGeneration(db, generationId, {
+            status: "submission_unknown",
+            error_message: "The provider submission outcome is uncertain. Reserved credits remain held and HUDBY will not automatically resubmit it.",
+          });
+        }
+        throw error;
+      }
+
+      const generationHeader = providerResponse.headers.get("X-Generation-Id") || "";
+      let payload: ModelRecord = {};
+      try { payload = await providerResponse.json(); } catch { payload = {}; }
+      const result = completionText(payload);
+      const usage = payload.usage && typeof payload.usage === "object" ? payload.usage : {};
+      const { cost, generationId: providerGenerationId } = await getFinalProviderCost(getOpenRouterKey(), {
+        ...payload,
+        generation_id: generationHeader || payload.generation_id || "",
+      });
+      const providerRef = providerGenerationId || generationHeader || null;
+      const baseValues = {
+        openrouter_generation_id: providerRef,
+        audio_seconds: audio.durationSeconds,
+        error_message: result ? null : "OpenRouter did not return an audio-analysis result.",
+      };
+
+      if (!Number.isFinite(cost) || cost < 0) {
+        await updateGeneration(db, generationId, {
+          ...baseValues,
+          status: "completed_settlement_pending",
+          error_message: "The analysis result was received, but OpenRouter usage is not yet verifiable. Reserved credits remain held while billing is reconciled.",
+        });
+        return json({ generation: await loadOwnedGeneration(db, user.id, generationId), result }, 202);
+      }
+
+      let settled: any;
+      try {
+        settled = await settleAudio(db, { ...inserted, actual_model: modelId }, cost, usage, providerRef || "", startedAt);
+      } catch {
+        await updateGeneration(db, generationId, {
+          ...baseValues,
+          status: "completed_settlement_pending",
+          error_message: "The analysis result was received, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
+        });
+        return json({ generation: await loadOwnedGeneration(db, user.id, generationId), result }, 202);
+      }
+
+      const finalStatus = result ? "completed" : "completed_output_unavailable";
+      await updateGeneration(db, generationId, {
+        ...baseValues,
+        status: finalStatus,
+        input_tokens: Number(usage.prompt_tokens || usage.input_tokens || 0),
+        output_tokens: Number(usage.completion_tokens || usage.output_tokens || 0),
+        total_tokens: Number(usage.total_tokens || 0),
+        provider_cost_cents: settled.providerCents,
+        customer_charge_cents: settled.customerCents,
+        completed_at: new Date().toISOString(),
+      });
+      return json({ generation: await loadOwnedGeneration(db, user.id, generationId), result });
     }
 
     if (action === "list") {
