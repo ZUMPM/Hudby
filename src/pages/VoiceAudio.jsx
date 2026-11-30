@@ -35,15 +35,24 @@ const invokeAudioForm = async (formData) => {
 
 function canReconcileGeneration(generation) {
   if (!generation?.openrouter_generation_id) return false;
-  if (generation.tool !== "translation") return true;
   try {
     const refs = JSON.parse(generation.openrouter_generation_id);
-    const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
-    const known = generation.settings?.known_provider_costs || {};
-    return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage])) ||
-      (pending.length === 0 && Object.keys(known).length > 0);
+    if (generation.tool === "translation") {
+      const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
+      const known = generation.settings?.known_provider_costs || {};
+      return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage])) ||
+        (pending.length === 0 && Object.keys(known).length > 0);
+    }
+    if (["narrator", "audiobook"].includes(generation.tool) && generation.settings?.long_form === true) {
+      const pending = Array.isArray(generation.settings?.pending_provider_indexes) ? generation.settings.pending_provider_indexes : [];
+      const known = generation.settings?.known_provider_costs?.chunks || [];
+      const providerRefs = Array.isArray(refs?.refs) ? refs.refs : [];
+      return pending.every((index) => typeof providerRefs[index] === "string" && Boolean(providerRefs[index])) ||
+        (pending.length === 0 && known.length > 0);
+    }
+    return true;
   } catch {
-    return false;
+    return generation.tool !== "translation" && !["narrator", "audiobook"].includes(generation.tool);
   }
 }
 
@@ -269,6 +278,12 @@ export default function VoiceAudio() {
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
+  useEffect(() => {
+    if (!isLongFormTool || !capabilities?.supported_formats?.length) return;
+    const available = capabilities.supported_formats.filter((item) => ["mp3", "wav"].includes(item));
+    if (available.length && !available.includes(format)) setFormat(available[0]);
+  }, [isLongFormTool, capabilities, format]);
+
   const canGenerate = voiceReady && Boolean(selectedModel) && Boolean(voice) && Boolean(format) &&
     Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported &&
     (!isLongFormTool || (capabilities?.supports_long_form === true && ["mp3", "wav"].includes(format)));

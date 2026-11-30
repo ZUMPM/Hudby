@@ -2239,6 +2239,37 @@ Deno.serve(async (req: Request) => {
             pending_provider_stages: [],
             workflow_stage: "reconciled",
           };
+        } else if (["narrator", "audiobook"].includes(generation.tool) && generation.settings?.long_form === true) {
+          let refsPayload: ModelRecord = {};
+          try { refsPayload = JSON.parse(generation.openrouter_generation_id); } catch { refsPayload = {}; }
+          const refs = Array.isArray(refsPayload.refs) ? refsPayload.refs : [];
+          const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+          const knownCosts = Array.isArray(settings.known_provider_costs?.chunks) ? [...settings.known_provider_costs.chunks] : [];
+          const pendingIndexes = Array.isArray(settings.pending_provider_indexes) ? settings.pending_provider_indexes : [];
+          for (const index of pendingIndexes) {
+            const providerRef = refs[index];
+            if (typeof providerRef !== "string" || !providerRef) {
+              return json({ error: "A narration segment has no verifiable provider reference. Reserved credits remain held for manual reconciliation." }, 409);
+            }
+            const result = await getFinalProviderCost(getOpenRouterKey(), { id: providerRef });
+            if (!Number.isFinite(result.cost) || result.cost < 0) {
+              return json({ error: "OpenRouter has not returned final usage for every narration segment. Reserved credits remain held." }, 409);
+            }
+            knownCosts[index] = result.cost;
+          }
+          if (!knownCosts.length || knownCosts.some((value) => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+            return json({ error: "Final usage could not be verified for every generated narration segment. Reserved credits remain held." }, 409);
+          }
+          cost = knownCosts.reduce((sum, value) => sum + Number(value), 0);
+          generationId = refs.filter((value) => typeof value === "string" && value).join(",");
+          finalStatus = settings.workflow_stage === "completed" && generation.output_storage_path
+            ? "completed" : "completed_output_unavailable";
+          generation.settings = {
+            ...settings,
+            known_provider_costs: { chunks: knownCosts },
+            pending_provider_indexes: [],
+            workflow_stage: "reconciled",
+          };
         } else {
           const result = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
           cost = result.cost;
