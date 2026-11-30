@@ -170,6 +170,17 @@ function maxInputCharacters(model: ModelRecord) {
   return declaredMaxInputCharacters(model) || Math.min(MAX_TEXT_CHARACTERS, 2_000);
 }
 
+function genericPricingBasis(model: ModelRecord) {
+  const description = String(model?.description || "").toLowerCase();
+  const prompt = model?.pricing?.prompt;
+  const completion = model?.pricing?.completion;
+  if (prompt == null || completion == null || prompt === "" || completion === "") return "unknown";
+  if (/per\s*(?:second|minute)|billed\s+per\s+second/i.test(description)) return "duration";
+  if (Number(completion) > 0 || /per input and output token|per token|token-based/i.test(description)) return "token";
+  if (/character|utf-?8 bytes/i.test(description)) return /utf-?8 bytes/i.test(description) ? "utf8_bytes" : "character";
+  return "unknown";
+}
+
 function speechPricingBasis(model: ModelRecord) {
   const description = String(model?.description || "").toLowerCase();
   const prompt = model?.pricing?.prompt;
@@ -177,7 +188,7 @@ function speechPricingBasis(model: ModelRecord) {
   if (prompt == null || completion == null || prompt === "" || completion === "") return "unknown";
   if (/per\s*(?:second|minute)|billed\s+per\s+second|per\s+second\s+of\s+generated/i.test(description)) return "duration";
   if (Number(completion) > 0 || /per input and output token|per token|token-based/i.test(description)) return "token";
-  if (/utf-?8 bytes|per million characters|per character|characters per request|character request limit|character limit/i.test(description)) {
+  if (/character|utf-?8 bytes/i.test(description)) {
     return /utf-?8 bytes/i.test(description) ? "utf8_bytes" : "character";
   }
   return "unknown";
@@ -197,7 +208,7 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
     description: String(model.description || speechModel?.description || ""),
     architecture: model.architecture || {},
     pricing: model.pricing || {},
-    pricing_basis: speechModel ? speechPricingBasis(model) : "token",
+    pricing_basis: speechModel ? speechPricingBasis(model) : genericPricingBasis(model),
     context_length: Number(model.context_length || 0),
     max_input_characters: declaredMax || 2_000,
     max_input_characters_verified: declaredMax != null,
@@ -219,10 +230,7 @@ function publicModelSummary(model: ModelRecord) {
     context_length: model.context_length,
     max_input_characters: model.max_input_characters,
     max_input_characters_verified: model.max_input_characters_verified === true,
-    pricing_basis: model.pricing_basis || (model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === ""
-      ? "unknown"
-      : Number(model?.pricing?.completion || 0) > 0 || /priced per token|per input and output token|token-based/i.test(String(model?.description || ""))
-        ? "token" : "unknown"),
+    pricing_basis: model.pricing_basis || genericPricingBasis(model),
   };
 }
 
