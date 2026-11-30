@@ -473,11 +473,14 @@ export default function Video() {
         prompt: prompt.trim(),
       };
       if (activeTool.requiresVideoUpload && videoUpload) request.video_input_path = videoUpload.path;
-      if (activeTool.requiresParent) {
-        request.parent_generation_id = parentGenerationId;
-        request.duration = Number(duration);
-        request.resolution = resolution;
-        request.aspect_ratio = aspectRatio;
+      if (activeTool.modelPool === "generation" || activeTool.requiresParent) {
+        if (activeTool.requiresParent) request.parent_generation_id = parentGenerationId;
+        // OpenRouter's POST /videos request requires the selected generation
+        // settings. Keep these on every standard generation request, not only
+        // continuation jobs.
+        request.duration = Number(duration || estimateDuration);
+        request.resolution = selectedResolution;
+        request.aspect_ratio = aspectRatio || supportedRatios[0];
         request.generate_audio = Boolean(generateAudio);
       }
       if (activeTool.language) request.target_language = targetLanguage;
