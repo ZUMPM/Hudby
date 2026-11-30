@@ -316,6 +316,30 @@ function estimateAudioCreation(tool: string, modelId: string, multiplier: number
   return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: "fixed_song_or_clip" };
 }
 
+function wrapPcm16AsWav(bytes: Uint8Array, sampleRate = 48_000, channels = 2) {
+  const dataSize = bytes.byteLength;
+  const wav = new Uint8Array(44 + dataSize);
+  const view = new DataView(wav.buffer);
+  const write = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index++) wav[offset + index] = value.charCodeAt(index);
+  };
+  write(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, dataSize, true);
+  wav.set(bytes, 44);
+  return wav;
+}
+
 async function readAudioGenerationStream(response: Response) {
   const reader = response.body?.getReader();
   if (!reader) throw httpError("OpenRouter did not return an audio stream.", 502, false, "invalid_audio_response");
@@ -362,10 +386,11 @@ async function readAudioGenerationStream(response: Response) {
   if (!fragments.length) return { bytes: new Uint8Array(), mimeType: "audio/wav", extension: "wav", generationId, usage };
   const encoded = fragments.join("");
   let binary: string;
-  try { binary = atob(encoded); } catch { throw httpError("OpenRouter returned invalid encoded audio.", 502, false, "invalid_audio_response"); }
-  const bytes = new Uint8Array(binary.length);
+  try { binary = atob(encoded); } catch { return { bytes: new Uint8Array(), mimeType: "audio/wav", extension: "wav", generationId, usage }; }
+  let bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  const normalizedFormat = format === "pcm16" ? "pcm" : format;
+  if (format === "pcm16") bytes = wrapPcm16AsWav(bytes);
+  const normalizedFormat = format === "pcm16" ? "wav" : format;
   const mimeType = normalizedFormat === "mp3" ? "audio/mpeg"
     : normalizedFormat === "flac" ? "audio/flac"
     : normalizedFormat === "opus" ? "audio/opus"
@@ -373,7 +398,7 @@ async function readAudioGenerationStream(response: Response) {
     : "audio/wav";
   const extension = audioExtension(mimeType, normalizedFormat);
   if (!extension || !validateAudioBytes(bytes, mimeType)) {
-    throw httpError("OpenRouter returned audio in an invalid or unsupported format.", 502, false, "invalid_audio_response");
+    return { bytes: new Uint8Array(), mimeType: "audio/wav", extension: "wav", generationId, usage };
   }
   return { bytes, mimeType, extension, generationId, usage };
 }
@@ -1617,7 +1642,7 @@ Deno.serve(async (req: Request) => {
 
       const providerRef = audio.generationId || null;
       const verified = await getFinalProviderCost(getOpenRouterKey(), { id: providerRef || "" });
-      const hasVerifiedCost = Number.isFinite(verified.cost) && verified.cost >= 0;
+      const hasVerifiedCost = Number.isFinite(verified.cost) && verified.cost > 0;
       const providerCost = hasVerifiedCost ? verified.cost : estimate.providerCostUsd;
       let settled: any;
       try {
