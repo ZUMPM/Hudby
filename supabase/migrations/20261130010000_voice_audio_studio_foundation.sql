@@ -159,17 +159,8 @@ begin
     coalesce(p_completion_tokens, 0)
   );
 
-  if v_reservation_status = 'reserved' then
-    update public.openrouter_credit_reservations
-       set status = 'settled', updated_at = now()
-     where request_id = p_request_id
-       and user_id = p_user_id
-       and status = 'reserved';
-
-    if not found then
-      raise exception 'Audio reservation could not be marked settled';
-    end if;
-  end if;
+  -- settle_openrouter_usage already marks the reservation settled in this transaction.
+  -- Do not update it a second time: that would find no 'reserved' row and abort settlement.
 
   return v_result;
 end;
