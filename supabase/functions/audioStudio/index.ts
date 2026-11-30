@@ -1031,7 +1031,7 @@ Deno.serve(async (req: Request) => {
       const requestId = String(body.request_id || "").trim();
       const modelId = validModelId(body.model);
       const tool = String(body.tool || "text-to-speech");
-      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning"]);
+      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning", "podcast", "conversation"]);
       const textValue = typeof body.text === "string" ? body.text : "";
       const voice = String(body.voice || "").trim();
       const requestedFormat = String(body.response_format || "mp3").toLowerCase();
@@ -1048,13 +1048,44 @@ Deno.serve(async (req: Request) => {
       const capabilities = await voiceCapabilities(model);
       const isLongForm = ["narrator", "audiobook"].includes(tool);
       const isCloning = tool === "voice-cloning";
+      const isScripted = ["podcast", "conversation"].includes(tool);
+      const scriptModelId = isScripted ? validModelId(body.script_model) : "";
+      const scriptModel = isScripted ? modelFor(catalog, "translation", scriptModelId) : null;
+      const speakerCount = Number(body.speaker_count || 2);
+      const speakersInput = Array.isArray(body.speakers) ? body.speakers : [];
+      const scriptStyle = String(body.style || "Natural, engaging, conversational").trim().slice(0, 240);
+      let normalizedSpeakers: { name: string; voice: string }[] = [];
+      let multiSpeakerProvider = "";
+      const maxScriptCharacters = Math.min(8_000, capabilities.max_input_characters_verified ? Number(capabilities.max_input_characters) : 2_000);
+
       if (isLongForm && !capabilities.supports_long_form) {
         return json({ error: "Long-form narration requires a model with a published input limit and MP3 or WAV output support. Choose a compatible speech model.", code: "long_form_unsupported" }, 409);
       }
       if (isLongForm && !["mp3", "wav"].includes(requestedFormat)) {
         return json({ error: "Long-form narration currently supports only MP3 or WAV output so HUDBY can combine segments safely." }, 400);
       }
-      if (!isLongForm && textValue.length > maxInputCharacters(model)) {
+      if (isScripted) {
+        if (!capabilities.supports_multi_speaker || !scriptModel) return json({ error: "Choose a text model and a speech model with verified multi-speaker support.", code: "multi_speaker_unsupported" }, 409);
+        if (textValue.length > 2_000) return json({ error: "Podcast and conversation topics are limited to 2,000 characters." }, 413);
+        if (!["mp3", "wav"].includes(requestedFormat)) return json({ error: "Multi-speaker generation currently supports MP3 or WAV output for reliable playback." }, 400);
+        if (speakerCount < 2 || speakerCount > 4 || speakersInput.length !== speakerCount) return json({ error: "Choose between 2 and 4 speakers and assign each one a voice." }, 400);
+        normalizedSpeakers = speakersInput.map((item: ModelRecord) => ({
+          name: String(item?.name || "").trim().slice(0, 32),
+          voice: String(item?.voice || "").trim(),
+        }));
+        if (normalizedSpeakers.some((item) => !item.name || !item.voice) ||
+            new Set(normalizedSpeakers.map((item) => item.name.toLowerCase())).size !== speakerCount ||
+            new Set(normalizedSpeakers.map((item) => item.voice)).size < 2) {
+          return json({ error: "Each speaker needs a unique name and a distinct supported voice." }, 400);
+        }
+        const candidates = capabilities.multi_speaker_providers_by_format?.[requestedFormat] || [];
+        multiSpeakerProvider = candidates.find((provider: string) => {
+          const providerVoices = capabilities.multi_speaker_voices_by_provider?.[provider] || [];
+          return normalizedSpeakers.every((speaker) => providerVoices.includes(speaker.voice));
+        }) || "";
+        if (!multiSpeakerProvider) return json({ error: "The selected voices are not all supported by one verified multi-speaker provider route. Choose another voice combination or model.", code: "multi_speaker_voice_mismatch" }, 409);
+      }
+      if (!isLongForm && !isScripted && textValue.length > maxInputCharacters(model)) {
         return json({ error: "This model accepts up to " + maxInputCharacters(model).toLocaleString() + " characters per request." }, 413);
       }
       const longFormPlan = isLongForm ? splitLongFormText(textValue, Number(capabilities.max_input_characters), tool === "audiobook") : null;
@@ -1095,15 +1126,15 @@ Deno.serve(async (req: Request) => {
           durationSeconds: referenceMeta.durationSeconds,
           bytes: referenceBytes.byteLength,
         };
-      } else if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
+      } else if (!isScripted && (!capabilities.voices.length || !capabilities.voices.includes(voice))) {
         return json({ error: "Choose a voice supported by the selected model." }, 400);
       }
-      const availableFormats = isCloning ? capabilities.voice_cloning_formats : capabilities.supported_formats;
+      const availableFormats = isCloning ? capabilities.voice_cloning_formats : isScripted ? capabilities.multi_speaker_formats : capabilities.supported_formats;
       if (!Array.isArray(availableFormats) || !availableFormats.includes(requestedFormat)) {
         return json({ error: "Choose an audio format supported by the selected model and provider route." }, 400);
       }
 
-      const suppliedSpeed = isCloning || body.speed == null ? null : Number(body.speed);
+      const suppliedSpeed = isCloning || isScripted || body.speed == null ? null : Number(body.speed);
       if (suppliedSpeed !== null) {
         if (!capabilities.supports_speed || !Number.isFinite(suppliedSpeed) ||
             suppliedSpeed < Number(capabilities.speed_range.min) || suppliedSpeed > Number(capabilities.speed_range.max)) {
@@ -1120,7 +1151,7 @@ Deno.serve(async (req: Request) => {
       if (language && (!capabilities.supports_language || !capabilities.languages.includes(language))) return json({ error: "Choose a language supported by the selected model." }, 400);
 
       const multiplier = await getMultiplier(db);
-      const estimate = isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : estimateSpeech(model, textValue, multiplier);
+      const estimate = isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : isScripted ? estimateScriptedAudio(scriptModel, model, maxScriptCharacters, multiplier) : estimateSpeech(model, textValue, multiplier);
       if (!estimate) {
         return json({
           error: "HUDBY cannot yet calculate a safe reservation for this model's pricing structure. Choose a character-priced speech model.",
@@ -1166,6 +1197,7 @@ Deno.serve(async (req: Request) => {
         ...(language ? { language } : {}),
         ...(isLongForm ? { long_form: true, chunk_count: longFormPlan?.chunks.length || 0, chapter_count: longFormPlan?.chapterCount || 1 } : {}),
         ...(isCloning && referenceAudio ? { voice_cloning: true, reference_audio_format: referenceAudio.format, reference_audio_duration_seconds: referenceAudio.durationSeconds, reference_audio_bytes: referenceAudio.bytes, consent_confirmed: true } : {}),
+        ...(isScripted ? { script_model: scriptModelId, speaker_count: speakerCount, speakers: normalizedSpeakers, script_style: scriptStyle, max_script_characters: maxScriptCharacters } : {}),
       };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId,
