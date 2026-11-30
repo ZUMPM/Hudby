@@ -1,0 +1,137 @@
+import {
+  analysisReservationCents,
+  createVideoUpload,
+  ensureVideoStudioBucket,
+  getPerSecondRateCents,
+  getUpscaleRates,
+  getVideoStudioCatalog,
+  deleteVideoUpload,
+} from "./helpers.ts";
+
+function assertEquals(actual: unknown, expected: unknown, message = "values differ") {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${message}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+function assert(condition: unknown, message: string) {
+  if (!condition) throw new Error(message);
+}
+
+Deno.test("video pricing helpers preserve cents and reject ambiguous SKUs", () => {
+  assertEquals(getPerSecondRateCents({ pricing_skus: { per_video_second: 0.012 } }), 2);
+  assertEquals(getPerSecondRateCents({ pricing_skus: { cents_per_video_second: 3 } }), 3);
+  assertEquals(getPerSecondRateCents({ pricing_skus: { per_video_second: 0.01, per_video_second_with_audio: 0.02 } }), null);
+  assertEquals(getUpscaleRates({ pricing_skus: { precise_per_megapixel_second: 0.004, creative_per_megapixel_second: 0.006 } }), { precise: 1, creative: 1 });
+  assertEquals(analysisReservationCents({ pricing: { prompt: 0.000001, completion: 0.000002 }, context_length: 8192 }), 2);
+  assertEquals(analysisReservationCents({ pricing: { prompt: -1, completion: 0.000002 }, context_length: 8192 }), null);
+});
+
+Deno.test("video catalog exposes only workflows with matching modalities and verified pricing", async () => {
+  const base = {
+    supported_durations: [5],
+    supported_resolutions: ["720p"],
+    supported_aspect_ratios: ["16:9"],
+  };
+  const models = [
+    { ...base, id: "provider/text-video", pricing_skus: { per_video_second: 0.01 } },
+    { ...base, id: "provider/image-video", pricing_skus: { per_video_second: 0.01, cents_per_image: 2 }, supported_frame_images: ["first_frame", "last_frame"] },
+    { ...base, id: "black-forest-labs/flux-video-edit", pricing_skus: { per_video_second: 0.01 } },
+    { ...base, id: "black-forest-labs/flux-video-upscale", pricing_skus: { precise_per_megapixel_second: 0.0001 }, upscale_factor: { min: 2, max: 4 } },
+    { ...base, id: "heygen/avatar-iv", pricing_skus: { per_video_second: 0.02, per_image: 0.01, reference_image: 0.02 } },
+    { ...base, id: "google/gemini-omni-1.1-flash", pricing_skus: { per_video_second: 0.02 } },
+  ];
+  const metadata = [
+    { id: "provider/text-video", architecture: { input_modalities: ["text"], output_modalities: ["video"] } },
+    { id: "provider/image-video", architecture: { input_modalities: ["text", "image"], output_modalities: ["video"] } },
+    { id: "black-forest-labs/flux-video-edit", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
+    { id: "black-forest-labs/flux-video-upscale", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
+    { id: "heygen/avatar-iv", architecture: { input_modalities: ["image"], output_modalities: ["video"] } },
+    { id: "google/gemini-omni-1.1-flash", architecture: { input_modalities: ["video"], output_modalities: ["video"] } },
+  ];
+  const analysis = [{
+    id: "provider/video-analysis",
+    architecture: { input_modalities: ["video"], output_modalities: ["text"] },
+    pricing: { prompt: 0.000001, completion: 0.000002 },
+    context_length: 8192,
+  }];
+  const openRouter = async (path: string) => {
+    const data = path === "/videos/models" ? models
+      : path === "/models?output_modalities=video" ? metadata
+      : analysis;
+    return new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const catalog = await getVideoStudioCatalog(
+    openRouter,
+    () => [{ duration: 5, resolution: "720p", aspect_ratio: "16:9", generate_audio: false, provider_cost_cents: 5 }],
+    new Set(),
+  );
+  assert(catalog.models.some((model: any) => model.id === "provider/text-video"), "text-to-video model should be available");
+  const imageModel = catalog.models.find((model: any) => model.id === "provider/image-video");
+  assert(imageModel?.supports_references === true, "image reference model should be available");
+  assertEquals(imageModel.hudby_input_image_cost_cents, 2, "cents-denominated image SKU should not be multiplied by 100");
+  assertEquals(imageModel.hudby_frame_images_enabled, true);
+  assertEquals(catalog.tool_models.editing.map((model: any) => model.id), ["black-forest-labs/flux-video-edit"]);
+  assertEquals(catalog.tool_models.upscale.map((model: any) => model.id), ["black-forest-labs/flux-video-upscale"]);
+  assertEquals(catalog.tool_models.avatar.length, 0, "ambiguous avatar image pricing must not be exposed");
+  assertEquals(catalog.tool_models.continuation.map((model: any) => model.id), ["google/gemini-omni-1.1-flash"]);
+  assertEquals(catalog.analysis_models.map((model: any) => model.id), ["provider/video-analysis"]);
+});
+
+Deno.test("video bucket is created private and existing public buckets are rejected", async () => {
+  let reads = 0;
+  let created: any = null;
+  const db = {
+    storage: {
+      getBucket: async () => {
+        reads += 1;
+        return reads === 1
+          ? { data: null, error: { message: "Bucket not found" } }
+          : { data: { id: "video-studio", public: false }, error: null };
+      },
+      createBucket: async (id: string, options: any) => {
+        created = { id, options };
+        return { error: null };
+      },
+    },
+  };
+  await ensureVideoStudioBucket(db);
+  assertEquals(created.id, "video-studio");
+  assertEquals(created.options.public, false);
+  assertEquals(created.options.fileSizeLimit, 100 * 1024 * 1024);
+  assertEquals(created.options.allowedMimeTypes, ["video/mp4"]);
+
+  let rejected = false;
+  try {
+    await ensureVideoStudioBucket({ storage: { getBucket: async () => ({ data: { id: "video-studio", public: true }, error: null }) } });
+  } catch {
+    rejected = true;
+  }
+  assert(rejected, "public video buckets must be rejected");
+});
+
+Deno.test("video uploads reject unsupported MIME types and oversized files before creating storage", async () => {
+  let touchedStorage = false;
+  const db = { storage: { getBucket: async () => { touchedStorage = true; return { data: null, error: null }; } } };
+  let mimeRejected = false;
+  try {
+    await createVideoUpload(db, "user-1", { kind: "video", content_type: "video/quicktime", file_size: 1024 });
+  } catch { mimeRejected = true; }
+  assert(mimeRejected, "non-MP4 uploads must be rejected");
+  let sizeRejected = false;
+  try {
+    await createVideoUpload(db, "user-1", { kind: "video", content_type: "video/mp4", file_size: 101 * 1024 * 1024 });
+  } catch { sizeRejected = true; }
+  assert(sizeRejected, "oversized uploads must be rejected");
+  assertEquals(touchedStorage, false, "invalid uploads must not provision storage");
+});
+
+Deno.test("video upload deletion rejects paths outside the authenticated user's upload folder", async () => {
+  let touchedStorage = false;
+  const db = { storage: { from: () => ({ remove: async () => { touchedStorage = true; return { error: null }; } }) } };
+  let rejected = false;
+  try {
+    await deleteVideoUpload(db, "user-1", "user-2/uploads/private.mp4");
+  } catch { rejected = true; }
+  assert(rejected, "cross-user upload deletion must be rejected");
+  assertEquals(touchedStorage, false);
+});
