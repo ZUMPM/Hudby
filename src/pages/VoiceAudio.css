@@ -219,3 +219,10 @@
 .voice-audio__understanding-estimate > span { color: rgb(var(--hudby-muted-rgb)); font-size: 7px; font-weight: 700; letter-spacing: .1em; }
 .voice-audio__understanding-estimate strong { color: rgb(var(--hudby-text-rgb)); font-size: 12px; font-weight: 650; }
 .voice-audio__understanding-estimate small { color: rgb(var(--hudby-muted-rgb)); font-size: 8px; line-height: 1.5; }
+
+
+.voice-audio__translation-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .7fr); gap: 11px; }
+.voice-audio__original-transcript { border-top: 1px solid rgb(var(--hudby-border-rgb) / .4); padding-top: 8px; color: rgb(var(--hudby-muted-rgb)); font-size: 8px; }
+.voice-audio__original-transcript summary { cursor: pointer; color: rgb(var(--hudby-muted-rgb)); font-weight: 650; }
+.voice-audio__original-transcript p { margin: 8px 0 0; white-space: pre-wrap; color: rgb(var(--hudby-text-rgb)); font-size: 9px; line-height: 1.6; }
+@media (max-width: 760px) { .voice-audio__translation-controls { grid-template-columns: 1fr; } }

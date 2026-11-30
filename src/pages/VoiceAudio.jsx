@@ -121,7 +121,7 @@ const categories = [
     tools: [
       { id: "speech-to-text", label: "Speech to Text", icon: FileAudio, ready: true, description: "Convert spoken audio into text." },
       { id: "transcription", label: "Audio Transcription", icon: Captions, ready: true, description: "Create timestamped transcripts." },
-      { id: "translation", label: "Audio Translation", icon: Languages, ready: false, description: "Transcribe and translate spoken content." },
+      { id: "translation", label: "Audio Translation", icon: Languages, ready: true, description: "Transcribe and translate spoken content." },
       { id: "speaker-identification", label: "Speaker Identification", icon: Users, ready: true, description: "Distinguish speakers within a recording." },
       { id: "diarization", label: "Speaker Diarization", icon: Users, ready: true, description: "Separate speech into timestamped speaker turns." },
       { id: "captioning", label: "Audio Captioning", icon: Captions, ready: true, description: "Create editable captions with SRT and VTT export." },
@@ -199,6 +199,9 @@ export default function VoiceAudio() {
   const [transcriptionModelId, setTranscriptionModelId] = useState("");
   const [understandingModels, setUnderstandingModels] = useState([]);
   const [understandingModelId, setUnderstandingModelId] = useState("");
+  const [translationModels, setTranslationModels] = useState([]);
+  const [translationModelId, setTranslationModelId] = useState("");
+  const [translationTargetLanguage, setTranslationTargetLanguage] = useState("Spanish");
   const [modelId, setModelId] = useState("");
   const [capabilities, setCapabilities] = useState(null);
   const [transcriptionCapabilities, setTranscriptionCapabilities] = useState(null);
@@ -247,6 +250,7 @@ export default function VoiceAudio() {
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const selectedTranscriptionModel = transcriptionModels.find((item) => item.id === transcriptionModelId) || null;
   const selectedUnderstandingModel = understandingModels.find((item) => item.id === understandingModelId) || null;
+  const selectedTranslationModel = translationModels.find((item) => item.id === translationModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
@@ -258,7 +262,8 @@ export default function VoiceAudio() {
     transcriptionEstimate?.estimate_available === true && !transcriptionSubmitting && !transcriptionCapabilityLoading &&
     (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
     (!processingTimestampsRequired || transcriptionCapabilities?.supports_timestamps === true) &&
-    (timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true);
+    (timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true) &&
+    (toolId !== "translation" || (Boolean(selectedTranslationModel) && Boolean(translationTargetLanguage.trim())));
   const canUnderstand = categoryId === "understanding" && activeTool.ready && Boolean(audioFile) && audioFile.size <= 5 * 1024 * 1024 &&
     Boolean(selectedUnderstandingModel) && understandingCapabilities?.estimate_available === true && !understandingSubmitting && !understandingCapabilityLoading &&
     (toolId !== "audio-understanding" || Boolean(understandingQuestion.trim()));
@@ -275,9 +280,11 @@ export default function VoiceAudio() {
     const durationModels = (Array.isArray(data.models?.transcription) ? data.models.transcription : [])
       .filter((item) => item.pricing_basis === "duration");
     const audioInputModels = Array.isArray(data.models?.understanding) ? data.models.understanding : [];
+    const textModels = Array.isArray(data.models?.translation) ? data.models.translation : [];
     setModels(speechModels);
     setTranscriptionModels(durationModels);
     setUnderstandingModels(audioInputModels);
+    setTranslationModels(textModels);
     setModelId((current) => current && speechModels.some((item) => item.id === current)
       ? current
       : speechModels[0]?.id || "");
@@ -287,6 +294,9 @@ export default function VoiceAudio() {
     setUnderstandingModelId((current) => current && audioInputModels.some((item) => item.id === current)
       ? current
       : audioInputModels[0]?.id || "");
+    setTranslationModelId((current) => current && textModels.some((item) => item.id === current)
+      ? current
+      : textModels[0]?.id || "");
     setCatalogError("");
     return speechModels;
   }, []);
@@ -385,7 +395,8 @@ export default function VoiceAudio() {
   useEffect(() => {
     setTranscriptionEstimate(null);
     setAudioDuration(null);
-    if (!audioFile || !transcriptionModelId || categoryId !== "processing") {
+    if (!audioFile || !transcriptionModelId || categoryId !== "processing" ||
+        (toolId === "translation" && (!translationModelId || !translationTargetLanguage.trim()))) {
       setTranscriptionEstimateLoading(false);
       return;
     }
@@ -393,9 +404,14 @@ export default function VoiceAudio() {
     const timer = window.setTimeout(() => {
       setTranscriptionEstimateLoading(true);
       const form = new FormData();
-      form.set("action", "inspect");
+      form.set("action", toolId === "translation" ? "inspect_translation" : "inspect");
       form.set("model", transcriptionModelId);
+      form.set("transcription_model", transcriptionModelId);
       form.set("file", audioFile);
+      if (toolId === "translation") {
+        form.set("translation_model", translationModelId);
+        form.set("target_language", translationTargetLanguage.trim());
+      }
       invokeAudioForm(form)
         .then((data) => {
           if (cancelled) return;
@@ -415,7 +431,7 @@ export default function VoiceAudio() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [audioFile, transcriptionModelId, categoryId]);
+  }, [audioFile, transcriptionModelId, categoryId, toolId, translationModelId, translationTargetLanguage]);
 
 
   useEffect(() => {
@@ -564,38 +580,47 @@ export default function VoiceAudio() {
     setTranscriptionSubmitting(true);
     try {
       const form = new FormData();
-      form.set("action", "transcribe");
+      const isTranslation = toolId === "translation";
+      form.set("action", isTranslation ? "translate" : "transcribe");
       form.set("request_id", crypto.randomUUID());
-      form.set("tool", toolId);
-      form.set("model", transcriptionModelId);
       form.set("file", audioFile);
-      if (processingLanguage) form.set("language", processingLanguage);
-      if (processingPrompt) form.set("prompt", processingPrompt);
-      if (processingDiarizationRequired) {
-        form.set("diarize", "true");
-        if (numSpeakers) form.set("num_speakers", String(numSpeakers));
+      if (isTranslation) {
+        form.set("transcription_model", transcriptionModelId);
+        form.set("translation_model", translationModelId);
+        form.set("target_language", translationTargetLanguage.trim());
+      } else {
+        form.set("tool", toolId);
+        form.set("model", transcriptionModelId);
+        if (processingLanguage) form.set("language", processingLanguage);
+        if (processingPrompt) form.set("prompt", processingPrompt);
+        if (processingDiarizationRequired) {
+          form.set("diarize", "true");
+          if (numSpeakers) form.set("num_speakers", String(numSpeakers));
+        }
+        if (processingTimestampsRequired) form.append("timestamp_granularities[]", toolId === "captioning" ? timestampGranularity : "segment");
       }
-      if (processingTimestampsRequired) form.append("timestamp_granularities[]", toolId === "captioning" ? timestampGranularity : "segment");
       const data = await invokeAudioForm(form);
       const created = data.generation;
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setActiveId(created.id);
       setTranscriptResult({
         generationId: created.id,
-        transcript: data.transcript,
+        tool: toolId,
+        transcript: isTranslation ? data.translation : data.transcript,
+        originalTranscript: isTranslation ? data.transcript : null,
         segments: data.segments || [],
         words: data.words || [],
         language: data.language || null,
         duration: data.duration || audioDuration,
         status: created.status,
-        error: created.error_message,
+        error: data.translation_error || created.error_message,
       });
       if (created.status === "completed_settlement_pending") {
         toast.message("Transcript received. Credit settlement is being reconciled.");
       } else if (created.status === "completed_output_unavailable") {
         toast.error(created.error_message || "The provider did not return a usable transcript.");
       } else {
-        toast.success("Audio processed successfully.");
+        toast.success(isTranslation ? "Audio translated successfully." : "Audio processed successfully.");
       }
     } catch (error) {
       toast.error(error.message || "Could not process this audio.");
@@ -901,7 +926,7 @@ export default function VoiceAudio() {
 
                   <div className="voice-audio__generate-row">
                     <div className="voice-audio__estimate">
-                      <span>ESTIMATED COST</span>
+                      <span>{toolId === "translation" ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
                       {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
                         : estimate?.estimate_available ? <strong>{formatCredits(estimate.customer_charge_cents)} credits</strong>
                         : <strong className="is-muted">Pricing unavailable</strong>}
@@ -926,9 +951,9 @@ export default function VoiceAudio() {
                         <ModelPicker kind="audio" models={transcriptionModels} value={transcriptionModelId} onChange={setTranscriptionModelId} disabled={transcriptionSubmitting} loading={transcriptionCapabilityLoading} />
                       </label>
                       <div className="voice-audio__processing-model-note">
-                        <span>PRICING</span>
-                        <strong>Per audio second</strong>
-                        <small>Token-priced models are withheld until a safe reservation estimate is available.</small>
+                        <span>TRANSCRIPTION PRICING</span>
+                        <strong>{toolId === "translation" ? "Audio + language model" : "Per audio second"}</strong>
+                        <small>{toolId === "translation" ? "A maximum reservation covers both provider stages." : "Token-priced transcription routes are withheld until safe estimates are available."}</small>
                       </div>
                     </div>
 
@@ -956,6 +981,19 @@ export default function VoiceAudio() {
 
                     {audioFile && (
                       <>
+                        {toolId === "translation" && (
+                          <div className="voice-audio__translation-controls">
+                            <label className="voice-audio__field">
+                              <span>TRANSLATION MODEL</span>
+                              <ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} />
+                            </label>
+                            <label className="voice-audio__field">
+                              <span>TRANSLATE INTO</span>
+                              <input className="voice-audio__text-input" value={translationTargetLanguage} onChange={(event) => setTranslationTargetLanguage(event.target.value)} maxLength={40} placeholder="e.g. Spanish" />
+                            </label>
+                          </div>
+                        )}
+
                         <div className="voice-audio__processing-controls">
                           {transcriptionCapabilities?.supports_language && (
                             <label className="voice-audio__field">
@@ -1016,7 +1054,7 @@ export default function VoiceAudio() {
                             <small>Estimate uses detected audio duration. Final billing uses provider-reported usage.</small>
                           </div>
                           <button type="button" className="voice-audio__generate" onClick={processAudio} disabled={!canTranscribe}>
-                            {transcriptionSubmitting ? <><Loader2 size={15} className="animate-spin" /> Processing…</> : <><Sparkles size={15} /> {toolId === "captioning" ? "Generate captions" : "Transcribe audio"}</>}
+                            {transcriptionSubmitting ? <><Loader2 size={15} className="animate-spin" /> Processing…</> : <><Sparkles size={15} /> {toolId === "captioning" ? "Generate captions" : toolId === "translation" ? "Translate audio" : "Transcribe audio"}</>}
                           </button>
                         </div>
                       </>
@@ -1029,12 +1067,13 @@ export default function VoiceAudio() {
                           <div className="voice-audio__transcript-actions">
                             <button type="button" onClick={copyTranscript} disabled={!transcriptResult.transcript}><Check size={13} /> Copy</button>
                             <button type="button" onClick={() => downloadTranscript("txt")} disabled={!transcriptResult.transcript}><ArrowDownToLine size={13} /> TXT</button>
+                            {transcriptResult.originalTranscript && <button type="button" onClick={() => downloadTranscript("original")}><ArrowDownToLine size={13} /> Original TXT</button>}
                             {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("srt")}><Captions size={13} /> SRT</button>}
                             {captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("vtt")}><Captions size={13} /> VTT</button>}
                             {transcriptResult.status === "completed_settlement_pending" && activeGeneration?.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
                           </div>
                         </div>
-                        {transcriptResult.transcript !== null ? (
+                        {transcriptResult.transcript ? (
                           <div className="voice-audio__transcript-body">
                             {captionRows(transcriptResult).length > 0 ? captionRows(transcriptResult).map((segment, index) => (
                               <div className="voice-audio__transcript-segment" key={index}>
@@ -1044,7 +1083,9 @@ export default function VoiceAudio() {
                             )) : <p className="voice-audio__transcript-plain">{transcriptResult.transcript || "No speech was detected in this recording."}</p>}
                           </div>
                         ) : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {transcriptResult.error || "The provider did not return transcript text."}</div>}
-                        <small className="voice-audio__retention-note">Transcript content is held in this session only and is not stored in your HUDBY history.</small>
+                        {transcriptResult.originalTranscript && <details className="voice-audio__original-transcript"><summary>View original transcript</summary><p>{transcriptResult.originalTranscript}</p></details>}
+                        {transcriptResult.error && <div className="voice-audio__notice"><AlertCircle size={14} /> {transcriptResult.error}</div>}
+                        <small className="voice-audio__retention-note">Transcript and translation content are held in this session only and are not stored in your HUDBY history.</small>
                       </div>
                     )}
                   </div>
