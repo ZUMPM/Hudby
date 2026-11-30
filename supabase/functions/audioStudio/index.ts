@@ -1151,7 +1151,7 @@ Deno.serve(async (req: Request) => {
       if (language && (!capabilities.supports_language || !capabilities.languages.includes(language))) return json({ error: "Choose a language supported by the selected model." }, 400);
 
       const multiplier = await getMultiplier(db);
-      const estimate = isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : isScripted ? estimateScriptedAudio(scriptModel, model, maxScriptCharacters, multiplier) : estimateSpeech(model, textValue, multiplier);
+      const estimate = isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : isScripted ? estimateScriptedAudio(scriptModel as ModelRecord, model, maxScriptCharacters, multiplier) : estimateSpeech(model, textValue, multiplier);
       if (!estimate) {
         return json({
           error: "HUDBY cannot yet calculate a safe reservation for this model's pricing structure. Choose a character-priced speech model.",
@@ -1197,7 +1197,7 @@ Deno.serve(async (req: Request) => {
         ...(language ? { language } : {}),
         ...(isLongForm ? { long_form: true, chunk_count: longFormPlan?.chunks.length || 0, chapter_count: longFormPlan?.chapterCount || 1 } : {}),
         ...(isCloning && referenceAudio ? { voice_cloning: true, reference_audio_format: referenceAudio.format, reference_audio_duration_seconds: referenceAudio.durationSeconds, reference_audio_bytes: referenceAudio.bytes, consent_confirmed: true } : {}),
-        ...(isScripted ? { script_model: scriptModelId, speaker_count: speakerCount, speakers: normalizedSpeakers, script_style: scriptStyle, max_script_characters: maxScriptCharacters } : {}),
+        ...(isScripted ? { script_model: scriptModelId, speaker_count: speakerCount, speakers: normalizedSpeakers, script_style: scriptStyle, max_script_characters: maxScriptCharacters, workflow_stage: "scripted_pending" } : {}),
       };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId,
@@ -1222,6 +1222,203 @@ Deno.serve(async (req: Request) => {
       }
 
       const startedAt = Date.now();
+      if (isScripted) {
+        let scriptRef: string | null = null;
+        let speechRef: string | null = null;
+        const scriptUsage: ModelRecord = {};
+        let scriptCost = Number.NaN;
+        let speechCost = Number.NaN;
+        let scriptTitle = "";
+        let readableScript = "";
+
+        const saveScriptedPending = async (message: string, pendingStages: string[], output?: { path: string; mimeType: string; bytes: number; expiresAt: string }) => {
+          const knownCosts: ModelRecord = {};
+          if (Number.isFinite(scriptCost) && scriptCost >= 0) knownCosts.script = scriptCost;
+          if (Number.isFinite(speechCost) && speechCost >= 0) knownCosts.speech = speechCost;
+          await updateGeneration(db, generationId, {
+            status: "completed_settlement_pending",
+            openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: speechRef }),
+            settings: { ...settings, workflow_stage: output ? "completed" : "scripted_incomplete", known_provider_costs: knownCosts, pending_provider_stages: pendingStages },
+            ...(output ? { output_storage_path: output.path, output_mime_type: output.mimeType, output_bytes: output.bytes, expires_at: output.expiresAt } : {}),
+            error_message: message,
+          });
+          return json({
+            generation: await loadOwnedGeneration(db, user.id, generationId),
+            ...(readableScript ? { script: readableScript, script_title: scriptTitle } : {}),
+          }, 202);
+        };
+
+        const settleScriptFailure = async (message: string) => {
+          if (!Number.isFinite(scriptCost) || scriptCost < 0) {
+            return await saveScriptedPending(message, scriptRef ? ["script"] : []);
+          }
+          try {
+            const settled = await settleAudio(db, { ...inserted, actual_model: modelId + " + " + scriptModelId }, scriptCost, scriptUsage, scriptRef || "", startedAt);
+            await updateGeneration(db, generationId, {
+              status: "completed_output_unavailable",
+              openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: speechRef }),
+              provider_cost_cents: settled.providerCents,
+              customer_charge_cents: settled.customerCents,
+              completed_at: new Date().toISOString(),
+              settings: { ...settings, workflow_stage: "scripted_failed", known_provider_costs: { script: scriptCost }, pending_provider_stages: [] },
+              error_message: message,
+            });
+            return json({ generation: await loadOwnedGeneration(db, user.id, generationId), ...(readableScript ? { script: readableScript, script_title: scriptTitle } : {}) });
+          } catch {
+            return await saveScriptedPending("The script was generated, but credit settlement is pending. Reserved credits remain held.", []);
+          }
+        };
+
+        let scriptPayload: ModelRecord;
+        try {
+          const scriptSystem = "You write polished spoken scripts for an AI audio studio. Return ONLY valid JSON with exactly these keys: title and dialogue. dialogue must be an array of objects with speaker and text. Use only the supplied speaker names exactly. Write natural, useful spoken dialogue with 8 to 24 turns, balanced across speakers. No markdown, stage directions, sound effects, or extra keys. Keep all spoken text combined under " + maxScriptCharacters + " characters.";
+          const speakerBrief = normalizedSpeakers.map((speaker) => speaker.name).join(", ");
+          const scriptUser = (tool === "podcast" ? "Create a short podcast episode" : "Create a natural multi-person conversation") +
+            ". Topic: " + textValue + ". Style: " + scriptStyle + ". Speakers, in order of preference: " + speakerBrief +
+            ". Make the dialogue informative, engaging, coherent, and suitable for spoken audio.";
+          const scriptResponse = await openRouter("/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: scriptModelId,
+              messages: [{ role: "system", content: scriptSystem }, { role: "user", content: scriptUser }],
+              max_tokens: 2_048,
+              temperature: 0.7,
+            }),
+            signal: AbortSignal.timeout(120_000),
+          });
+          const scriptHeader = scriptResponse.headers.get("X-Generation-Id") || "";
+          scriptPayload = await scriptResponse.json();
+          const scriptCostResult = await getFinalProviderCost(getOpenRouterKey(), {
+            ...scriptPayload,
+            headers: { "x-generation-id": scriptHeader },
+          });
+          scriptRef = scriptCostResult.generationId || scriptHeader || null;
+          scriptCost = scriptCostResult.cost;
+          Object.assign(scriptUsage, scriptPayload?.usage || {});
+        } catch (error) {
+          const candidate = error as HttpError;
+          const message = safeError(error, "The podcast or conversation script could not be generated.");
+          if (candidate.definitive && Number(candidate.status || 0) >= 400) {
+            await releaseReservation(db, user.id, requestId);
+            await updateGeneration(db, generationId, { status: "failed", error_message: message, completed_at: new Date().toISOString() });
+            return json({ error: message }, Number(candidate.status || 502));
+          }
+          return await saveScriptedPending("The script request has an uncertain provider outcome. Reserved credits remain held and HUDBY will not automatically resubmit it.", []);
+        }
+
+        if (!Number.isFinite(scriptCost) || scriptCost < 0) {
+          return await saveScriptedPending("The script was generated, but its provider usage is not yet verifiable. Reserved credits remain held.", scriptRef ? ["script"] : []);
+        }
+
+        let parsedScript: { title: string; dialogue: ModelRecord[] };
+        try {
+          parsedScript = parseGeneratedDialogue(String(scriptPayload?.choices?.[0]?.message?.content || ""));
+          const speakerMap = new Map(normalizedSpeakers.map((speaker) => [speaker.name.toLowerCase(), speaker]));
+          const dialogue = parsedScript.dialogue.map((turn) => {
+            const speakerName = String(turn?.speaker || "").trim();
+            const speaker = speakerMap.get(speakerName.toLowerCase());
+            const text = String(turn?.text || "").trim();
+            if (!speaker || !text) throw httpError("The generated script used an unknown speaker or an empty dialogue turn.", 502, true);
+            return { speaker: speaker.name, text, voice: speaker.voice };
+          });
+          const totalCharacters = dialogue.reduce((sum, turn) => sum + turn.text.length, 0);
+          if (totalCharacters > maxScriptCharacters || new Set(dialogue.map((turn) => turn.speaker)).size < 2) {
+            throw httpError("The generated script exceeds the safe length or does not use at least two speakers.", 502, true);
+          }
+          readableScript = dialogue.map((turn) => turn.speaker + ": " + turn.text).join("\n\n");
+          parsedScript = { title: parsedScript.title, dialogue };
+        } catch (error) {
+          return await settleScriptFailure(safeError(error, "The generated script could not be validated."));
+        }
+
+        const ttsInput = parsedScript.dialogue.map((turn) => ({
+          text: String(turn.text),
+          voice: String(turn.voice),
+        }));
+        let speechResponse: Response;
+        try {
+          const speechPayload: Record<string, unknown> = {
+            model: modelId,
+            input: ttsInput,
+            response_format: requestedFormat,
+            provider: { only: [multiSpeakerProvider] },
+          };
+          if (instructions && capabilities.supports_instructions) speechPayload.instructions = instructions;
+          speechResponse = await openRouter("/audio/speech", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(speechPayload),
+            signal: AbortSignal.timeout(180_000),
+          });
+        } catch (error) {
+          const candidate = error as HttpError;
+          const message = safeError(error, "The multi-speaker audio could not be generated.");
+          if (candidate.definitive && Number(candidate.status || 0) >= 400) return await settleScriptFailure(message);
+          return await saveScriptedPending("The speech request has an uncertain provider outcome. The generated script is available, but reserved credits remain held.", []);
+        }
+
+        const speechHeader = speechResponse.headers.get("X-Generation-Id") || "";
+        speechRef = speechHeader || null;
+        let speechAudio: { bytes: Uint8Array; mimeType: string; extension: string };
+        try { speechAudio = await readAudioResponse(speechResponse, requestedFormat); }
+        catch (error) {
+          const speechCostResult = await getFinalProviderCost(getOpenRouterKey(), { id: speechHeader });
+          speechRef = speechCostResult.generationId || speechHeader || null;
+          speechCost = speechCostResult.cost;
+          if (Number.isFinite(speechCost) && speechCost >= 0) return await settleScriptFailure(safeError(error, "The generated multi-speaker audio failed validation."));
+          return await saveScriptedPending("The audio response could not be validated and provider usage is not yet verifiable. Reserved credits remain held.", speechRef ? ["speech"] : []);
+        }
+
+        const speechCostResult = await getFinalProviderCost(getOpenRouterKey(), { id: speechHeader });
+        speechRef = speechCostResult.generationId || speechHeader || null;
+        speechCost = speechCostResult.cost;
+
+        let stored: { path: string; expiresAt: string };
+        try {
+          stored = await persistGeneratedAudio(db, user.id, generationId, speechAudio.bytes, speechAudio.mimeType, speechAudio.extension);
+        } catch {
+          if (Number.isFinite(speechCost) && speechCost >= 0) return await settleScriptFailure("The script and audio were generated, but HUDBY could not store the audio output.");
+          return await saveScriptedPending("The audio was generated, but storage failed while provider usage remains unverified. Reserved credits remain held.", speechRef ? ["speech"] : []);
+        }
+
+        if (!Number.isFinite(speechCost) || speechCost < 0) {
+          return await saveScriptedPending("The audio is ready, but its final provider usage is not yet verifiable. Reserved credits remain held.", speechRef ? ["speech"] : [], {
+            path: stored.path, mimeType: speechAudio.mimeType, bytes: speechAudio.bytes.byteLength, expiresAt: stored.expiresAt,
+          });
+        }
+
+        const totalProviderCost = scriptCost + speechCost;
+        const refsJson = JSON.stringify({ script: scriptRef, speech: speechRef });
+        try {
+          const settled = await settleAudio(db, { ...inserted, actual_model: modelId + " + " + scriptModelId }, totalProviderCost, scriptUsage, [scriptRef, speechRef].filter(Boolean).join(","), startedAt);
+          await updateGeneration(db, generationId, {
+            status: "completed",
+            openrouter_generation_id: refsJson,
+            output_storage_path: stored.path,
+            output_mime_type: speechAudio.mimeType,
+            output_bytes: speechAudio.bytes.byteLength,
+            expires_at: stored.expiresAt,
+            provider_cost_cents: settled.providerCents,
+            customer_charge_cents: settled.customerCents,
+            completed_at: new Date().toISOString(),
+            settings: { ...settings, workflow_stage: "completed", known_provider_costs: { script: scriptCost, speech: speechCost }, pending_provider_stages: [] },
+            error_message: null,
+          });
+        } catch {
+          return await saveScriptedPending("The audio is ready, but credit settlement is pending. Reserved credits remain held.", [], {
+            path: stored.path, mimeType: speechAudio.mimeType, bytes: speechAudio.bytes.byteLength, expiresAt: stored.expiresAt,
+          });
+        }
+
+        return json({
+          generation: await loadOwnedGeneration(db, user.id, generationId),
+          script: readableScript,
+          script_title: parsedScript.title,
+          estimate: { customer_charge_cents: estimate.customerChargeCents, estimate_kind: estimate.estimate_kind },
+        });
+      }
+
       if (isLongForm && longFormPlan) {
         const refs: (string | null)[] = [];
         const knownCosts: number[] = [];
