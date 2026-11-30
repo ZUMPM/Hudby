@@ -515,15 +515,33 @@ function voiceCapabilities(model: ModelRecord) {
   }
   const voiceCloningFormats = Object.keys(voiceCloningProvidersByFormat);
   const modelLabel = String(model.id) + " " + String(model.name || "");
-  const multiSpeakerProviders = endpoints
-    .filter((endpoint) => {
-      const provider = String(endpoint.tag || "").toLowerCase();
-      return /^google(?:-|$)/.test(provider) ||
-        (provider.includes("fish-audio") && !/(?:^|[\\/_-])s1(?:$|[\\/_-])/i.test(modelLabel)) ||
-        (provider.includes("speechify") && /dialogue/i.test(modelLabel));
-    })
-    .map((endpoint) => endpoint.tag)
-    .filter((tag, index, list) => Boolean(tag) && list.indexOf(tag) === index);
+  const multiSpeakerEndpoints = endpoints.filter((endpoint) => {
+    const provider = String(endpoint.tag || "").toLowerCase();
+    return /^google(?:-|$)/.test(provider) ||
+      (provider.includes("fish-audio") && !/(?:^|[\\/_-])s1(?:$|[\\/_-])/i.test(modelLabel)) ||
+      (provider.includes("speechify") && /dialogue/i.test(modelLabel));
+  });
+  const multiSpeakerProvidersByFormat: Record<string, string[]> = {};
+  const multiSpeakerVoicesByProvider: Record<string, string[]> = {};
+  for (const endpoint of multiSpeakerEndpoints) {
+    const speechOutput = Array.isArray(endpoint.output_modalities)
+      ? endpoint.output_modalities.find((item: ModelRecord) => item.type === "speech")
+      : null;
+    const endpointParams = speechOutput?.supported_parameters || endpoint.supported_parameters || {};
+    const formats = endpointParams.response_format?.type === "enum" && Array.isArray(endpointParams.response_format.values)
+      ? endpointParams.response_format.values : [];
+    const endpointVoices = endpointParams.voice?.type === "enum" && Array.isArray(endpointParams.voice.values)
+      ? endpointParams.voice.values : (Array.isArray(voiceValues) ? voiceValues : []);
+    multiSpeakerVoicesByProvider[endpoint.tag] = endpointVoices;
+    for (const format of formats) {
+      const key = String(format).toLowerCase();
+      multiSpeakerProvidersByFormat[key] ||= [];
+      if (!multiSpeakerProvidersByFormat[key].includes(endpoint.tag)) multiSpeakerProvidersByFormat[key].push(endpoint.tag);
+    }
+  }
+  const multiSpeakerProviders = [...new Set(multiSpeakerEndpoints.map((endpoint) => endpoint.tag).filter(Boolean))];
+  const multiSpeakerFormats = Object.keys(multiSpeakerProvidersByFormat);
+  const multiSpeakerVoices = [...new Set(Object.values(multiSpeakerVoicesByProvider).flat())];
   const supportedFormats = params.response_format?.type === "enum" ? params.response_format.values : [];
   return {
     voices: Array.isArray(voiceValues) ? voiceValues : [],
@@ -544,6 +562,10 @@ function voiceCapabilities(model: ModelRecord) {
     voice_cloning_providers_by_format: voiceCloningProvidersByFormat,
     supports_multi_speaker: multiSpeakerProviders.length > 0,
     multi_speaker_providers: multiSpeakerProviders,
+    multi_speaker_formats: multiSpeakerFormats,
+    multi_speaker_providers_by_format: multiSpeakerProvidersByFormat,
+    multi_speaker_voices_by_provider: multiSpeakerVoicesByProvider,
+    multi_speaker_voices: multiSpeakerVoices,
   };
 }
 
