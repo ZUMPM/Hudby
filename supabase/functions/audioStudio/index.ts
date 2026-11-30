@@ -149,8 +149,8 @@ function commonSpeechParameters(speechModel: ModelRecord) {
 function maxInputCharacters(model: ModelRecord) {
   const description = String(model?.description || "");
   const patterns = [
-    /(?:up to|maximum|max(?:imum)?(?: request)? of?)\\s*([\\d,]+)\\s*characters?/i,
-    /([\\d,]+)[ -]character(?:s)? (?:request )?limit/i,
+    /(?:up to|maximum|max(?:imum)?(?: request)? of?)\s*([\d,]+)\s*characters?/i,
+    /([\d,]+)[ -]character(?:s)? (?:request )?limit/i,
   ];
   for (const pattern of patterns) {
     const match = description.match(pattern);
@@ -260,6 +260,8 @@ function voiceCapabilities(model: ModelRecord) {
     supports_speed: params.speed?.type === "range",
     speed_range: params.speed?.type === "range" ? { min: params.speed.min, max: params.speed.max } : null,
     supports_instructions: Boolean(params.instructions || params.prompt || params.voice_instructions),
+    supports_language: params.language?.type === "enum" && Array.isArray(params.language.values),
+    languages: params.language?.type === "enum" && Array.isArray(params.language.values) ? params.language.values : [],
     supported_formats: params.response_format?.type === "enum" ? params.response_format.values : [],
     supports_voice_cloning: Boolean(ref && (ref.type === "range" || ref.type === "boolean" || ref.type === "array")),
   };
@@ -446,7 +448,6 @@ Deno.serve(async (req: Request) => {
           transcription: catalog.transcription.map(publicModelSummary),
           understanding: catalog.understanding.map(publicModelSummary),
         },
-        multiplier: await getMultiplier(db),
         capabilities_verified_at: new Date().toISOString(),
       });
     }
@@ -490,7 +491,7 @@ Deno.serve(async (req: Request) => {
       const requestId = String(body.request_id || "").trim();
       const modelId = validModelId(body.model);
       const tool = String(body.tool || "text-to-speech");
-      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "narrator", "voice-emotion"]);
+      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion"]);
       const textValue = typeof body.text === "string" ? body.text : "";
       const voice = String(body.voice || "").trim();
       const requestedFormat = String(body.response_format || "mp3").toLowerCase();
@@ -522,10 +523,12 @@ Deno.serve(async (req: Request) => {
       }
 
       const instructions = typeof body.instructions === "string" ? body.instructions.trim() : "";
+      const language = typeof body.language === "string" ? body.language.trim() : "";
       if (instructions && !capabilities.supports_instructions) {
         return json({ error: "Voice instructions are not supported by the selected model." }, 400);
       }
       if (instructions.length > 2000) return json({ error: "Voice instructions must be 2,000 characters or fewer." }, 400);
+      if (language && (!capabilities.supports_language || !capabilities.languages.includes(language))) return json({ error: "Choose a language supported by the selected model." }, 400);
 
       const estimate = estimateSpeech(model, textValue, await getMultiplier(db));
       if (!estimate) {
@@ -570,6 +573,7 @@ Deno.serve(async (req: Request) => {
         response_format: requestedFormat,
         ...(suppliedSpeed !== null ? { speed: suppliedSpeed } : {}),
         ...(instructions ? { has_voice_instructions: true } : {}),
+        ...(language ? { language } : {}),
       };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId,
@@ -603,6 +607,7 @@ Deno.serve(async (req: Request) => {
           response_format: requestedFormat,
         };
         if (suppliedSpeed !== null) payload.speed = suppliedSpeed;
+        if (language) payload.language = language;
         if (instructions) {
           const params = model.supported_parameters || {};
           const instructionKey = ["instructions", "voice_instructions", "prompt"].find((key) => params[key]);

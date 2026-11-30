@@ -125,6 +125,7 @@ export default function VoiceAudio() {
   const [catalogError, setCatalogError] = useState("");
   const [prompt, setPrompt] = useState("");
   const [voice, setVoice] = useState("");
+  const [language, setLanguage] = useState("");
   const [format, setFormat] = useState("mp3");
   const [speed, setSpeed] = useState(1);
   const [emotion, setEmotion] = useState("friendly");
@@ -191,6 +192,8 @@ export default function VoiceAudio() {
         const nextVoices = Array.isArray(data.voices) ? data.voices : [];
         const nextFormats = Array.isArray(data.supported_formats) ? data.supported_formats : [];
         setVoice((current) => nextVoices.includes(current) ? current : nextVoices[0] || "");
+        const nextLanguages = Array.isArray(data.languages) ? data.languages : [];
+        setLanguage((current) => nextLanguages.includes(current) ? current : nextLanguages[0] || "");
         setFormat((current) => nextFormats.includes(current) ? current : nextFormats.includes("mp3") ? "mp3" : nextFormats[0] || "");
         if (data.supports_speed && data.speed_range) {
           setSpeed((current) => Math.min(data.speed_range.max, Math.max(data.speed_range.min, current)));
@@ -306,6 +309,7 @@ export default function VoiceAudio() {
         text: prompt.trim(),
         voice,
         response_format: format,
+        ...(capabilities?.supports_language && language ? { language } : {}),
         ...(capabilities?.supports_speed ? { speed } : {}),
         ...(capabilities?.supports_instructions ? {
           instructions: toolId === "voice-emotion" ? voicePresets.find((item) => item.value === emotion)?.label || emotion : instructions,
@@ -461,6 +465,15 @@ export default function VoiceAudio() {
                       </select>
                     </label>
                   </div>
+
+                  {capabilities?.supports_language && capabilities.languages?.length > 0 && (
+                    <label className="voice-audio__field">
+                      <span>LANGUAGE</span>
+                      <select className="voice-audio__select" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={submitting}>
+                        {capabilities.languages.map((item) => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                    </label>
+                  )}
 
                   {capabilityLoading && <div className="voice-audio__inline-note"><Loader2 size={13} className="animate-spin" /> Checking model-specific voice and format support…</div>}
                   {!capabilityLoading && capabilities && !capabilities.voices?.length && (
