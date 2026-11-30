@@ -227,7 +227,7 @@ as $function$
      and g.output_storage_path is not null
      and g.output_storage_path ~ (
        '^' || g.user_id || '/generated-audio/audio-studio/' || g.id::text ||
-       '[.](mp3|wav|ogg|flac|m4a|aac|webm|pcm)$'
+       '[.](mp3|wav|ogg|opus|flac|m4a|aac|webm|pcm)$'
      )
    order by g.expires_at asc
    limit 5000;
