@@ -488,6 +488,53 @@ async function estimateLongFormSpeech(model: ModelRecord, chunks: string[], mult
   return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: estimateKind, chunk_count: chunks.length };
 }
 
+function estimateScriptGeneration(model: ModelRecord, multiplier: number) {
+  const promptRate = Number(model?.pricing?.prompt);
+  const completionRate = Number(model?.pricing?.completion);
+  const contextLength = Number(model?.context_length || 0);
+  const inputBudget = 4_096;
+  const outputBudget = Math.min(2_048, Number(model?.max_completion_tokens || 2_048));
+  if (!Number.isFinite(promptRate) || promptRate < 0 || !Number.isFinite(completionRate) || completionRate <= 0 ||
+      contextLength < inputBudget + outputBudget || outputBudget < 512) return null;
+  const providerCostUsd = inputBudget * promptRate + outputBudget * completionRate;
+  const providerCostCents = Math.max(0, Math.ceil(providerCostUsd * 100));
+  const customerChargeCents = Math.ceil(providerCostCents * multiplier);
+  const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
+  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: "script_tokens_maximum" };
+}
+
+function estimateScriptedAudio(scriptModel: ModelRecord, speechModel: ModelRecord, maxScriptCharacters: number, multiplier: number) {
+  const scriptEstimate = estimateScriptGeneration(scriptModel, multiplier);
+  const speechEstimate = estimateSpeech(speechModel, "x".repeat(maxScriptCharacters), multiplier);
+  if (!scriptEstimate || !speechEstimate) return null;
+  const providerCostUsd = scriptEstimate.providerCostUsd + speechEstimate.providerCostUsd;
+  const providerCostCents = Math.max(0, Math.ceil(providerCostUsd * 100));
+  const customerChargeCents = Math.ceil(providerCostCents * multiplier);
+  const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
+  return {
+    providerCostUsd, providerCostCents, customerChargeCents, reservedCents,
+    estimate_kind: "script_and_audio_maximum",
+    max_script_characters: maxScriptCharacters,
+  };
+}
+
+function parseGeneratedDialogue(content: string) {
+  const fence = String.fromCharCode(96).repeat(3);
+  const cleaned = String(content || "").trim()
+    .replace(new RegExp("^" + fence + "(?:json)?\\\\s*", "i"), "")
+    .replace(new RegExp("\\\\s*" + fence + "$", "i"), "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) throw httpError("The script model did not return valid JSON dialogue.", 502, true);
+  let parsed: ModelRecord;
+  try { parsed = JSON.parse(cleaned.slice(start, end + 1)); }
+  catch { throw httpError("The script model returned malformed dialogue JSON.", 502, true); }
+  const title = String(parsed.title || "").trim().slice(0, 120);
+  const dialogue = Array.isArray(parsed.dialogue) ? parsed.dialogue : [];
+  if (dialogue.length < 4 || dialogue.length > 40) throw httpError("The generated script must contain between 4 and 40 dialogue turns.", 502, true);
+  return { title, dialogue };
+}
+
 function voiceCapabilities(model: ModelRecord) {
   const params = model.supported_parameters || {};
   const voiceValues = params.voice?.type === "enum" && Array.isArray(params.voice.values)
@@ -955,6 +1002,15 @@ Deno.serve(async (req: Request) => {
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
       const tool = String(body.tool || "text-to-speech");
       const multiplier = await getMultiplier(db);
+      if (["podcast", "conversation"].includes(tool)) {
+        const scriptModel = modelFor(catalog, "translation", validModelId(body.script_model));
+        const capabilities = await voiceCapabilities(model);
+        if (!scriptModel || !capabilities.supports_multi_speaker) return json({ estimate_available: false, reason: "Choose a text model and a speech model with verified multi-speaker support." });
+        const maxScriptCharacters = Math.min(8_000, capabilities.max_input_characters_verified ? Number(capabilities.max_input_characters) : 2_000);
+        const estimate = estimateScriptedAudio(scriptModel, model, maxScriptCharacters, multiplier);
+        if (!estimate) return json({ estimate_available: false, reason: "Verified script and speech pricing is not available for this model combination." });
+        return json({ estimate_available: true, characters: textValue.length, ...estimate });
+      }
       if (["narrator", "audiobook"].includes(tool)) {
         const capabilities = await voiceCapabilities(model);
         if (!capabilities.supports_long_form) return json({ estimate_available: false, reason: "This model does not publish a safe long-form input limit and compatible output format." });
