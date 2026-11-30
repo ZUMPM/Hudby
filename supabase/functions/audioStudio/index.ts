@@ -933,7 +933,7 @@ async function removeLongFormSegmentFiles(db: ReturnType<typeof getServiceClient
   if (!safe.length) return;
   const { error } = await db.storage.from(AUDIO_BUCKET).remove(safe.map((segment) => String(segment.output_storage_path)));
   if (error) return;
-  await db.from("audio_generation_segments").update({ output_storage_path: null, updated_at: new Date().toISOString() }).in("id", safe.map((segment) => segment.id));
+  await db.from("audio_generation_segments").update({ output_storage_path: null, temporary_files_cleaned_at: new Date().toISOString(), updated_at: new Date().toISOString() }).in("id", safe.map((segment) => segment.id));
 }
 
 async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient>, generationId: string) {
@@ -2756,10 +2756,11 @@ Deno.serve(async (req: Request) => {
             }
             knownCosts[stage] = result.cost;
           }
-          const costValues = Object.values(knownCosts).map(Number);
-          if (!costValues.length || costValues.some((value) => !Number.isFinite(value) || value < 0)) {
+          const requiredStages = ["transcription", "translation"];
+          if (requiredStages.some((stage) => knownCosts[stage] == null || !Number.isFinite(Number(knownCosts[stage])) || Number(knownCosts[stage]) < 0)) {
             return json({ error: "Final provider usage could not be verified for every translation stage. Reserved credits remain held." }, 409);
           }
+          const costValues = requiredStages.map((stage) => Number(knownCosts[stage]));
           cost = costValues.reduce((total, value) => total + value, 0);
           generationId = [refs.transcription, refs.translation].filter((value) => typeof value === "string" && value).join(",");
           finalStatus = settings.workflow_stage === "completed" ? "completed" : "completed_output_unavailable";
@@ -2786,10 +2787,11 @@ Deno.serve(async (req: Request) => {
             }
             knownCosts[stage] = result.cost;
           }
-          const costValues = Object.values(knownCosts).map(Number);
-          if (!costValues.length || costValues.some((value) => !Number.isFinite(value) || value < 0)) {
+          const requiredStages = ["script", "speech"];
+          if (requiredStages.some((stage) => knownCosts[stage] == null || !Number.isFinite(Number(knownCosts[stage])) || Number(knownCosts[stage]) < 0)) {
             return json({ error: "Final provider usage could not be verified for the scripted audio workflow. Reserved credits remain held." }, 409);
           }
+          const costValues = requiredStages.map((stage) => Number(knownCosts[stage]));
           cost = costValues.reduce((total, value) => total + value, 0);
           generationId = [refs.script, refs.speech].filter((value) => typeof value === "string" && value).join(",");
           finalStatus = settings.workflow_stage === "completed" && generation.output_storage_path
@@ -2813,7 +2815,9 @@ Deno.serve(async (req: Request) => {
             }
             knownCosts[index] = result.cost;
           }
-          if (!knownCosts.length || knownCosts.some((value) => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+          const expectedChunks = Number(settings.chunk_count || 0);
+          if (!expectedChunks || knownCosts.length !== expectedChunks ||
+              knownCosts.some((value) => value == null || !Number.isFinite(Number(value)) || Number(value) < 0)) {
             return json({ error: "Final usage could not be verified for every generated narration segment. Reserved credits remain held." }, 409);
           }
           cost = knownCosts.reduce((sum, value) => sum + Number(value), 0);

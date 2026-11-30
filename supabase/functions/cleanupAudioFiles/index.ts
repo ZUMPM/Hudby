@@ -68,8 +68,8 @@ Deno.serve(async (req: Request) => {
       const { error: removeError } = await db.storage.from(BUCKET).remove([path]);
       if (removeError) continue;
       const { error: updateError } = await db.from("audio_generation_segments")
-        .update({ output_storage_path: null, updated_at: new Date().toISOString() })
-        .eq("id", id).eq("generation_id", generationId).eq("user_id", userId).eq("output_storage_path", path);
+        .update({ output_storage_path: null, temporary_files_cleaned_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq("id", id).eq("generation_id", generationId).eq("user_id", userId);
       if (!updateError) deletedCount++;
     }
 

@@ -40,21 +40,23 @@ function canReconcileGeneration(generation) {
     if (generation.tool === "translation") {
       const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
       const known = generation.settings?.known_provider_costs || {};
-      return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage])) ||
-        (pending.length === 0 && Object.keys(known).length > 0);
+      if (pending.length) return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage]));
+      return ["transcription", "translation"].every((stage) => known[stage] != null && Number.isFinite(Number(known[stage])) && Number(known[stage]) >= 0);
     }
     if (["narrator", "audiobook"].includes(generation.tool) && generation.settings?.long_form === true) {
       const pending = Array.isArray(generation.settings?.pending_provider_indexes) ? generation.settings.pending_provider_indexes : [];
       const known = generation.settings?.known_provider_costs?.chunks || [];
       const providerRefs = Array.isArray(refs?.refs) ? refs.refs : [];
-      return pending.every((index) => typeof providerRefs[index] === "string" && Boolean(providerRefs[index])) ||
-        (pending.length === 0 && known.length > 0);
+      const expectedChunks = Number(generation.settings?.chunk_count || 0);
+      if (pending.length) return pending.every((index) => typeof providerRefs[index] === "string" && Boolean(providerRefs[index]));
+      return expectedChunks > 0 && known.length === expectedChunks &&
+        known.every((value) => value != null && Number.isFinite(Number(value)) && Number(value) >= 0);
     }
     if (["podcast", "conversation"].includes(generation.tool)) {
       const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
       const known = generation.settings?.known_provider_costs || {};
-      return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage])) ||
-        (pending.length === 0 && Object.keys(known).length > 0);
+      if (pending.length) return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage]));
+      return ["script", "speech"].every((stage) => known[stage] != null && Number.isFinite(Number(known[stage])) && Number(known[stage]) >= 0);
     }
     return true;
   } catch {
@@ -190,6 +192,7 @@ const voicePresets = [
 const statusLabels = {
   submitting: "Submitting",
   processing: "Processing",
+  finalizing: "Assembling audio",
   finalizing: "Assembling audio",
   submission_unknown: "Checking submission",
   completed: "Ready",
@@ -712,7 +715,9 @@ export default function VoiceAudio() {
         status: created.status,
         error: data.translation_error || created.error_message,
       });
-      if (created.status === "completed_settlement_pending") {
+      if (created.status === "processing" && created.settings?.long_form) {
+        toast.message("Narration queued. Progress will update automatically.");
+      } else if (created.status === "completed_settlement_pending") {
         toast.message(isTranslation ? "Translation received. Credit settlement is being reconciled." : "Transcript received. Credit settlement is being reconciled.");
       } else if (created.status === "completed_output_unavailable") {
         toast.error(created.error_message || "The provider did not return a usable transcript.");

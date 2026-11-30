@@ -58,10 +58,18 @@ create table if not exists public.audio_generation_segments (
   output_mime_type text,
   output_bytes bigint,
   error_message text,
+  temporary_files_cleaned_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (generation_id, segment_index)
 );
+
+alter table public.audio_generation_segments add column if not exists temporary_files_cleaned_at timestamptz;
+alter table public.audio_generations drop constraint if exists audio_generations_status_check;
+alter table public.audio_generations add constraint audio_generations_status_check check (status in (
+  'submitting','processing','finalizing','submission_unknown','completed',
+  'completed_settlement_pending','completed_output_unavailable','failed','expired'
+));
 
 create index if not exists audio_generation_segments_queue_idx
   on public.audio_generation_segments (status, created_at, segment_index);
@@ -399,18 +407,35 @@ language sql
 security definer
 set search_path = ''
 as $function$
-  select s.id, s.user_id, s.generation_id, s.output_storage_path
-    from public.audio_generation_segments as s
-    join public.audio_generations as g on g.id = s.generation_id
-   where s.output_storage_path is not null
-     and (g.status not in ('processing','finalizing') or s.created_at <= now() - interval '24 hours')
-     and s.output_storage_path ~ (
-       '^' || s.user_id || '/generated-audio/audio-studio/' || s.generation_id::text ||
-       '/segments/[0-9]{3}[.](mp3|wav)
-
-     )
-   order by s.created_at asc
-   limit 5000;
+  select
+    s.id,
+    s.user_id,
+    s.generation_id,
+    coalesce(
+      s.output_storage_path,
+      s.user_id || '/generated-audio/audio-studio/' || s.generation_id::text ||
+      '/segments/' || lpad(s.segment_index::text, 3, '0') ||
+      case when g.settings ->> 'response_format' = 'wav' then '.wav' else '.mp3' end
+    ) as storage_path
+  from public.audio_generation_segments as s
+  join public.audio_generations as g on g.id = s.generation_id
+  where (
+      s.output_storage_path is not null
+      or (s.status = 'submission_unknown' and s.temporary_files_cleaned_at is null)
+    )
+    and (
+      g.status not in ('processing','finalizing')
+      or s.created_at <= now() - interval '24 hours'
+    )
+    and (
+      s.output_storage_path is null
+      or s.output_storage_path ~ (
+        '^' || s.user_id || '/generated-audio/audio-studio/' || s.generation_id::text ||
+        '/segments/[0-9]{3}[.](mp3|wav)$'
+      )
+    )
+  order by s.created_at asc
+  limit 5000;
 $function$;
 
 revoke all on function public.list_expired_audio_segment_records() from public, anon, authenticated;
