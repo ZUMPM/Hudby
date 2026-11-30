@@ -1252,15 +1252,18 @@ Deno.serve(async (req: Request) => {
           if (!Number.isFinite(scriptCost) || scriptCost < 0) {
             return await saveScriptedPending(message, scriptRef ? ["script"] : []);
           }
+          const knownCosts: ModelRecord = { script: scriptCost };
+          if (Number.isFinite(speechCost) && speechCost >= 0) knownCosts.speech = speechCost;
+          const totalKnownCost = scriptCost + (Number.isFinite(speechCost) && speechCost >= 0 ? speechCost : 0);
           try {
-            const settled = await settleAudio(db, { ...inserted, actual_model: modelId + " + " + scriptModelId }, scriptCost, scriptUsage, scriptRef || "", startedAt);
+            const settled = await settleAudio(db, { ...inserted, actual_model: modelId + " + " + scriptModelId }, totalKnownCost, scriptUsage, [scriptRef, speechRef].filter(Boolean).join(","), startedAt);
             await updateGeneration(db, generationId, {
               status: "completed_output_unavailable",
               openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: speechRef }),
               provider_cost_cents: settled.providerCents,
               customer_charge_cents: settled.customerCents,
               completed_at: new Date().toISOString(),
-              settings: { ...settings, workflow_stage: "scripted_failed", known_provider_costs: { script: scriptCost }, pending_provider_stages: [] },
+              settings: { ...settings, workflow_stage: "scripted_failed", known_provider_costs: knownCosts, pending_provider_stages: [] },
               error_message: message,
             });
             return json({ generation: await loadOwnedGeneration(db, user.id, generationId), ...(readableScript ? { script: readableScript, script_title: scriptTitle } : {}) });
@@ -2631,6 +2634,32 @@ Deno.serve(async (req: Request) => {
             pending_provider_stages: [],
             workflow_stage: "reconciled",
           };
+        } else if (["podcast", "conversation"].includes(generation.tool)) {
+          let refs: ModelRecord = {};
+          try { refs = JSON.parse(generation.openrouter_generation_id); } catch { refs = {}; }
+          const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+          const knownCosts = { ...(settings.known_provider_costs || {}) };
+          const pendingStages = Array.isArray(settings.pending_provider_stages) ? settings.pending_provider_stages : [];
+          for (const stage of pendingStages) {
+            const providerRef = refs[stage];
+            if (typeof providerRef !== "string" || !providerRef) {
+              return json({ error: "The " + stage + " provider usage reference is unavailable. Reserved credits remain held for manual reconciliation." }, 409);
+            }
+            const result = await getFinalProviderCost(getOpenRouterKey(), { id: providerRef });
+            if (!Number.isFinite(result.cost) || result.cost < 0) {
+              return json({ error: "OpenRouter has not returned final " + stage + " usage yet. Reserved credits remain held." }, 409);
+            }
+            knownCosts[stage] = result.cost;
+          }
+          const costValues = Object.values(knownCosts).map(Number);
+          if (!costValues.length || costValues.some((value) => !Number.isFinite(value) || value < 0)) {
+            return json({ error: "Final provider usage could not be verified for the scripted audio workflow. Reserved credits remain held." }, 409);
+          }
+          cost = costValues.reduce((total, value) => total + value, 0);
+          generationId = [refs.script, refs.speech].filter((value) => typeof value === "string" && value).join(",");
+          finalStatus = settings.workflow_stage === "completed" && generation.output_storage_path
+            ? "completed" : "completed_output_unavailable";
+          generation.settings = { ...settings, known_provider_costs: knownCosts, pending_provider_stages: [], workflow_stage: "reconciled" };
         } else if (["narrator", "audiobook"].includes(generation.tool) && generation.settings?.long_form === true) {
           let refsPayload: ModelRecord = {};
           try { refsPayload = JSON.parse(generation.openrouter_generation_id); } catch { refsPayload = {}; }
@@ -2680,7 +2709,9 @@ Deno.serve(async (req: Request) => {
         };
         const actualModel = generation.tool === "translation"
           ? `${generation.model} + ${generation.settings?.translation_model || "translation"}`
-          : generation.model;
+          : ["podcast", "conversation"].includes(generation.tool)
+            ? `${generation.model} + ${generation.settings?.script_model || "script"}`
+            : generation.model;
         const settled = await settleAudio(
           db,
           { ...generation, actual_model: actualModel },

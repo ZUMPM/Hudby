@@ -50,9 +50,15 @@ function canReconcileGeneration(generation) {
       return pending.every((index) => typeof providerRefs[index] === "string" && Boolean(providerRefs[index])) ||
         (pending.length === 0 && known.length > 0);
     }
+    if (["podcast", "conversation"].includes(generation.tool)) {
+      const pending = Array.isArray(generation.settings?.pending_provider_stages) ? generation.settings.pending_provider_stages : [];
+      const known = generation.settings?.known_provider_costs || {};
+      return pending.every((stage) => typeof refs?.[stage] === "string" && Boolean(refs[stage])) ||
+        (pending.length === 0 && Object.keys(known).length > 0);
+    }
     return true;
   } catch {
-    return generation.tool !== "translation" && !["narrator", "audiobook"].includes(generation.tool);
+    return generation.tool !== "translation" && !["narrator", "audiobook", "podcast", "conversation"].includes(generation.tool);
   }
 }
 
