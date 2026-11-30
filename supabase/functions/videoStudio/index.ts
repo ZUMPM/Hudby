@@ -555,6 +555,8 @@ async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
   const payload: Record<string, unknown> = { model: modelId, prompt: finalPrompt || "Upscale source video while preserving detail." };
   if (isAvatar) {
     payload.input_references = [avatarImageReference];
+    payload.duration = durationSeconds;
+    if (model.generate_audio === true) payload.generate_audio = true;
     const options = settings.provider_options as Record<string, unknown>;
     if (Object.keys(options || {}).length) {
       const providerSlug = String(modelId.split("/")[0] || "heygen");

@@ -676,22 +676,23 @@ export default function Video() {
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
           <div className="flex justify-end hudby-muted text-[10px] mb-4">{prompt.length}/5000</div>
 
-          {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <div className="grid grid-cols-2 gap-3">
-            <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
-              <select value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
-                {supportedDurations.length ? supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}
-              </select>
+          {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
+                <select value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                  {supportedDurations.length ? supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}
+                </select>
+              </div>
+              <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
+                <select value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                  {(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value)=><option key={value} value={value === "Default" ? "" : value}>{value}</option>)}
+                </select>
+              </div>
             </div>
-            <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
-              <select value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
-                {(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value)=><option key={value} value={value === "Default" ? "" : value}>{value}</option>)}
-              </select>
-            </div>
-          </div>
-
-          {supportedRatios.length > 0 && <div className="mt-3"><label className="text-xs font-medium hudby-muted mb-2 block">ASPECT RATIO</label>
-            <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
-          </div>}
+            {supportedRatios.length > 0 && <div>
+              <label className="text-xs font-medium hudby-muted mb-2 block">ASPECT RATIO</label>
+              <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
+            </div>}
           </div>}
 
           {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <>
