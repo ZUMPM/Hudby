@@ -168,7 +168,12 @@ export default function Video() {
     const rawTools = data.tool_models || {};
     const decoratedTools = Object.fromEntries(Object.entries(rawTools).map(([key, items]) => [key, (items || []).map(decorate)]));
     setModels(available);
-    setToolModels(decoratedTools);
+    setToolModels({
+      editing: decoratedTools.editing || [],
+      upscale: decoratedTools.upscale || [],
+      avatar: decoratedTools.avatar || [],
+      continuation: decoratedTools.continuation || [],
+    });
     setAnalysisModels((data.analysis_models || []).map(decorate));
     setMultiplier(Number(data.multiplier) > 0 ? Number(data.multiplier) : 10);
     const preferred = ["google/veo-3.1-fast", "alibaba/wan-2.7"].find((id) => available.some((item) => item.id === id));
@@ -294,7 +299,6 @@ export default function Video() {
       for (const item of active) {
         if (cancelled) return;
         try {
-          if (item.status === "submission_unknown") continue;
           const data = await invokeVideo({ action: "status", generation_id: item.id });
           if (cancelled) return;
           setGenerations((current) => current.map((row) => row.id === item.id ? data.generation : row));
