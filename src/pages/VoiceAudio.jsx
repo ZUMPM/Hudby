@@ -7,6 +7,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
+import AudioCreationTools from "@/components/hudby/AudioCreationTools";
 import "./VoiceAudio.css";
 
 const invokeAudio = async (body) => {
@@ -173,10 +174,10 @@ const categories = [
     label: "Audio Creation",
     icon: Music2,
     tools: [
-      { id: "music-generation", label: "Music Generation", icon: Music2, ready: false, description: "Generate original music." },
-      { id: "sound-effects", label: "Sound Effects", icon: AudioLines, ready: false, description: "Create custom sound effects." },
-      { id: "background-music", label: "Background Music", icon: Music2, ready: false, description: "Generate music beds for your content." },
-      { id: "audio-enhancement", label: "Audio Enhancement", icon: Sparkles, ready: false, description: "Improve and process existing audio." },
+      { id: "music-generation", label: "Music Generation", icon: Music2, ready: true, description: "Generate original full-length songs and short clips." },
+      { id: "sound-effects", label: "Sound Effects", icon: AudioLines, ready: true, description: "Create short custom sound-effect clips." },
+      { id: "background-music", label: "Background Music", icon: Music2, ready: true, description: "Generate short music beds for your content." },
+      { id: "audio-enhancement", label: "Audio Enhancement", icon: Sparkles, ready: true, description: "Clean up speech recordings with local audio processing." },
     ],
   },
 ];
@@ -1384,6 +1385,14 @@ catalogLoading ? (
                     )}
                   </div>
                 )
+              ) : categoryId === "creation" ? (
+                <AudioCreationTools
+                  toolId={toolId}
+                  onGeneration={(generation) => {
+                    setGenerations((current) => [generation, ...current.filter((item) => item.id !== generation.id)]);
+                    setActiveId(generation.id);
+                  }}
+                />
               ) : null}
             </>
           ) : (
@@ -1423,7 +1432,7 @@ catalogLoading ? (
         </aside>
       </div>
 
-      {activeGeneration && ["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning", "podcast", "conversation"].includes(activeGeneration.tool) && (
+      {activeGeneration && ["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning", "podcast", "conversation", "music-generation", "sound-effects", "background-music", "audio-enhancement"].includes(activeGeneration.tool) && (
         <section className="voice-audio__output hudby-glass-card">
           <div className="voice-audio__output-heading">
             <div><span className="voice-audio__eyebrow">GENERATION OUTPUT</span><strong>{toolName(activeGeneration.tool)}</strong></div>
