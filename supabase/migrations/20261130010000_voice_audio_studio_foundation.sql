@@ -158,6 +158,8 @@ $function$;
 revoke all on function public.claim_audio_generation_segment(integer) from public, anon, authenticated;
 grant execute on function public.claim_audio_generation_segment(integer) to service_role;
 
+alter table public.audio_generations add column if not exists script_content text;
+
 create index if not exists audio_generations_user_created_idx
   on public.audio_generations (user_id, created_at desc);
 create index if not exists audio_generations_status_updated_idx

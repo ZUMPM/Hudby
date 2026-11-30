@@ -297,6 +297,19 @@ export default function VoiceAudio() {
   const selectedUnderstandingModel = understandingModels.find((item) => item.id === understandingModelId) || null;
   const selectedTranslationModel = translationModels.find((item) => item.id === translationModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
+  useEffect(() => {
+    if (activeGeneration?.script_content) {
+      setGeneratedScript(activeGeneration.script_content);
+      setGeneratedScriptTitle(activeGeneration.settings?.script_title || "");
+      setGeneratedScriptGenerationId(activeGeneration.id);
+    } else {
+      setGeneratedScript("");
+      setGeneratedScriptTitle("");
+      setGeneratedScriptGenerationId(null);
+    }
+  }, [activeGeneration?.id, activeGeneration?.script_content]);
+
+
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);

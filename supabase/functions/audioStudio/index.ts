@@ -1584,6 +1584,7 @@ Deno.serve(async (req: Request) => {
           if (Number.isFinite(speechCost) && speechCost >= 0) knownCosts.speech = speechCost;
           await updateGeneration(db, generationId, {
             status: "completed_settlement_pending",
+            script_content: readableScript || null,
             openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: speechRef }),
             settings: { ...settings, workflow_stage: output ? "completed" : "scripted_incomplete", known_provider_costs: knownCosts, pending_provider_stages: pendingStages },
             ...(output ? { output_storage_path: output.path, output_mime_type: output.mimeType, output_bytes: output.bytes, expires_at: output.expiresAt } : {}),
@@ -1606,6 +1607,7 @@ Deno.serve(async (req: Request) => {
             const settled = await settleAudio(db, { ...inserted, actual_model: modelId + " + " + scriptModelId }, totalKnownCost, scriptUsage, [scriptRef, speechRef].filter(Boolean).join(","), startedAt);
             await updateGeneration(db, generationId, {
               status: "completed_output_unavailable",
+              script_content: readableScript || null,
               openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: speechRef }),
               provider_cost_cents: settled.providerCents,
               customer_charge_cents: settled.customerCents,
@@ -1707,6 +1709,7 @@ Deno.serve(async (req: Request) => {
         try {
           await updateGeneration(db, generationId, {
             status: "processing",
+            script_content: readableScript,
             openrouter_generation_id: JSON.stringify({ script: scriptRef, speech: null }),
             settings: scriptedSettings,
           });
@@ -2722,7 +2725,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "list") {
       const { data, error } = await db.from("audio_generations")
-        .select("id,request_id,tool,model,actual_model,status,settings,estimated_provider_cost_cents,provider_cost_cents,customer_charge_cents,audio_seconds,output_mime_type,output_bytes,expires_at,openrouter_generation_id,error_message,created_at,completed_at")
+        .select("id,request_id,tool,model,actual_model,status,settings,script_content,estimated_provider_cost_cents,provider_cost_cents,customer_charge_cents,audio_seconds,output_mime_type,output_bytes,expires_at,openrouter_generation_id,error_message,created_at,completed_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(50);
