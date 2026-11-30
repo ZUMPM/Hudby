@@ -270,8 +270,8 @@ export default function VoiceAudio() {
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
   const canGenerate = voiceReady && Boolean(selectedModel) && Boolean(voice) && Boolean(format) &&
     Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported;
-  const processingDiarizationRequired = ["speaker-identification", "diarization"].includes(toolId) || diarize;
-  const processingTimestampsRequired = toolId === "captioning" || includeTimestamps;
+  const processingDiarizationRequired = toolId !== "translation" && (["speaker-identification", "diarization"].includes(toolId) || diarize);
+  const processingTimestampsRequired = toolId !== "translation" && (toolId === "captioning" || includeTimestamps);
   const canTranscribe = categoryId === "processing" && activeTool.ready && Boolean(audioFile) && Boolean(selectedTranscriptionModel) &&
     transcriptionEstimate?.estimate_available === true && !transcriptionSubmitting && !transcriptionCapabilityLoading &&
     (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
@@ -1018,7 +1018,7 @@ export default function VoiceAudio() {
                               <input className="voice-audio__text-input" value={processingLanguage} onChange={(event) => setProcessingLanguage(event.target.value.toLowerCase())} maxLength={2} placeholder="e.g. en" />
                             </label>
                           )}
-                          {transcriptionCapabilities?.supports_prompt && (
+                          {toolId !== "translation" && transcriptionCapabilities?.supports_prompt && (
                             <label className="voice-audio__field voice-audio__field--wide">
                               <span>TRANSCRIPTION HINT <small>OPTIONAL</small></span>
                               <input className="voice-audio__text-input" value={processingPrompt} onChange={(event) => setProcessingPrompt(event.target.value)} maxLength={1000} placeholder="Names, technical terms or vocabulary to recognize…" />
@@ -1026,7 +1026,7 @@ export default function VoiceAudio() {
                           )}
                         </div>
 
-                        {transcriptionCapabilities?.supports_timestamps && !["speaker-identification", "diarization"].includes(toolId) && (
+                        {toolId !== "translation" && transcriptionCapabilities?.supports_timestamps && !["speaker-identification", "diarization"].includes(toolId) && (
                           <div className="voice-audio__option-row">
                             <label className="voice-audio__check"><input type="checkbox" checked={includeTimestamps || toolId === "captioning"} onChange={(event) => setIncludeTimestamps(event.target.checked)} disabled={toolId === "captioning"} /><span>Include timestamps</span></label>
                             {(includeTimestamps || toolId === "captioning") && (
@@ -1038,7 +1038,7 @@ export default function VoiceAudio() {
                           </div>
                         )}
 
-                        {transcriptionCapabilities?.supports_diarization && (
+                        {toolId !== "translation" && transcriptionCapabilities?.supports_diarization && (
                           <div className="voice-audio__option-row">
                             <label className="voice-audio__check">
                               <input type="checkbox" checked={diarize || ["speaker-identification", "diarization"].includes(toolId)}
