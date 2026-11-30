@@ -347,7 +347,7 @@ async function readAudioGenerationStream(response: Response) {
   let buffer = "";
   let generationId = response.headers.get("X-Generation-Id") || "";
   let usage: ModelRecord = {};
-  let format = "wav";
+  let format = "mp3";
   const fragments: string[] = [];
   let totalEncoded = 0;
   const consume = (line: string) => {
@@ -1584,7 +1584,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const generationId = crypto.randomUUID();
-      const settings = { prompt, workflow: tool, duration_seconds: modelId === "google/lyria-3-clip-preview" ? 30 : null, response_format: "wav", fixed_provider_cost_usd: estimate.providerCostUsd };
+      const settings = { prompt, workflow: tool, duration_seconds: modelId === "google/lyria-3-clip-preview" ? 30 : null, response_format: "mp3", fixed_provider_cost_usd: estimate.providerCostUsd };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId, user_id: user.id, request_id: requestId, tool, model: modelId,
         settings, status: "submitting", estimated_provider_cost_cents: estimate.providerCostCents,
@@ -1609,8 +1609,10 @@ Deno.serve(async (req: Request) => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             model: modelId,
-            stream: true,
             messages: [{ role: "user", content: prompt }],
+            modalities: ["text", "audio"],
+            audio: { format: "mp3" },
+            stream: true,
           }),
           signal: AbortSignal.timeout(180_000),
         });
@@ -1631,16 +1633,29 @@ Deno.serve(async (req: Request) => {
         throw error;
       }
 
+      const providerRef = audio.generationId || providerGenerationId || null;
+      if (!audio.bytes.length) {
+        await releaseReservation(db, user.id, requestId);
+        await updateGeneration(db, generationId, {
+          actual_model: modelId,
+          openrouter_generation_id: providerRef,
+          status: "failed",
+          error_message: "The provider returned no audio data. Your reserved credits were released; no HUDBY credits were charged.",
+          completed_at: new Date().toISOString(),
+          input_tokens: Number(audio.usage?.prompt_tokens || audio.usage?.input_tokens || 0),
+          output_tokens: Number(audio.usage?.completion_tokens || audio.usage?.output_tokens || 0),
+          total_tokens: Number(audio.usage?.total_tokens || 0),
+        });
+        return json({ generation: await loadOwnedGeneration(db, user.id, generationId) });
+      }
+
       let stored: { path: string; expiresAt: string } | null = null;
       let outputError: string | null = null;
       try {
-        if (!audio.bytes.length) throw new Error("The provider completed the request without returning an audio file.");
         stored = await persistGeneratedAudio(db, user.id, generationId, audio.bytes, audio.mimeType, audio.extension);
       } catch (error) {
         outputError = safeError(error, "Audio was generated, but HUDBY could not securely store the output.");
       }
-
-      const providerRef = audio.generationId || null;
       const verified = await getFinalProviderCost(getOpenRouterKey(), { id: providerRef || "" });
       const hasVerifiedCost = Number.isFinite(verified.cost) && verified.cost > 0;
       const providerCost = hasVerifiedCost ? verified.cost : estimate.providerCostUsd;
