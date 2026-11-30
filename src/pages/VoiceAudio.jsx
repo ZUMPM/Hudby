@@ -52,19 +52,38 @@ function captionTimestamp(seconds, separator = ",") {
 }
 
 function captionRows(result) {
-  const rows = Array.isArray(result?.segments) ? result.segments : [];
-  if (rows.length) return rows.map((item) => ({
+  const segments = Array.isArray(result?.segments) ? result.segments : [];
+  const words = Array.isArray(result?.words) ? result.words : [];
+  const hasWordSpeakers = words.some((item) => item.speaker_label != null || item.speaker_id != null || item.speaker != null);
+  if (segments.length && !hasWordSpeakers) return segments.map((item) => ({
     start: Number(item.start || 0),
     end: Number(item.end || 0),
     text: String(item.text || item.transcript || ""),
-    speaker: item.speaker_id ?? item.speaker ?? null,
+    speaker: item.speaker_label ?? item.speaker_id ?? item.speaker ?? null,
   })).filter((item) => item.text.trim());
-  const words = Array.isArray(result?.words) ? result.words : [];
-  return words.map((item) => ({
+  if (words.length) {
+    const grouped = [];
+    for (const item of words) {
+      const text = String(item.word || item.text || "").trim();
+      if (!text) continue;
+      const speaker = item.speaker_label ?? item.speaker_id ?? item.speaker ?? null;
+      const start = Number(item.start || 0);
+      const end = Number(item.end || start);
+      const previous = grouped[grouped.length - 1];
+      if (previous && previous.speaker === speaker && start - previous.end < 0.8 && previous.text.length < 88) {
+        previous.text += (previous.text.endsWith(" ") ? "" : " ") + text;
+        previous.end = end;
+      } else {
+        grouped.push({ start, end, text, speaker });
+      }
+    }
+    return grouped;
+  }
+  return segments.map((item) => ({
     start: Number(item.start || 0),
     end: Number(item.end || 0),
-    text: String(item.word || item.text || ""),
-    speaker: item.speaker_id ?? item.speaker ?? null,
+    text: String(item.text || item.transcript || ""),
+    speaker: item.speaker_label ?? item.speaker_id ?? item.speaker ?? null,
   })).filter((item) => item.text.trim());
 }
 

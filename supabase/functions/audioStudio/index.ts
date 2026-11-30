@@ -276,17 +276,25 @@ function transcriptionCapabilities(model: ModelRecord, endpoints: ModelRecord[])
     commonParameters.includes("timestamp_granularities") ||
     /word-level timestamps|word timestamps/i.test(description)
   );
-  const supportsDiarization = endpoints.length > 0 && endpoints.every((endpoint) =>
-    endpoint.supports_diarization === true &&
-    DIARIZATION_PROVIDER_OPTIONS.has(String(endpoint.tag || "").toLowerCase())
-  );
+  const supportsDiarization = endpoints.length > 0 && endpoints.every((endpoint) => {
+    const tag = String(endpoint.tag || "").toLowerCase();
+    const declared = endpoint.supports_diarization === true ||
+      (oneProvider && /speaker diarization|speaker labels/i.test(description));
+    return declared && DIARIZATION_PROVIDER_OPTIONS.has(tag);
+  });
+  const singleTag = oneProvider ? String(endpoints[0]?.tag || "").toLowerCase() : "";
+  const promptMode = commonParameters.includes("prompt") ? "top-level"
+    : singleTag === "groq" ? "groq"
+    : singleTag === "azure" && /keyword biasing/i.test(description) ? "azure"
+    : "";
   return {
     supported_parameters: commonParameters,
     supports_timestamps: supportsTimestamps,
     supports_word_timestamps: supportsWordTimestamps,
     supports_diarization: supportsDiarization,
     supports_language: commonParameters.includes("language") || /multilingual|languages|language/i.test(description),
-    supports_prompt: commonParameters.includes("prompt") || /context biasing|vocabulary hint|keyword hints/i.test(description),
+    supports_prompt: Boolean(promptMode),
+    prompt_mode: promptMode,
     max_audio_seconds: maxAudioDurationSeconds(model),
     providers: endpoints.map((endpoint) => ({ tag: endpoint.tag, name: endpoint.provider_name })),
   };
@@ -330,16 +338,28 @@ function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutput
   return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, max_output_tokens: maxOutputTokens };
 }
 
-function buildDiarizationProviderOptions(endpoints: ModelRecord[], numSpeakers: number) {
+function buildTranscriptionProviderOptions(
+  endpoints: ModelRecord[],
+  optionsInput: { diarize: boolean; numSpeakers: number; prompt: string; promptMode: string },
+) {
   const options: ModelRecord = {};
   for (const endpoint of endpoints) {
     const tag = String(endpoint.tag || "").toLowerCase();
-    if (tag === "elevenlabs") {
-      options.elevenlabs = { diarize: true, ...(numSpeakers ? { num_speakers: numSpeakers } : {}) };
-    } else if (tag === "azure") {
-      options.azure = { diarization: { enabled: true } };
-    } else {
-      throw httpError("This provider's diarization options have not been verified by HUDBY.", 409);
+    if (optionsInput.diarize && tag === "elevenlabs") {
+      options.elevenlabs = {
+        ...(options.elevenlabs || {}),
+        diarize: true,
+        ...(optionsInput.numSpeakers ? { num_speakers: optionsInput.numSpeakers } : {}),
+      };
+    } else if (optionsInput.diarize && tag === "azure") {
+      options.azure = { ...(options.azure || {}), diarization: { enabled: true } };
+    }
+    if (optionsInput.prompt && optionsInput.promptMode === "groq" && tag === "groq") {
+      options.groq = { ...(options.groq || {}), prompt: optionsInput.prompt };
+    }
+    if (optionsInput.prompt && optionsInput.promptMode === "azure" && tag === "azure") {
+      const phrases = optionsInput.prompt.split(/[,;\\n]/).map((item) => item.trim()).filter(Boolean).slice(0, 20);
+      if (phrases.length) options.azure = { ...(options.azure || {}), phraseList: { phrases } };
     }
   }
   return { options };
@@ -926,7 +946,7 @@ Deno.serve(async (req: Request) => {
       if (language && !capabilities.supports_language) return json({ error: "The selected model does not publish verified language-hint support." }, 409);
       const prompt = String(body.prompt || "").trim();
       if (prompt.length > 1000) return json({ error: "The transcription prompt must be 1,000 characters or fewer." }, 400);
-      if (prompt && !capabilities.supports_prompt) return json({ error: "The selected model does not publish verified prompt-hint support." }, 409);
+      if (prompt && !capabilities.supports_prompt) return json({ error: "The selected model does not publish verified transcription-hint support." }, 409);
       const numSpeakers = body.num_speakers == null || body.num_speakers === "" ? 0 : Number(body.num_speakers);
       if (diarize && numSpeakers && (!Number.isInteger(numSpeakers) || numSpeakers < 2 || numSpeakers > 10)) {
         return json({ error: "Speaker count must be between 2 and 10." }, 400);
@@ -1006,13 +1026,14 @@ Deno.serve(async (req: Request) => {
         providerForm.set("file", new File([audio.bytes], `hudby-${requestId}.${audio.format}`, { type: audio.mimeType }));
         providerForm.set("response_format", needsTimestamps || diarize ? "verbose_json" : "json");
         if (language) providerForm.set("language", language);
-        if (prompt) providerForm.set("prompt", prompt);
+        if (prompt && capabilities.prompt_mode === "top-level") providerForm.set("prompt", prompt);
         for (const granularity of granularities) providerForm.append("timestamp_granularities[]", granularity);
-        if (diarize) providerForm.set("provider", JSON.stringify(buildDiarizationProviderOptions(endpoints, numSpeakers)));
+        const providerOptions = buildTranscriptionProviderOptions(endpoints, { diarize, numSpeakers, prompt, promptMode: capabilities.prompt_mode });
+        if (Object.keys(providerOptions.options).length) providerForm.set("provider", JSON.stringify(providerOptions));
         providerResponse = await openRouter("/audio/transcriptions", {
           method: "POST",
           body: providerForm,
-          signal: AbortSignal.timeout(120_000),
+          signal: AbortSignal.timeout(55_000),
         });
       } catch (error) {
         const candidate = error as HttpError;
