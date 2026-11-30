@@ -1794,22 +1794,77 @@ Deno.serve(async (req: Request) => {
       if (generation.status !== "completed_settlement_pending" || !generation.openrouter_generation_id) {
         return json({ error: "This generation does not have a verifiable pending provider usage reference. Reserved credits remain held for manual reconciliation." }, 409);
       }
-      const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
-      if (!Number.isFinite(cost) || cost < 0) {
-        return json({ error: "OpenRouter has not returned final usage yet. Reserved credits remain held." }, 409);
-      }
       try {
-        const settled = await settleAudio(db, generation, cost, {}, generationId, new Date(generation.created_at).getTime());
-        await updateGeneration(db, generation.id, {
-          status: ["text-to-speech", "voice-generator", "voiceover", "voice-emotion"].includes(generation.tool)
+        let cost = Number.NaN;
+        let generationId = String(generation.openrouter_generation_id);
+        let finalStatus = "completed";
+        if (generation.tool === "translation") {
+          let refs: ModelRecord = {};
+          try { refs = JSON.parse(generation.openrouter_generation_id); } catch { refs = {}; }
+          const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+          const knownCosts = { ...(settings.known_provider_costs || {}) };
+          const pendingStages = Array.isArray(settings.pending_provider_stages) ? settings.pending_provider_stages : [];
+          for (const stage of pendingStages) {
+            const providerRef = refs[stage];
+            if (typeof providerRef !== "string" || !providerRef) {
+              return json({ error: `The ${stage} provider usage reference is unavailable. Reserved credits remain held for manual reconciliation.` }, 409);
+            }
+            const result = await getFinalProviderCost(getOpenRouterKey(), { id: providerRef });
+            if (!Number.isFinite(result.cost) || result.cost < 0) {
+              return json({ error: `OpenRouter has not returned final ${stage} usage yet. Reserved credits remain held.` }, 409);
+            }
+            knownCosts[stage] = result.cost;
+          }
+          const costValues = Object.values(knownCosts).map(Number);
+          if (!costValues.length || costValues.some((value) => !Number.isFinite(value) || value < 0)) {
+            return json({ error: "Final provider usage could not be verified for every translation stage. Reserved credits remain held." }, 409);
+          }
+          cost = costValues.reduce((total, value) => total + value, 0);
+          generationId = [refs.transcription, refs.translation].filter((value) => typeof value === "string" && value).join(",");
+          finalStatus = settings.workflow_stage === "completed" ? "completed" : "completed_output_unavailable";
+          generation.settings = {
+            ...settings,
+            known_provider_costs: knownCosts,
+            pending_provider_stages: [],
+            workflow_stage: "reconciled",
+          };
+        } else {
+          const result = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
+          cost = result.cost;
+          generationId = result.generationId;
+          finalStatus = ["text-to-speech", "voice-generator", "voiceover", "voice-emotion"].includes(generation.tool)
             ? (generation.output_storage_path ? "completed" : "completed_output_unavailable")
-            : "completed",
+            : "completed";
+        }
+        if (!Number.isFinite(cost) || cost < 0) {
+          return json({ error: "OpenRouter has not returned final usage yet. Reserved credits remain held." }, 409);
+        }
+        const usage = {
+          prompt_tokens: Number(generation.input_tokens || 0),
+          completion_tokens: Number(generation.output_tokens || 0),
+          total_tokens: Number(generation.total_tokens || 0),
+        };
+        const actualModel = generation.tool === "translation"
+          ? `${generation.model} + ${generation.settings?.translation_model || "translation"}`
+          : generation.model;
+        const settled = await settleAudio(
+          db,
+          { ...generation, actual_model: actualModel },
+          cost,
+          usage,
+          generationId,
+          new Date(generation.created_at).getTime(),
+        );
+        await updateGeneration(db, generation.id, {
+          status: finalStatus,
+          settings: generation.settings,
           provider_cost_cents: settled.providerCents,
           customer_charge_cents: settled.customerCents,
           completed_at: new Date().toISOString(),
-          error_message: null,
+          error_message: finalStatus === "completed" ? null : generation.error_message,
         });
-      } catch {
+      } catch (error) {
+        if (Number((error as HttpError)?.status || 0) >= 400) throw error;
         return json({ error: "Provider usage is available, but credit settlement remains pending. Reserved credits are protected." }, 202);
       }
       return json({ ok: true, generation: await loadOwnedGeneration(db, user.id, generation.id) });
