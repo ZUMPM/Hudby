@@ -175,23 +175,40 @@ function genericPricingBasis(model: ModelRecord) {
   const prompt = model?.pricing?.prompt;
   const completion = model?.pricing?.completion;
   if (prompt == null || completion == null || prompt === "" || completion === "") return "unknown";
-  if (/per\s*(?:second|minute)|billed\s+per\s+second/i.test(description)) return "duration";
+  if (/\b(?:per|\/)\s*(?:second|minute|sec|min)\b|billed\s+per\s+(?:second|minute)/i.test(description)) return "duration";
   if (Number(completion) > 0 || /per input and output token|per token|token-based/i.test(description)) return "token";
-  if (/character|utf-?8 bytes/i.test(description)) return /utf-?8 bytes/i.test(description) ? "utf8_bytes" : "character";
+  if (/utf-?8 bytes/i.test(description)) return "utf8_bytes";
+  if (/character/i.test(description)) return "character";
   return "unknown";
 }
 
 function speechPricingBasis(model: ModelRecord) {
   const description = String(model?.description || "").toLowerCase();
+  const modelId = String(model?.id || "").toLowerCase();
   const prompt = model?.pricing?.prompt;
   const completion = model?.pricing?.completion;
   if (prompt == null || completion == null || prompt === "" || completion === "") return "unknown";
-  if (/per\s*(?:second|minute)|billed\s+per\s+second|per\s+second\s+of\s+generated/i.test(description)) return "duration";
+  if (/\b(?:per|\/)\s*(?:second|minute|sec|min)\b|billed\s+per\s+(?:second|minute)|per\s+second\s+of\s+generated/i.test(description)) return "duration";
   if (Number(completion) > 0 || /per input and output token|per token|token-based/i.test(description)) return "token";
-  if (/character|utf-?8 bytes/i.test(description)) {
-    return /utf-?8 bytes/i.test(description) ? "utf8_bytes" : "character";
-  }
-  return "unknown";
+  if (/utf-?8 bytes/i.test(description) || /^fish-audio\/s2(?:\.1)?-pro(?:$|:)/.test(modelId)) return "utf8_bytes";
+  if (/per\s+(?:million\s+)?characters?|character-based|priced\s+per\s+character/i.test(description)) return "character";
+  // OpenRouter's model list exposes prompt/completion rates but not a
+  // machine-readable unit. Only classify prompt-only models as per-character
+  // when their current OpenRouter catalog family is documented that way.
+  const characterPricedFamilies = [
+    "bytedance-seed/seed-tts-",
+    "qwen/qwen3-tts-",
+    "speechify/simba-",
+    "assemblyai/assemblyai-tts-",
+    "heygen/heygen-voice-",
+    "mistralai/voxtral-mini-tts-",
+    "elevenlabs/eleven-",
+    "x-ai/grok-voice-tts-",
+    "microsoft/mai-voice-",
+  ];
+  return Number(completion) === 0 && characterPricedFamilies.some((prefix) => modelId.startsWith(prefix))
+    ? "character"
+    : "unknown";
 }
 
 function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
@@ -359,15 +376,34 @@ function estimateTranscription(model: ModelRecord, durationSeconds: number, mult
   if (model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === "") return null;
   const promptRate = Number(model.pricing.prompt);
   const completionRate = Number(model.pricing.completion);
-  const description = String(model?.description || "");
-  const tokenBased = completionRate > 0 || /priced per token|per input and output token|token-based/i.test(description);
-  if (tokenBased || !Number.isFinite(promptRate) || promptRate < 0 ||
+  if (!Number.isFinite(promptRate) || promptRate < 0 || !Number.isFinite(completionRate) || completionRate < 0 ||
       !Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
-  const providerCostUsd = durationSeconds * promptRate;
+
+  const basis = model.pricing_basis || genericPricingBasis(model);
+  let providerCostUsd: number;
+  let estimateKind: string;
+  if (basis === "duration") {
+    providerCostUsd = durationSeconds * promptRate;
+    estimateKind = "duration";
+  } else if (basis === "token") {
+    const contextTokens = Number(model.context_length || 0);
+    const providerMax = Number(model.max_completion_tokens || 0);
+    const maxOutputTokens = Math.min(8192, providerMax > 0 ? providerMax : Math.floor(contextTokens / 2));
+    const maxInputTokens = contextTokens - maxOutputTokens;
+    if (!Number.isFinite(contextTokens) || contextTokens < 512 || maxInputTokens <= 0 || maxOutputTokens <= 0) return null;
+    // Reserve against the model's full published context window. The final
+    // charge is reconciled from OpenRouter's actual usage after transcription.
+    providerCostUsd = maxInputTokens * promptRate + maxOutputTokens * completionRate;
+    estimateKind = "token_maximum";
+  } else {
+    return null;
+  }
+
+  if (!Number.isFinite(providerCostUsd) || providerCostUsd < 0) return null;
   const providerCostCents = Math.ceil(providerCostUsd * 100);
   const customerChargeCents = Math.ceil(providerCostCents * multiplier);
   const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
-  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents };
+  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: estimateKind };
 }
 
 
