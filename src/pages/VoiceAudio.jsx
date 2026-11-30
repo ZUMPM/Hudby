@@ -196,7 +196,6 @@ const statusLabels = {
   submitting: "Submitting",
   processing: "Processing",
   finalizing: "Assembling audio",
-  finalizing: "Assembling audio",
   submission_unknown: "Checking submission",
   completed: "Ready",
   completed_settlement_pending: "Ready · billing check",
