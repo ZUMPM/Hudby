@@ -159,7 +159,7 @@ function maxInputCharacters(model: ModelRecord) {
       if (Number.isFinite(value) && value > 0) return Math.min(MAX_TEXT_CHARACTERS, value);
     }
   }
-  return MAX_TEXT_CHARACTERS;
+  return Math.min(MAX_TEXT_CHARACTERS, 10_000);
 }
 
 function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
@@ -196,18 +196,17 @@ function publicModelSummary(model: ModelRecord) {
 
 async function fetchModelCatalog() {
   if (modelCache && modelCache.expiresAt > Date.now()) return modelCache.data;
-  const [speechResponse, speechPricingResponse, transcriptionResponse, understandingResponse] = await Promise.all([
+  const requests = await Promise.allSettled([
     openRouter("/audio/speech/models"),
     openRouter("/models?output_modalities=speech"),
     openRouter("/models?output_modalities=transcription"),
     openRouter("/models?input_modalities=audio&output_modalities=text"),
   ]);
-  const [speechPayload, speechPricingPayload, transcriptionPayload, understandingPayload] = await Promise.all([
-    speechResponse.json(),
-    speechPricingResponse.json(),
-    transcriptionResponse.json(),
-    understandingResponse.json(),
-  ]);
+  const payloads = await Promise.all(requests.map(async (result) => {
+    if (result.status !== "fulfilled") return { data: [] };
+    try { return await result.value.json(); } catch { return { data: [] }; }
+  }));
+  const [speechPayload, speechPricingPayload, transcriptionPayload, understandingPayload] = payloads;
   const speechModels = Array.isArray(speechPayload?.data) ? speechPayload.data : [];
   const speechPricing = new Map((Array.isArray(speechPricingPayload?.data) ? speechPricingPayload.data : []).map((item: ModelRecord) => [item.id, item]));
   const speech = speechModels
@@ -220,6 +219,9 @@ async function fetchModelCatalog() {
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
     .map((item: ModelRecord) => safeModel(item));
   const data = { speech, transcription, understanding };
+  if (!speech.length && !transcription.length && !understanding.length) {
+    throw httpError("OpenRouter audio model discovery is temporarily unavailable.", 503, false, "audio_catalog_unavailable");
+  }
   modelCache = { data, expiresAt: Date.now() + MODEL_CACHE_TTL_MS };
   return data;
 }
