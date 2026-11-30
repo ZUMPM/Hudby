@@ -33,7 +33,10 @@ const invokeAudioForm = async (formData) => {
 
 
 function canReconcileGeneration(generation) {
-  if (!generation?.openrouter_generation_id) return false;
+  if (!generation?.openrouter_generation_id) {
+    return ["music-generation", "sound-effects", "background-music"].includes(generation?.tool) &&
+      Number.isFinite(Number(generation?.settings?.fixed_provider_cost_usd)) && Number(generation.settings.fixed_provider_cost_usd) > 0;
+  }
   try {
     const refs = JSON.parse(generation.openrouter_generation_id);
     if (generation.tool === "translation") {
