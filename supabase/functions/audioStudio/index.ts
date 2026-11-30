@@ -350,7 +350,7 @@ function completionText(payload: ModelRecord) {
   return "";
 }
 
-function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutputTokens = 2048) {
+function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutputTokens = Math.min(2048, Number(model?.max_completion_tokens || 2048))) {
   const contextTokens = Number(model?.context_length || 0);
   const promptRate = Number(model?.pricing?.prompt);
   const completionRate = Number(model?.pricing?.completion);
@@ -642,6 +642,7 @@ Deno.serve(async (req: Request) => {
         return json({
           model: { id: model.id, name: model.name, pricing: model.pricing, context_length: model.context_length },
           estimate_available: Boolean(estimate),
+          max_file_bytes: MAX_AUDIO_UNDERSTANDING_BYTES,
           ...(estimate || {}),
         });
       }

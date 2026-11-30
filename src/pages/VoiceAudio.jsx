@@ -32,6 +32,16 @@ const invokeAudioForm = async (formData) => {
   return data;
 };
 
+
+async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
+
 function formatDuration(seconds) {
   if (!Number.isFinite(Number(seconds)) || Number(seconds) < 0) return "—";
   const total = Math.floor(Number(seconds));
@@ -122,8 +132,8 @@ const categories = [
     label: "Audio Understanding",
     icon: Headphones,
     tools: [
-      { id: "audio-summary", label: "Audio Summarizer", icon: FileAudio, ready: false, description: "Summaries, key points and action items." },
-      { id: "audio-understanding", label: "Audio Understanding", icon: Headphones, ready: false, description: "Ask questions about an audio recording." },
+      { id: "audio-summary", label: "Audio Summarizer", icon: FileAudio, ready: true, description: "Summaries, key points and action items." },
+      { id: "audio-understanding", label: "Audio Understanding", icon: Headphones, ready: true, description: "Ask questions about an audio recording." },
     ],
   },
   {
@@ -187,10 +197,14 @@ export default function VoiceAudio() {
   const [models, setModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
   const [transcriptionModelId, setTranscriptionModelId] = useState("");
+  const [understandingModels, setUnderstandingModels] = useState([]);
+  const [understandingModelId, setUnderstandingModelId] = useState("");
   const [modelId, setModelId] = useState("");
   const [capabilities, setCapabilities] = useState(null);
   const [transcriptionCapabilities, setTranscriptionCapabilities] = useState(null);
   const [transcriptionCapabilityLoading, setTranscriptionCapabilityLoading] = useState(false);
+  const [understandingCapabilities, setUnderstandingCapabilities] = useState(null);
+  const [understandingCapabilityLoading, setUnderstandingCapabilityLoading] = useState(false);
   const [capabilityLoading, setCapabilityLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
@@ -218,6 +232,9 @@ export default function VoiceAudio() {
   const [diarize, setDiarize] = useState(false);
   const [numSpeakers, setNumSpeakers] = useState(2);
   const [transcriptResult, setTranscriptResult] = useState(null);
+  const [understandingQuestion, setUnderstandingQuestion] = useState("");
+  const [understandingSubmitting, setUnderstandingSubmitting] = useState(false);
+  const [understandingResult, setUnderstandingResult] = useState(null);
   const [draggingFile, setDraggingFile] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -229,6 +246,7 @@ export default function VoiceAudio() {
   const activeTool = activeCategory.tools.find((item) => item.id === toolId) || activeCategory.tools[0];
   const selectedModel = models.find((item) => item.id === modelId) || null;
   const selectedTranscriptionModel = transcriptionModels.find((item) => item.id === transcriptionModelId) || null;
+  const selectedUnderstandingModel = understandingModels.find((item) => item.id === understandingModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const voiceReady = activeCategory.id === "voice" && activeTool.ready;
   const emotionSupported = toolId !== "voice-emotion" || capabilities?.supports_instructions === true;
@@ -241,6 +259,9 @@ export default function VoiceAudio() {
     (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
     (!processingTimestampsRequired || transcriptionCapabilities?.supports_timestamps === true) &&
     (timestampGranularity !== "word" || transcriptionCapabilities?.supports_word_timestamps === true);
+  const canUnderstand = categoryId === "understanding" && activeTool.ready && Boolean(audioFile) && audioFile.size <= 5 * 1024 * 1024 &&
+    Boolean(selectedUnderstandingModel) && understandingCapabilities?.estimate_available === true && !understandingSubmitting && !understandingCapabilityLoading &&
+    (toolId !== "audio-understanding" || Boolean(understandingQuestion.trim()));
 
   const loadHistory = useCallback(async () => {
     const data = await invokeAudio({ action: "list" });
@@ -253,14 +274,19 @@ export default function VoiceAudio() {
     const speechModels = Array.isArray(data.models?.speech) ? data.models.speech : [];
     const durationModels = (Array.isArray(data.models?.transcription) ? data.models.transcription : [])
       .filter((item) => item.pricing_basis === "duration");
+    const audioInputModels = Array.isArray(data.models?.understanding) ? data.models.understanding : [];
     setModels(speechModels);
     setTranscriptionModels(durationModels);
+    setUnderstandingModels(audioInputModels);
     setModelId((current) => current && speechModels.some((item) => item.id === current)
       ? current
       : speechModels[0]?.id || "");
     setTranscriptionModelId((current) => current && durationModels.some((item) => item.id === current)
       ? current
       : durationModels[0]?.id || "");
+    setUnderstandingModelId((current) => current && audioInputModels.some((item) => item.id === current)
+      ? current
+      : audioInputModels[0]?.id || "");
     setCatalogError("");
     return speechModels;
   }, []);
@@ -390,6 +416,26 @@ export default function VoiceAudio() {
       window.clearTimeout(timer);
     };
   }, [audioFile, transcriptionModelId, categoryId]);
+
+
+  useEffect(() => {
+    if (categoryId !== "understanding" || !understandingModelId) {
+      setUnderstandingCapabilities(null);
+      return;
+    }
+    let cancelled = false;
+    setUnderstandingCapabilityLoading(true);
+    invokeAudio({ action: "capabilities", kind: "understanding", model: understandingModelId })
+      .then((data) => { if (!cancelled) setUnderstandingCapabilities(data); })
+      .catch((error) => {
+        if (!cancelled) {
+          setUnderstandingCapabilities(null);
+          toast.error(error.message || "Could not load audio-input model capabilities.");
+        }
+      })
+      .finally(() => { if (!cancelled) setUnderstandingCapabilityLoading(false); });
+    return () => { cancelled = true; };
+  }, [categoryId, understandingModelId]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -597,11 +643,77 @@ export default function VoiceAudio() {
     }
   };
 
+
+  const processUnderstanding = async () => {
+    if (!canUnderstand) {
+      if (audioFile && audioFile.size > 5 * 1024 * 1024) toast.error("Audio understanding uploads are limited to 5 MB.");
+      else toast.error("Choose an audio file, an audio-input model and a valid maximum credit reservation.");
+      return;
+    }
+    setUnderstandingSubmitting(true);
+    try {
+      const dataBase64 = await fileToBase64(audioFile);
+      const data = await invokeAudio({
+        action: "understand",
+        request_id: crypto.randomUUID(),
+        tool: toolId,
+        model: understandingModelId,
+        question: understandingQuestion.trim(),
+        input_audio: { data: dataBase64 },
+      });
+      const created = data.generation;
+      setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      setActiveId(created.id);
+      setUnderstandingResult({
+        generationId: created.id,
+        result: data.result || "",
+        status: created.status,
+        error: created.error_message,
+      });
+      if (created.status === "completed_settlement_pending") {
+        toast.message("Audio analysis received. Credit settlement is being reconciled.");
+      } else if (created.status === "completed_output_unavailable") {
+        toast.error(created.error_message || "The model did not return an analysis.");
+      } else {
+        toast.success("Audio analysis completed.");
+      }
+    } catch (error) {
+      toast.error(error.message || "Could not analyze this audio.");
+      if (error.code === "insufficient_credits") await loadHistory().catch(() => {});
+    } finally {
+      setUnderstandingSubmitting(false);
+    }
+  };
+
+  const copyUnderstanding = async () => {
+    if (!understandingResult?.result) return;
+    try {
+      await navigator.clipboard.writeText(understandingResult.result);
+      toast.success("Analysis copied.");
+    } catch {
+      toast.error("Clipboard access is unavailable in this browser.");
+    }
+  };
+
+  const downloadUnderstanding = () => {
+    if (!understandingResult?.result) return;
+    const blob = new Blob([understandingResult.result], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `hudby-audio-analysis-${understandingResult.generationId}.txt`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const reconcile = async (generation) => {
     try {
       const data = await invokeAudio({ action: "reconcile", id: generation.id });
       setGenerations((current) => current.map((item) => item.id === generation.id ? data.generation : item));
       setTranscriptResult((current) => current?.generationId === generation.id ? { ...current, status: data.generation.status, error: data.generation.error_message } : current);
+      setUnderstandingResult((current) => current?.generationId === generation.id ? { ...current, status: data.generation.status, error: data.generation.error_message } : current);
       toast.success("Audio billing has been reconciled.");
     } catch (error) {
       toast.error(error.message || "Billing reconciliation is still pending.");
@@ -614,6 +726,7 @@ export default function VoiceAudio() {
       setGenerations((current) => current.filter((item) => item.id !== generation.id));
       if (activeId === generation.id) setActiveId(null);
       if (transcriptResult?.generationId === generation.id) setTranscriptResult(null);
+      if (understandingResult?.generationId === generation.id) setUnderstandingResult(null);
       toast.success("Audio removed. Billing records remain protected.");
     } catch (error) {
       toast.error(error.message || "Could not remove this audio.");
@@ -931,6 +1044,98 @@ export default function VoiceAudio() {
                           </div>
                         ) : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {transcriptResult.error || "The provider did not return transcript text."}</div>}
                         <small className="voice-audio__retention-note">Transcript content is held in this session only and is not stored in your HUDBY history.</small>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : categoryId === "understanding" ? (\ncatalogLoading ? (
+                  <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading audio-input models…</div>
+                ) : !understandingModels.length ? (
+                  <div className="voice-audio__empty"><Headphones size={28} /><strong>No audio-input models are currently available</strong><span>Choose another audio workflow or refresh the model catalogue.</span></div>
+                ) : (
+                  <div className="voice-audio__processing">
+                    <div className="voice-audio__control-grid voice-audio__processing-model">
+                      <label className="voice-audio__field voice-audio__field--model">
+                        <span>AUDIO-INPUT MODEL</span>
+                        <ModelPicker kind="audio" models={understandingModels} value={understandingModelId} onChange={setUnderstandingModelId} disabled={understandingSubmitting} loading={understandingCapabilityLoading} />
+                      </label>
+                      <div className="voice-audio__processing-model-note">
+                        <span>INPUT MODE</span>
+                        <strong>Native audio understanding</strong>
+                        <small>Uses an audio-input model through OpenRouter Chat Completions, not a text-only model.</small>
+                      </div>
+                    </div>
+
+                    <div className={draggingFile ? "voice-audio__dropzone is-dragging" : "voice-audio__dropzone"}
+                      onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }}
+                      onDragLeave={(event) => { event.preventDefault(); setDraggingFile(false); }}
+                      onDrop={(event) => { event.preventDefault(); setDraggingFile(false); chooseAudioFile(event.dataTransfer.files?.[0]); }}>
+                      <input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden
+                        onChange={(event) => chooseAudioFile(event.target.files?.[0])} />
+                      {audioFile ? (
+                        <div className="voice-audio__file-selected">
+                          <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
+                          <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {audioFile.type || "Audio file"}</small></span>
+                          <button type="button" onClick={() => { setAudioFile(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="voice-audio__drop-icon"><Headphones size={22} /></span>
+                          <strong>Drop a recording to analyze</strong>
+                          <span>or <button type="button" onClick={() => fileInputRef.current?.click()}>browse files</button></span>
+                          <small>WAV · MP3 · FLAC · M4A · OGG · WebM · AAC · Up to 5 MB</small>
+                        </>
+                      )}
+                    </div>
+
+                    {toolId === "audio-understanding" && (
+                      <label className="voice-audio__field">
+                        <span>YOUR QUESTION</span>
+                        <textarea className="voice-audio__instructions" rows={3} value={understandingQuestion} onChange={(event) => setUnderstandingQuestion(event.target.value)}
+                          maxLength={3000} placeholder="Ask something about the recording…" />
+                      </label>
+                    )}
+                    {toolId === "audio-summary" && (
+                      <div className="voice-audio__inline-note"><Sparkles size={13} /> The model will produce an overview, main topics, key points, decisions and action items where relevant.</div>
+                    )}
+
+                    {audioFile && audioFile.size > 5 * 1024 * 1024 && (
+                      <div className="voice-audio__notice"><AlertCircle size={14} /> Audio understanding is limited to 5 MB per request to keep in-memory processing bounded.</div>
+                    )}
+                    {understandingCapabilities?.estimate_available ? (
+                      <div className="voice-audio__understanding-estimate">
+                        <span>MAXIMUM CREDIT RESERVATION</span>
+                        <strong>{formatCredits(understandingCapabilities.customer_charge_cents)} credits</strong>
+                        <small>HUDBY reserves against the model's full context limit, then settles the actual OpenRouter usage and releases unused credits.</small>
+                      </div>
+                    ) : !understandingCapabilityLoading && understandingModelId ? (
+                      <div className="voice-audio__notice"><AlertCircle size={14} /> HUDBY cannot verify a safe maximum reservation for this model. Choose another audio-input model.</div>
+                    ) : null}
+
+                    <div className="voice-audio__generate-row">
+                      <div className="voice-audio__estimate">
+                        <span>MAXIMUM RESERVATION</span>
+                        <strong>{understandingCapabilities?.estimate_available ? `${formatCredits(understandingCapabilities.customer_charge_cents)} credits` : "Unavailable"}</strong>
+                        <small>Actual charge is reconciled from provider-reported usage.</small>
+                      </div>
+                      <button type="button" className="voice-audio__generate" onClick={processUnderstanding} disabled={!canUnderstand}>
+                        {understandingSubmitting ? <><Loader2 size={15} className="animate-spin" /> Analyzing…</> : <><Sparkles size={15} /> {toolId === "audio-summary" ? "Summarize audio" : "Analyze recording"}</>}
+                      </button>
+                    </div>
+
+                    {understandingResult?.generationId === activeId && (
+                      <div className="voice-audio__transcript">
+                        <div className="voice-audio__transcript-heading">
+                          <div><span className="voice-audio__eyebrow">RESULT</span><strong>{toolId === "audio-summary" ? "Audio summary" : "Audio analysis"}</strong><small>{statusLabels[understandingResult.status] || understandingResult.status}</small></div>
+                          <div className="voice-audio__transcript-actions">
+                            <button type="button" onClick={copyUnderstanding} disabled={!understandingResult.result}><Check size={13} /> Copy</button>
+                            <button type="button" onClick={downloadUnderstanding} disabled={!understandingResult.result}><ArrowDownToLine size={13} /> TXT</button>
+                            {understandingResult.status === "completed_settlement_pending" && activeGeneration?.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
+                          </div>
+                        </div>
+                        {understandingResult.result ? <div className="voice-audio__transcript-body"><p className="voice-audio__transcript-plain">{understandingResult.result}</p></div>
+                          : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {understandingResult.error || "No analysis text was returned."}</div>}
+                        <small className="voice-audio__retention-note">Audio and analysis text are not stored in HUDBY history. The result remains in this session only.</small>
                       </div>
                     )}
                   </div>
