@@ -384,7 +384,7 @@ export default function VoiceAudio() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setEstimateLoading(true);
-      invokeAudio({ action: "estimate", model: modelId, text: prompt })
+      invokeAudio({ action: "estimate", model: modelId, text: prompt, tool: toolId })
         .then((data) => { if (!cancelled) setEstimate(data); })
         .catch(() => { if (!cancelled) setEstimate({ estimate_available: false }); })
         .finally(() => { if (!cancelled) setEstimateLoading(false); });
@@ -963,7 +963,7 @@ export default function VoiceAudio() {
 
                   <div className="voice-audio__generate-row">
                     <div className="voice-audio__estimate">
-                      <span>{toolId === "translation" || estimate?.estimate_kind === "token_maximum" ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
+                      <span>{toolId === "translation" || ["token_maximum", "long_form_maximum"].includes(estimate?.estimate_kind) ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
                       {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
                         : estimate?.estimate_available ? <strong>{formatCredits(estimate.customer_charge_cents)} credits</strong>
                         : <strong className="is-muted">Pricing unavailable</strong>}

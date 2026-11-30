@@ -476,7 +476,19 @@ function estimateSpeech(model: ModelRecord, text: string, multiplier: number) {
   return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: estimateKind };
 }
 
-async function voiceCapabilities(model: ModelRecord) {
+async function estimateLongFormSpeech(model: ModelRecord, chunks: string[], multiplier: number) {
+  const estimates = chunks.map((chunk) => estimateSpeech(model, chunk, multiplier));
+  if (!estimates.length || estimates.some((item) => !item)) return null;
+  const providerCostUsd = estimates.reduce((sum, item) => sum + Number(item?.providerCostUsd || 0), 0);
+  const providerCostCents = Math.max(0, Math.ceil(providerCostUsd * 100));
+  const customerChargeCents = Math.ceil(providerCostCents * multiplier);
+  const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
+  const estimateKind = estimates.some((item) => item?.estimate_kind === "token_maximum")
+    ? "long_form_maximum" : "long_form_character";
+  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: estimateKind, chunk_count: chunks.length };
+}
+
+function voiceCapabilities(model: ModelRecord) {
   const params = model.supported_parameters || {};
   const voiceValues = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
@@ -902,8 +914,19 @@ Deno.serve(async (req: Request) => {
       }
       const model = modelFor(catalog, "speech", modelId);
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
-      if (textValue.length > maxInputCharacters(model)) return json({ error: `This model accepts up to ${maxInputCharacters(model).toLocaleString()} characters per request.` }, 413);
-      const estimate = estimateSpeech(model, textValue, await getMultiplier(db));
+      const tool = String(body.tool || "text-to-speech");
+      const multiplier = await getMultiplier(db);
+      if (["narrator", "audiobook"].includes(tool)) {
+        const capabilities = await voiceCapabilities(model);
+        if (!capabilities.supports_long_form) return json({ estimate_available: false, reason: "This model does not publish a safe long-form input limit and compatible output format." });
+        const plan = splitLongFormText(textValue, Number(capabilities.max_input_characters), tool === "audiobook");
+        if (plan.chunks.length > 40) return json({ estimate_available: false, reason: "This manuscript requires more than 40 audio segments." });
+        const estimate = estimateLongFormSpeech(model, plan.chunks, multiplier);
+        if (!estimate) return json({ estimate_available: false, reason: "Verified pricing is not available for every narration segment." });
+        return json({ estimate_available: true, characters: textValue.length, chapter_count: plan.chapterCount, ...estimate });
+      }
+      if (textValue.length > maxInputCharacters(model)) return json({ error: "This model accepts up to " + maxInputCharacters(model).toLocaleString() + " characters per request." }, 413);
+      const estimate = estimateSpeech(model, textValue, multiplier);
       if (!estimate) return json({ estimate_available: false, reason: "Verified pricing is not available for this model." });
       return json({ estimate_available: true, characters: textValue.length, ...estimate });
     }
@@ -965,7 +988,8 @@ Deno.serve(async (req: Request) => {
       if (instructions.length > 2000) return json({ error: "Voice instructions must be 2,000 characters or fewer." }, 400);
       if (language && (!capabilities.supports_language || !capabilities.languages.includes(language))) return json({ error: "Choose a language supported by the selected model." }, 400);
 
-      const estimate = estimateSpeech(model, textValue, await getMultiplier(db));
+      const multiplier = await getMultiplier(db);
+      const estimate = isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : estimateSpeech(model, textValue, multiplier);
       if (!estimate) {
         return json({
           error: "HUDBY cannot yet calculate a safe reservation for this model's pricing structure. Choose a character-priced speech model.",
