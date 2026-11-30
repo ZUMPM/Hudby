@@ -565,7 +565,7 @@ function voiceCapabilities(model: ModelRecord) {
   const modelLabel = String(model.id) + " " + String(model.name || "");
   const multiSpeakerEndpoints = endpoints.filter((endpoint) => {
     const provider = String(endpoint.tag || "").toLowerCase();
-    return /^google(?:-|$)/.test(provider) ||
+    return ( /^google(?:-|$)/.test(provider) && /tts/i.test(modelLabel) ) ||
       (provider.includes("fish-audio") && !/(?:^|[\\/_-])s1(?:$|[\\/_-])/i.test(modelLabel)) ||
       (provider.includes("speechify") && /dialogue/i.test(modelLabel));
   });
@@ -1565,6 +1565,7 @@ Deno.serve(async (req: Request) => {
             signal: AbortSignal.timeout(120_000),
           });
           const scriptHeader = scriptResponse.headers.get("X-Generation-Id") || "";
+          scriptRef = scriptHeader || null;
           scriptPayload = await scriptResponse.json();
           const scriptCostResult = await getFinalProviderCost(getOpenRouterKey(), {
             usage: scriptPayload?.usage,
@@ -1582,7 +1583,7 @@ Deno.serve(async (req: Request) => {
             await updateGeneration(db, generationId, { status: "failed", error_message: message, completed_at: new Date().toISOString() });
             return json({ error: message }, Number(candidate.status || 502));
           }
-          return await saveScriptedPending("The script request has an uncertain provider outcome. Reserved credits remain held and HUDBY will not automatically resubmit it.", []);
+          return await saveScriptedPending("The script request has an uncertain provider outcome. Reserved credits remain held and HUDBY will not automatically resubmit it.", scriptRef ? ["script"] : []);
         }
 
         if (!Number.isFinite(scriptCost) || scriptCost < 0) {
