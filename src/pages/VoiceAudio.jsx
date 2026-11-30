@@ -610,7 +610,7 @@ export default function VoiceAudio() {
         originalTranscript: isTranslation ? data.transcript : null,
         segments: data.segments || [],
         words: data.words || [],
-        language: data.language || null,
+        language: isTranslation ? translationTargetLanguage.trim() : data.language || null,
         duration: data.duration || audioDuration,
         status: created.status,
         error: data.translation_error || created.error_message,
@@ -632,27 +632,29 @@ export default function VoiceAudio() {
 
   const downloadTranscript = (formatName = "txt") => {
     if (!transcriptResult) return;
+    const original = formatName === "original";
+    const exportFormat = original ? "txt" : formatName;
     const rows = captionRows(transcriptResult);
-    let content = transcriptResult.transcript || "";
-    if (formatName === "srt" || formatName === "vtt") {
+    let content = original ? (transcriptResult.originalTranscript || "") : (transcriptResult.transcript || "");
+    if (exportFormat === "srt" || exportFormat === "vtt") {
       if (!rows.length) {
         toast.error("This model did not return timestamped segments.");
         return;
       }
       const blocks = rows.map((row, index) => {
-        const speaker = row.speaker != null ? `Speaker ${String(row.speaker).replace(/^speaker[_ -]?/i, "")}: ` : "";
+        const speaker = row.speaker != null ? \`Speaker \${String(row.speaker).replace(/^speaker[_ -]?/i, "")}: \` : "";
         const text = speaker + row.text.trim();
-        const start = captionTimestamp(row.start, formatName === "srt" ? "," : ".");
-        const end = captionTimestamp(row.end, formatName === "srt" ? "," : ".");
-        return formatName === "srt" ? `${index + 1}\n${start} --> ${end}\n${text}` : `${start} --> ${end}\n${text}`;
+        const start = captionTimestamp(row.start, exportFormat === "srt" ? "," : ".");
+        const end = captionTimestamp(row.end, exportFormat === "srt" ? "," : ".");
+        return exportFormat === "srt" ? \`\${index + 1}\n\${start} --> \${end}\n\${text}\` : \`\${start} --> \${end}\n\${text}\`;
       });
-      content = (formatName === "vtt" ? "WEBVTT\n\n" : "") + blocks.join("\n\n");
+      content = (exportFormat === "vtt" ? "WEBVTT\n\n" : "") + blocks.join("\n\n");
     }
-    const blob = new Blob([content], { type: formatName === "vtt" ? "text/vtt;charset=utf-8" : "text/plain;charset=utf-8" });
+    const blob = new Blob([content], { type: exportFormat === "vtt" ? "text/vtt;charset=utf-8" : "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `hudby-transcript-${transcriptResult.generationId}.${formatName}`;
+    anchor.download = \`hudby-transcript-\${transcriptResult.generationId}.\${exportFormat}\`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -957,6 +959,19 @@ export default function VoiceAudio() {
                       </div>
                     </div>
 
+                    {toolId === "translation" && (
+                      <div className="voice-audio__translation-controls">
+                        <label className="voice-audio__field">
+                          <span>TRANSLATION MODEL</span>
+                          <ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} />
+                        </label>
+                        <label className="voice-audio__field">
+                          <span>TRANSLATE INTO</span>
+                          <input className="voice-audio__text-input" value={translationTargetLanguage} onChange={(event) => setTranslationTargetLanguage(event.target.value)} maxLength={40} placeholder="e.g. Spanish" />
+                        </label>
+                      </div>
+                    )}
+
                     <div className={draggingFile ? "voice-audio__dropzone is-dragging" : "voice-audio__dropzone"}
                       onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }}
                       onDragLeave={(event) => { event.preventDefault(); setDraggingFile(false); }}
@@ -981,19 +996,6 @@ export default function VoiceAudio() {
 
                     {audioFile && (
                       <>
-                        {toolId === "translation" && (
-                          <div className="voice-audio__translation-controls">
-                            <label className="voice-audio__field">
-                              <span>TRANSLATION MODEL</span>
-                              <ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} />
-                            </label>
-                            <label className="voice-audio__field">
-                              <span>TRANSLATE INTO</span>
-                              <input className="voice-audio__text-input" value={translationTargetLanguage} onChange={(event) => setTranslationTargetLanguage(event.target.value)} maxLength={40} placeholder="e.g. Spanish" />
-                            </label>
-                          </div>
-                        )}
-
                         <div className="voice-audio__processing-controls">
                           {transcriptionCapabilities?.supports_language && (
                             <label className="voice-audio__field">
@@ -1051,7 +1053,7 @@ export default function VoiceAudio() {
                             {transcriptionEstimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
                               : transcriptionEstimate?.estimate_available ? <strong>{formatCredits(transcriptionEstimate.customer_charge_cents)} credits</strong>
                               : <strong className="is-muted">Pricing unavailable</strong>}
-                            <small>Estimate uses detected audio duration. Final billing uses provider-reported usage.</small>
+                            <small>{toolId === "translation" ? "Maximum reservation covers transcription and translation; final billing uses actual provider usage." : "Estimate uses detected audio duration. Final billing uses provider-reported usage."}</small>
                           </div>
                           <button type="button" className="voice-audio__generate" onClick={processAudio} disabled={!canTranscribe}>
                             {transcriptionSubmitting ? <><Loader2 size={15} className="animate-spin" /> Processing…</> : <><Sparkles size={15} /> {toolId === "captioning" ? "Generate captions" : toolId === "translation" ? "Translate audio" : "Transcribe audio"}</>}
@@ -1063,7 +1065,7 @@ export default function VoiceAudio() {
                     {transcriptResult?.generationId === activeId && (
                       <div className="voice-audio__transcript">
                         <div className="voice-audio__transcript-heading">
-                          <div><span className="voice-audio__eyebrow">RESULT</span><strong>Transcript</strong><small>{transcriptResult.language || "Language not detected"} · {formatDuration(transcriptResult.duration)}</small></div>
+                          <div><span className="voice-audio__eyebrow">RESULT</span><strong>{transcriptResult.tool === "translation" ? "Translated text" : "Transcript"}</strong><small>{transcriptResult.language || "Language not detected"} · {formatDuration(transcriptResult.duration)}</small></div>
                           <div className="voice-audio__transcript-actions">
                             <button type="button" onClick={copyTranscript} disabled={!transcriptResult.transcript}><Check size={13} /> Copy</button>
                             <button type="button" onClick={() => downloadTranscript("txt")} disabled={!transcriptResult.transcript}><ArrowDownToLine size={13} /> TXT</button>
