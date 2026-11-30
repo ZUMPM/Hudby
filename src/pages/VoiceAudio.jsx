@@ -13,8 +13,7 @@ const invokeAudio = async (body) => {
   const { data, error } = await supabase.functions.invoke("audioStudio", { body });
   if (error) throw new Error(error.message || "Voice & Audio service request failed.");
   if (data?.error) {
-    const failure = new Error(data.error);
-    failure.code = data.code;
+    const failure = Object.assign(new Error(data.error), { code: data.code });
     throw failure;
   }
   return data;
@@ -25,8 +24,7 @@ const invokeAudioForm = async (formData) => {
   const { data, error } = await supabase.functions.invoke("audioStudio", { body: formData });
   if (error) throw new Error(error.message || "Audio processing request failed.");
   if (data?.error) {
-    const failure = new Error(data.error);
-    failure.code = data.code;
+    const failure = Object.assign(new Error(data.error), { code: data.code });
     throw failure;
   }
   return data;
@@ -346,6 +344,23 @@ export default function VoiceAudio() {
   const canGenerate = voiceReady && Boolean(selectedModel) && (isCloningTool || isScriptedTool || Boolean(voice)) && Boolean(format) &&
     Boolean(prompt.trim()) && estimate?.estimate_available === true && !submitting && !capabilityLoading && emotionSupported && cloneReady && scriptedReady &&
     (!isLongFormTool || (capabilities?.supports_long_form === true && ["mp3", "wav"].includes(format)));
+  const processingDiarizationRequired = categoryId === "processing" && toolId !== "translation" &&
+    (["speaker-identification", "diarization"].includes(toolId) || diarize);
+  const processingTimestampsRequired = categoryId === "processing" && toolId !== "translation" &&
+    (toolId === "captioning" || includeTimestamps);
+  const canTranscribe = categoryId === "processing" &&
+    Boolean(audioFile && audioFile.size <= 20 * 1024 * 1024 && Number(audioDuration) > 0 && selectedTranscriptionModel) &&
+    Boolean(transcriptionCapabilities) && transcriptionEstimate?.estimate_available === true &&
+    !catalogLoading && !transcriptionCapabilityLoading && !transcriptionEstimateLoading && !transcriptionSubmitting &&
+    (!processingDiarizationRequired || transcriptionCapabilities?.supports_diarization === true) &&
+    (!processingTimestampsRequired || transcriptionCapabilities?.supports_timestamps === true) &&
+    (!transcriptionCapabilities?.max_audio_seconds || Number(audioDuration) <= Number(transcriptionCapabilities.max_audio_seconds)) &&
+    (toolId !== "translation" || Boolean(selectedTranslationModel && translationTargetLanguage.trim()));
+  const canUnderstand = categoryId === "understanding" &&
+    Boolean(audioFile && audioFile.size <= 5 * 1024 * 1024 && selectedUnderstandingModel) &&
+    understandingCapabilities?.estimate_available === true && !catalogLoading &&
+    !understandingCapabilityLoading && !understandingSubmitting &&
+    (toolId !== "audio-understanding" || Boolean(understandingQuestion.trim()));
 
   const loadHistory = useCallback(async () => {
     const data = await invokeAudio({ action: "list" });
@@ -389,6 +404,18 @@ export default function VoiceAudio() {
     setCatalogError("");
     return speechModels;
   }, []);
+
+  const retryModelCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError("");
+    try {
+      await loadModels();
+    } catch (error) {
+      setCatalogError(error.message || "Could not load audio models.");
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [loadModels]);
 
   useEffect(() => {
     let mounted = true;
@@ -976,7 +1003,7 @@ export default function VoiceAudio() {
                   <div className="voice-audio__control-grid">
                     <label className="voice-audio__field voice-audio__field--model">
                       <span>MODEL</span>
-                      <ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} />
+                      <ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog} />
                     </label>
                     {!isCloningTool && !isScriptedTool && <label className="voice-audio__field">
                       <span>VOICE</span>
@@ -1128,7 +1155,7 @@ export default function VoiceAudio() {
                     <div className="voice-audio__control-grid voice-audio__processing-model">
                       <label className="voice-audio__field voice-audio__field--model">
                         <span>TRANSCRIPTION MODEL</span>
-                        <ModelPicker kind="audio" models={transcriptionModels} value={transcriptionModelId} onChange={setTranscriptionModelId} disabled={transcriptionSubmitting} loading={transcriptionCapabilityLoading} />
+                        <ModelPicker kind="audio" models={transcriptionModels} value={transcriptionModelId} onChange={setTranscriptionModelId} disabled={transcriptionSubmitting} loading={transcriptionCapabilityLoading} onRetry={retryModelCatalog} />
                       </label>
                       <div className="voice-audio__processing-model-note">
                         <span>TRANSCRIPTION PRICING</span>
@@ -1141,7 +1168,7 @@ export default function VoiceAudio() {
                       <div className="voice-audio__translation-controls">
                         <label className="voice-audio__field">
                           <span>TRANSLATION MODEL</span>
-                          <ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} />
+                          <ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} onRetry={retryModelCatalog} />
                         </label>
                         <label className="voice-audio__field">
                           <span>TRANSLATE INTO</span>
@@ -1280,7 +1307,7 @@ catalogLoading ? (
                     <div className="voice-audio__control-grid voice-audio__processing-model">
                       <label className="voice-audio__field voice-audio__field--model">
                         <span>AUDIO-INPUT MODEL</span>
-                        <ModelPicker kind="audio" models={understandingModels} value={understandingModelId} onChange={setUnderstandingModelId} disabled={understandingSubmitting} loading={understandingCapabilityLoading} />
+                        <ModelPicker kind="audio" models={understandingModels} value={understandingModelId} onChange={setUnderstandingModelId} disabled={understandingSubmitting} loading={understandingCapabilityLoading} onRetry={retryModelCatalog} />
                       </label>
                       <div className="voice-audio__processing-model-note">
                         <span>INPUT MODE</span>
