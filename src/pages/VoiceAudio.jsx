@@ -295,8 +295,8 @@ export default function VoiceAudio() {
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   const isCloningTool = toolId === "voice-cloning";
   const isScriptedTool = ["podcast", "conversation"].includes(toolId);
-  const selectedMultiSpeakerProvider = capabilities?.multi_speaker_providers_by_format?.[format]?.[0] || "";
-  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || capabilities?.multi_speaker_voices || [];
+  const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
+  const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
   useEffect(() => {
     if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
@@ -315,8 +315,9 @@ export default function VoiceAudio() {
   }, [isScriptedTool, scriptedVoiceChoiceKey]);
 
   const activeSpeakers = speakerConfigs.slice(0, speakerCount);
+  const cloneReady = !isCloningTool || (capabilities?.supports_voice_cloning === true && Boolean(voiceReferenceFile) && voiceCloneConsent && ["mp3", "wav"].includes(format));
   const scriptedReady = !isScriptedTool || (
-    capabilities?.supports_multi_speaker === true &&
+    Boolean(selectedMultiSpeakerProvider) && capabilities?.supports_multi_speaker === true &&
     capabilities?.multi_speaker_formats?.includes(format) &&
     translationModels.some((item) => item.id === translationModelId) &&
     activeSpeakers.every((speaker) => speaker.name.trim() && speaker.voice && scriptedVoiceChoices.includes(speaker.voice)) &&
@@ -589,6 +590,7 @@ export default function VoiceAudio() {
   const generate = async () => {
     if (!canGenerate) {
       if (toolId === "voice-emotion" && !emotionSupported) toast.error("This model does not support expressive voice instructions.");
+      else if (isCloningTool && !cloneReady) toast.error("Choose a verified cloning model, upload an MP3 or WAV reference, and confirm voice permissions.");
       else if (isScriptedTool && !scriptedReady) toast.error("Choose a compatible multi-speaker route, script model, and distinct voices for every speaker.");
       else if (!estimate?.estimate_available) toast.error("A verified price estimate is required before generation.");
       return;

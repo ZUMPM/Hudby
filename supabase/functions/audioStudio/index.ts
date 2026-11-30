@@ -1567,7 +1567,8 @@ Deno.serve(async (req: Request) => {
           const scriptHeader = scriptResponse.headers.get("X-Generation-Id") || "";
           scriptPayload = await scriptResponse.json();
           const scriptCostResult = await getFinalProviderCost(getOpenRouterKey(), {
-            ...scriptPayload,
+            usage: scriptPayload?.usage,
+            generation_id: scriptPayload?.generation_id,
             headers: { "x-generation-id": scriptHeader },
           });
           scriptRef = scriptCostResult.generationId || scriptHeader || null;
@@ -1621,7 +1622,7 @@ Deno.serve(async (req: Request) => {
             response_format: requestedFormat,
             provider: { only: [multiSpeakerProvider] },
           };
-          if (instructions && capabilities.supports_instructions) speechPayload.instructions = instructions;
+          
           speechResponse = await openRouter("/audio/speech", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1632,7 +1633,7 @@ Deno.serve(async (req: Request) => {
           const candidate = error as HttpError;
           const message = safeError(error, "The multi-speaker audio could not be generated.");
           if (candidate.definitive && Number(candidate.status || 0) >= 400) return await settleScriptFailure(message);
-          return await saveScriptedPending("The speech request has an uncertain provider outcome. The generated script is available, but reserved credits remain held.", []);
+          return await saveScriptedPending("The speech request has an uncertain provider outcome. The generated script is available, but reserved credits remain held.", ["speech"]);
         }
 
         const speechHeader = speechResponse.headers.get("X-Generation-Id") || "";
@@ -1644,7 +1645,7 @@ Deno.serve(async (req: Request) => {
           speechRef = speechCostResult.generationId || speechHeader || null;
           speechCost = speechCostResult.cost;
           if (Number.isFinite(speechCost) && speechCost >= 0) return await settleScriptFailure(safeError(error, "The generated multi-speaker audio failed validation."));
-          return await saveScriptedPending("The audio response could not be validated and provider usage is not yet verifiable. Reserved credits remain held.", speechRef ? ["speech"] : []);
+          return await saveScriptedPending("The audio response could not be validated and provider usage is not yet verifiable. Reserved credits remain held.", ["speech"]);
         }
 
         const speechCostResult = await getFinalProviderCost(getOpenRouterKey(), { id: speechHeader });
@@ -1656,11 +1657,11 @@ Deno.serve(async (req: Request) => {
           stored = await persistGeneratedAudio(db, user.id, generationId, speechAudio.bytes, speechAudio.mimeType, speechAudio.extension);
         } catch {
           if (Number.isFinite(speechCost) && speechCost >= 0) return await settleScriptFailure("The script and audio were generated, but HUDBY could not store the audio output.");
-          return await saveScriptedPending("The audio was generated, but storage failed while provider usage remains unverified. Reserved credits remain held.", speechRef ? ["speech"] : []);
+          return await saveScriptedPending("The audio was generated, but storage failed while provider usage remains unverified. Reserved credits remain held.", ["speech"]);
         }
 
         if (!Number.isFinite(speechCost) || speechCost < 0) {
-          return await saveScriptedPending("The audio is ready, but its final provider usage is not yet verifiable. Reserved credits remain held.", speechRef ? ["speech"] : [], {
+          return await saveScriptedPending("The audio is ready, but its final provider usage is not yet verifiable. Reserved credits remain held.", ["speech"], {
             path: stored.path, mimeType: speechAudio.mimeType, bytes: speechAudio.bytes.byteLength, expiresAt: stored.expiresAt,
           });
         }
