@@ -154,7 +154,7 @@ async function fetchModelCatalog() {
   const speechModels = Array.isArray(speechPayload?.data) ? speechPayload.data : [];
   const speechPricing = new Map((Array.isArray(speechPricingPayload?.data) ? speechPricingPayload.data : []).map((item: ModelRecord) => [item.id, item]));
   const speech = speechModels
-    .filter((item: ModelRecord) => typeof item?.id === "string" && item.input_modalities?.includes("text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && item.input_modalities?.some((input: any) => input === "text" || input?.type === "text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
     .map((item: ModelRecord) => safeModel(speechPricing.get(item.id) || item, item));
   const transcription = (Array.isArray(transcriptionPayload?.data) ? transcriptionPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("transcription"))
@@ -228,7 +228,7 @@ async function getFinalProviderCost(apiKey: string, payload: any) {
 async function releaseReservation(db: ReturnType<typeof getServiceClient>, userId: string, requestId: string) {
   const { data, error } = await db.rpc("release_openrouter_credits", { p_user_id: userId, p_request_id: requestId });
   if (error) throw error;
-  if (!(data?.released === true || data?.already_released === true)) {
+  if (!(data?.released === true || data?.already_released === true || data?.already_settled === true)) {
     throw new Error("The audio credit reservation could not be safely released.");
   }
 }
@@ -273,6 +273,76 @@ async function loadOwnedGeneration(db: ReturnType<typeof getServiceClient>, user
 async function updateGeneration(db: ReturnType<typeof getServiceClient>, id: string, values: Record<string, unknown>) {
   const { error } = await db.from("audio_generations").update({ ...values, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) throw error;
+}
+
+
+function audioExtension(mimeType: string, requestedFormat: string) {
+  const byMime: Record<string, string> = {
+    "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav",
+    "audio/ogg": "ogg", "audio/flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a",
+    "audio/aac": "aac", "audio/webm": "webm", "audio/pcm": "pcm",
+  };
+  return byMime[mimeType] || (requestedFormat === "pcm" ? "pcm" : "");
+}
+
+function validateAudioBytes(bytes: Uint8Array, mimeType: string) {
+  if (!bytes.length || bytes.length > 100 * 1024 * 1024) return false;
+  const ascii = (start: number, end: number) => String.fromCharCode(...bytes.slice(start, end));
+  if (mimeType === "audio/mpeg" || mimeType === "audio/mp3") {
+    return ascii(0, 3) === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+  }
+  if (mimeType === "audio/wav" || mimeType === "audio/x-wav") return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE";
+  if (mimeType === "audio/ogg") return ascii(0, 4) === "OggS";
+  if (mimeType === "audio/flac") return ascii(0, 4) === "fLaC";
+  if (mimeType === "audio/mp4" || mimeType === "audio/x-m4a") return ascii(4, 8) === "ftyp";
+  if (mimeType === "audio/aac") return bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0;
+  if (mimeType === "audio/webm") return bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  if (mimeType === "audio/pcm") return bytes.length >= 2;
+  return false;
+}
+
+async function readAudioResponse(response: Response, requestedFormat: string) {
+  const mimeType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!mimeType.startsWith("audio/")) {
+    await response.body?.cancel().catch(() => {});
+    throw httpError("The selected provider did not return a supported audio content type.", 502, false, "invalid_audio_response");
+  }
+  const extension = audioExtension(mimeType, requestedFormat);
+  if (!extension) {
+    await response.body?.cancel().catch(() => {});
+    throw httpError("The selected provider returned an unsupported audio format.", 502, false, "unsupported_audio_format");
+  }
+  const declaredBytes = Number(response.headers.get("content-length") || 0);
+  if (declaredBytes > 100 * 1024 * 1024) {
+    await response.body?.cancel().catch(() => {});
+    throw httpError("Generated audio exceeds the 100 MB temporary output limit.", 413, false, "audio_too_large");
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!validateAudioBytes(bytes, mimeType)) {
+    throw httpError("The provider response did not pass audio-file validation.", 502, false, "invalid_audio_file");
+  }
+  return { bytes, mimeType, extension };
+}
+
+async function persistGeneratedAudio(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  generationId: string,
+  bytes: Uint8Array,
+  mimeType: string,
+  extension: string,
+) {
+  const path = `${userId}/generated-audio/audio-studio/${generationId}.${extension}`;
+  const { error } = await db.storage.from(AUDIO_BUCKET).upload(path, bytes, {
+    contentType: mimeType,
+    cacheControl: "86400",
+    upsert: false,
+  });
+  if (error) throw error;
+  return {
+    path,
+    expiresAt: new Date(Date.now() + GENERATED_AUDIO_TTL_MS).toISOString(),
+  };
 }
 
 async function signedAudioUrl(db: ReturnType<typeof getServiceClient>, generation: ModelRecord) {
@@ -332,6 +402,225 @@ Deno.serve(async (req: Request) => {
       const estimate = estimateSpeech(model, textValue, await getMultiplier(db));
       if (!estimate) return json({ estimate_available: false, reason: "Verified pricing is not available for this model." });
       return json({ estimate_available: true, characters: textValue.length, ...estimate });
+    }
+
+
+    if (action === "generate") {
+      const requestId = String(body.request_id || "").trim();
+      const modelId = validModelId(body.model);
+      const tool = String(body.tool || "text-to-speech");
+      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "narrator", "voice-emotion"]);
+      const textValue = typeof body.text === "string" ? body.text : "";
+      const voice = String(body.voice || "").trim();
+      const requestedFormat = String(body.response_format || "mp3").toLowerCase();
+      const supportedRequestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId);
+      if (!supportedRequestId) return json({ error: "A valid request identifier is required." }, 400);
+      if (!allowedTools.has(tool)) return json({ error: "This voice-generation workflow is not available yet." }, 409);
+      if (!modelId || !textValue.trim() || textValue.length > MAX_TEXT_CHARACTERS) {
+        return json({ error: "Enter text and choose a supported speech model. Text must be 200,000 characters or fewer." }, 400);
+      }
+
+      const catalog = await fetchModelCatalog();
+      const model = modelFor(catalog, "speech", modelId);
+      if (!model) return json({ error: "This model is not available for speech generation." }, 404);
+      const capabilities = voiceCapabilities(model);
+      if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
+        return json({ error: "Choose a voice supported by the selected model." }, 400);
+      }
+      if (!capabilities.supported_formats.length || !capabilities.supported_formats.includes(requestedFormat)) {
+        return json({ error: "Choose an audio format supported by the selected model." }, 400);
+      }
+
+      const suppliedSpeed = body.speed == null ? null : Number(body.speed);
+      if (suppliedSpeed !== null) {
+        if (!capabilities.supports_speed || !Number.isFinite(suppliedSpeed) ||
+            suppliedSpeed < Number(capabilities.speed_range.min) || suppliedSpeed > Number(capabilities.speed_range.max)) {
+          return json({ error: "Speaking speed is not supported at that value by the selected model." }, 400);
+        }
+      }
+
+      const instructions = typeof body.instructions === "string" ? body.instructions.trim() : "";
+      if (instructions && !capabilities.supports_instructions) {
+        return json({ error: "Voice instructions are not supported by the selected model." }, 400);
+      }
+      if (instructions.length > 2000) return json({ error: "Voice instructions must be 2,000 characters or fewer." }, 400);
+
+      const estimate = estimateSpeech(model, textValue, await getMultiplier(db));
+      if (!estimate) {
+        return json({
+          error: "HUDBY cannot yet calculate a safe reservation for this model's pricing structure. Choose a character-priced speech model.",
+          code: "pricing_unverified",
+        }, 409);
+      }
+
+      const { data: existing, error: existingError } = await db.from("audio_generations")
+        .select("*").eq("request_id", requestId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) {
+        if (existing.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+        if (existing.status === "submission_unknown") {
+          return json({ error: "The previous submission has an uncertain outcome. HUDBY will not automatically submit a duplicate.", code: "submission_unknown", generation: existing }, 409);
+        }
+        if (["submitting", "processing", "completed_settlement_pending"].includes(existing.status)) {
+          return json({ generation: existing }, 202);
+        }
+        return json({ generation: existing });
+      }
+
+      const { data: reservation, error: reserveError } = await db.rpc("reserve_openrouter_credits", {
+        p_user_id: user.id,
+        p_request_id: requestId,
+        p_reserved_cents: estimate.reservedCents,
+      });
+      if (reserveError) throw reserveError;
+      if (reservation?.reserved !== true) {
+        return json({
+          error: "There are not enough available Hudby Credits to reserve this speech generation. No audio was submitted.",
+          code: "insufficient_credits",
+          required_credits: estimate.reservedCents,
+          available_credits: Number(reservation?.balance_cents || 0),
+        }, 402);
+      }
+
+      const generationId = crypto.randomUUID();
+      const settings = {
+        voice,
+        response_format: requestedFormat,
+        ...(suppliedSpeed !== null ? { speed: suppliedSpeed } : {}),
+        ...(instructions ? { has_voice_instructions: true } : {}),
+      };
+      const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
+        id: generationId,
+        user_id: user.id,
+        request_id: requestId,
+        tool,
+        model: modelId,
+        settings,
+        status: "submitting",
+        estimated_provider_cost_cents: estimate.providerCostCents,
+        reserved_cents: estimate.reservedCents,
+      }).select("*").single();
+
+      if (insertError) {
+        const { data: duplicate } = await db.from("audio_generations").select("*").eq("request_id", requestId).maybeSingle();
+        if (duplicate) {
+          if (duplicate.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+          return json({ generation: duplicate }, duplicate.status === "completed" ? 200 : 202);
+        }
+        await releaseReservation(db, user.id, requestId);
+        throw insertError;
+      }
+
+      const startedAt = Date.now();
+      let providerResponse: Response;
+      try {
+        const payload: Record<string, unknown> = {
+          model: modelId,
+          input: textValue,
+          voice,
+          response_format: requestedFormat,
+        };
+        if (suppliedSpeed !== null) payload.speed = suppliedSpeed;
+        if (instructions) {
+          const params = model.supported_parameters || {};
+          const instructionKey = ["instructions", "voice_instructions", "prompt"].find((key) => params[key]);
+          if (!instructionKey) throw httpError("Voice instructions are not supported by this model.", 400, true);
+          payload[instructionKey] = instructions;
+        }
+
+        providerResponse = await openRouter("/audio/speech", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(180_000),
+        });
+      } catch (error) {
+        const candidate = error as HttpError;
+        if (candidate.definitive && Number(candidate.status || 0) >= 400) {
+          await releaseReservation(db, user.id, requestId);
+          await updateGeneration(db, generationId, {
+            status: "failed",
+            error_message: safeError(error, "OpenRouter rejected the speech request."),
+            completed_at: new Date().toISOString(),
+          });
+        } else {
+          await updateGeneration(db, generationId, {
+            status: "submission_unknown",
+            error_message: "The provider submission outcome is uncertain. Reserved credits remain held and HUDBY will not automatically resubmit it.",
+          });
+        }
+        throw error;
+      }
+
+      const openrouterGenerationId = providerResponse.headers.get("X-Generation-Id") || "";
+      let stored: { path: string; expiresAt: string } | null = null;
+      let outputMimeType: string | null = null;
+      let outputBytes = 0;
+      let outputError: string | null = null;
+      try {
+        const audio = await readAudioResponse(providerResponse, requestedFormat);
+        outputMimeType = audio.mimeType;
+        outputBytes = audio.bytes.byteLength;
+        stored = await persistGeneratedAudio(db, user.id, generationId, audio.bytes, audio.mimeType, audio.extension);
+      } catch (error) {
+        outputError = safeError(error, "OpenRouter returned audio, but HUDBY could not store a valid output.");
+      }
+
+      const { cost, generationId: finalGenerationId } = await getFinalProviderCost(
+        getOpenRouterKey(),
+        { id: openrouterGenerationId },
+      );
+      const providerRef = finalGenerationId || openrouterGenerationId || null;
+      const baseValues = {
+        actual_model: modelId,
+        openrouter_generation_id: providerRef,
+        output_storage_path: stored?.path || null,
+        output_mime_type: outputMimeType,
+        output_bytes: outputBytes || null,
+        expires_at: stored?.expiresAt || null,
+        error_message: outputError,
+      };
+
+      if (!Number.isFinite(cost) || cost < 0) {
+        await updateGeneration(db, generationId, {
+          ...baseValues,
+          status: "completed_settlement_pending",
+          error_message: outputError || "Audio is ready, but OpenRouter usage is not yet verifiable. Reserved credits remain held while billing is reconciled.",
+        });
+        return json({
+          generation: await loadOwnedGeneration(db, user.id, generationId),
+          estimate: { customer_charge_cents: estimate.customerChargeCents },
+        }, 202);
+      }
+
+      let settled: any;
+      try {
+        settled = await settleAudio(db, {
+          ...inserted,
+          actual_model: modelId,
+        }, cost, {}, providerRef || "", startedAt);
+      } catch {
+        await updateGeneration(db, generationId, {
+          ...baseValues,
+          status: "completed_settlement_pending",
+          error_message: "Audio is ready, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
+        });
+        return json({ generation: await loadOwnedGeneration(db, user.id, generationId) }, 202);
+      }
+
+      const finalStatus = stored ? "completed" : "completed_output_unavailable";
+      await updateGeneration(db, generationId, {
+        ...baseValues,
+        status: finalStatus,
+        provider_cost_cents: settled.providerCents,
+        customer_charge_cents: settled.customerCents,
+        completed_at: new Date().toISOString(),
+        error_message: outputError,
+      });
+      return json({
+        generation: await loadOwnedGeneration(db, user.id, generationId),
+        estimate: { customer_charge_cents: estimate.customerChargeCents },
+      });
     }
 
     if (action === "list") {
@@ -397,7 +686,7 @@ Deno.serve(async (req: Request) => {
       try {
         const settled = await settleAudio(db, generation, cost, {}, generationId, new Date(generation.created_at).getTime());
         await updateGeneration(db, generation.id, {
-          status: "completed",
+          status: generation.output_storage_path ? "completed" : "completed_output_unavailable",
           provider_cost_cents: settled.providerCents,
           customer_charge_cents: settled.customerCents,
           completed_at: new Date().toISOString(),

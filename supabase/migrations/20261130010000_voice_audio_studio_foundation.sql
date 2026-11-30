@@ -19,7 +19,7 @@ create table if not exists public.audio_generations (
   status text not null default 'submitting'
     check (status in (
       'submitting','processing','submission_unknown','completed',
-      'completed_settlement_pending','failed','expired'
+      'completed_settlement_pending','completed_output_unavailable','failed','expired'
     )),
   settings jsonb not null default '{}'::jsonb,
   estimated_provider_cost_cents numeric not null default 0,
