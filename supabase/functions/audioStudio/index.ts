@@ -495,10 +495,25 @@ function voiceCapabilities(model: ModelRecord) {
     : model.supported_voices;
   let endpoints: ModelRecord[] = [];
   try { endpoints = await getModelEndpoints(model); } catch { endpoints = []; }
-  const voiceCloningProviders = endpoints
-    .filter((endpoint) => endpoint.supports_voice_cloning === true)
+  const voiceCloningEndpoints = endpoints.filter((endpoint) => endpoint.supports_voice_cloning === true);
+  const voiceCloningProviders = voiceCloningEndpoints
     .map((endpoint) => endpoint.tag)
     .filter((tag, index, list) => Boolean(tag) && list.indexOf(tag) === index);
+  const voiceCloningProvidersByFormat: Record<string, string[]> = {};
+  for (const endpoint of voiceCloningEndpoints) {
+    const speechOutput = Array.isArray(endpoint.output_modalities)
+      ? endpoint.output_modalities.find((item: ModelRecord) => item.type === "speech")
+      : null;
+    const endpointParams = speechOutput?.supported_parameters || endpoint.supported_parameters || {};
+    const formats = endpointParams.response_format?.type === "enum" && Array.isArray(endpointParams.response_format.values)
+      ? endpointParams.response_format.values : [];
+    for (const format of formats) {
+      const key = String(format).toLowerCase();
+      voiceCloningProvidersByFormat[key] ||= [];
+      if (!voiceCloningProvidersByFormat[key].includes(endpoint.tag)) voiceCloningProvidersByFormat[key].push(endpoint.tag);
+    }
+  }
+  const voiceCloningFormats = Object.keys(voiceCloningProvidersByFormat);
   const modelLabel = String(model.id) + " " + String(model.name || "");
   const multiSpeakerProviders = endpoints
     .filter((endpoint) => {
@@ -525,6 +540,8 @@ function voiceCapabilities(model: ModelRecord) {
     supports_long_form: model.max_input_characters_verified === true && supportedFormats.some((format: string) => ["mp3", "wav"].includes(format)),
     supports_voice_cloning: voiceCloningProviders.length > 0,
     voice_cloning_providers: voiceCloningProviders,
+    voice_cloning_formats: voiceCloningFormats,
+    voice_cloning_providers_by_format: voiceCloningProvidersByFormat,
     supports_multi_speaker: multiSpeakerProviders.length > 0,
     multi_speaker_providers: multiSpeakerProviders,
   };
@@ -936,7 +953,7 @@ Deno.serve(async (req: Request) => {
       const requestId = String(body.request_id || "").trim();
       const modelId = validModelId(body.model);
       const tool = String(body.tool || "text-to-speech");
-      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook"]);
+      const allowedTools = new Set(["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning"]);
       const textValue = typeof body.text === "string" ? body.text : "";
       const voice = String(body.voice || "").trim();
       const requestedFormat = String(body.response_format || "mp3").toLowerCase();
@@ -952,6 +969,7 @@ Deno.serve(async (req: Request) => {
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
       const capabilities = await voiceCapabilities(model);
       const isLongForm = ["narrator", "audiobook"].includes(tool);
+      const isCloning = tool === "voice-cloning";
       if (isLongForm && !capabilities.supports_long_form) {
         return json({ error: "Long-form narration requires a model with a published input limit and MP3 or WAV output support. Choose a compatible speech model.", code: "long_form_unsupported" }, 409);
       }
@@ -965,14 +983,49 @@ Deno.serve(async (req: Request) => {
       if (longFormPlan && longFormPlan.chunks.length > 40) {
         return json({ error: "This manuscript would require more than 40 audio segments. Shorten the text or choose a model with a larger published input limit." }, 413);
       }
-      if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
+      let referenceAudio: { dataUri: string; format: string; mimeType: string; durationSeconds: number; bytes: number } | null = null;
+      const cloneProvidersForFormat = capabilities.voice_cloning_providers_by_format?.[requestedFormat] || [];
+      if (isCloning) {
+        if (!capabilities.supports_voice_cloning || !cloneProvidersForFormat.length) {
+          return json({ error: "This model has no verified provider route that supports voice cloning in the selected output format.", code: "voice_cloning_unsupported" }, 409);
+        }
+        if (body.consent_confirmed !== true) return json({ error: "Confirm that you own this voice or have explicit permission to use it, and that you will not use it for impersonation or deception." }, 400);
+        const reference = body.reference_audio && typeof body.reference_audio === "object" ? body.reference_audio : {};
+        if (typeof reference.data !== "string" || !reference.data.trim()) return json({ error: "Upload a reference voice recording to continue." }, 400);
+        const suppliedMime = String(reference.mime_type || "").toLowerCase();
+        const referenceFormat = suppliedMime.includes("wav") ? "wav" : (suppliedMime.includes("mpeg") || suppliedMime.includes("mp3")) ? "mp3" : "";
+        if (!referenceFormat) return json({ error: "Voice reference recordings must be MP3 or WAV files." }, 415);
+        let referenceBytes: Uint8Array;
+        try { referenceBytes = base64ToBytes(reference.data); }
+        catch (error) { return json({ error: safeError(error, "The reference recording could not be decoded.") }, 415); }
+        const referenceMimeType = referenceFormat === "wav" ? "audio/wav" : "audio/mpeg";
+        let referenceMeta: Awaited<ReturnType<typeof inspectAudioFile>>;
+        try {
+          const referenceFile = new File([referenceBytes], "voice-reference." + referenceFormat, { type: referenceMimeType });
+          referenceMeta = await inspectAudioFile(referenceFile);
+        } catch (error) {
+          return json({ error: safeError(error, "The reference recording could not be validated.") }, 415);
+        }
+        if (referenceMeta.format !== referenceFormat || !Number.isFinite(referenceMeta.durationSeconds) ||
+            referenceMeta.durationSeconds <= 0 || referenceMeta.durationSeconds > 180) {
+          return json({ error: "The reference recording must be a valid MP3 or WAV file no longer than 3 minutes." }, 413);
+        }
+        referenceAudio = {
+          dataUri: "data:" + referenceMimeType + ";base64," + reference.data.replace(/^data:[^,]+,/, ""),
+          format: referenceFormat,
+          mimeType: referenceMimeType,
+          durationSeconds: referenceMeta.durationSeconds,
+          bytes: referenceBytes.byteLength,
+        };
+      } else if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
         return json({ error: "Choose a voice supported by the selected model." }, 400);
       }
-      if (!capabilities.supported_formats.length || !capabilities.supported_formats.includes(requestedFormat)) {
-        return json({ error: "Choose an audio format supported by the selected model." }, 400);
+      const availableFormats = isCloning ? capabilities.voice_cloning_formats : capabilities.supported_formats;
+      if (!Array.isArray(availableFormats) || !availableFormats.includes(requestedFormat)) {
+        return json({ error: "Choose an audio format supported by the selected model and provider route." }, 400);
       }
 
-      const suppliedSpeed = body.speed == null ? null : Number(body.speed);
+      const suppliedSpeed = isCloning || body.speed == null ? null : Number(body.speed);
       if (suppliedSpeed !== null) {
         if (!capabilities.supports_speed || !Number.isFinite(suppliedSpeed) ||
             suppliedSpeed < Number(capabilities.speed_range.min) || suppliedSpeed > Number(capabilities.speed_range.max)) {
@@ -1034,6 +1087,7 @@ Deno.serve(async (req: Request) => {
         ...(instructions ? { has_voice_instructions: true } : {}),
         ...(language ? { language } : {}),
         ...(isLongForm ? { long_form: true, chunk_count: longFormPlan?.chunks.length || 0, chapter_count: longFormPlan?.chapterCount || 1 } : {}),
+        ...(isCloning && referenceAudio ? { voice_cloning: true, reference_audio_format: referenceAudio.format, reference_audio_duration_seconds: referenceAudio.durationSeconds, reference_audio_bytes: referenceAudio.bytes, consent_confirmed: true } : {}),
       };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId,
@@ -1233,11 +1287,18 @@ Deno.serve(async (req: Request) => {
         const payload: Record<string, unknown> = {
           model: modelId,
           input: textValue,
-          voice,
           response_format: requestedFormat,
+          ...(!isCloning ? { voice } : {}),
         };
-        if (suppliedSpeed !== null) payload.speed = suppliedSpeed;
-        if (language) payload.language = language;
+        if (isCloning && referenceAudio) {
+          payload.input_references = [{
+            type: "input_audio",
+            input_audio: { data: referenceAudio.dataUri, format: referenceAudio.format },
+          }];
+          payload.provider = { only: cloneProvidersForFormat };
+        }
+        if (!isCloning && suppliedSpeed !== null) payload.speed = suppliedSpeed;
+        if (!isCloning && language) payload.language = language;
         if (instructions) {
           const params = model.supported_parameters || {};
           const instructionKey = ["instructions", "voice_instructions", "prompt"].find((key) => params[key]);
