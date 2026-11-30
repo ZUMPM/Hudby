@@ -195,8 +195,10 @@ function publicModelSummary(model: ModelRecord) {
     pricing: model.pricing,
     context_length: model.context_length,
     max_input_characters: model.max_input_characters,
-    pricing_basis: Number(model?.pricing?.completion || 0) > 0 || /priced per token|per input and output token|token-based/i.test(String(model?.description || ""))
-      ? "token" : "duration",
+    pricing_basis: model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === ""
+      ? "unknown"
+      : Number(model?.pricing?.completion || 0) > 0 || /priced per token|per input and output token|token-based/i.test(String(model?.description || ""))
+        ? "token" : "duration",
   };
 }
 
@@ -226,7 +228,7 @@ async function fetchModelCatalog() {
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
     .map((item: ModelRecord) => safeModel(item));
   const translation = (Array.isArray(translationPayload?.data) ? translationPayload.data : [])
-    .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && Number.isFinite(Number(item.pricing?.prompt)) && Number.isFinite(Number(item.pricing?.completion)))
+    .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && item.pricing?.prompt != null && item.pricing?.completion != null && item.pricing?.prompt !== "" && item.pricing?.completion !== "" && Number.isFinite(Number(item.pricing.prompt)) && Number.isFinite(Number(item.pricing.completion)))
     .slice(0, 80)
     .map((item: ModelRecord) => safeModel(item));
   const data = { speech, transcription, understanding, translation };
@@ -243,7 +245,7 @@ function validModelId(value: unknown) {
 }
 
 function modelFor(catalog: Awaited<ReturnType<typeof fetchModelCatalog>>, kind: string, modelId: string) {
-  const list = kind === "speech" ? catalog.speech : kind === "transcription" ? catalog.transcription : catalog.understanding;
+  const list = kind === "speech" ? catalog.speech : kind === "transcription" ? catalog.transcription : kind === "translation" ? catalog.translation : catalog.understanding;
   return list.find((item) => item.id === modelId) || null;
 }
 
@@ -318,8 +320,9 @@ function maxAudioDurationSeconds(model: ModelRecord) {
 }
 
 function estimateTranscription(model: ModelRecord, durationSeconds: number, multiplier: number) {
-  const promptRate = Number(model?.pricing?.prompt);
-  const completionRate = Number(model?.pricing?.completion || 0);
+  if (model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === "") return null;
+  const promptRate = Number(model.pricing.prompt);
+  const completionRate = Number(model.pricing.completion);
   const description = String(model?.description || "");
   const tokenBased = completionRate > 0 || /priced per token|per input and output token|token-based/i.test(description);
   if (tokenBased || !Number.isFinite(promptRate) || promptRate < 0 ||
@@ -356,9 +359,10 @@ function completionText(payload: ModelRecord) {
 }
 
 function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutputTokens = Math.min(2048, Number(model?.max_completion_tokens || 2048))) {
+  if (model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === "") return null;
   const contextTokens = Number(model?.context_length || 0);
-  const promptRate = Number(model?.pricing?.prompt);
-  const completionRate = Number(model?.pricing?.completion);
+  const promptRate = Number(model.pricing.prompt);
+  const completionRate = Number(model.pricing.completion);
   if (!contextTokens || !Number.isFinite(promptRate) || promptRate < 0 ||
       !Number.isFinite(completionRate) || completionRate < 0) return null;
   const providerCostUsd = contextTokens * promptRate + maxOutputTokens * completionRate;
@@ -1352,6 +1356,7 @@ Deno.serve(async (req: Request) => {
         pendingStages: string[];
         transcriptionRef?: string | null;
         translationRef?: string | null;
+        translation?: string | null;
         message: string;
       }) => {
         const refs = JSON.stringify({
@@ -1374,7 +1379,7 @@ Deno.serve(async (req: Request) => {
         return json({
           generation: await loadOwnedGeneration(db, user.id, generationId),
           transcript,
-          translation: null,
+          translation: values.translation || null,
           translation_error: values.message,
         }, 202);
       };
@@ -1387,7 +1392,7 @@ Deno.serve(async (req: Request) => {
           message: "The transcript was received, but transcription usage is not yet verifiable. Translation has not been started and reserved credits remain held.",
         });
       }
-      if (transcript === null) {
+      if (transcript === null || !transcript.trim()) {
         const settled = await settleAudio(db, { ...inserted, actual_model: transcriptionModelId }, transcriptionCost, transcriptionUsage, transcriptionRef || "", startedAt);
         await updateGeneration(db, generationId, {
           status: "completed_output_unavailable",
@@ -1407,7 +1412,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const maxInputTokens = Math.max(0, Number(translationModel.context_length || 0) - translationEstimate.max_output_tokens - 512);
-      if (transcript.length > maxInputTokens * 3) {
+      if (transcript.length > maxInputTokens) {
         const settled = await settleAudio(db, { ...inserted, actual_model: transcriptionModelId }, transcriptionCost, transcriptionUsage, transcriptionRef || "", startedAt);
         await updateGeneration(db, generationId, {
           status: "completed_output_unavailable",
@@ -1491,6 +1496,7 @@ Deno.serve(async (req: Request) => {
           knownCosts: { transcription: transcriptionCost },
           pendingStages: ["translation"],
           translationRef,
+          translation,
           message: "The translation result was received, but translation usage is not yet verifiable. Reserved credits remain held while billing is reconciled.",
         });
       }
