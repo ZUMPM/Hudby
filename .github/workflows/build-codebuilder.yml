@@ -103,7 +103,7 @@ jobs:
             (cd "/tmp/provider-check/$function" && deno cache index.ts)
           done
           deno check supabase/functions/audioStudio/index.ts supabase/functions/audioStudioWorker/index.ts supabase/functions/cleanupAudioFiles/index.ts supabase/functions/_shared/audioMetadata.test.ts supabase/functions/imageStudio/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts
-deno test supabase/functions/_shared/audioMetadata.test.ts
+          deno test supabase/functions/_shared/audioMetadata.test.ts
 
       - name: Integration-test atomic Whop billing migration on ephemeral PostgreSQL
         env:
