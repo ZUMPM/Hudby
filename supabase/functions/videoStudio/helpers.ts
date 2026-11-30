@@ -81,7 +81,7 @@ export async function getVideoStudioCatalog(
       Number(value) > 0 && /reference.?image|input.?image|per.?image/i.test(key)
     );
     const imageCost = imageEntries.length === 0 ? 0 : imageEntries.length === 1
-      ? Math.max(1, Math.ceil(Number(imageEntries[0][1]) * 100))
+      ? centsFromSku(String(imageEntries[0][0]), Number(imageEntries[0][1]))
       : null;
     const capabilities: string[] = [];
     if (input.includes("text") && output.includes("video")) capabilities.push("text_to_video", "cinematic_video", "animation");
@@ -119,11 +119,11 @@ export async function getVideoStudioCatalog(
   );
   const upscale = allVideoModels.filter((model: any) =>
     VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "upscale" &&
-    model.input_modalities.includes("video") && Object.keys(model.hudby_upscale_rates).length > 0 && model.upscale_factor
+    model.input_modalities.includes("video") && Number.isFinite(model.hudby_upscale_rates.precise) && model.upscale_factor
   );
   const avatar = allVideoModels.filter((model: any) =>
     VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "avatar" &&
-    model.input_modalities.includes("image") && model.hudby_per_second_price_cents !== null
+    model.input_modalities.includes("image") && model.hudby_per_second_price_cents !== null && model.hudby_input_image_cost_cents !== null
   );
   const continuation = allVideoModels.filter((model: any) =>
     model.hudby_supports_previous_job_id && model.hudby_pricing_options.length > 0
