@@ -148,7 +148,9 @@ function commonSpeechParameters(speechModel: ModelRecord) {
   return common;
 }
 
-function maxInputCharacters(model: ModelRecord) {
+function declaredMaxInputCharacters(model: ModelRecord) {
+  const explicit = Number(model?.max_input_characters || model?.limits?.max_input_characters || 0);
+  if (Number.isFinite(explicit) && explicit > 0) return Math.min(MAX_TEXT_CHARACTERS, explicit);
   const description = String(model?.description || "");
   const patterns = [
     /(?:up to|maximum|max(?:imum)?(?: request)? of?)\s*([\d,]+)\s*characters?/i,
@@ -161,7 +163,24 @@ function maxInputCharacters(model: ModelRecord) {
       if (Number.isFinite(value) && value > 0) return Math.min(MAX_TEXT_CHARACTERS, value);
     }
   }
-  return Math.min(MAX_TEXT_CHARACTERS, 10_000);
+  return null;
+}
+
+function maxInputCharacters(model: ModelRecord) {
+  return declaredMaxInputCharacters(model) || Math.min(MAX_TEXT_CHARACTERS, 2_000);
+}
+
+function speechPricingBasis(model: ModelRecord) {
+  const description = String(model?.description || "").toLowerCase();
+  const prompt = model?.pricing?.prompt;
+  const completion = model?.pricing?.completion;
+  if (prompt == null || completion == null || prompt === "" || completion === "") return "unknown";
+  if (/per\s*(?:second|minute)|billed\s+per\s+second|per\s+second\s+of\s+generated/i.test(description)) return "duration";
+  if (Number(completion) > 0 || /per input and output token|per token|token-based/i.test(description)) return "token";
+  if (/utf-?8 bytes|per million characters|per character|characters per request|character request limit|character limit/i.test(description)) {
+    return /utf-?8 bytes/i.test(description) ? "utf8_bytes" : "character";
+  }
+  return "unknown";
 }
 
 function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
@@ -170,14 +189,18 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
   const supportedVoices = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
     : endpoints.length <= 1 && Array.isArray(model.supported_voices) ? model.supported_voices : [];
+  const limitsSource = speechModel ? { ...speechModel, ...model, description: model.description || speechModel.description } : model;
+  const declaredMax = declaredMaxInputCharacters(limitsSource);
   return {
     id: String(model.id),
     name: String(model.name || model.id),
-    description: String(model.description || ""),
+    description: String(model.description || speechModel?.description || ""),
     architecture: model.architecture || {},
     pricing: model.pricing || {},
+    pricing_basis: speechModel ? speechPricingBasis(model) : "token",
     context_length: Number(model.context_length || 0),
-    max_input_characters: maxInputCharacters(model),
+    max_input_characters: declaredMax || 2_000,
+    max_input_characters_verified: declaredMax != null,
     max_completion_tokens: Number(model?.top_provider?.max_completion_tokens || 0),
     details_path: typeof model?.links?.details === "string" ? model.links.details : "",
     supported_parameters: params,
@@ -195,10 +218,11 @@ function publicModelSummary(model: ModelRecord) {
     pricing: model.pricing,
     context_length: model.context_length,
     max_input_characters: model.max_input_characters,
-    pricing_basis: model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === ""
+    max_input_characters_verified: model.max_input_characters_verified === true,
+    pricing_basis: model.pricing_basis || (model?.pricing?.prompt == null || model?.pricing?.completion == null || model?.pricing?.prompt === "" || model?.pricing?.completion === ""
       ? "unknown"
       : Number(model?.pricing?.completion || 0) > 0 || /priced per token|per input and output token|token-based/i.test(String(model?.description || ""))
-        ? "token" : "duration",
+        ? "token" : "unknown"),
   };
 }
 
@@ -260,7 +284,11 @@ async function getModelEndpoints(model: ModelRecord) {
   const path = detailsPath.replace(/^\/api\/v1/, "");
   const response = await openRouter(path);
   const payload = await response.json();
-  const endpoints = Array.isArray(payload?.data?.endpoints) ? payload.data.endpoints : [];
+  const endpoints = (Array.isArray(payload?.data?.endpoints) ? payload.data.endpoints : []).map((endpoint: ModelRecord) => ({
+    ...endpoint,
+    tag: String(endpoint.tag || endpoint.provider_slug || "").toLowerCase(),
+    provider_slug: String(endpoint.provider_slug || endpoint.tag || "").toLowerCase(),
+  }));
   endpointCache.set(model.id, { endpoints, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
   return endpoints;
 }
@@ -408,25 +436,60 @@ function buildTranscriptionProviderOptions(
 }
 
 function estimateSpeech(model: ModelRecord, text: string, multiplier: number) {
-  const rate = Number(model?.pricing?.prompt);
-  const completionRate = Number(model?.pricing?.completion || 0);
-  if (!Number.isFinite(rate) || rate < 0 || !Number.isFinite(completionRate) || completionRate > 0 || !text.length) return null;
-  // OpenRouter documents character pricing for most TTS models. Token-priced models
-  // expose a completion rate and are intentionally blocked until their output usage
-  // can be reserved conservatively.
-  const providerCostUsd = text.length * rate;
-  const providerCostCents = Math.ceil(providerCostUsd * 100);
+  const rawPrompt = model?.pricing?.prompt;
+  const rawCompletion = model?.pricing?.completion;
+  if (rawPrompt == null || rawCompletion == null || rawPrompt === "" || rawCompletion === "") return null;
+  const promptRate = Number(rawPrompt);
+  const completionRate = Number(rawCompletion);
+  const basis = model.pricing_basis || speechPricingBasis(model);
+  if (!Number.isFinite(promptRate) || promptRate < 0 || !Number.isFinite(completionRate) || completionRate < 0) return null;
+  let providerCostUsd = 0;
+  let estimateKind = basis;
+  if (basis === "character") {
+    providerCostUsd = Array.from(text).length * promptRate;
+  } else if (basis === "utf8_bytes") {
+    providerCostUsd = new TextEncoder().encode(text).length * promptRate;
+  } else if (basis === "token") {
+    const contextTokens = Number(model.context_length || 0);
+    const inputBudget = text.length;
+    if (!contextTokens || inputBudget <= 0 || inputBudget >= contextTokens || completionRate <= 0) return null;
+    const publishedOutputLimit = Number(model.max_completion_tokens || 0);
+    const outputBudget = Math.min(contextTokens - inputBudget, publishedOutputLimit > 0 ? publishedOutputLimit : contextTokens - inputBudget);
+    if (outputBudget <= 0) return null;
+    providerCostUsd = inputBudget * promptRate + outputBudget * completionRate;
+    estimateKind = "token_maximum";
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(providerCostUsd) || providerCostUsd < 0) return null;
+  const providerCostCents = Math.max(0, Math.ceil(providerCostUsd * 100));
   const customerChargeCents = Math.ceil(providerCostCents * multiplier);
   const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
-  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents };
+  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, estimate_kind: estimateKind };
 }
 
-function voiceCapabilities(model: ModelRecord) {
+async function voiceCapabilities(model: ModelRecord) {
   const params = model.supported_parameters || {};
   const voiceValues = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
     : model.supported_voices;
-  const ref = params.input_references;
+  let endpoints: ModelRecord[] = [];
+  try { endpoints = await getModelEndpoints(model); } catch { endpoints = []; }
+  const voiceCloningProviders = endpoints
+    .filter((endpoint) => endpoint.supports_voice_cloning === true)
+    .map((endpoint) => endpoint.tag)
+    .filter((tag, index, list) => Boolean(tag) && list.indexOf(tag) === index);
+  const modelLabel = String(model.id) + " " + String(model.name || "");
+  const multiSpeakerProviders = endpoints
+    .filter((endpoint) => {
+      const provider = String(endpoint.tag || "").toLowerCase();
+      return /^google(?:-|$)/.test(provider) ||
+        (provider.includes("fish-audio") && !/(?:^|[\\/_-])s1(?:$|[\\/_-])/i.test(modelLabel)) ||
+        (provider.includes("speechify") && /dialogue/i.test(modelLabel));
+    })
+    .map((endpoint) => endpoint.tag)
+    .filter((tag, index, list) => Boolean(tag) && list.indexOf(tag) === index);
+  const supportedFormats = params.response_format?.type === "enum" ? params.response_format.values : [];
   return {
     voices: Array.isArray(voiceValues) ? voiceValues : [],
     supported_parameters: params,
@@ -435,8 +498,15 @@ function voiceCapabilities(model: ModelRecord) {
     supports_instructions: Boolean(params.instructions || params.prompt || params.voice_instructions),
     supports_language: params.language?.type === "enum" && Array.isArray(params.language.values),
     languages: params.language?.type === "enum" && Array.isArray(params.language.values) ? params.language.values : [],
-    supported_formats: params.response_format?.type === "enum" ? params.response_format.values : [],
-    supports_voice_cloning: Boolean(ref && (ref.type === "range" || ref.type === "boolean" || ref.type === "array")),
+    supported_formats: supportedFormats,
+    pricing_basis: model.pricing_basis || speechPricingBasis(model),
+    max_input_characters: model.max_input_characters || maxInputCharacters(model),
+    max_input_characters_verified: model.max_input_characters_verified === true,
+    supports_long_form: model.max_input_characters_verified === true && supportedFormats.some((format: string) => ["mp3", "wav"].includes(format)),
+    supports_voice_cloning: voiceCloningProviders.length > 0,
+    voice_cloning_providers: voiceCloningProviders,
+    supports_multi_speaker: multiSpeakerProviders.length > 0,
+    multi_speaker_providers: multiSpeakerProviders,
   };
 }
 
@@ -665,7 +735,7 @@ Deno.serve(async (req: Request) => {
       }
       return json({
         model: { id: model.id, name: model.name, pricing: model.pricing },
-        ...voiceCapabilities(model),
+        ...(await voiceCapabilities(model)),
       });
     }
 
@@ -715,7 +785,7 @@ Deno.serve(async (req: Request) => {
       const model = modelFor(catalog, "speech", modelId);
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
       if (textValue.length > maxInputCharacters(model)) return json({ error: `This model accepts up to ${maxInputCharacters(model).toLocaleString()} characters per request.` }, 413);
-      const capabilities = voiceCapabilities(model);
+      const capabilities = await voiceCapabilities(model);
       if (!capabilities.voices.length || !capabilities.voices.includes(voice)) {
         return json({ error: "Choose a voice supported by the selected model." }, 400);
       }
