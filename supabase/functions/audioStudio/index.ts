@@ -1584,8 +1584,6 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({
             model: modelId,
             stream: true,
-            modalities: ["text", "audio"],
-            audio: { format: "wav" },
             messages: [{ role: "user", content: prompt }],
           }),
           signal: AbortSignal.timeout(180_000),
@@ -1662,6 +1660,7 @@ Deno.serve(async (req: Request) => {
         return json({ generation: existing });
       }
       const inspected = await inspectAudioFile(file);
+      if (inspected.durationSeconds > 360) return json({ error: "Speech cleanup supports recordings up to 6 minutes." }, 413);
       const generationId = crypto.randomUUID();
       const settings = { workflow: "local_speech_cleanup", source_name: String(body.source_name || "").slice(0, 180), processing: ["high_pass", "presence_eq", "compression", "peak_normalization"] };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
