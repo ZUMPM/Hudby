@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
-import { inspectAudioFile, MAX_AUDIO_UPLOAD_BYTES, MAX_AUDIO_DURATION_SECONDS } from "../_shared/audioMetadata.ts";
+import { inspectAudioFile, MAX_AUDIO_DURATION_SECONDS } from "../_shared/audioMetadata.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const AUDIO_BUCKET = "audio-studio";
@@ -246,10 +246,10 @@ const endpointCache = new Map<string, { expiresAt: number; endpoints: ModelRecor
 
 async function getModelEndpoints(model: ModelRecord) {
   const detailsPath = String(model?.details_path || "");
-  if (!/^\\/api\\/v1\\/models\\/[a-z0-9._:-]+\\/[a-z0-9._:-]+\\/endpoints$/i.test(detailsPath)) return [];
+  if (!/^\/api\/v1\/models\/[a-z0-9._:-]+\/[a-z0-9._:-]+\/endpoints$/i.test(detailsPath)) return [];
   const cached = endpointCache.get(model.id);
   if (cached && cached.expiresAt > Date.now()) return cached.endpoints;
-  const path = detailsPath.replace(/^\\/api\\/v1/, "");
+  const path = detailsPath.replace(/^\/api\/v1/, "");
   const response = await openRouter(path);
   const payload = await response.json();
   const endpoints = Array.isArray(payload?.data?.endpoints) ? payload.data.endpoints : [];
@@ -287,8 +287,20 @@ function transcriptionCapabilities(model: ModelRecord, endpoints: ModelRecord[])
     supports_diarization: supportsDiarization,
     supports_language: commonParameters.includes("language") || /multilingual|languages|language/i.test(description),
     supports_prompt: commonParameters.includes("prompt") || /context biasing|vocabulary hint|keyword hints/i.test(description),
+    max_audio_seconds: maxAudioDurationSeconds(model),
     providers: endpoints.map((endpoint) => ({ tag: endpoint.tag, name: endpoint.provider_name })),
   };
+}
+
+
+function maxAudioDurationSeconds(model: ModelRecord) {
+  const description = String(model?.description || "").toLowerCase();
+  const minuteMatch = description.match(/up to\\s+(\\d+)\\s+minutes?/);
+  if (minuteMatch) return Math.min(MAX_AUDIO_DURATION_SECONDS, Number(minuteMatch[1]) * 60);
+  const hourMatch = description.match(/up to\\s+(\\d+)\\s+hours?/);
+  if (hourMatch) return Math.min(MAX_AUDIO_DURATION_SECONDS, Number(hourMatch[1]) * 3600);
+  if (/up to one hour/.test(description)) return 3600;
+  return MAX_AUDIO_DURATION_SECONDS;
 }
 
 function estimateTranscription(model: ModelRecord, durationSeconds: number, multiplier: number) {
@@ -369,7 +381,7 @@ function voiceCapabilities(model: ModelRecord) {
 async function getFinalProviderCost(apiKey: string, payload: any) {
   const rawCost = payload?.usage?.cost ?? payload?.usage?.total_cost;
   let cost = rawCost == null ? Number.NaN : Number(rawCost);
-  const generationId = String(payload?.id || payload?.generation_id || payload?.headers?.["x-generation-id"] || "");
+  const generationId = String(payload?.headers?.["x-generation-id"] || payload?.generation_id || payload?.id || "");
   if ((!Number.isFinite(cost) || cost < 0) && generationId) {
     try {
       const response = await fetch(`${OPENROUTER_BASE}/generation?id=${encodeURIComponent(generationId)}`, {
@@ -856,7 +868,7 @@ Deno.serve(async (req: Request) => {
       if (!allowedTools.has(tool)) return json({ error: "This audio-processing workflow is not available yet." }, 409);
       if (!(file instanceof File)) return json({ error: "Choose an audio file to transcribe." }, 400);
 
-      let audio;
+      let audio: Awaited<ReturnType<typeof inspectAudioFile>>;
       try { audio = await inspectAudioFile(file); }
       catch (error) { return json({ error: safeError(error, "The uploaded audio file could not be validated.") }, 415); }
 
@@ -868,6 +880,7 @@ Deno.serve(async (req: Request) => {
       const diarize = body.diarize === "true" || tool === "speaker-identification" || tool === "diarization";
       const requestedGranularities = formData?.getAll("timestamp_granularities[]").map((value) => String(value)) || [];
       const needsTimestamps = tool === "captioning" || requestedGranularities.length > 0;
+      if (audio.durationSeconds > capabilities.max_audio_seconds) return json({ error: `This model accepts audio up to ${Math.floor(capabilities.max_audio_seconds / 60)} minutes per request.` }, 413);
       if (diarize && !capabilities.supports_diarization) {
         return json({ error: "The selected model and all of its available provider routes do not have verified diarization support." }, 409);
       }
