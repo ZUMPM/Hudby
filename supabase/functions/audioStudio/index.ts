@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
+import { inspectAudioFile, MAX_AUDIO_UPLOAD_BYTES, MAX_AUDIO_DURATION_SECONDS } from "../_shared/audioMetadata.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const AUDIO_BUCKET = "audio-studio";
@@ -176,6 +177,8 @@ function safeModel(model: ModelRecord, speechModel?: ModelRecord) {
     pricing: model.pricing || {},
     context_length: Number(model.context_length || 0),
     max_input_characters: maxInputCharacters(model),
+    max_completion_tokens: Number(model?.top_provider?.max_completion_tokens || 0),
+    details_path: typeof model?.links?.details === "string" ? model.links.details : "",
     supported_parameters: params,
     supported_voices: supportedVoices,
     supports_streaming: model.supports_streaming === true,
@@ -191,6 +194,8 @@ function publicModelSummary(model: ModelRecord) {
     pricing: model.pricing,
     context_length: model.context_length,
     max_input_characters: model.max_input_characters,
+    pricing_basis: Number(model?.pricing?.completion || 0) > 0 || /priced per token|per input and output token|token-based/i.test(String(model?.description || ""))
+      ? "token" : "duration",
   };
 }
 
@@ -234,6 +239,98 @@ function validModelId(value: unknown) {
 function modelFor(catalog: Awaited<ReturnType<typeof fetchModelCatalog>>, kind: string, modelId: string) {
   const list = kind === "speech" ? catalog.speech : kind === "transcription" ? catalog.transcription : catalog.understanding;
   return list.find((item) => item.id === modelId) || null;
+}
+
+
+const endpointCache = new Map<string, { expiresAt: number; endpoints: ModelRecord[] }>();
+
+async function getModelEndpoints(model: ModelRecord) {
+  const detailsPath = String(model?.details_path || "");
+  if (!/^\\/api\\/v1\\/models\\/[a-z0-9._:-]+\\/[a-z0-9._:-]+\\/endpoints$/i.test(detailsPath)) return [];
+  const cached = endpointCache.get(model.id);
+  if (cached && cached.expiresAt > Date.now()) return cached.endpoints;
+  const path = detailsPath.replace(/^\\/api\\/v1/, "");
+  const response = await openRouter(path);
+  const payload = await response.json();
+  const endpoints = Array.isArray(payload?.data?.endpoints) ? payload.data.endpoints : [];
+  endpointCache.set(model.id, { endpoints, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
+  return endpoints;
+}
+
+const DIARIZATION_PROVIDER_OPTIONS = new Set(["elevenlabs", "azure"]);
+
+function transcriptionCapabilities(model: ModelRecord, endpoints: ModelRecord[]) {
+  const parameterSets = endpoints.map((endpoint) =>
+    Array.isArray(endpoint?.supported_parameters) ? endpoint.supported_parameters : []
+  );
+  const commonParameters = parameterSets.length
+    ? parameterSets[0].filter((parameter: string) => parameterSets.every((set: string[]) => set.includes(parameter)))
+    : [];
+  const description = String(model.description || "");
+  const oneProvider = endpoints.length === 1;
+  const supportsTimestamps = endpoints.length > 0 && (
+    commonParameters.includes("timestamp_granularities") ||
+    (oneProvider && /word-level timestamps|word timestamps|timestamped segments|timestamps/i.test(description))
+  );
+  const supportsWordTimestamps = supportsTimestamps && (
+    commonParameters.includes("timestamp_granularities") ||
+    /word-level timestamps|word timestamps/i.test(description)
+  );
+  const supportsDiarization = endpoints.length > 0 && endpoints.every((endpoint) =>
+    endpoint.supports_diarization === true &&
+    DIARIZATION_PROVIDER_OPTIONS.has(String(endpoint.tag || "").toLowerCase())
+  );
+  return {
+    supported_parameters: commonParameters,
+    supports_timestamps: supportsTimestamps,
+    supports_word_timestamps: supportsWordTimestamps,
+    supports_diarization: supportsDiarization,
+    supports_language: commonParameters.includes("language") || /multilingual|languages|language/i.test(description),
+    supports_prompt: commonParameters.includes("prompt") || /context biasing|vocabulary hint|keyword hints/i.test(description),
+    providers: endpoints.map((endpoint) => ({ tag: endpoint.tag, name: endpoint.provider_name })),
+  };
+}
+
+function estimateTranscription(model: ModelRecord, durationSeconds: number, multiplier: number) {
+  const promptRate = Number(model?.pricing?.prompt);
+  const completionRate = Number(model?.pricing?.completion || 0);
+  const description = String(model?.description || "");
+  const tokenBased = completionRate > 0 || /priced per token|per input and output token|token-based/i.test(description);
+  if (tokenBased || !Number.isFinite(promptRate) || promptRate < 0 ||
+      !Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+  const providerCostUsd = durationSeconds * promptRate;
+  const providerCostCents = Math.ceil(providerCostUsd * 100);
+  const customerChargeCents = Math.ceil(providerCostCents * multiplier);
+  const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
+  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents };
+}
+
+function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutputTokens = 2048) {
+  const contextTokens = Number(model?.context_length || 0);
+  const promptRate = Number(model?.pricing?.prompt);
+  const completionRate = Number(model?.pricing?.completion);
+  if (!contextTokens || !Number.isFinite(promptRate) || promptRate < 0 ||
+      !Number.isFinite(completionRate) || completionRate < 0) return null;
+  const providerCostUsd = contextTokens * promptRate + maxOutputTokens * completionRate;
+  const providerCostCents = Math.ceil(providerCostUsd * 100);
+  const customerChargeCents = Math.ceil(providerCostCents * multiplier);
+  const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
+  return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, max_output_tokens: maxOutputTokens };
+}
+
+function buildDiarizationProviderOptions(endpoints: ModelRecord[], numSpeakers: number) {
+  const options: ModelRecord = {};
+  for (const endpoint of endpoints) {
+    const tag = String(endpoint.tag || "").toLowerCase();
+    if (tag === "elevenlabs") {
+      options.elevenlabs = { diarize: true, ...(numSpeakers ? { num_speakers: numSpeakers } : {}) };
+    } else if (tag === "azure") {
+      options.azure = { diarization: { enabled: true } };
+    } else {
+      throw httpError("This provider's diarization options have not been verified by HUDBY.", 409);
+    }
+  }
+  return { options };
 }
 
 function estimateSpeech(model: ModelRecord, text: string, multiplier: number) {
@@ -439,7 +536,19 @@ Deno.serve(async (req: Request) => {
     const user = await getUser(req);
     const db = getServiceClient();
     const url = new URL(req.url);
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    let formData: FormData | null = null;
+    let body: Record<string, any> = {};
+    if (req.method === "POST") {
+      const contentType = req.headers.get("content-type") || "";
+      if (contentType.toLowerCase().includes("multipart/form-data")) {
+        formData = await req.formData();
+        for (const [key, value] of formData.entries()) {
+          if (typeof value === "string") body[key] = value;
+        }
+      } else {
+        body = await req.json().catch(() => ({}));
+      }
+    }
     const action = String(body.action || url.searchParams.get("action") || "");
 
     if (action === "models") {
@@ -463,23 +572,46 @@ Deno.serve(async (req: Request) => {
       const catalog = await fetchModelCatalog();
       const model = modelFor(catalog, kind, modelId);
       if (!model) return json({ error: "This model does not support the selected audio workflow." }, 404);
+      if (kind === "transcription") {
+        const endpoints = await getModelEndpoints(model);
+        return json({
+          model: { id: model.id, name: model.name, pricing: model.pricing, pricing_basis: publicModelSummary(model).pricing_basis },
+          max_file_bytes: MAX_AUDIO_UPLOAD_BYTES,
+          ...transcriptionCapabilities(model, endpoints),
+        });
+      }
+      if (kind === "understanding") {
+        const estimate = estimateUnderstanding(model, await getMultiplier(db));
+        return json({
+          model: { id: model.id, name: model.name, pricing: model.pricing, context_length: model.context_length },
+          estimate_available: Boolean(estimate),
+          ...(estimate || {}),
+        });
+      }
       return json({
         model: { id: model.id, name: model.name, pricing: model.pricing },
-        ...(kind === "speech" ? voiceCapabilities(model) : {
-          supported_parameters: model.supported_parameters || {},
-          supports_timestamps: Array.isArray(model.supported_parameters) && model.supported_parameters.includes("timestamp_granularities"),
-          supports_diarization: Array.isArray(model.supported_parameters) && model.supported_parameters.includes("diarize"),
-        }),
+        ...voiceCapabilities(model),
       });
     }
 
     if (action === "estimate") {
       const modelId = validModelId(body.model);
+      const kind = String(body.kind || "speech");
+      const catalog = await fetchModelCatalog();
+      if (kind === "transcription") {
+        const model = modelFor(catalog, "transcription", modelId);
+        const durationSeconds = Number(body.audio_seconds);
+        if (!modelId || !model || !Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > MAX_AUDIO_DURATION_SECONDS) {
+          return json({ error: "Choose a supported transcription model and a valid audio duration." }, 400);
+        }
+        const estimate = estimateTranscription(model, durationSeconds, await getMultiplier(db));
+        if (!estimate) return json({ estimate_available: false, reason: "This model uses token pricing that HUDBY cannot yet reserve conservatively." });
+        return json({ estimate_available: true, estimate_kind: "duration", audio_seconds: durationSeconds, ...estimate });
+      }
       const textValue = typeof body.text === "string" ? body.text : "";
       if (!modelId || !textValue.trim() || textValue.length > MAX_TEXT_CHARACTERS) {
         return json({ error: "Enter text and choose a supported speech model." }, 400);
       }
-      const catalog = await fetchModelCatalog();
       const model = modelFor(catalog, "speech", modelId);
       if (!model) return json({ error: "This model is not available for speech generation." }, 404);
       if (textValue.length > maxInputCharacters(model)) return json({ error: `This model accepts up to ${maxInputCharacters(model).toLocaleString()} characters per request.` }, 413);
@@ -709,6 +841,229 @@ Deno.serve(async (req: Request) => {
       return json({
         generation: await loadOwnedGeneration(db, user.id, generationId),
         estimate: { customer_charge_cents: estimate.customerChargeCents },
+      });
+    }
+
+
+    if (action === "transcribe") {
+      const requestId = String(body.request_id || "").trim();
+      const modelId = validModelId(body.model);
+      const tool = String(body.tool || "transcription");
+      const allowedTools = new Set(["speech-to-text", "transcription", "speaker-identification", "diarization", "captioning"]);
+      const supportedRequestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId);
+      const file = formData?.get("file");
+      if (!supportedRequestId) return json({ error: "A valid request identifier is required." }, 400);
+      if (!allowedTools.has(tool)) return json({ error: "This audio-processing workflow is not available yet." }, 409);
+      if (!(file instanceof File)) return json({ error: "Choose an audio file to transcribe." }, 400);
+
+      let audio;
+      try { audio = await inspectAudioFile(file); }
+      catch (error) { return json({ error: safeError(error, "The uploaded audio file could not be validated.") }, 415); }
+
+      const catalog = await fetchModelCatalog();
+      const model = modelFor(catalog, "transcription", modelId);
+      if (!model) return json({ error: "This model is not available for audio transcription." }, 404);
+      const endpoints = await getModelEndpoints(model);
+      const capabilities = transcriptionCapabilities(model, endpoints);
+      const diarize = body.diarize === "true" || tool === "speaker-identification" || tool === "diarization";
+      const requestedGranularities = formData?.getAll("timestamp_granularities[]").map((value) => String(value)) || [];
+      const needsTimestamps = tool === "captioning" || requestedGranularities.length > 0;
+      if (diarize && !capabilities.supports_diarization) {
+        return json({ error: "The selected model and all of its available provider routes do not have verified diarization support." }, 409);
+      }
+      if (needsTimestamps && !capabilities.supports_timestamps) {
+        return json({ error: "The selected model does not have verified timestamp support across its provider routes." }, 409);
+      }
+      const granularities = requestedGranularities.length
+        ? requestedGranularities
+        : tool === "captioning" ? ["segment"] : [];
+      if (granularities.some((value) => !["segment", "word"].includes(value)) ||
+          (granularities.includes("word") && !capabilities.supports_word_timestamps)) {
+        return json({ error: "The selected model does not support the requested timestamp granularity." }, 400);
+      }
+
+      const language = String(body.language || "").trim().toLowerCase();
+      if (language && !/^[a-z]{2}$/.test(language)) return json({ error: "Language must be a two-letter ISO-639-1 code." }, 400);
+      if (language && !capabilities.supports_language) return json({ error: "The selected model does not publish verified language-hint support." }, 409);
+      const prompt = String(body.prompt || "").trim();
+      if (prompt.length > 1000) return json({ error: "The transcription prompt must be 1,000 characters or fewer." }, 400);
+      if (prompt && !capabilities.supports_prompt) return json({ error: "The selected model does not publish verified prompt-hint support." }, 409);
+      const numSpeakers = body.num_speakers == null || body.num_speakers === "" ? 0 : Number(body.num_speakers);
+      if (diarize && numSpeakers && (!Number.isInteger(numSpeakers) || numSpeakers < 2 || numSpeakers > 10)) {
+        return json({ error: "Speaker count must be between 2 and 10." }, 400);
+      }
+
+      const estimate = estimateTranscription(model, audio.durationSeconds, await getMultiplier(db));
+      if (!estimate) {
+        return json({
+          error: "This model uses token-based transcription pricing. HUDBY currently enables duration-priced transcription routes until a safe token reservation estimator is available.",
+          code: "pricing_unverified",
+        }, 409);
+      }
+
+      const { data: existing, error: existingError } = await db.from("audio_generations")
+        .select("*").eq("request_id", requestId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) {
+        if (existing.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+        if (existing.status === "submission_unknown") {
+          return json({ error: "The previous transcription submission has an uncertain outcome. HUDBY will not automatically resubmit it.", code: "submission_unknown", generation: existing }, 409);
+        }
+        return json({ generation: existing }, existing.status === "completed" ? 200 : 202);
+      }
+
+      const { data: reservation, error: reserveError } = await db.rpc("reserve_openrouter_credits", {
+        p_user_id: user.id,
+        p_request_id: requestId,
+        p_reserved_cents: estimate.reservedCents,
+      });
+      if (reserveError) throw reserveError;
+      if (reservation?.reserved !== true) {
+        return json({
+          error: "There are not enough available Hudby Credits to reserve this transcription. No audio was submitted.",
+          code: "insufficient_credits",
+          required_credits: estimate.reservedCents,
+          available_credits: Number(reservation?.balance_cents || 0),
+        }, 402);
+      }
+
+      const generationId = crypto.randomUUID();
+      const settings = {
+        format: audio.format,
+        ...(language ? { language } : {}),
+        ...(prompt ? { has_prompt_hint: true } : {}),
+        response_format: needsTimestamps || diarize ? "verbose_json" : "json",
+        timestamp_granularities: granularities,
+        diarization: diarize,
+        ...(numSpeakers ? { num_speakers: numSpeakers } : {}),
+      };
+      const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
+        id: generationId,
+        user_id: user.id,
+        request_id: requestId,
+        tool,
+        model: modelId,
+        settings,
+        status: "submitting",
+        estimated_provider_cost_cents: estimate.providerCostCents,
+        reserved_cents: estimate.reservedCents,
+        audio_seconds: audio.durationSeconds,
+      }).select("*").single();
+      if (insertError) {
+        const { data: duplicate } = await db.from("audio_generations").select("*").eq("request_id", requestId).maybeSingle();
+        if (duplicate) {
+          if (duplicate.user_id !== user.id) return json({ error: "This request identifier is already in use." }, 409);
+          return json({ generation: duplicate }, duplicate.status === "completed" ? 200 : 202);
+        }
+        await releaseReservation(db, user.id, requestId);
+        throw insertError;
+      }
+
+      const startedAt = Date.now();
+      let providerResponse: Response;
+      try {
+        const providerForm = new FormData();
+        providerForm.set("model", modelId);
+        providerForm.set("file", new File([audio.bytes], `hudby-${requestId}.${audio.format}`, { type: audio.mimeType }));
+        providerForm.set("response_format", needsTimestamps || diarize ? "verbose_json" : "json");
+        if (language) providerForm.set("language", language);
+        if (prompt) providerForm.set("prompt", prompt);
+        for (const granularity of granularities) providerForm.append("timestamp_granularities[]", granularity);
+        if (diarize) providerForm.set("provider", JSON.stringify(buildDiarizationProviderOptions(endpoints, numSpeakers)));
+        providerResponse = await openRouter("/audio/transcriptions", {
+          method: "POST",
+          body: providerForm,
+          signal: AbortSignal.timeout(120_000),
+        });
+      } catch (error) {
+        const candidate = error as HttpError;
+        if (candidate.definitive && Number(candidate.status || 0) >= 400) {
+          await releaseReservation(db, user.id, requestId);
+          await updateGeneration(db, generationId, {
+            status: "failed",
+            error_message: safeError(error, "OpenRouter rejected the transcription request."),
+            completed_at: new Date().toISOString(),
+          });
+        } else {
+          await updateGeneration(db, generationId, {
+            status: "submission_unknown",
+            error_message: "The provider submission outcome is uncertain. Reserved credits remain held and HUDBY will not automatically resubmit it.",
+          });
+        }
+        throw error;
+      }
+
+      const providerGenerationHeader = providerResponse.headers.get("X-Generation-Id") || "";
+      let payload: ModelRecord = {};
+      try { payload = await providerResponse.json(); }
+      catch { payload = {}; }
+      const transcript = typeof payload.text === "string" ? payload.text : null;
+      const usage = payload.usage && typeof payload.usage === "object" ? payload.usage : {};
+      const { cost, generationId: providerGenerationId } = await getFinalProviderCost(getOpenRouterKey(), {
+        ...payload,
+        generation_id: providerGenerationHeader || payload.generation_id || "",
+      });
+      const providerRef = providerGenerationId || providerGenerationHeader || null;
+      const audioSeconds = Math.max(0, Number(usage.seconds || payload.duration || audio.durationSeconds));
+      const baseValues = {
+        openrouter_generation_id: providerRef,
+        audio_seconds: audioSeconds,
+        error_message: transcript === null ? "OpenRouter did not return a transcript payload." : null,
+      };
+
+      if (!Number.isFinite(cost) || cost < 0) {
+        await updateGeneration(db, generationId, {
+          ...baseValues,
+          status: "completed_settlement_pending",
+          error_message: "The transcript was received, but OpenRouter usage is not yet verifiable. Reserved credits remain held while billing is reconciled.",
+        });
+        return json({
+          generation: await loadOwnedGeneration(db, user.id, generationId),
+          transcript,
+          segments: Array.isArray(payload.segments) ? payload.segments : [],
+          words: Array.isArray(payload.words) ? payload.words : [],
+          language: payload.language || language || null,
+          duration: payload.duration || audioSeconds,
+        }, 202);
+      }
+
+      let settled: any;
+      try {
+        settled = await settleAudio(db, { ...inserted, actual_model: modelId }, cost, usage, providerRef || "", startedAt);
+      } catch {
+        await updateGeneration(db, generationId, {
+          ...baseValues,
+          status: "completed_settlement_pending",
+          error_message: "The transcript was received, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
+        });
+        return json({
+          generation: await loadOwnedGeneration(db, user.id, generationId),
+          transcript,
+          segments: Array.isArray(payload.segments) ? payload.segments : [],
+          words: Array.isArray(payload.words) ? payload.words : [],
+          language: payload.language || language || null,
+          duration: payload.duration || audioSeconds,
+        }, 202);
+      }
+
+      const finalStatus = transcript === null ? "completed_output_unavailable" : "completed";
+      await updateGeneration(db, generationId, {
+        ...baseValues,
+        status: finalStatus,
+        input_tokens: Number(usage.prompt_tokens || usage.input_tokens || 0),
+        output_tokens: Number(usage.completion_tokens || usage.output_tokens || 0),
+        total_tokens: Number(usage.total_tokens || 0),
+        provider_cost_cents: settled.providerCents,
+        customer_charge_cents: settled.customerCents,
+        completed_at: new Date().toISOString(),
+      });
+      return json({
+        generation: await loadOwnedGeneration(db, user.id, generationId),
+        transcript,
+        segments: Array.isArray(payload.segments) ? payload.segments : [],
+        words: Array.isArray(payload.words) ? payload.words : [],
+        language: payload.language || language || null,
+        duration: payload.duration || audioSeconds,
       });
     }
 

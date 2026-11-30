@@ -143,7 +143,7 @@ function oggDuration(bytes: Uint8Array) {
 function aacDuration(bytes: Uint8Array) {
   const sampleRates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
   let offset = 0;
-  let samples = 0;
+  let duration = 0;
   let frames = 0;
   while (offset + 7 <= bytes.length) {
     if (bytes[offset] !== 0xff || (bytes[offset + 1] & 0xf6) !== 0xf0) { offset++; continue; }
@@ -152,11 +152,11 @@ function aacDuration(bytes: Uint8Array) {
     const frameLength = ((bytes[offset + 3] & 0x03) << 11) | (bytes[offset + 4] << 3) | (bytes[offset + 5] >> 5);
     const rawBlocks = bytes[offset + 6] & 0x03;
     if (!sampleRate || frameLength < 7 || offset + frameLength > bytes.length) break;
-    samples += 1024 * (rawBlocks + 1);
+    duration += (1024 * (rawBlocks + 1)) / sampleRate;
     frames++;
     offset += frameLength;
   }
-  return frames >= 2 ? samples / (sampleRates.find((rate) => rate > 0) || 44100) : Number.NaN;
+  return frames >= 2 ? duration : Number.NaN;
 }
 
 function mp4Duration(bytes: Uint8Array) {
