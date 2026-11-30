@@ -118,7 +118,7 @@ async function getMultiplier(db: ReturnType<typeof getServiceClient>) {
 }
 
 type ModelRecord = Record<string, any>;
-let modelCache: { expiresAt: number; data: { speech: ModelRecord[]; transcription: ModelRecord[]; understanding: ModelRecord[] } } | null = null;
+let modelCache: { expiresAt: number; data: { speech: ModelRecord[]; transcription: ModelRecord[]; understanding: ModelRecord[]; translation: ModelRecord[] } } | null = null;
 
 function commonSpeechParameters(speechModel: ModelRecord) {
   const endpoints = Array.isArray(speechModel?.endpoints) ? speechModel.endpoints : [];
@@ -207,12 +207,13 @@ async function fetchModelCatalog() {
     openRouter("/models?output_modalities=speech"),
     openRouter("/models?output_modalities=transcription"),
     openRouter("/models?input_modalities=audio&output_modalities=text"),
+    openRouter("/models?input_modalities=text&output_modalities=text"),
   ]);
   const payloads = await Promise.all(requests.map(async (result) => {
     if (result.status !== "fulfilled") return { data: [] };
     try { return await result.value.json(); } catch { return { data: [] }; }
   }));
-  const [speechPayload, speechPricingPayload, transcriptionPayload, understandingPayload] = payloads;
+  const [speechPayload, speechPricingPayload, transcriptionPayload, understandingPayload, translationPayload] = payloads;
   const speechModels = Array.isArray(speechPayload?.data) ? speechPayload.data : [];
   const speechPricing = new Map((Array.isArray(speechPricingPayload?.data) ? speechPricingPayload.data : []).map((item: ModelRecord) => [item.id, item]));
   const speech = speechModels
@@ -224,8 +225,12 @@ async function fetchModelCatalog() {
   const understanding = (Array.isArray(understandingPayload?.data) ? understandingPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
     .map((item: ModelRecord) => safeModel(item));
-  const data = { speech, transcription, understanding };
-  if (!speech.length && !transcription.length && !understanding.length) {
+  const translation = (Array.isArray(translationPayload?.data) ? translationPayload.data : [])
+    .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && Number.isFinite(Number(item.pricing?.prompt)) && Number.isFinite(Number(item.pricing?.completion)))
+    .slice(0, 80)
+    .map((item: ModelRecord) => safeModel(item));
+  const data = { speech, transcription, understanding, translation };
+  if (!speech.length && !transcription.length && !understanding.length && !translation.length) {
     throw httpError("OpenRouter audio model discovery is temporarily unavailable.", 503, false, "audio_catalog_unavailable");
   }
   modelCache = { data, expiresAt: Date.now() + MODEL_CACHE_TTL_MS };
@@ -361,6 +366,14 @@ function estimateUnderstanding(model: ModelRecord, multiplier: number, maxOutput
   const customerChargeCents = Math.ceil(providerCostCents * multiplier);
   const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
   return { providerCostUsd, providerCostCents, customerChargeCents, reservedCents, max_output_tokens: maxOutputTokens };
+}
+
+function estimateTranslation(model: ModelRecord, multiplier: number) {
+  const contextTokens = Number(model?.context_length || 0);
+  const providerMax = Number(model?.max_completion_tokens || 0);
+  const maxOutputTokens = Math.min(8192, providerMax > 0 ? providerMax : 8192, Math.floor(contextTokens / 2));
+  if (!Number.isFinite(maxOutputTokens) || maxOutputTokens < 256) return null;
+  return estimateUnderstanding(model, multiplier, maxOutputTokens);
 }
 
 function buildTranscriptionProviderOptions(
@@ -926,6 +939,40 @@ Deno.serve(async (req: Request) => {
         max_audio_seconds: maxSeconds,
         estimate_available: Boolean(estimate),
         ...(estimate || {}),
+      });
+    }
+
+    if (action === "inspect_translation") {
+      const transcriptionModelId = validModelId(body.transcription_model);
+      const translationModelId = validModelId(body.translation_model);
+      const file = formData?.get("file");
+      if (!(file instanceof File)) return json({ error: "Choose an audio file to translate." }, 400);
+      const catalog = await fetchModelCatalog();
+      const transcriptionModel = modelFor(catalog, "transcription", transcriptionModelId);
+      const translationModel = modelFor(catalog, "translation", translationModelId);
+      if (!transcriptionModel || !translationModel) return json({ error: "Choose supported transcription and translation models." }, 404);
+      let audio: Awaited<ReturnType<typeof inspectAudioFile>>;
+      try { audio = await inspectAudioFile(file); }
+      catch (error) { return json({ error: safeError(error, "The audio file could not be validated.") }, 415); }
+      const maxSeconds = maxAudioDurationSeconds(transcriptionModel);
+      if (audio.durationSeconds > maxSeconds) return json({ error: `This transcription model accepts audio up to ${Math.floor(maxSeconds / 60)} minutes per request.` }, 413);
+      const multiplier = await getMultiplier(db);
+      const transcriptionEstimate = estimateTranscription(transcriptionModel, audio.durationSeconds, multiplier);
+      const translationEstimate = estimateTranslation(translationModel, multiplier);
+      if (!transcriptionEstimate || !translationEstimate) return json({ estimate_available: false, error: "HUDBY cannot calculate a safe reservation for this model combination." });
+      const providerCostCents = transcriptionEstimate.providerCostCents + translationEstimate.providerCostCents;
+      const customerChargeCents = Math.ceil(providerCostCents * multiplier);
+      const reservedCents = Math.max(1, Math.ceil(customerChargeCents * 1.25));
+      return json({
+        format: audio.format,
+        size_bytes: audio.bytes.byteLength,
+        duration_seconds: audio.durationSeconds,
+        max_audio_seconds: maxSeconds,
+        estimate_available: true,
+        providerCostCents,
+        customer_charge_cents: customerChargeCents,
+        reserved_cents: reservedCents,
+        translation_max_output_tokens: translationEstimate.max_output_tokens,
       });
     }
 
