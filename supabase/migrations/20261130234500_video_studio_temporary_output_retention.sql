@@ -53,7 +53,10 @@ as $function$
     )
   from public.video_generations as g
   where g.mode <> 'analysis'
-    and g.status in ('completed', 'expired')
+    and (
+      g.status = 'completed'
+      or (g.status = 'expired' and nullif(g.settings->>'output_storage_path', '') is not null)
+    )
     and coalesce(
       nullif(g.settings->>'expires_at', '')::timestamptz,
       nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',

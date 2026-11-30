@@ -7,6 +7,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
+import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./Image.css";
 
 const invokeImage = async (body) => {
@@ -881,10 +882,10 @@ export default function ImageStudio() {
                   </div>
                 </div>
                 {activeImage?.expires_at && (
-                  <div className={activeImageExpired ? "image-studio__notice is-expired" : "image-studio__notice"}>
-                    <Clock3 size={14} />
-                    <span className="flex-1">{activeImageExpired ? "This temporary image has expired and is no longer available." : activeImage.hosted_by === "supabase" ? "Temporarily stored by HUDBY. Download before it is automatically deleted after 24 hours." : "Temporarily hosted by OpenRouter. Download before the link expires."} Expires {new Date(activeImage.expires_at).toLocaleString()} · {formatRemaining(activeImage.expires_at, now)}.</span>
-                  </div>
+                  <TemporaryOutputNotice
+                    expiresAt={activeImage.expires_at}
+                    onExpired={() => setNow(Date.now())}
+                  />
                 )}
                 {activeImage?.url && activeImage?.hosted_by === "openrouter" && !activeImage?.expires_at && (
                   <div className="image-studio__notice"><Clock3 size={14} /><span>This older image does not have a recorded expiry. Download it while it remains available.</span></div>

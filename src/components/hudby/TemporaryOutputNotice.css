@@ -1,0 +1,88 @@
+.hudby-retention-notice {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  margin-top: 12px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  border-radius: 12px;
+  padding: 11px 12px;
+  background: rgb(var(--hudby-surface-2-rgb) / .72);
+  color: rgb(var(--hudby-text-rgb));
+}
+.hudby-retention-notice__icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgb(var(--hudby-border-rgb) / .45);
+  color: rgb(var(--hudby-muted-rgb));
+}
+.hudby-retention-notice__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.hudby-retention-notice__copy strong {
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 11px;
+  font-weight: 650;
+}
+.hudby-retention-notice__copy span {
+  color: rgb(var(--hudby-muted-rgb));
+}
+.hudby-retention-notice__countdown {
+  flex: 0 0 auto;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .8);
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hudby-retention-notice.is-warning {
+  border-color: rgb(var(--hudby-warning-rgb) / .4);
+  background: rgb(var(--hudby-warning-rgb) / .065);
+}
+.hudby-retention-notice.is-warning .hudby-retention-notice__icon {
+  background: rgb(var(--hudby-warning-rgb) / .12);
+  color: rgb(var(--hudby-warning-rgb));
+}
+.hudby-retention-notice.is-critical,
+.hudby-retention-notice.is-expired {
+  border-color: rgb(var(--hudby-danger-rgb) / .45);
+  background: rgb(var(--hudby-danger-rgb) / .07);
+}
+.hudby-retention-notice.is-critical .hudby-retention-notice__icon,
+.hudby-retention-notice.is-expired .hudby-retention-notice__icon {
+  background: rgb(var(--hudby-danger-rgb) / .13);
+  color: rgb(var(--hudby-danger-rgb));
+}
+.hudby-retention-notice.is-pending {
+  border-color: rgb(var(--hudby-warning-rgb) / .4);
+  background: rgb(var(--hudby-warning-rgb) / .065);
+}
+.hudby-retention-notice.is-pending .hudby-retention-notice__icon {
+  background: rgb(var(--hudby-warning-rgb) / .12);
+  color: rgb(var(--hudby-warning-rgb));
+}
+@media (max-width: 520px) {
+  .hudby-retention-notice {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .hudby-retention-notice__copy {
+    flex-basis: calc(100% - 42px);
+  }
+  .hudby-retention-notice__countdown {
+    margin-left: 41px;
+  }
+}

@@ -1065,11 +1065,13 @@ Deno.serve(async (req: Request) => {
           }
         }
         const { data: refreshed } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
-        return json({ generation: refreshed || generation });
+        const current = refreshed || generation;
+        return json({ generation: { ...current, expires_at: getVideoOutputExpiry(current) } });
       }
       const result = await reconcileVideoGeneration(db, generation);
       const { data: refreshed } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
-      return json({ generation: refreshed || result.generation });
+      const current = refreshed || result.generation;
+      return json({ generation: { ...current, expires_at: getVideoOutputExpiry(current) } });
     }
 
     if (action === "delete") {

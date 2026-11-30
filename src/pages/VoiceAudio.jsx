@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
+import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./VoiceAudio.css";
 
 const invokeAudio = async (body) => {
@@ -1446,6 +1447,19 @@ catalogLoading ? (
               <button type="button" onClick={() => setActiveId(null)} className="voice-audio__icon-button" aria-label="Close output"><X size={14} /></button>
             </div>
           </div>
+          {activeGeneration.expires_at && (
+            <TemporaryOutputNotice
+              expiresAt={activeGeneration.expires_at}
+              onExpired={() => {
+                previewRequestRef.current += 1;
+                setPreviewLoading(false);
+                setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+                setGenerations((current) => current.map((row) => row.id === activeGeneration.id
+                  ? { ...row, status: "expired", error_message: "This temporary audio has expired and cannot be recovered." }
+                  : row));
+              }}
+            />
+          )}
           {(activeGeneration.settings?.long_form || activeGeneration.settings?.scripted_background) && ["processing", "finalizing"].includes(activeGeneration.status) ? (
             <div className="voice-audio__long-form-progress">
               <div className="voice-audio__progress-track"><span style={{ width: Math.min(100, Number(activeGeneration.settings.completed_chunks || 0) / Math.max(1, Number(activeGeneration.settings.chunk_count || 1)) * 100) + "%" }} /></div>

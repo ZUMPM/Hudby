@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown,
+  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown, Clock3,
   Film, Loader2, Plus, RefreshCw,
   Sparkles, Trash2, Upload, X
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import VideoModelPicker from "@/components/hudby/VideoModelPicker";
+import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import {
   VIDEO_STUDIO_TOOLS,
   VIDEO_STUDIO_TOOL_MAP,
@@ -301,7 +302,13 @@ export default function Video() {
         try {
           const data = await invokeVideo({ action: "status", generation_id: item.id });
           if (cancelled) return;
-          setGenerations((current) => current.map((row) => row.id === item.id ? data.generation : row));
+          setGenerations((current) => current.map((row) => row.id === item.id
+            ? {
+                ...row,
+                ...data.generation,
+                expires_at: data.generation?.expires_at || data.generation?.settings?.expires_at || row.expires_at || null,
+              }
+            : row));
         } catch (error) {
           console.warn("[videoStudio] status check failed:", error.message);
         }
@@ -583,10 +590,26 @@ export default function Video() {
               {activeGeneration?.mode === "analysis" && (analysisResult || activeGeneration.settings?.analysis_result) ? <div className="w-full h-full overflow-y-auto p-5 text-left text-sm text-white/90 whitespace-pre-wrap">{analysisResult || activeGeneration.settings.analysis_result}</div> :
                 previewUrl ? <video src={previewUrl} controls playsInline className="w-full h-full object-contain" /> :
                 previewLoading ? <Loader2 className="h-8 w-8 animate-spin text-white/70"/> :
+                activeGeneration?.status === "expired" ?
+                  <div className="text-center text-white/80 p-6"><Clock3 className="h-8 w-8 mx-auto mb-3 text-red-300"/><p className="text-sm font-medium">This video has expired</p><p className="text-xs text-white/55 mt-1">The temporary output is no longer available and cannot be recovered.</p></div> :
                 activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status) ?
                   <div className="text-center text-white/80 p-6"><Loader2 className="h-8 w-8 animate-spin mx-auto mb-3"/><p className="text-sm font-medium">Your video is being created</p><p className="text-xs text-white/50 mt-1">This can take a few minutes. You can safely leave this page.</p></div> :
                   <div className="text-center text-white/60 p-6"><div className="h-14 w-14 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center mx-auto mb-3"><Film className="h-6 w-6"/></div><p className="text-sm font-medium text-white/80">Your next creation starts here</p><p className="text-xs mt-1">Write a prompt and choose a model to generate a video.</p></div>}
             </div>
+            {activeGeneration && activeGeneration.mode !== "analysis" && ["completed", "completed_settlement_pending", "expired"].includes(activeGeneration.status) && activeGeneration.expires_at && (
+              <TemporaryOutputNotice
+                expiresAt={activeGeneration.expires_at}
+                isBillingPending={activeGeneration.status === "completed_settlement_pending"}
+                onExpired={() => {
+                  previewRequestRef.current += 1;
+                  setPreviewLoading(false);
+                  setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+                  setGenerations((current) => current.map((row) => row.id === activeGeneration.id
+                    ? { ...row, status: "expired", error_message: "This temporary video has expired and cannot be recovered." }
+                    : row));
+                }}
+              />
+            )}
             {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
             {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500"><div className="font-medium">Video generation failed</div><div className="mt-1">{activeGeneration.error_message || "The video provider could not complete this request."}</div><div className="mt-2 text-[11px] opacity-80">Your reserved credits have been released. Try again with another model if this provider continues to fail.</div></div>}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 shrink-0">

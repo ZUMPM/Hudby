@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Clock3 } from "lucide-react";
+import "./TemporaryOutputNotice.css";
+
+function formatCountdown(milliseconds) {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+export default function TemporaryOutputNotice({ expiresAt, isBillingPending = false, onExpired }) {
+  const expiryMs = Date.parse(String(expiresAt || ""));
+  const [now, setNow] = useState(Date.now());
+  const notifiedRef = useRef(false);
+
+  useEffect(() => {
+    notifiedRef.current = false;
+    if (!Number.isFinite(expiryMs)) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [expiryMs]);
+
+  useEffect(() => {
+    if (
+      Number.isFinite(expiryMs) &&
+      now >= expiryMs &&
+      !isBillingPending &&
+      !notifiedRef.current
+    ) {
+      notifiedRef.current = true;
+      onExpired?.();
+    }
+  }, [expiryMs, now, isBillingPending, onExpired]);
+
+  if (!Number.isFinite(expiryMs)) return null;
+
+  const remaining = expiryMs - now;
+  const expired = remaining <= 0;
+  const pendingExpiry = expired && isBillingPending;
+  const state = pendingExpiry ? "pending" : expired ? "expired" : remaining <= 60 * 60 * 1000 ? "critical" : remaining <= 6 * 60 * 60 * 1000 ? "warning" : "normal";
+  const Icon = state === "expired" ? AlertTriangle : Clock3;
+
+  let title = "Temporary output — automatically deleted after 24 hours.";
+  let detail = "Download your result before it expires.";
+  let countdown = `${formatCountdown(remaining)} remaining`;
+
+  if (state === "warning") {
+    title = "Your output is approaching expiry.";
+    detail = "Download your result soon to keep a copy.";
+  } else if (state === "critical") {
+    title = "Your output expires in less than an hour.";
+    detail = "Download your result now to avoid losing it.";
+  } else if (state === "expired") {
+    title = "This output has expired.";
+    detail = "It is no longer available and HUDBY cannot recover it.";
+    countdown = "Expired";
+  } else if (state === "pending") {
+    title = "Video retention is awaiting billing reconciliation.";
+    detail = "The 24-hour deadline has passed, but your video remains available until billing is resolved. Download it now.";
+    countdown = "Awaiting settlement";
+  }
+
+  return (
+    <div className={`hudby-retention-notice is-${state}`} role="status" aria-live={state === "expired" ? "assertive" : "off"}>
+      <span className="hudby-retention-notice__icon"><Icon size={16} /></span>
+      <div className="hudby-retention-notice__copy">
+        <strong>{title}</strong>
+        <span>{detail}</span>
+      </div>
+      <div className="hudby-retention-notice__countdown" aria-label={countdown}>
+        <span>{countdown}</span>
+      </div>
+    </div>
+  );
+}
