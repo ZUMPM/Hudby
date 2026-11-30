@@ -1,0 +1,351 @@
+const VIDEO_BUCKET = "video-studio";
+const VIDEO_BUCKET_MAX_BYTES = 100 * 1024 * 1024;
+const VIDEO_BUCKET_MIME_TYPES = ["video/mp4"];
+
+const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
+  "black-forest-labs/flux-video-edit": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video", max_input_bytes: 50 * 1024 * 1024, max_duration_seconds: 15 },
+  "runway/aleph-2": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video" },
+  "black-forest-labs/flux-video-upscale": { pool: "upscale", capabilities: ["video_upscaling"], requires: "video" },
+  "heygen/avatar-iv": { pool: "avatar", capabilities: ["talking_photo", "lip_sync", "video_presenter"], requires: "image" },
+  "google/gemini-omni-1.1-flash": { pool: "continuation", capabilities: ["video_extension"], requires: "video", supports_previous_job_id: true },
+};
+
+let catalogCache: { expiresAt: number; value: any } | null = null;
+
+function getModalities(model: any, kind: "input" | "output") {
+  const value = model?.architecture?.[kind === "input" ? "input_modalities" : "output_modalities"];
+  return Array.isArray(value) ? value.map((item: unknown) => String(item).toLowerCase()) : [];
+}
+function centsFromSku(key: string, value: number) {
+  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return Math.max(1, Math.ceil(normalized.startsWith("cents") ? value : value * 100));
+}
+export function getPerSecondRateCents(model: any) {
+  const entries = Object.entries(model?.pricing_skus || {}).map(([key, raw]) => ({
+    key, normalized: key.toLowerCase().replace(/[^a-z0-9]/g, ""), value: Number(raw),
+  })).filter((item) => Number.isFinite(item.value) && item.value > 0 &&
+    (item.normalized.includes("pervideosecond") || item.normalized.includes("durationseconds") ||
+     item.normalized.includes("videooutputsecond") || item.normalized.includes("persecond")) &&
+    !item.normalized.includes("input") && !item.normalized.includes("megapixel"));
+  if (entries.length !== 1) return null;
+  return centsFromSku(entries[0].key, entries[0].value);
+}
+export function getUpscaleRates(model: any) {
+  const entries = Object.entries(model?.pricing_skus || {}).map(([key, raw]) => ({
+    key, normalized: key.toLowerCase().replace(/[^a-z0-9]/g, ""), value: Number(raw),
+  })).filter((item) => Number.isFinite(item.value) && item.value > 0 &&
+    item.normalized.includes("megapixel") && item.normalized.includes("second"));
+  const rates: Record<string, number> = {};
+  for (const mode of ["precise", "creative"]) {
+    const matches = entries.filter((item) => item.normalized.includes(mode));
+    if (matches.length === 1) rates[mode] = centsFromSku(matches[0].key, matches[0].value);
+  }
+  if (!Object.keys(rates).length && entries.length === 1) rates.precise = centsFromSku(entries[0].key, entries[0].value);
+  return rates;
+}
+export function analysisReservationCents(model: any) {
+  const promptRate = Number(model?.pricing?.prompt);
+  const completionRate = Number(model?.pricing?.completion);
+  const context = Number(model?.context_length);
+  if (!Number.isFinite(promptRate) || promptRate < 0 || !Number.isFinite(completionRate) || completionRate < 0 ||
+      !Number.isFinite(context) || context < 4096) return null;
+  const outputTokens = 2048;
+  const inputTokens = Math.max(1024, Math.min(100000, context - outputTokens));
+  const dollars = promptRate * inputTokens + completionRate * outputTokens;
+  if (!Number.isFinite(dollars) || dollars <= 0) return null;
+  return Math.max(1, Math.ceil(dollars * 100));
+}
+
+export async function getVideoStudioCatalog(
+  openRouter: (path: string, init?: RequestInit) => Promise<Response>,
+  getModelPricingOptions: (model: any) => any[],
+  failedModels: Set<string>,
+) {
+  if (catalogCache && catalogCache.expiresAt > Date.now()) return catalogCache.value;
+  const [videoResponse, outputResponse, analysisResponse] = await Promise.all([
+    openRouter("/videos/models", { method: "GET" }),
+    openRouter("/models?output_modalities=video", { method: "GET" }),
+    openRouter("/models?input_modalities=video&output_modalities=text", { method: "GET" }),
+  ]);
+  const [videoPayload, outputPayload, analysisPayload] = await Promise.all([
+    videoResponse.json(), outputResponse.json(), analysisResponse.json(),
+  ]);
+  const outputById = new Map((Array.isArray(outputPayload?.data) ? outputPayload.data : []).map((model: any) => [model.id, model]));
+  const allVideoModels = (Array.isArray(videoPayload?.data) ? videoPayload.data : []).map((model: any) => {
+    const metadata: any = outputById.get(model.id) || {};
+    const input = getModalities(metadata, "input");
+    const output = getModalities(metadata, "output");
+    const override = VERIFIED_VIDEO_WORKFLOWS[model.id];
+    const pricingOptions = getModelPricingOptions(model);
+    const imageEntries = Object.entries(model?.pricing_skus || {}).filter(([key, value]) =>
+      Number(value) > 0 && /reference.?image|input.?image|per.?image/i.test(key)
+    );
+    const imageCost = imageEntries.length === 0 ? 0 : imageEntries.length === 1
+      ? Math.max(1, Math.ceil(Number(imageEntries[0][1]) * 100))
+      : null;
+    const capabilities: string[] = [];
+    if (input.includes("text") && output.includes("video")) capabilities.push("text_to_video", "cinematic_video", "animation");
+    if (input.includes("image") && output.includes("video")) capabilities.push("image_to_video", "character_animation");
+    if (Array.isArray(model.supported_frame_images) && model.supported_frame_images.length && input.includes("image")) capabilities.push("first_last_frame");
+    if (model.generate_audio === true) capabilities.push("video_with_audio");
+    if (override && output.includes("video") && input.includes(override.requires)) capabilities.push(...override.capabilities);
+    return {
+      ...model,
+      input_modalities: input,
+      output_modalities: output,
+      hudby_capabilities: [...new Set(capabilities)],
+      supports_references: input.includes("image") && imageCost !== null,
+      hudby_frame_images_enabled: Array.isArray(model.supported_frame_images) && model.supported_frame_images.length > 0 && input.includes("image") && imageCost !== null,
+      hudby_input_image_cost_cents: imageCost,
+      hudby_pricing_options: pricingOptions,
+      hudby_per_second_price_cents: getPerSecondRateCents(model),
+      hudby_upscale_rates: getUpscaleRates(model),
+      hudby_max_input_bytes: override?.max_input_bytes || VIDEO_BUCKET_MAX_BYTES,
+      hudby_max_duration_seconds: override?.max_duration_seconds || null,
+      hudby_supports_previous_job_id: override?.supports_previous_job_id === true,
+    };
+  }).filter((model: any) => !failedModels.has(model.id));
+  const generation = allVideoModels.filter((model: any) =>
+    !VERIFIED_VIDEO_WORKFLOWS[model.id] &&
+    model.input_modalities.includes("text") && model.output_modalities.includes("video") &&
+    Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
+    Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
+    Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
+    model.hudby_pricing_options.length > 0
+  );
+  const editing = allVideoModels.filter((model: any) =>
+    VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "editing" &&
+    model.input_modalities.includes("video") && model.hudby_per_second_price_cents !== null
+  );
+  const upscale = allVideoModels.filter((model: any) =>
+    VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "upscale" &&
+    model.input_modalities.includes("video") && Object.keys(model.hudby_upscale_rates).length > 0 && model.upscale_factor
+  );
+  const avatar = allVideoModels.filter((model: any) =>
+    VERIFIED_VIDEO_WORKFLOWS[model.id]?.pool === "avatar" &&
+    model.input_modalities.includes("image") && model.hudby_per_second_price_cents !== null
+  );
+  const continuation = allVideoModels.filter((model: any) =>
+    model.hudby_supports_previous_job_id && model.hudby_pricing_options.length > 0
+  );
+  const analysis = (Array.isArray(analysisPayload?.data) ? analysisPayload.data : [])
+    .filter((model: any) =>
+      getModalities(model, "input").includes("video") &&
+      getModalities(model, "output").includes("text") &&
+      analysisReservationCents(model) !== null
+    )
+    .map((model: any) => ({
+      ...model,
+      input_modalities: getModalities(model, "input"),
+      output_modalities: getModalities(model, "output"),
+      hudby_analysis_reservation_cents: analysisReservationCents(model),
+    }));
+  const value = { models: generation, tool_models: { editing, upscale, avatar, continuation }, analysis_models: analysis };
+  catalogCache = { expiresAt: Date.now() + 5 * 60 * 1000, value };
+  return value;
+}
+
+export async function ensureVideoStudioBucket(db: any) {
+  const { data, error } = await db.storage.getBucket(VIDEO_BUCKET);
+  if (data?.id === VIDEO_BUCKET) {
+    if (data.public === true) throw new Error("The video storage bucket must remain private.");
+    return;
+  }
+  if (error && !/not found|does not exist|no such bucket/i.test(String(error.message || ""))) throw error;
+  const { error: createError } = await db.storage.createBucket(VIDEO_BUCKET, {
+    public: false, fileSizeLimit: VIDEO_BUCKET_MAX_BYTES, allowedMimeTypes: VIDEO_BUCKET_MIME_TYPES,
+  });
+  if (createError && !/already exists/i.test(String(createError.message || ""))) throw createError;
+  const { data: confirmed, error: confirmError } = await db.storage.getBucket(VIDEO_BUCKET);
+  if (confirmError || confirmed?.public === true) throw confirmError || new Error("The video storage bucket could not be verified as private.");
+}
+
+export async function createVideoUpload(db: any, userId: string, body: any) {
+  const kind = body.kind === "video" ? "video" : "";
+  const contentType = String(body.content_type || "").toLowerCase();
+  const fileSize = Number(body.file_size);
+  if (!kind || contentType !== "video/mp4") throw new Error("Choose a supported MP4 video file.");
+  if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > VIDEO_BUCKET_MAX_BYTES) {
+    throw new Error("The upload exceeds Hudby's 100 MB video limit.");
+  }
+  await ensureVideoStudioBucket(db);
+  const path = `${userId}/uploads/${crypto.randomUUID()}.mp4`;
+  const { data, error } = await db.storage.from(VIDEO_BUCKET).createSignedUploadUrl(path);
+  if (error || !data?.signedUrl || !data?.token) throw error || new Error("Could not create a secure upload URL.");
+  return { bucket: VIDEO_BUCKET, path, signed_url: data.signedUrl, token: data.token, max_bytes: VIDEO_BUCKET_MAX_BYTES };
+}
+
+export async function deleteVideoUpload(db: any, userId: string, path: unknown) {
+  if (typeof path !== "string" || !path.startsWith(`${userId}/uploads/`) || path.includes("..")) {
+    throw new Error("The media upload could not be verified.");
+  }
+  const { error } = await db.storage.from(VIDEO_BUCKET).remove([path]);
+  if (error) throw error;
+}
+
+function readBoxes(bytes: Uint8Array, start: number, end: number) {
+  const boxes: any[] = [];
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = start;
+  while (offset + 8 <= end) {
+    let size = view.getUint32(offset);
+    const type = String.fromCharCode(...bytes.slice(offset + 4, offset + 8));
+    let header = 8;
+    if (size === 1) {
+      if (offset + 16 > end) break;
+      const large = view.getBigUint64(offset + 8);
+      if (large > BigInt(Number.MAX_SAFE_INTEGER)) break;
+      size = Number(large);
+      header = 16;
+    } else if (size === 0) size = end - offset;
+    if (size < header || offset + size > end) break;
+    boxes.push({ type, start: offset, end: offset + size, header });
+    offset += size;
+  }
+  return boxes;
+}
+function findMoov(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let i = 4; i + 4 <= bytes.length; i++) {
+    if (String.fromCharCode(...bytes.slice(i, i + 4)) !== "moov") continue;
+    let size = view.getUint32(i - 4);
+    const start = i - 4;
+    let header = 8;
+    if (size === 1 && i + 12 <= bytes.length) {
+      const large = view.getBigUint64(i + 4);
+      if (large > BigInt(Number.MAX_SAFE_INTEGER)) continue;
+      size = Number(large);
+      header = 16;
+    }
+    if (size >= header && start + size <= bytes.length) return { start, end: start + size, header };
+  }
+  return null;
+}
+function parseMoov(bytes: Uint8Array, moov: any) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const children = readBoxes(bytes, moov.start + moov.header, moov.end);
+  const mvhd = children.find((box) => box.type === "mvhd");
+  if (!mvhd) return null;
+  const content = mvhd.start + mvhd.header;
+  const version = bytes[content];
+  const timescale = view.getUint32(content + (version === 1 ? 20 : 12));
+  const duration = version === 1 ? Number(view.getBigUint64(content + 24)) : view.getUint32(content + 16);
+  if (!timescale || !duration) return null;
+  let width = 0, height = 0;
+  for (const trak of children.filter((box) => box.type === "trak")) {
+    const trackChildren = readBoxes(bytes, trak.start + trak.header, trak.end);
+    const tkhd = trackChildren.find((box) => box.type === "tkhd");
+    const mdia = trackChildren.find((box) => box.type === "mdia");
+    if (!tkhd || !mdia) continue;
+    const mediaChildren = readBoxes(bytes, mdia.start + mdia.header, mdia.end);
+    const hdlr = mediaChildren.find((box) => box.type === "hdlr");
+    if (!hdlr) continue;
+    const handler = String.fromCharCode(...bytes.slice(hdlr.start + hdlr.header + 8, hdlr.start + hdlr.header + 12));
+    if (handler !== "vide") continue;
+    const trackWidth = view.getUint32(tkhd.end - 8) / 65536;
+    const trackHeight = view.getUint32(tkhd.end - 4) / 65536;
+    if (trackWidth > width && trackHeight > height) { width = Math.round(trackWidth); height = Math.round(trackHeight); }
+  }
+  const durationSeconds = duration / timescale;
+  if (!width || !height || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+  return { duration_seconds: durationSeconds, width, height };
+}
+async function inspectMp4(url: string, size: number) {
+  const chunk = Math.min(8 * 1024 * 1024, size);
+  let response = await fetch(url, { headers: { Range: `bytes=0-${chunk - 1}` }, signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw new Error("The uploaded MP4 could not be inspected.");
+  let bytes = new Uint8Array(await response.arrayBuffer());
+  let moov = findMoov(bytes);
+  if (!moov && size > chunk) {
+    const start = Math.max(0, size - chunk);
+    response = await fetch(url, { headers: { Range: `bytes=${start}-${size - 1}` }, signal: AbortSignal.timeout(20000) });
+    if (response.ok) { bytes = new Uint8Array(await response.arrayBuffer()); moov = findMoov(bytes); }
+  }
+  if (!moov && size <= 50 * 1024 * 1024) {
+    response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (response.ok) { bytes = new Uint8Array(await response.arrayBuffer()); moov = findMoov(bytes); }
+  }
+  if (!moov) throw new Error("Hudby could not verify the MP4 duration and dimensions. Export a standard MP4 with fast-start enabled and try again.");
+  const metadata = parseMoov(bytes, moov);
+  if (!metadata || metadata.duration_seconds > 600 || metadata.width > 8192 || metadata.height > 8192) {
+    throw new Error("The MP4 duration or dimensions could not be safely verified.");
+  }
+  return metadata;
+}
+
+export async function getStoredVideoMetadata(db: any, userId: string, path: unknown, maxBytes = VIDEO_BUCKET_MAX_BYTES) {
+  if (typeof path !== "string" || !path.startsWith(`${userId}/uploads/`) || path.includes("..")) {
+    throw new Error("The uploaded video does not belong to your account.");
+  }
+  const folder = `${userId}/uploads`;
+  const fileName = path.slice(folder.length + 1);
+  const { data: files, error } = await db.storage.from(VIDEO_BUCKET).list(folder, { search: fileName, limit: 20 });
+  if (error) throw error;
+  const file = (files || []).find((item: any) => item.name === fileName);
+  if (!file) throw new Error("The uploaded video could not be found. Upload it again.");
+  const size = Number(file.metadata?.size || 0);
+  const mime = String(file.metadata?.mimetype || file.metadata?.contentType || "").toLowerCase();
+  if (!size || size > maxBytes || mime !== "video/mp4") throw new Error("This model does not support the uploaded file type or size.");
+  const { data: signed, error: signedError } = await db.storage.from(VIDEO_BUCKET).createSignedUrl(path, 3600);
+  if (signedError || !signed?.signedUrl) throw signedError || new Error("Could not create a secure video URL.");
+  const head = await fetch(signed.signedUrl, { method: "HEAD", signal: AbortSignal.timeout(15000) });
+  if (!head.ok) throw new Error("The uploaded video could not be verified.");
+  const contentLength = Number(head.headers.get("content-length") || size);
+  if (!Number.isFinite(contentLength) || contentLength <= 0 || contentLength > maxBytes) throw new Error("The uploaded video exceeds this model's file-size limit.");
+  const range = await fetch(signed.signedUrl, { headers: { Range: "bytes=0-31" }, signal: AbortSignal.timeout(15000) });
+  if (!range.ok) throw new Error("The uploaded video could not be inspected.");
+  const header = new Uint8Array(await range.arrayBuffer());
+  if (header.length < 12 || String.fromCharCode(...header.slice(4, 8)) !== "ftyp") throw new Error("Only standard MP4 video files are supported.");
+  const metadata = await inspectMp4(signed.signedUrl, contentLength);
+  return { path, signed_url: signed.signedUrl, size_bytes: contentLength, mime_type: "video/mp4", ...metadata };
+}
+
+export async function archiveVideoOutput(db: any, generation: any, openRouter: (path: string, init?: RequestInit) => Promise<Response>) {
+  if (!generation?.openrouter_job_id) return { archived: false, permanent: true, error: "Provider job reference is missing." };
+  try {
+    await ensureVideoStudioBucket(db);
+    const response = await openRouter(`/videos/${encodeURIComponent(generation.openrouter_job_id)}/content?index=0`, {
+      method: "GET", signal: AbortSignal.timeout(120000),
+    });
+    const contentType = response.headers.get("Content-Type") || "video/mp4";
+    const length = Number(response.headers.get("Content-Length") || 0);
+    if (length > VIDEO_BUCKET_MAX_BYTES) return { archived: false, permanent: true, error: "The completed video exceeds Hudby's private storage limit." };
+    const blob = await response.blob();
+    if (!blob.size || blob.size > VIDEO_BUCKET_MAX_BYTES) return { archived: false, permanent: true, error: "The completed video exceeds Hudby's private storage limit." };
+    const path = `${generation.user_id}/outputs/${generation.id}/output.mp4`;
+    const { error } = await db.storage.from(VIDEO_BUCKET).upload(path, blob, {
+      contentType, upsert: true, cacheControl: "3600",
+    });
+    if (error) throw error;
+    const settings = {
+      ...(generation.settings || {}), output_storage_path: path, output_mime_type: contentType,
+      output_bytes: blob.size, output_archived_at: new Date().toISOString(), output_storage_error: null,
+    };
+    const { error: updateError } = await db.from("video_generations").update({
+      settings, updated_at: new Date().toISOString(),
+    }).eq("id", generation.id);
+    if (updateError) throw updateError;
+    return { archived: true, path };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const permanent = /410|expired|exceeds Hudby's private storage limit/i.test(message);
+    const settings = { ...(generation.settings || {}), output_storage_error: message.slice(0, 400) };
+    await db.from("video_generations").update({ settings, updated_at: new Date().toISOString() }).eq("id", generation.id);
+    return { archived: false, permanent, error: message };
+  }
+}
+
+export function extractResponseText(response: any) {
+  if (typeof response?.output_text === "string") return response.output_text;
+  const parts: string[] = [];
+  for (const item of Array.isArray(response?.output) ? response.output : []) {
+    for (const content of Array.isArray(item?.content) ? item.content : []) {
+      if (typeof content?.text === "string" && ["output_text", "text"].includes(String(content.type || "output_text"))) {
+        parts.push(content.text);
+      }
+    }
+  }
+  return parts.join("\n").trim();
+}
+
+export { VIDEO_BUCKET, VIDEO_BUCKET_MAX_BYTES, VERIFIED_VIDEO_WORKFLOWS };

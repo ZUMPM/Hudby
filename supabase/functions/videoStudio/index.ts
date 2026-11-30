@@ -1,5 +1,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
+import {
+  VIDEO_BUCKET,
+  archiveVideoOutput,
+  createVideoUpload,
+  deleteVideoUpload,
+  extractResponseText,
+  getStoredVideoMetadata,
+  getVideoStudioCatalog,
+} from "./helpers.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const FAILED_VIDEO_MODELS = new Set(["google/gemini-omni-1.2-flash"]);
@@ -44,6 +53,20 @@ function safeError(value: unknown, fallback: string) {
   };
   const message = extract(value) || fallback;
   return message.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 500);
+}
+
+function normalizeProviderSubmissionStatus(value: unknown) {
+  const status = String(value || "").toLowerCase();
+  return ["processing", "in_progress"].includes(status) ? "in_progress" : "pending";
+}
+
+function normalizeProviderStatus(value: unknown, fallback = "pending") {
+  const status = String(value || "").toLowerCase();
+  if (["queued", "pending", "validating"].includes(status)) return "pending";
+  if (["processing", "in_progress"].includes(status)) return "in_progress";
+  if (["completed", "failed", "cancelled", "expired"].includes(status)) return status;
+  if (status === "canceled") return "cancelled";
+  return fallback;
 }
 
 async function getUserClient(req: Request) {
@@ -248,13 +271,31 @@ async function cleanupVideoInputPaths(db: ReturnType<typeof getServiceClient>, p
 }
 
 async function cleanupGenerationInputs(db: ReturnType<typeof getServiceClient>, generation: any) {
-  const paths = generation?.settings?.input_storage_paths;
-  if (!Array.isArray(paths) || !paths.length) return;
-  const cleaned = await cleanupVideoInputPaths(db, paths);
-  if (!cleaned) return;
+  const settings = { ...(generation?.settings || {}) };
+  let imagePaths = Array.isArray(settings.input_storage_paths)
+    ? settings.input_storage_paths.filter((path: unknown) => typeof path === "string" && path.startsWith(`${generation.user_id}/video-studio/`))
+    : [];
+  let videoPath = typeof settings.video_input_path === "string" &&
+    settings.video_input_path.startsWith(`${generation.user_id}/uploads/`)
+    ? settings.video_input_path
+    : null;
+  if (!imagePaths.length && !videoPath) return;
+  if (imagePaths.length) {
+    const cleaned = await cleanupVideoInputPaths(db, imagePaths);
+    if (cleaned) imagePaths = [];
+  }
+  if (videoPath) {
+    const { error } = await db.storage.from(VIDEO_BUCKET).remove([videoPath]);
+    if (error) console.warn("[videoStudio] source video cleanup failed", error.message);
+    else videoPath = null;
+  }
   try {
     await updateGeneration(db, generation.id, {
-      settings: { ...(generation.settings || {}), input_storage_paths: [] },
+      settings: {
+        ...settings,
+        input_storage_paths: imagePaths,
+        ...(videoPath ? { video_input_path: videoPath } : { video_input_path: null }),
+      },
     });
   } catch (error) {
     console.warn("[videoStudio] could not clear cleaned input paths", safeError(error, "cleanup metadata update failed"));
@@ -273,7 +314,8 @@ async function releaseReservation(db: ReturnType<typeof getServiceClient>, userI
 }
 
 async function settleGeneration(db: ReturnType<typeof getServiceClient>, generation: any, usage: any, startedAt: number) {
-  const cost = Number(usage?.cost);
+  const rawCost = usage?.cost ?? usage?.total_cost ?? usage?.usage?.cost ?? usage?.usage?.total_cost;
+  const cost = rawCost === null || rawCost === undefined ? Number.NaN : Number(rawCost);
   if (!Number.isFinite(cost) || cost < 0) {
     await updateGeneration(db, generation.id, { status: "completed_settlement_pending", error_message: "The provider has not returned final usage yet. Credits remain reserved while billing is reconciled." });
     return;
@@ -310,17 +352,428 @@ async function settleGeneration(db: ReturnType<typeof getServiceClient>, generat
   });
 }
 
+
+async function createSpecializedVideoGeneration(body: any, user: any, db: any) {
+  const tool = String(body.tool || "");
+  const modelId = String(body.model || "").trim();
+  const promptInput = String(body.prompt || "").trim().slice(0, 5000);
+  const catalog = await getVideoStudioCatalog(openRouter, getModelPricingOptions, FAILED_VIDEO_MODELS);
+  const isContinuation = tool === "video-extension";
+  const isUpscale = tool === "video-upscaling";
+  const isAvatar = ["talking-photo", "lip-sync", "video-presenter"].includes(tool);
+  const pool = isContinuation ? catalog.tool_models.continuation : isUpscale ? catalog.tool_models.upscale : isAvatar ? catalog.tool_models.avatar : catalog.tool_models.editing;
+  const model = pool.find((item: any) => item.id === modelId);
+  if (!model) return json({ error: "No verified model is currently available for this workflow. Refresh the model list." }, 400);
+  const requiredCapabilityByTool: Record<string, string> = {
+    "video-to-video": "video_to_video",
+    "ai-video-editor": "ai_video_editor",
+    "video-effects": "video_effects",
+    "style-transfer": "style_transfer",
+    "video-translation": "video_translation",
+    "video-dubbing": "video_dubbing",
+    "video-upscaling": "video_upscaling",
+    "video-extension": "video_extension",
+    "talking-photo": "talking_photo",
+    "lip-sync": "lip_sync",
+    "video-presenter": "video_presenter",
+  };
+  const requiredCapability = requiredCapabilityByTool[tool];
+  if (requiredCapability && !model.hudby_capabilities?.includes(requiredCapability)) {
+    return json({ error: "The selected provider model has not verified support for this video tool." }, 400);
+  }
+  const suppliedRequestId = String(body.request_id || "");
+  const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId) ? suppliedRequestId : crypto.randomUUID();
+  const { data: existing, error: existingError } = await db.from("video_generations").select("*")
+    .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
+  if (existingError) throw existingError;
+  if (existing) {
+    const sameRequest = existing.model === modelId && existing.settings?.tool === tool &&
+      existing.settings?.request_prompt === promptInput &&
+      (existing.settings?.request_video_path || null) === (body.video_input_path || null) &&
+      JSON.stringify(existing.settings?.request_input_storage_paths || []) === JSON.stringify(Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 3) : []) &&
+      (existing.settings?.parent_generation_id || null) === (body.parent_generation_id || null) &&
+      String(existing.settings?.target_language || "") === String(body.target_language || "").trim() &&
+      Number(existing.settings?.upscale_factor || 0) === Number(body.upscale_factor || 0) &&
+      Number(existing.settings?.duration || 0) === Number(body.duration || 0);
+    return sameRequest
+      ? json({ generation: existing }, 200)
+      : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
+  }
+
+  let providerCents = 0;
+  let durationSeconds = 0;
+  let videoMetadata: any = null;
+  let parent: any = null;
+  let finalPrompt = promptInput;
+  let mode = isAvatar ? "avatar" : "video_edit";
+  const settings: Record<string, unknown> = {
+    tool,
+    request_prompt: promptInput,
+    request_video_path: typeof body.video_input_path === "string" ? body.video_input_path : null,
+    request_input_storage_paths: Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 3) : [],
+  };
+  let avatarImageReference: any = null;
+
+  if (isAvatar) {
+    if (body.consent_confirmed !== true) return json({ error: "Confirm that you have permission to use this person's likeness and voice." }, 400);
+    const paths = Array.isArray(body.input_storage_paths) ? body.input_storage_paths.slice(0, 1) : [];
+    durationSeconds = Number(body.duration);
+    if (!model.input_modalities?.includes("image") ||
+        paths.length !== 1 || typeof paths[0] !== "string" || !paths[0].startsWith(`${user.id}/video-studio/`) || paths[0].includes("..")) {
+      return json({ error: "Upload one portrait image before creating an avatar video." }, 400);
+    }
+    const { data: signedImage, error: signedImageError } = await db.storage.from("chat-attachments").createSignedUrl(paths[0], 86400);
+    if (signedImageError || !signedImage?.signedUrl) return json({ error: "The portrait image could not be securely accessed." }, 400);
+    avatarImageReference = { type: "image_url", image_url: { url: signedImage.signedUrl } };
+    if (!Number.isInteger(durationSeconds) || durationSeconds < 3 || durationSeconds > 180) {
+      return json({ error: "The avatar script must produce an estimated video between 3 and 180 seconds." }, 400);
+    }
+    const rate = Number(model.hudby_per_second_price_cents);
+    const imageCost = getInputImageCostCents(model);
+    if (!Number.isFinite(rate) || rate <= 0 || imageCost === null) return json({ error: "Verified avatar pricing is unavailable for this model." }, 400);
+    providerCents = Math.ceil(rate * durationSeconds + imageCost);
+    settings.duration = durationSeconds;
+    settings.input_storage_paths = paths;
+    const supplied = body.provider_options && typeof body.provider_options === "object" ? body.provider_options : {};
+    const allowed = new Set(Array.isArray(model.allowed_passthrough_parameters) ? model.allowed_passthrough_parameters : []);
+    settings.provider_options = Object.fromEntries(Object.entries(supplied).filter(([key, value]) =>
+      allowed.has(key) && (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    ));
+  } else if (isContinuation) {
+    const parentId = String(body.parent_generation_id || "");
+    if (!parentId) return json({ error: "Choose a completed video to continue." }, 400);
+    parent = await loadOwnedGeneration(db, user.id, parentId);
+    if (parent.status !== "completed" || !parent.openrouter_job_id || parent.model !== modelId) {
+      return json({ error: "The selected source video must be completed and generated by the same continuation-capable model." }, 400);
+    }
+    if (model.hudby_supports_previous_job_id !== true) return json({ error: "This model does not advertise continuation support." }, 400);
+    durationSeconds = Number(body.duration);
+    const resolution = String(body.resolution || "");
+    const aspectRatio = String(body.aspect_ratio || "");
+    const supported = getModelPricingOptions(model).find((option) =>
+      option.duration === durationSeconds && option.resolution === resolution &&
+      option.aspect_ratio === aspectRatio && option.generate_audio === (body.generate_audio === true)
+    );
+    if (!Number.isInteger(durationSeconds) || !supported) return json({ error: "Choose a supported continuation duration, resolution and aspect ratio." }, 400);
+    providerCents = Number(supported.provider_cost_cents);
+    mode = "continuation";
+    settings.parent_generation_id = parent.id;
+    settings.duration = durationSeconds;
+    settings.resolution = resolution;
+    settings.aspect_ratio = aspectRatio;
+    settings.generate_audio = body.generate_audio === true && model.generate_audio === true;
+  } else {
+    const videoPath = body.video_input_path;
+    videoMetadata = await getStoredVideoMetadata(db, user.id, videoPath, Number(model.hudby_max_input_bytes || VIDEO_BUCKET_MAX_BYTES));
+    durationSeconds = Number(videoMetadata.duration_seconds);
+    if (model.hudby_max_duration_seconds && durationSeconds > Number(model.hudby_max_duration_seconds)) {
+      return json({ error: `This model supports source videos up to ${model.hudby_max_duration_seconds} seconds.` }, 400);
+    }
+    if (isUpscale) {
+      const factor = Number(body.upscale_factor);
+      const factorRange = model.upscale_factor && typeof model.upscale_factor === "object" ? model.upscale_factor : {};
+      const minFactor = Number(factorRange.min ?? 1);
+      const maxFactor = Number(factorRange.max ?? 4);
+      if (!Number.isFinite(factor) || factor < minFactor || factor > maxFactor) {
+        return json({ error: "Choose an upscale factor supported by the selected model." }, 400);
+      }
+      const rate = Number(model.hudby_upscale_rates?.precise);
+      if (!Number.isFinite(rate) || rate <= 0) return json({ error: "Verified precise-upscaling pricing is unavailable for this model." }, 400);
+      const outputMegapixels = (Number(videoMetadata.width) * Number(videoMetadata.height) * factor * factor) / 1_000_000;
+      providerCents = Math.ceil(rate * outputMegapixels * durationSeconds);
+      mode = "video_upscale";
+      settings.upscale_factor = factor;
+      settings.source_width = videoMetadata.width;
+      settings.source_height = videoMetadata.height;
+    } else {
+      const rate = Number(model.hudby_per_second_price_cents);
+      if (!Number.isFinite(rate) || rate <= 0) return json({ error: "Verified per-second editing pricing is unavailable for this model." }, 400);
+      providerCents = Math.ceil(rate * durationSeconds);
+      const targetLanguage = String(body.target_language || "").trim().slice(0, 80);
+      if (tool === "video-translation" || tool === "video-dubbing") {
+        if (!targetLanguage) return json({ error: "Choose a target language for translation or dubbing." }, 400);
+        finalPrompt = tool === "video-translation"
+          ? `Translate all spoken dialogue into ${targetLanguage}. Preserve meaning, speaker identity, timing and natural lip synchronization. Keep the original visuals unchanged. ${promptInput}`
+          : `Dub the spoken dialogue into ${targetLanguage}, preserving speaker identity, natural timing and synchronized lip movement. Keep the original visuals unchanged. ${promptInput}`;
+        settings.target_language = targetLanguage;
+      }
+    }
+    settings.video_input_path = videoPath;
+    settings.video_metadata = {
+      duration_seconds: videoMetadata.duration_seconds,
+      width: videoMetadata.width,
+      height: videoMetadata.height,
+      size_bytes: videoMetadata.size_bytes,
+      mime_type: videoMetadata.mime_type,
+    };
+  }
+
+  if (!Number.isFinite(providerCents) || providerCents <= 0) {
+    return json({ error: "The provider did not return a verifiable price for this operation." }, 400);
+  }
+  const priceMultiplier = await multiplier(db);
+  const reservedCents = Math.ceil(providerCents * priceMultiplier * 1.25);
+  const { data: reservation, error: reservationError } = await db.rpc("reserve_openrouter_credits", {
+    p_user_id: user.id,
+    p_request_id: requestId,
+    p_reserved_cents: reservedCents,
+  });
+  if (reservationError) throw reservationError;
+  if (reservation?.reserved !== true) return json({
+    error: reservation?.reason === "insufficient_balance" ? "You do not have enough Hudby Credits for this operation." : "The credit reservation could not be confirmed.",
+    code: reservation?.reason || "reservation_failed",
+  }, 402);
+
+  const generationId = crypto.randomUUID();
+  const { data: generation, error: insertError } = await db.from("video_generations").insert({
+    id: generationId,
+    user_id: user.id,
+    request_id: requestId,
+    model: modelId,
+    mode,
+    prompt: finalPrompt || (isUpscale ? "Upscale source video while preserving detail." : ""),
+    status: "submitting",
+    settings,
+    estimated_provider_cost_cents: providerCents,
+    reserved_cents: reservedCents,
+    output_count: 0,
+  }).select("*").single();
+  if (insertError) {
+    const { data: racedGeneration } = await db.from("video_generations").select("*")
+      .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
+    if (racedGeneration) {
+      const sameRequest = racedGeneration.model === modelId && racedGeneration.settings?.tool === tool &&
+        racedGeneration.settings?.request_prompt === promptInput;
+      return sameRequest
+        ? json({ generation: racedGeneration }, 200)
+        : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
+    }
+    await releaseReservation(db, user.id, requestId);
+    throw insertError;
+  }
+
+  const payload: Record<string, unknown> = { model: modelId, prompt: finalPrompt || "Upscale source video while preserving detail." };
+  if (isAvatar) {
+    payload.input_references = [avatarImageReference];
+    const options = settings.provider_options as Record<string, unknown>;
+    if (Object.keys(options || {}).length) {
+      const providerSlug = String(modelId.split("/")[0] || "heygen");
+      payload.provider = { options: { [providerSlug]: { parameters: options } } };
+    }
+  } else if (isContinuation && parent) {
+    payload.previous_job_id = parent.openrouter_job_id;
+    payload.duration = durationSeconds;
+    if (settings.resolution) payload.resolution = settings.resolution;
+    if (settings.aspect_ratio) payload.aspect_ratio = settings.aspect_ratio;
+    if (settings.generate_audio === true && model.generate_audio === true) payload.generate_audio = true;
+  } else {
+    payload.input_references = [{ type: "video_url", video_url: { url: videoMetadata.signed_url } }];
+    if (isUpscale) payload.upscale_factor = settings.upscale_factor;
+  }
+
+  try {
+    const response = await openRouter("/videos", { method: "POST", body: JSON.stringify(payload) });
+    const result = await response.json();
+    if (!response.ok || !result?.id) {
+      await releaseReservation(db, user.id, requestId);
+      await updateGeneration(db, generation.id, {
+        status: "failed",
+        error_message: String(result?.error?.message || result?.message || "The provider rejected this video operation.").slice(0, 500),
+      });
+      return json({ error: result?.error?.message || result?.message || "The provider rejected this video operation." }, response.status || 502);
+    }
+    const updated = await updateGeneration(db, generation.id, {
+      status: normalizeProviderSubmissionStatus(result.status),
+      openrouter_job_id: result.id,
+      openrouter_generation_id: result.generation_id || null,
+      error_message: null,
+    });
+    return json({ generation: updated || { ...generation, openrouter_job_id: result.id, status: result.status || "processing" } }, 202);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if ((error as any)?.definitive === true) {
+      await releaseReservation(db, user.id, requestId);
+      await updateGeneration(db, generation.id, { status: "failed", error_message: message.slice(0, 500), completed_at: new Date().toISOString() });
+      return json({ error: message }, Number((error as any)?.status || 400));
+    }
+    await updateGeneration(db, generation.id, { status: "submission_unknown", error_message: message.slice(0, 500) });
+    return json({ error: "The provider submission could not be confirmed. Hudby is keeping the credit reservation while the job is reconciled.", generation_id: generation.id }, 202);
+  }
+}
+
+async function handleVideoAnalysis(body: any, user: any, db: any) {
+  const tool = String(body.tool || "");
+  const validTools = new Set(["video-understanding", "video-summarizer", "video-description", "scene-analyzer"]);
+  if (!validTools.has(tool)) return json({ error: "This video analysis tool is not available." }, 400);
+  const modelId = String(body.model || "").trim();
+  const catalog = await getVideoStudioCatalog(openRouter, getModelPricingOptions, FAILED_VIDEO_MODELS);
+  const model = catalog.analysis_models.find((item: any) => item.id === modelId);
+  if (!model) return json({ error: "Choose a model with verified video input and text output support." }, 400);
+  const question = String(body.prompt || "").trim().slice(0, 3000);
+  const suppliedRequestId = String(body.request_id || "");
+  const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId) ? suppliedRequestId : crypto.randomUUID();
+  const { data: existing, error: existingError } = await db.from("video_generations").select("*")
+    .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
+  if (existingError) throw existingError;
+  if (existing) {
+    const sameRequest = existing.model === modelId && existing.settings?.tool === tool &&
+      existing.settings?.request_prompt === question && existing.settings?.request_video_path === body.video_input_path;
+    return sameRequest
+      ? json({ generation: existing }, 200)
+      : json({ error: "This request ID was already used for a different analysis. Start a new request." }, 409);
+  }
+  const videoMetadata = await getStoredVideoMetadata(db, user.id, body.video_input_path, 25 * 1024 * 1024);
+  if (videoMetadata.duration_seconds > 60) return json({ error: "Video analysis is currently limited to 60-second MP4 files." }, 400);
+  const instruction = tool === "video-summarizer"
+    ? `Summarize the video's key events in clear, concise bullet points. Include timestamps where possible. ${question}`
+    : tool === "video-description"
+      ? `Write a detailed, factual description of the visible content, people, objects, actions, setting and camera work. ${question}`
+      : tool === "scene-analyzer"
+        ? `Analyze the video's scenes, transitions, shot composition, camera movement, lighting and key moments. Include timestamps where possible. ${question}`
+        : `Analyze the video and answer this question using only evidence visible or audible in the clip: ${question || "What happens in this video?"}`;
+  const providerReservationCents = Number(model.hudby_analysis_reservation_cents);
+  if (!Number.isFinite(providerReservationCents) || providerReservationCents <= 0) return json({ error: "Verified analysis pricing is unavailable for this model." }, 400);
+  const reservedCents = Math.ceil(providerReservationCents * await multiplier(db) * 1.25);
+  const { data: reservation, error: reservationError } = await db.rpc("reserve_openrouter_credits", {
+    p_user_id: user.id, p_request_id: requestId, p_reserved_cents: reservedCents,
+  });
+  if (reservationError) throw reservationError;
+  if (reservation?.reserved !== true) return json({
+    error: reservation?.reason === "insufficient_balance" ? "You do not have enough Hudby Credits for this analysis." : "The credit reservation could not be confirmed.",
+    code: reservation?.reason || "reservation_failed",
+  }, 402);
+  const generationId = crypto.randomUUID();
+  const settings = {
+    tool, request_prompt: question, request_video_path: body.video_input_path, provider_type: "responses", video_input_path: body.video_input_path,
+    video_metadata: { duration_seconds: videoMetadata.duration_seconds, width: videoMetadata.width, height: videoMetadata.height, size_bytes: videoMetadata.size_bytes },
+    analysis_result: null,
+  };
+  const { data: generation, error: insertError } = await db.from("video_generations").insert({
+    id: generationId, user_id: user.id, request_id: requestId, model: modelId, mode: "analysis",
+    prompt: instruction, status: "submitting", settings, estimated_provider_cost_cents: providerReservationCents,
+    reserved_cents: reservedCents, output_count: 0,
+  }).select("*").single();
+  if (insertError) {
+    const { data: racedGeneration } = await db.from("video_generations").select("*")
+      .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
+    if (racedGeneration) {
+      const sameRequest = racedGeneration.model === modelId && racedGeneration.settings?.tool === tool &&
+        racedGeneration.settings?.request_prompt === question && racedGeneration.settings?.request_video_path === body.video_input_path;
+      return sameRequest
+        ? json({ generation: racedGeneration }, 200)
+        : json({ error: "This request ID was already used for a different analysis. Start a new request." }, 409);
+    }
+    await releaseReservation(db, user.id, requestId);
+    throw insertError;
+  }
+  try {
+    const response = await openRouter("/responses", {
+      method: "POST",
+      body: JSON.stringify({
+        model: modelId,
+        input: [{ role: "user", content: [
+          { type: "input_text", text: instruction },
+          { type: "input_video", video_url: videoMetadata.signed_url },
+        ] }],
+        max_output_tokens: 2048,
+        store: true,
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      await releaseReservation(db, user.id, requestId);
+      await updateGeneration(db, generation.id, { status: "failed", error_message: String(result?.error?.message || "The analysis provider rejected the request.").slice(0, 500) });
+      return json({ error: result?.error?.message || "The analysis provider rejected the request." }, response.status || 502);
+    }
+    if (result?.id) await updateGeneration(db, generation.id, { status: "in_progress", openrouter_generation_id: result.id });
+    const resultText = extractResponseText(result).slice(0, 20000);
+    if (!resultText) throw new Error("The analysis model returned no readable result.");
+    const usageCost = Number(result?.usage?.cost ?? result?.usage?.total_cost);
+    const providerCents = Number.isFinite(usageCost) && usageCost >= 0 ? Math.ceil(usageCost * 100) : null;
+    const updated = await updateGeneration(db, generation.id, {
+      status: providerCents === null ? "completed_settlement_pending" : "completed",
+      openrouter_generation_id: result.id || null,
+      provider_cost_cents: providerCents,
+      customer_charge_cents: providerCents === null ? null : Math.ceil(providerCents * await multiplier(db)),
+      settings: { ...settings, analysis_result: resultText, analysis_completed_at: new Date().toISOString() },
+      error_message: providerCents === null ? "Analysis is ready; credit settlement is being reconciled." : null,
+      completed_at: new Date().toISOString(),
+    });
+    if (providerCents !== null) {
+      await settleGeneration(db, { ...generation, openrouter_generation_id: result.id }, { cost: usageCost }, Date.now());
+    }
+    await cleanupGenerationInputs(db, { ...generation, settings: { ...settings, analysis_result: resultText } });
+    const { data: finalGeneration } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
+    return json({ generation: finalGeneration || updated || { ...generation, settings: { ...settings, analysis_result: resultText }, status: providerCents === null ? "completed_settlement_pending" : "completed" } }, 200);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if ((error as any)?.definitive === true) {
+      await releaseReservation(db, user.id, requestId);
+      await updateGeneration(db, generation.id, { status: "failed", error_message: message.slice(0, 500), completed_at: new Date().toISOString() });
+      return json({ error: message }, Number((error as any)?.status || 400));
+    }
+    await updateGeneration(db, generation.id, { status: "submission_unknown", error_message: message.slice(0, 500) });
+    return json({ error: "The analysis request could not be confirmed. Hudby is keeping the reservation while the request is reconciled.", generation_id: generation.id }, 202);
+  }
+}
+
+async function reconcileVideoGeneration(db: any, generation: any) {
+  if (!generation?.openrouter_job_id) return { retry: false, generation };
+  if (["completed", "failed", "cancelled", "expired"].includes(String(generation.status))) return { retry: false, generation };
+  const response = await openRouter(`/videos/${encodeURIComponent(generation.openrouter_job_id)}`, { method: "GET" });
+  const provider = await response.json();
+  const status = String(provider?.status || "").toLowerCase();
+  if (["queued", "in_progress", "processing", "pending", "validating"].includes(status)) return { retry: true, generation };
+  if (status === "completed") {
+    if (!generation.settings?.output_storage_path) await archiveVideoOutput(db, generation, openRouter);
+    await updateGeneration(db, generation.id, {
+      status: "in_progress",
+      openrouter_generation_id: provider.generation_id || generation.openrouter_generation_id || null,
+      output_count: Array.isArray(provider.unsigned_urls) ? provider.unsigned_urls.length : Array.isArray(provider.urls) ? provider.urls.length : 1,
+    });
+    const { data: fresh } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
+    await settleGeneration(db, fresh || generation, provider?.usage || provider, Date.parse(generation.created_at || "") || Date.now());
+    await cleanupGenerationInputs(db, fresh || generation);
+    const { data: updated } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
+    return { retry: false, generation: updated || generation };
+  }
+  if (["failed", "cancelled", "canceled", "expired"].includes(status)) {
+    await releaseReservation(db, generation.user_id, generation.request_id);
+    const { data: updated } = await db.from("video_generations").update({
+      status: status === "canceled" ? "cancelled" : status,
+      error_message: String(provider?.error?.message || provider?.error || `The provider job ${status}.`).slice(0, 500),
+      completed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", generation.id).select("*").single();
+    await cleanupGenerationInputs(db, generation);
+    return { retry: false, generation: updated || generation };
+  }
+  return { retry: true, generation };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
+    const url = new URL(req.url);
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const action = String(body.action || url.searchParams.get("action") || "");
     const { user } = await getUserClient(req);
     const db = getServiceClient();
-    const url = new URL(req.url);
 
     if (req.method === "GET" && url.searchParams.get("action") === "content") {
       const generation = await loadOwnedGeneration(db, user.id, url.searchParams.get("id") || "");
       if (generation.status !== "completed" && generation.status !== "completed_settlement_pending") {
         return json({ error: "This video is not ready yet." }, 409);
+      }
+      if (generation.mode === "analysis" && generation.settings?.analysis_result) return json({ result: generation.settings.analysis_result });
+      if (generation.settings?.output_storage_path) {
+        const { data: signed, error: signedError } = await db.storage.from(VIDEO_BUCKET).createSignedUrl(generation.settings.output_storage_path, 90);
+        if (signedError || !signed?.signedUrl) return json({ error: "The private video output could not be opened." }, 500);
+        const headers = new Headers(corsHeaders);
+        headers.set("Location", signed.signedUrl);
+        headers.set("Cache-Control", "private, no-store");
+        return new Response(null, { status: 302, headers });
       }
       if (!generation.openrouter_job_id) return json({ error: "The provider video reference is unavailable." }, 404);
       const index = Math.max(0, Math.min(5, Number(url.searchParams.get("index") || 0)));
@@ -342,59 +795,24 @@ Deno.serve(async (req: Request) => {
       return new Response(upstream.body, { status: upstream.status, headers });
     }
 
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    const action = String(body.action || url.searchParams.get("action") || "");
-
     if (action === "models") {
-      const response = await openRouter("/videos/models", { method: "GET" });
-      const payload = await response.json();
-      const pricedVideoModels = (Array.isArray(payload?.data) ? payload.data : [])
-        .filter((model: any) =>
-          typeof model?.id === "string" && model.id.includes("/") &&
-          !FAILED_VIDEO_MODELS.has(model.id) &&
-          !/(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(model.id) &&
-          model.id !== "runway/aleph-2" &&
-          Array.isArray(model.supported_durations) && model.supported_durations.length > 0 &&
-          Array.isArray(model.supported_resolutions) && model.supported_resolutions.length > 0 &&
-          Array.isArray(model.supported_aspect_ratios) && model.supported_aspect_ratios.length > 0 &&
-          model.pricing_skus && Object.keys(model.pricing_skus).length > 0
-        )
-        .map((model: any) => {
-          const pricingSkus = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
-          const description = String(model.description || "").toLowerCase();
-          const normalizedPricingSkus = pricingSkus.replace(/[^a-z0-9]/g, "");
-          const inputImageCostCents = getInputImageCostCents(model);
-          const imagePricingSafe = !hasUnpricedImageSku(model);
-          const supportsReferences = imagePricingSafe && (/reference|reference-to-video|reference images|reference assets/.test(description) || /referenceimage|referenceasset/.test(normalizedPricingSkus));
-          return {
-            ...model,
-            supports_references: supportsReferences,
-            hudby_frame_images_enabled: imagePricingSafe,
-            hudby_input_image_cost_cents: inputImageCostCents,
-            hudby_pricing_options: getModelPricingOptions(model),
-            hudby_audio_pricing_mode: model.generate_audio === true || model.generate_audio === false
-              ? null
-              : getModelPricingAudioModes(model).includes(true),
-          };
-        })
-        .filter((model: any) => model.hudby_pricing_options.length > 0);
-      console.info("[videoStudio] catalogue evaluated", JSON.stringify({
-        received: Array.isArray(payload?.data) ? payload.data.length : 0,
-        enabled: pricedVideoModels.length,
-        excluded: (Array.isArray(payload?.data) ? payload.data : [])
-          .filter((model: any) => !pricedVideoModels.some((enabled: any) => enabled.id === model.id))
-          .map((model: any) => model.id),
-        models: pricedVideoModels.map((model: any) => ({
-          id: model.id,
-          price_options: model.hudby_pricing_options.length,
-          pricing_skus: Object.keys(model.pricing_skus || {}),
-          frame_roles: model.supported_frame_images,
-          audio_toggle: model.generate_audio === true,
-          references: model.supports_references,
-        })),
+      const catalog = await getVideoStudioCatalog(openRouter, getModelPricingOptions, FAILED_VIDEO_MODELS);
+      console.info("[videoStudio] capability catalogue evaluated", JSON.stringify({
+        generation: catalog.models.length, editing: catalog.tool_models.editing.length,
+        upscale: catalog.tool_models.upscale.length, avatar: catalog.tool_models.avatar.length,
+        continuation: catalog.tool_models.continuation.length, analysis: catalog.analysis_models.length,
       }));
-      return json({ models: pricedVideoModels, multiplier: await multiplier(db) });
+      return json({ ...catalog, multiplier: await multiplier(db) });
     }
+    if (action === "prepare_upload") {
+      const upload = await createVideoUpload(db, user.id, body);
+      return json({ upload });
+    }
+    if (action === "delete_upload") {
+      await deleteVideoUpload(db, user.id, body.path);
+      return json({ ok: true });
+    }
+    if (action === "analyze") return await handleVideoAnalysis(body, user, db);
 
     if (action === "list") {
       const { data, error } = await db.from("video_generations")
@@ -405,6 +823,10 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "create") {
+      const tool = String(body.tool || "text-to-video");
+      if (["video-to-video", "ai-video-editor", "video-effects", "style-transfer", "video-upscaling", "video-translation", "video-dubbing", "video-extension", "talking-photo", "lip-sync", "video-presenter"].includes(tool)) {
+        return await createSpecializedVideoGeneration(body, user, db);
+      }
       const modelId = String(body.model || "").trim();
       const prompt = String(body.prompt || "").trim().slice(0, 5000);
       const duration = Number(body.duration);
@@ -413,18 +835,9 @@ Deno.serve(async (req: Request) => {
       if (!modelId || !prompt) return json({ error: "Choose a model and enter a video prompt." }, 400);
       if (!Number.isInteger(duration) || duration < 1 || duration > 30) return json({ error: "Choose a supported video duration." }, 400);
 
-      const catalogueResponse = await openRouter("/videos/models", { method: "GET" });
-      const catalogue = await catalogueResponse.json();
-      const model = (catalogue?.data || []).find((item: any) => item.id === modelId);
-      if (!model) return json({ error: "This video model is no longer available. Refresh the model list." }, 400);
-      if (
-        FAILED_VIDEO_MODELS.has(modelId) ||
-        /(?:^|[-/])(edit|upscale|avatar)(?:[-/]|$)/i.test(modelId) ||
-        modelId === "runway/aleph-2" ||
-        getModelPricingOptions(model).length === 0
-      ) {
-        return json({ error: "This model is not enabled for Hudby's standard video-generation workflow because its provider failure, input workflow, or pricing is not verified." }, 400);
-      }
+      const catalog = await getVideoStudioCatalog(openRouter, getModelPricingOptions, FAILED_VIDEO_MODELS);
+      const model = catalog.models.find((item: any) => item.id === modelId);
+      if (!model) return json({ error: "This video model is not enabled for standard generation because its live input capability or pricing could not be verified." }, 400);
 
       if (Array.isArray(model.supported_durations) && !model.supported_durations.includes(duration)) {
         return json({ error: "This model does not support the selected duration." }, 400);
@@ -440,10 +853,8 @@ Deno.serve(async (req: Request) => {
       const frameImages = Array.isArray(body.frame_images) ? body.frame_images.slice(0, 2) : [];
       const inputReferences = Array.isArray(body.input_references) ? body.input_references.slice(0, 3) : [];
       const supportedFrameRoles = Array.isArray(model.supported_frame_images) ? model.supported_frame_images : [];
-      const modelSkuKeys = Object.keys(model.pricing_skus || {}).join(" ").toLowerCase();
-      const modelDescription = String(model.description || "").toLowerCase();
-      const supportsReferences = /reference|reference-to-video|reference images|reference assets/.test(modelDescription) || /referenceimage|referenceasset/.test(modelSkuKeys.replace(/[^a-z0-9]/g, ""));
-      if (mode === "frames" && (!supportedFrameRoles.length || hasUnpricedImageSku(model))) {
+      const supportsReferences = model.supports_references === true || (Array.isArray(model.input_modalities) && model.input_modalities.includes("image"));
+      if (mode === "frames" && (!supportedFrameRoles.length || model.hudby_frame_images_enabled !== true || hasUnpricedImageSku(model))) {
         return json({ error: "This model does not support image-to-video frame control." }, 400);
       }
       if (mode === "frames" && frameImages.some((item: any) => !supportedFrameRoles.includes(item?.frame_type))) {
@@ -458,10 +869,36 @@ Deno.serve(async (req: Request) => {
         typeof value !== "string" || value.length > 12_000_000 || !/^https:\/\//i.test(value)
       ))) return json({ error: "Upload valid reference images so Hudby can provide secure HTTPS image URLs to the selected provider." }, 400);
       if (
-        inputStoragePaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/video-studio/`)) ||
+        inputStoragePaths.some((path: any) => typeof path !== "string" || !path.startsWith(`${user.id}/video-studio/`) || path.includes("..")) ||
         (mode === "text" && inputStoragePaths.length > 0) ||
         (mode !== "text" && inputStoragePaths.length !== imageValues.length)
       ) return json({ error: "The secure image upload could not be verified. Remove the images and upload them again." }, 400);
+
+      const suppliedRequestId = String(body.request_id || "");
+      const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(suppliedRequestId) ? suppliedRequestId : crypto.randomUUID();
+      const { data: existingGeneration, error: existingGenerationError } = await db.from("video_generations").select("*")
+        .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
+      if (existingGenerationError) throw existingGenerationError;
+      if (existingGeneration) {
+        const sameRequest = existingGeneration.model === modelId && existingGeneration.prompt === prompt &&
+          existingGeneration.mode === mode && Number(existingGeneration.settings?.duration) === duration &&
+          String(existingGeneration.settings?.resolution || "") === resolution &&
+          String(existingGeneration.settings?.aspect_ratio || "") === aspectRatio &&
+          String(existingGeneration.settings?.tool || "text-to-video") === String(body.tool || "text-to-video") &&
+          Boolean(existingGeneration.settings?.generate_audio) === Boolean(model.generate_audio === true && body.generate_audio === true) &&
+          JSON.stringify(existingGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths);
+        return sameRequest
+          ? json({ generation: existingGeneration }, 200)
+          : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
+      }
+      const verifiedImageUrls: string[] = [];
+      for (const path of inputStoragePaths) {
+        const { data: signedImage, error: signedImageError } = await db.storage.from("chat-attachments").createSignedUrl(path, 86400);
+        if (signedImageError || !signedImage?.signedUrl) return json({ error: "A reference image could not be securely accessed. Upload it again." }, 400);
+        verifiedImageUrls.push(signedImage.signedUrl);
+      }
+      const verifiedFrameImages = frameImages.map((item: any, index: number) => ({ ...item, image_url: { url: verifiedImageUrls[index] } }));
+      const verifiedInputReferences = inputReferences.map((item: any, index: number) => ({ ...item, image_url: { url: verifiedImageUrls[index] } }));
 
       const requestedAudio = model.generate_audio === true && body.generate_audio === true;
       const pricingAudioMode = model.generate_audio === true ? requestedAudio : getModelPricingAudioModes(model).includes(true);
@@ -481,7 +918,6 @@ Deno.serve(async (req: Request) => {
       }
       const priceMultiplier = await multiplier(db);
       const reservedCents = Math.max(1, Math.ceil(estimatedProviderCents * priceMultiplier * 1.25));
-      const requestId = crypto.randomUUID();
       const generationId = crypto.randomUUID();
       const { data: reservation, error: reserveError } = await db.rpc("reserve_openrouter_credits", {
         p_user_id: user.id,
@@ -501,7 +937,10 @@ Deno.serve(async (req: Request) => {
         }, 402);
       }
 
-      const settings = { duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio, input_storage_paths: inputStoragePaths };
+      const settings = {
+        tool, duration, resolution, aspect_ratio: aspectRatio, generate_audio: requestedAudio,
+        input_storage_paths: inputStoragePaths, request_input_storage_paths: inputStoragePaths,
+      };
       const { error: insertError } = await db.from("video_generations").insert({
         id: generationId,
         user_id: user.id,
@@ -515,6 +954,16 @@ Deno.serve(async (req: Request) => {
         reserved_cents: reservedCents,
       });
       if (insertError) {
+        const { data: racedGeneration } = await db.from("video_generations").select("*")
+          .eq("user_id", user.id).eq("request_id", requestId).maybeSingle();
+        if (racedGeneration) {
+          const sameRequest = racedGeneration.model === modelId && racedGeneration.prompt === prompt &&
+            racedGeneration.mode === mode &&
+            JSON.stringify(racedGeneration.settings?.request_input_storage_paths || []) === JSON.stringify(inputStoragePaths);
+          return sameRequest
+            ? json({ generation: racedGeneration }, 200)
+            : json({ error: "This request ID was already used for a different video operation. Start a new request." }, 409);
+        }
         await releaseReservation(db, user.id, requestId);
         await cleanupVideoInputPaths(db, inputStoragePaths);
         throw insertError;
@@ -528,8 +977,8 @@ Deno.serve(async (req: Request) => {
         ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
         ...(model.generate_audio === true ? { generate_audio: requestedAudio } : {}),
       };
-      if (mode === "frames") payload.frame_images = frameImages;
-      if (mode === "references") payload.input_references = inputReferences;
+      if (mode === "frames") payload.frame_images = verifiedFrameImages;
+      if (mode === "references") payload.input_references = verifiedInputReferences;
 
       try {
         const response = await openRouter("/videos", { method: "POST", body: JSON.stringify(payload), signal: AbortSignal.timeout(90_000) });
@@ -537,10 +986,10 @@ Deno.serve(async (req: Request) => {
         if (!result?.id) throw new Error("OpenRouter accepted no job identifier. The request remains reserved for reconciliation.");
         await updateGeneration(db, generationId, {
           openrouter_job_id: result.id,
-          status: result.status || "pending",
+          status: normalizeProviderSubmissionStatus(result.status),
           error_message: null,
         });
-        return json({ generation: { id: generationId, status: result.status || "pending", model: modelId, prompt, created_at: new Date().toISOString() } }, 202);
+        return json({ generation: { id: generationId, status: normalizeProviderSubmissionStatus(result.status), model: modelId, prompt, created_at: new Date().toISOString() } }, 202);
       } catch (error) {
         const status = Number((error as any)?.status || 0);
         if ((error as any)?.definitive && status >= 400 && status < 500) {
@@ -555,42 +1004,26 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "status") {
-      const generation = await loadOwnedGeneration(db, user.id, String(body.id || ""));
-      if (["completed","failed","cancelled","expired"].includes(generation.status)) {
-        await cleanupGenerationInputs(db, generation);
-        return json({ generation: await loadOwnedGeneration(db, user.id, generation.id) });
+      const generationId = String(body.generation_id || "");
+      const generation = await loadOwnedGeneration(db, user.id, generationId);
+      if (generation.mode === "analysis") {
+        if (["completed_settlement_pending", "submission_unknown", "in_progress"].includes(generation.status) && generation.openrouter_generation_id) {
+          try {
+            const usageResponse = await openRouter(`/generation?id=${encodeURIComponent(generation.openrouter_generation_id)}`, { method: "GET" });
+            const usagePayload = await usageResponse.json();
+            const usage = usagePayload?.data || usagePayload;
+            const cost = Number(usage?.total_cost ?? usage?.cost ?? usage?.usage?.cost);
+            if (Number.isFinite(cost) && cost >= 0) await settleGeneration(db, generation, { cost }, Date.parse(generation.created_at || "") || Date.now());
+          } catch (error) {
+            console.warn("[videoStudio] analysis settlement reconciliation pending", error instanceof Error ? error.message : String(error));
+          }
+        }
+        const { data: refreshed } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
+        return json({ generation: refreshed || generation });
       }
-      if (!generation.openrouter_job_id) return json({ generation });
-      const startedAt = new Date(generation.created_at).getTime();
-      const response = await openRouter(`/videos/${encodeURIComponent(generation.openrouter_job_id)}`, { method: "GET" });
-      const status = await response.json();
-      const nextStatus = String(status.status || generation.status);
-      if (nextStatus === "completed") {
-        const usage = status.usage || {};
-        await updateGeneration(db, generation.id, {
-          status: "in_progress",
-          openrouter_generation_id: status.generation_id || generation.openrouter_generation_id,
-          output_count: Array.isArray(status.unsigned_urls) ? status.unsigned_urls.length : Array.isArray(status.urls) ? status.urls.length : 1,
-        });
-        const fresh = await loadOwnedGeneration(db, user.id, generation.id);
-        await settleGeneration(db, fresh, usage, startedAt);
-        await cleanupGenerationInputs(db, await loadOwnedGeneration(db, user.id, generation.id));
-      } else if (["failed","cancelled","expired"].includes(nextStatus)) {
-        const providerError = safeError(status.error, `The provider marked this job as ${nextStatus}.`);
-        console.error("[videoStudio] provider job ended", JSON.stringify({
-          model: generation.model,
-          job_id: generation.openrouter_job_id,
-          status: nextStatus,
-          error: providerError,
-        }));
-        await releaseReservation(db, user.id, generation.request_id);
-        await updateGeneration(db, generation.id, { status: nextStatus, error_message: providerError });
-        await cleanupGenerationInputs(db, generation);
-      } else {
-        await updateGeneration(db, generation.id, { status: nextStatus === "in_progress" ? "in_progress" : "pending" });
-      }
-      const updated = await loadOwnedGeneration(db, user.id, generation.id);
-      return json({ generation: updated });
+      const result = await reconcileVideoGeneration(db, generation);
+      const { data: refreshed } = await db.from("video_generations").select("*").eq("id", generation.id).maybeSingle();
+      return json({ generation: refreshed || result.generation });
     }
 
     if (action === "delete") {
@@ -599,6 +1032,12 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Only completed or failed generations can be removed from history." }, 409);
       }
       await cleanupGenerationInputs(db, generation);
+      const storedPaths = [generation.settings?.output_storage_path, generation.settings?.video_input_path, generation.settings?.audio_input_path]
+        .filter((path: unknown) => typeof path === "string" && path.startsWith(`${user.id}/`));
+      if (storedPaths.length) {
+        const { error: storageError } = await db.storage.from(VIDEO_BUCKET).remove(storedPaths);
+        if (storageError) throw storageError;
+      }
       const { error } = await db.from("video_generations").delete().eq("id", generation.id).eq("user_id", user.id);
       if (error) throw error;
       return json({ ok: true });
