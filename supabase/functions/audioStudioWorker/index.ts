@@ -22,7 +22,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: {
         Authorization: "Bearer " + serviceKey,
-        apikey: publishableKey,
+        apikey: serviceKey,
         "Content-Type": "application/json",
         "x-audio-studio-worker-token": token,
       },
