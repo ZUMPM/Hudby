@@ -766,7 +766,7 @@ Deno.serve(async (req: Request) => {
         const outputPaths: string[] = Array.isArray(generation.output_images)
           ? generation.output_images
             .map((item: { path?: unknown } | null) => item?.path)
-            .filter((path): path is string =>
+            .filter((path: unknown): path is string =>
               typeof path === "string" &&
               (path.startsWith(`${user.id}/generated-images/image-studio/`) || path.startsWith(`${user.id}/image-studio/`))
             )

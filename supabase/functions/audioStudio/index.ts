@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
-import { inspectAudioFile, MAX_AUDIO_DURATION_SECONDS } from "../_shared/audioMetadata.ts";
+import { inspectAudioFile, MAX_AUDIO_DURATION_SECONDS, MAX_AUDIO_UPLOAD_BYTES } from "../_shared/audioMetadata.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const AUDIO_BUCKET = "audio-studio";
@@ -277,8 +277,8 @@ function validModelId(value: unknown) {
 }
 
 function modelFor(catalog: Awaited<ReturnType<typeof fetchModelCatalog>>, kind: string, modelId: string) {
-  const list = kind === "speech" ? catalog.speech : kind === "transcription" ? catalog.transcription : kind === "translation" ? catalog.translation : catalog.understanding;
-  return list.find((item) => item.id === modelId) || null;
+  const list: ModelRecord[] = kind === "speech" ? catalog.speech : kind === "transcription" ? catalog.transcription : kind === "translation" ? catalog.translation : catalog.understanding;
+  return list.find((item: ModelRecord) => item.id === modelId) || null;
 }
 
 
@@ -382,6 +382,12 @@ function base64ToBytes(value: string) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }
 
 function completionText(payload: ModelRecord) {
@@ -536,7 +542,7 @@ function parseGeneratedDialogue(content: string) {
   return { title, dialogue };
 }
 
-function voiceCapabilities(model: ModelRecord) {
+async function voiceCapabilities(model: ModelRecord) {
   const params = model.supported_parameters || {};
   const voiceValues = params.voice?.type === "enum" && Array.isArray(params.voice.values)
     ? params.voice.values
@@ -1044,7 +1050,7 @@ async function finalizeLongFormGeneration(db: ReturnType<typeof getServiceClient
     pending_provider_indexes: isScripted ? [] : pendingIndexes,
     completed_chunks: completedChunks,
   };
-  const providerCost = speechCosts.reduce((sum, value) => sum + (value == null ? 0 : Number(value)), 0) + (scriptCost == null ? 0 : scriptCost);
+  const providerCost = speechCosts.reduce<number>((sum, value) => sum + (value == null ? 0 : Number(value)), 0) + (scriptCost == null ? 0 : scriptCost);
   const providerRefs = (isScripted ? [settingsBase.script_generation_id, speechRefs[0]] : speechRefs)
     .filter((value): value is string => typeof value === "string" && Boolean(value)).join(",");
   const outputValues = {
@@ -1363,7 +1369,7 @@ Deno.serve(async (req: Request) => {
         if (!capabilities.supports_long_form) return json({ estimate_available: false, reason: "This model does not publish a safe long-form input limit and compatible output format." });
         const plan = splitLongFormText(textValue, Number(capabilities.max_input_characters), tool === "audiobook");
         if (plan.chunks.length > 40) return json({ estimate_available: false, reason: "This manuscript requires more than 40 audio segments." });
-        const estimate = estimateLongFormSpeech(model, plan.chunks, multiplier);
+        const estimate = await estimateLongFormSpeech(model, plan.chunks, multiplier);
         if (!estimate) return json({ estimate_available: false, reason: "Verified pricing is not available for every narration segment." });
         return json({ estimate_available: true, characters: textValue.length, chapter_count: plan.chapterCount, ...estimate });
       }
@@ -1457,7 +1463,7 @@ Deno.serve(async (req: Request) => {
         const referenceMimeType = referenceFormat === "wav" ? "audio/wav" : "audio/mpeg";
         let referenceMeta: Awaited<ReturnType<typeof inspectAudioFile>>;
         try {
-          const referenceFile = new File([referenceBytes], "voice-reference." + referenceFormat, { type: referenceMimeType });
+          const referenceFile = new File([toArrayBuffer(referenceBytes)], "voice-reference." + referenceFormat, { type: referenceMimeType });
           referenceMeta = await inspectAudioFile(referenceFile);
         } catch (error) {
           return json({ error: safeError(error, "The reference recording could not be validated.") }, 415);
@@ -1483,8 +1489,9 @@ Deno.serve(async (req: Request) => {
 
       const suppliedSpeed = isCloning || isScripted || body.speed == null ? null : Number(body.speed);
       if (suppliedSpeed !== null) {
-        if (!capabilities.supports_speed || !Number.isFinite(suppliedSpeed) ||
-            suppliedSpeed < Number(capabilities.speed_range.min) || suppliedSpeed > Number(capabilities.speed_range.max)) {
+        const speedRange = capabilities.speed_range;
+        if (!capabilities.supports_speed || !speedRange || !Number.isFinite(suppliedSpeed) ||
+            suppliedSpeed < Number(speedRange.min) || suppliedSpeed > Number(speedRange.max)) {
           return json({ error: "Speaking speed is not supported at that value by the selected model." }, 400);
         }
       }
@@ -1498,7 +1505,7 @@ Deno.serve(async (req: Request) => {
       if (language && (!capabilities.supports_language || !capabilities.languages.includes(language))) return json({ error: "Choose a language supported by the selected model." }, 400);
 
       const multiplier = await getMultiplier(db);
-      const estimate = isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : isScripted ? estimateScriptedAudio(scriptModel as ModelRecord, model, maxScriptCharacters, multiplier) : estimateSpeech(model, textValue, multiplier);
+      const estimate = await (isLongForm ? estimateLongFormSpeech(model, longFormPlan?.chunks || [], multiplier) : isScripted ? estimateScriptedAudio(scriptModel as ModelRecord, model, maxScriptCharacters, multiplier) : estimateSpeech(model, textValue, multiplier));
       if (!estimate) {
         return json({
           error: "HUDBY cannot yet calculate a safe reservation for this model's pricing structure. Choose a character-priced speech model.",
@@ -2073,7 +2080,7 @@ Deno.serve(async (req: Request) => {
       try {
         const providerForm = new FormData();
         providerForm.set("model", modelId);
-        providerForm.set("file", new File([audio.bytes], `hudby-${requestId}.${audio.format}`, { type: audio.mimeType }));
+        providerForm.set("file", new File([toArrayBuffer(audio.bytes)], `hudby-${requestId}.${audio.format}`, { type: audio.mimeType }));
         providerForm.set("response_format", needsTimestamps || diarize ? "verbose_json" : "json");
         if (language) providerForm.set("language", language);
         if (prompt && capabilities.prompt_mode === "top-level") providerForm.set("prompt", prompt);
@@ -2280,7 +2287,7 @@ Deno.serve(async (req: Request) => {
       try {
         const providerForm = new FormData();
         providerForm.set("model", transcriptionModelId);
-        providerForm.set("file", new File([audio.bytes], `hudby-${requestId}.${audio.format}`, { type: audio.mimeType }));
+        providerForm.set("file", new File([toArrayBuffer(audio.bytes)], `hudby-${requestId}.${audio.format}`, { type: audio.mimeType }));
         providerForm.set("response_format", "json");
         if (sourceLanguage) providerForm.set("language", sourceLanguage);
         transcriptionResponse = await openRouter("/audio/transcriptions", {
