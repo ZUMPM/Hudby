@@ -190,6 +190,7 @@ const voicePresets = [
 const statusLabels = {
   submitting: "Submitting",
   processing: "Processing",
+  finalizing: "Assembling audio",
   submission_unknown: "Checking submission",
   completed: "Ready",
   completed_settlement_pending: "Ready · billing check",
@@ -331,6 +332,13 @@ export default function VoiceAudio() {
     setGenerations(data.generations || []);
     return data.generations || [];
   }, []);
+
+  const hasLongFormInProgress = generations.some((item) => item.settings?.long_form === true && ["processing", "finalizing"].includes(item.status));
+  useEffect(() => {
+    if (!hasLongFormInProgress) return;
+    const timer = window.setInterval(() => { loadHistory().catch(() => {}); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [hasLongFormInProgress, loadHistory]);
 
   const loadModels = useCallback(async () => {
     const data = await invokeAudio({ action: "models" });
@@ -623,7 +631,9 @@ export default function VoiceAudio() {
       }
       setGenerations((current) => [created, ...current.filter((item) => item.id !== created.id)]);
       setActiveId(created.id);
-      if (created.status === "completed_settlement_pending") {
+      if (created.status === "processing" && created.settings?.long_form) {
+        toast.message("Narration queued. Progress will update automatically.");
+      } else if (created.status === "completed_settlement_pending") {
         toast.message("Audio is ready. Credit settlement is being reconciled.");
       } else if (created.status === "completed_output_unavailable") {
         toast.error(created.error_message || "The provider completed the request, but the audio file could not be stored.");
@@ -1367,11 +1377,16 @@ catalogLoading ? (
             <div className="voice-audio__output-actions">
               {activeGeneration.status === "completed_settlement_pending" && activeGeneration.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)} className="voice-audio__secondary"><RefreshCw size={13} /> Reconcile billing</button>}
               {previewUrl && <button type="button" onClick={downloadAudio} className="voice-audio__secondary"><ArrowDownToLine size={13} /> Download</button>}
-              <button type="button" onClick={() => removeGeneration(activeGeneration)} className="voice-audio__icon-button" aria-label="Remove audio"><Trash2 size={14} /></button>
+              {!["submitting", "processing", "finalizing", "submission_unknown", "completed_settlement_pending"].includes(activeGeneration.status) && <button type="button" onClick={() => removeGeneration(activeGeneration)} className="voice-audio__icon-button" aria-label="Remove audio"><Trash2 size={14} /></button>}
               <button type="button" onClick={() => setActiveId(null)} className="voice-audio__icon-button" aria-label="Close output"><X size={14} /></button>
             </div>
           </div>
-          {previewLoading ? <div className="voice-audio__player-loading"><Loader2 size={16} className="animate-spin" /> Loading secure audio preview…</div>
+          {activeGeneration.settings?.long_form && ["processing", "finalizing"].includes(activeGeneration.status) ? (
+            <div className="voice-audio__long-form-progress">
+              <div className="voice-audio__progress-track"><span style={{ width: Math.min(100, Number(activeGeneration.settings.completed_chunks || 0) / Math.max(1, Number(activeGeneration.settings.chunk_count || 1)) * 100) + "%" }} /></div>
+              <small>{Number(activeGeneration.settings.completed_chunks || 0)} of {Number(activeGeneration.settings.chunk_count || 0)} audio segments completed. HUDBY will assemble the final file automatically.</small>
+            </div>
+          ) : previewLoading ? <div className="voice-audio__player-loading"><Loader2 size={16} className="animate-spin" /> Loading secure audio preview…</div>
             : previewUrl ? <audio className="voice-audio__player" controls src={previewUrl} />
             : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {activeGeneration.error_message || "This output is unavailable or has expired."}</div>}
           {["podcast", "conversation"].includes(activeGeneration.tool) && generatedScriptGenerationId === activeGeneration.id && generatedScript && (

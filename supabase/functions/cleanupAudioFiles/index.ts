@@ -54,6 +54,25 @@ Deno.serve(async (req: Request) => {
       if (!updateError) deletedCount++;
     }
 
+    const { data: segmentRows, error: segmentListError } = await db.rpc("list_expired_audio_segment_records");
+    if (segmentListError) throw segmentListError;
+    for (const row of Array.isArray(segmentRows) ? segmentRows : []) {
+      const id = String(row?.id || "");
+      const generationId = String(row?.generation_id || "");
+      const userId = String(row?.user_id || "");
+      const path = String(row?.storage_path || "");
+      const prefix = userId + "/generated-audio/audio-studio/" + generationId + "/segments/";
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(generationId) ||
+          !/^[0-9a-f-]{36}$/i.test(userId) || !path.startsWith(prefix) || path.includes("..") ||
+          path.slice(prefix.length).includes("/") || !/^[0-9]{3}\.(mp3|wav)$/.test(path.slice(prefix.length))) continue;
+      const { error: removeError } = await db.storage.from(BUCKET).remove([path]);
+      if (removeError) continue;
+      const { error: updateError } = await db.from("audio_generation_segments")
+        .update({ output_storage_path: null, updated_at: new Date().toISOString() })
+        .eq("id", id).eq("generation_id", generationId).eq("user_id", userId).eq("output_storage_path", path);
+      if (!updateError) deletedCount++;
+    }
+
     return json({ ok: true, deleted_count: deletedCount });
   } catch (error) {
     console.error("[cleanupAudioFiles]", error instanceof Error ? error.message : "cleanup failed");

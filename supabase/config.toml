@@ -74,3 +74,6 @@ verify_jwt = true
 
 [functions.cleanupAudioFiles]
 verify_jwt = false
+
+[functions.audioStudioWorker]
+verify_jwt = false
