@@ -582,6 +582,7 @@ export default function VoiceAudio() {
     try {
       const data = await invokeAudio({ action: "reconcile", id: generation.id });
       setGenerations((current) => current.map((item) => item.id === generation.id ? data.generation : item));
+      setTranscriptResult((current) => current?.generationId === generation.id ? { ...current, status: data.generation.status, error: data.generation.error_message } : current);
       toast.success("Audio billing has been reconciled.");
     } catch (error) {
       toast.error(error.message || "Billing reconciliation is still pending.");
@@ -954,7 +955,7 @@ export default function VoiceAudio() {
         </aside>
       </div>
 
-      {activeGeneration && (
+      {activeGeneration && ["text-to-speech", "voice-generator", "voiceover", "voice-emotion"].includes(activeGeneration.tool) && (
         <section className="voice-audio__output hudby-glass-card">
           <div className="voice-audio__output-heading">
             <div><span className="voice-audio__eyebrow">GENERATION OUTPUT</span><strong>{toolName(activeGeneration.tool)}</strong></div>

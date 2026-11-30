@@ -865,7 +865,7 @@ Deno.serve(async (req: Request) => {
       const catalog = await fetchModelCatalog();
       const model = modelFor(catalog, "transcription", modelId);
       if (!model) return json({ error: "Choose a supported transcription model." }, 404);
-      let audio;
+      let audio: Awaited<ReturnType<typeof inspectAudioFile>>;
       try { audio = await inspectAudioFile(file); }
       catch (error) { return json({ error: safeError(error, "The audio file could not be validated.") }, 415); }
       const maxSeconds = maxAudioDurationSeconds(model);
