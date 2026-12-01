@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
-  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Users, Wand2, X,
+  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
