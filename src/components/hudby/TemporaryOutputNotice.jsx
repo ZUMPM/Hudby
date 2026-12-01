@@ -12,7 +12,7 @@ function formatCountdown(milliseconds) {
   return `${seconds}s`;
 }
 
-export default function TemporaryOutputNotice({ expiresAt, isBillingPending = false, onExpired }) {
+export default function TemporaryOutputNotice({ expiresAt, isBillingPending = false, isProviderHosted = false, onExpired }) {
   const expiryMs = Date.parse(String(expiresAt || ""));
   const [now, setNow] = useState(Date.now());
   const notifiedRef = useRef(false);
@@ -45,19 +45,23 @@ export default function TemporaryOutputNotice({ expiresAt, isBillingPending = fa
   const state = pendingExpiry ? "pending" : expired ? "expired" : remaining <= 60 * 60 * 1000 ? "critical" : remaining <= 6 * 60 * 60 * 1000 ? "warning" : "normal";
   const Icon = state === "expired" ? AlertTriangle : Clock3;
 
-  let title = "Temporary output — automatically deleted after 24 hours.";
-  let detail = "Download your result before it expires.";
+  let title = isProviderHosted ? "Temporary provider-hosted image" : "Temporary output — automatically deleted after 24 hours.";
+  let detail = isProviderHosted
+    ? "This link expires at the provider's deadline. Download your result before it expires."
+    : "Download your result before it expires.";
   let countdown = `${formatCountdown(remaining)} remaining`;
 
   if (state === "warning") {
-    title = "Your output is approaching expiry.";
-    detail = "Download your result soon to keep a copy.";
+    title = isProviderHosted ? "Your provider-hosted image is approaching expiry." : "Your output is approaching expiry.";
+    detail = isProviderHosted ? "Download it soon; HUDBY cannot extend the provider link." : "Download your result soon to keep a copy.";
   } else if (state === "critical") {
-    title = "Your output expires in less than an hour.";
-    detail = "Download your result now to avoid losing it.";
+    title = isProviderHosted ? "Your provider-hosted image expires in less than an hour." : "Your output expires in less than an hour.";
+    detail = "Download your result now to avoid losing access.";
   } else if (state === "expired") {
-    title = "This output has expired.";
-    detail = "It is no longer available and HUDBY cannot recover it.";
+    title = isProviderHosted ? "This provider-hosted image has expired." : "This output has expired.";
+    detail = isProviderHosted
+      ? "The provider link is no longer available and HUDBY cannot recover it."
+      : "It is no longer available and HUDBY cannot recover it.";
     countdown = "Expired";
   } else if (state === "pending") {
     title = "Video retention is awaiting billing reconciliation.";
