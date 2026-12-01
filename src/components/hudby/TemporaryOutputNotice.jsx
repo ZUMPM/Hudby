@@ -64,8 +64,8 @@ export default function TemporaryOutputNotice({ expiresAt, isBillingPending = fa
       : "It is no longer available and HUDBY cannot recover it.";
     countdown = "Expired";
   } else if (state === "pending") {
-    title = "Video retention is awaiting billing reconciliation.";
-    detail = "The 24-hour deadline has passed, but your video remains available until billing is resolved. Download it now.";
+    title = "Output retention is awaiting billing reconciliation.";
+    detail = "The 24-hour deadline has passed. HUDBY is preserving the output state while billing is reconciled.";
     countdown = "Awaiting settlement";
   }
 

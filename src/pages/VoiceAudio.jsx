@@ -1496,6 +1496,7 @@ catalogLoading ? (
           {activeGeneration.expires_at && (
             <TemporaryOutputNotice
               expiresAt={activeGeneration.expires_at}
+              isBillingPending={activeGeneration.status === "completed_settlement_pending"}
               onExpired={() => {
                 previewRequestRef.current += 1;
                 setPreviewLoading(false);

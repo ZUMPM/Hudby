@@ -934,6 +934,7 @@ export default function ImageStudio() {
                 {activeImage?.expires_at && (
                   <TemporaryOutputNotice
                     expiresAt={activeImage.expires_at}
+                    isBillingPending={activeGeneration?.status === "completed_settlement_pending"}
                     isProviderHosted={activeImage.hosted_by !== "supabase"}
                     onExpired={() => setNow(Date.now())}
                   />
