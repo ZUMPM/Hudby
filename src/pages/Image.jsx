@@ -815,8 +815,11 @@ export default function ImageStudio() {
       </div>
       <div className="image-studio__layout grid min-h-0 flex-1 gap-4">
         <aside className="image-studio__history hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3">
-          <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
-            className="image-studio__icon-button image-studio__new-button"><Plus size={15} /></button>
+          <div className="image-studio__history-heading">
+            <div><span>YOUR LIBRARY</span><strong>Recent images</strong><small>{generations.length} creations</small></div>
+            <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
+              className="image-studio__icon-button image-studio__new-button"><Plus size={15} /></button>
+          </div>
           <div className="image-studio__history-list hudby-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
             {loading && <div className="hudby-muted p-3 text-xs">Loading your gallery…</div>}
             {!loading && historyError && <div className="image-studio__error">{historyError}</div>}

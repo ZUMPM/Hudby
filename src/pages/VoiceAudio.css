@@ -377,3 +377,78 @@
   color: rgb(var(--hudby-text-bright-rgb));
   background: rgb(var(--hudby-border-rgb) / .35);
 }
+
+/* Voice & Audio visual refinement: more breathing room and stronger workflow hierarchy. */
+.voice-audio{gap:14px;padding:15px 17px 17px}
+.voice-audio__header{min-height:66px;padding:2px 2px 5px}
+.voice-audio__brand{gap:14px}
+.voice-audio__brand-icon{width:46px;height:46px;border-radius:14px}
+.voice-audio__brand h1{font-size:20px;letter-spacing:-.035em}
+.voice-audio__brand p{margin-top:5px;font-size:11px;line-height:1.5}
+.voice-audio__header-meta{font-size:9px}
+.voice-audio__categories{gap:7px;border:1px solid rgb(var(--hudby-border-rgb)/.72);border-radius:11px;padding:5px;background:rgb(var(--hudby-surface-rgb))}
+.voice-audio__category{min-height:39px;border-radius:8px;padding:0 13px;font-size:10px}
+.voice-audio__category small{min-width:20px;height:20px;font-size:9px}
+.voice-audio__layout{grid-template-columns:minmax(205px,225px) minmax(0,1fr) minmax(225px,250px);gap:14px}
+.voice-audio__tools,.voice-audio__workspace,.voice-audio__history,.voice-audio__output{border:1px solid rgb(var(--hudby-border-rgb)/.82);border-radius:15px;background:rgb(var(--hudby-surface-rgb));box-shadow:0 8px 24px -24px rgb(0 0 0/.38);backdrop-filter:none}
+.voice-audio__tools,.voice-audio__history{padding:13px}
+.voice-audio__panel-heading{padding:3px 3px 12px;font-size:8px;letter-spacing:.13em}
+.voice-audio__tool-list{gap:5px}
+.voice-audio__tool{min-height:49px;gap:10px;border-radius:10px;padding:8px 9px}
+.voice-audio__tool-icon{width:33px;height:33px;border-radius:9px}
+.voice-audio__tool-copy{gap:4px;font-size:10px;line-height:1.35}
+.voice-audio__tool-copy small{font-size:9px;line-height:1.35}
+.voice-audio__soon{font-size:8px}
+.voice-audio__tool-footer{padding-top:12px;font-size:9px;line-height:1.55}
+.voice-audio__workspace{padding:20px}
+.voice-audio__workspace-top{padding-bottom:16px}
+.voice-audio__eyebrow{font-size:8px;letter-spacing:.13em}
+.voice-audio__workspace-top h2,.voice-audio__history-heading h2{margin-top:6px;font-size:18px;letter-spacing:-.035em}
+.voice-audio__workspace-top p{margin-top:5px;font-size:11px;line-height:1.6}
+.voice-audio__status{border-radius:8px;padding:7px 10px;font-size:8px}
+.voice-audio__composer,.voice-audio__processing{gap:16px;padding-top:18px}
+.voice-audio__control-grid{gap:13px}
+.voice-audio__field{gap:8px;font-size:9px;letter-spacing:.09em}
+.voice-audio__field small{font-size:9px;line-height:1.45}
+.voice-audio__select{min-height:42px;padding:0 11px;font-size:12px}
+.voice-audio__script-field textarea{min-height:210px;font-size:13px}
+.voice-audio__instructions{min-height:76px;padding:12px 13px;font-size:12px;line-height:1.6}
+.voice-audio__hint{font-size:10px;line-height:1.6}
+.voice-audio__inline-note,.voice-audio__notice{gap:9px;font-size:10px;line-height:1.55}
+.voice-audio__notice{padding:11px 12px}
+.voice-audio__dropzone{min-height:172px;border-radius:12px;gap:10px}
+.voice-audio__drop-icon,.voice-audio__file-icon{width:46px;height:46px;border-radius:13px}
+.voice-audio__dropzone>strong{font-size:12px}
+.voice-audio__dropzone>span{font-size:10px}
+.voice-audio__dropzone>small{font-size:9px}
+.voice-audio__file-selected strong{font-size:11px}
+.voice-audio__file-selected small{font-size:9px}
+.voice-audio__generate-row{gap:14px;padding-top:15px}
+.voice-audio__estimate{gap:5px;font-size:9px}
+.voice-audio__estimate strong{font-size:16px}
+.voice-audio__estimate small{font-size:9px;line-height:1.45}
+.voice-audio__history-heading{padding-bottom:13px}
+.voice-audio__history-copy strong{font-size:10px}
+.voice-audio__history-copy small{font-size:9px}
+.voice-audio__history-item{min-height:52px;border-radius:9px;padding:8px}
+.voice-audio__history-icon{width:33px;height:33px}
+.voice-audio__history-empty strong{font-size:10px}
+.voice-audio__history-empty span{max-width:180px;font-size:9px}
+.voice-audio__transcript{gap:12px;border-radius:12px;padding:14px}
+.voice-audio__transcript-heading strong{font-size:12px}
+.voice-audio__transcript-heading small{font-size:9px}
+.voice-audio__transcript-actions{gap:6px}
+.voice-audio__transcript-actions button{min-height:31px;padding:0 9px;font-size:9px}
+.voice-audio__transcript-body{gap:9px}
+.voice-audio__transcript-segment{grid-template-columns:54px minmax(0,1fr);gap:10px;font-size:11px;line-height:1.65}
+.voice-audio__transcript-segment>span{font-size:9px}
+.voice-audio__transcript-plain{font-size:12px;line-height:1.75}
+.voice-audio__retention-note{font-size:9px;line-height:1.55}
+.voice-audio__output{padding:14px 16px;gap:11px;border-radius:13px;max-height:none}
+.voice-audio__output-heading strong{font-size:11px}
+.voice-audio__secondary{min-height:32px;padding:0 9px;font-size:9px}
+.voice-audio__output-meta{gap:11px;font-size:9px}
+.voice-audio :where(button,a,select,input,textarea):focus-visible{outline:2px solid rgb(var(--hudby-accent-bright-rgb)/.8);outline-offset:2px}
+@media(max-width:1250px){.voice-audio__layout{grid-template-columns:minmax(205px,225px) minmax(0,1fr)}.voice-audio__history{display:none}}
+@media(max-width:900px){.voice-audio{height:auto!important;overflow:visible!important}.voice-audio__layout{display:flex;flex-direction:column;min-height:auto}.voice-audio__tools{max-height:270px}.voice-audio__tool-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.voice-audio__tool-footer{display:none}.voice-audio__workspace{min-height:0;overflow:visible;padding:17px}.voice-audio__history{display:flex;max-height:300px}.voice-audio__output{max-height:none}}
+@media(max-width:640px){.voice-audio{gap:10px;padding:10px 0 14px}.voice-audio__header{align-items:flex-start}.voice-audio__brand{gap:10px}.voice-audio__brand-icon{width:40px;height:40px}.voice-audio__brand h1{font-size:17px}.voice-audio__brand p{font-size:10px}.voice-audio__header-meta{display:none}.voice-audio__categories{gap:4px;padding:4px}.voice-audio__category{min-height:35px;padding:0 8px;font-size:9px}.voice-audio__layout{gap:10px}.voice-audio__tools{max-height:255px;padding:10px}.voice-audio__tool{min-height:46px;padding:7px}.voice-audio__tool-copy{font-size:9px}.voice-audio__workspace{padding:13px}.voice-audio__control-grid,.voice-audio__processing-model,.voice-audio__processing-controls,.voice-audio__translation-controls{grid-template-columns:minmax(0,1fr)}.voice-audio__field--model{grid-column:auto}.voice-audio__generate-row{align-items:stretch;flex-direction:column}.voice-audio__generate{width:100%;min-height:44px}.voice-audio__history{max-height:250px}.voice-audio__output-heading{align-items:flex-start;flex-direction:column}.voice-audio__output-actions{flex-wrap:wrap}}
