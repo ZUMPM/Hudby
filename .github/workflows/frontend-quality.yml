@@ -166,6 +166,9 @@ jobs:
       - name: Test browser video-to-audio extraction
         run: node scripts/video-audio-extraction-smoke.mjs
 
+      - name: Validate extracted audio with HUDBY server metadata parser
+        run: deno run --allow-read scripts/verify-video-caption-audio.ts /tmp/hudby-video-caption-audio.bin /tmp/hudby-video-caption-audio.json
+
       - name: Upload validation reports and browser screenshots
         if: always()
         uses: actions/upload-artifact@v4

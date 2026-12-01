@@ -23,7 +23,7 @@ export async function extractAudioFromVideo(videoUrl, fileName = "hudby-video-au
     throw new Error("This browser does not support local video-audio extraction. Try a current version of Chrome, Edge, Firefox or Safari.");
   }
 
-  const mimeCandidates = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"];
+  const mimeCandidates = ["audio/mp4", "audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm"];
   const mimeType = typeof MediaRecorder.isTypeSupported === "function"
     ? mimeCandidates.find((candidate) => MediaRecorder.isTypeSupported(candidate)) || ""
     : "";
@@ -91,7 +91,7 @@ export async function extractAudioFromVideo(videoUrl, fileName = "hudby-video-au
     // Start both while still inside the user's button interaction.
     const resumePromise = audioContext.resume();
     const playPromise = video.play();
-    recorder.start(250);
+    recorder.start();
     await Promise.all([metadataPromise, resumePromise, playPromise]);
 
     const durationSeconds = Number(video.duration);

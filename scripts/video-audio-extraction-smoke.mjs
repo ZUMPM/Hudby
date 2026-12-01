@@ -56,6 +56,7 @@ try {
           mimeType: extracted.file.type,
           durationSeconds: extracted.durationSeconds,
           name: extracted.file.name,
+          data: Array.from(new Uint8Array(await extracted.file.arrayBuffer())),
         };
       } catch (error) {
         window.__extractionError = error?.message || String(error);
@@ -69,7 +70,15 @@ try {
   if (!result.result || result.result.bytes <= 0 || !result.result.mimeType.startsWith("audio/") || result.result.durationSeconds <= 0) {
     throw new Error("Video audio extraction returned invalid output: " + JSON.stringify(result));
   }
-  console.log(JSON.stringify(result.result));
+  const outputPath = "/tmp/hudby-video-caption-audio.bin";
+  const metadataPath = "/tmp/hudby-video-caption-audio.json";
+  await fs.writeFile(outputPath, Buffer.from(result.result.data));
+  await fs.writeFile(metadataPath, JSON.stringify({
+    mimeType: result.result.mimeType,
+    name: result.result.name,
+    durationSeconds: result.result.durationSeconds,
+  }));
+  console.log(JSON.stringify({ ...result.result, data: undefined, outputPath, metadataPath }));
 } finally {
   await browser.close();
 }
