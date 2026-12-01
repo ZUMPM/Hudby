@@ -8,6 +8,7 @@ export default function ModelPicker({
   loading = false,
   error = "",
   onRetry,
+  preferAbove = false,
 }) {
   return (
     <div className="hudby-studio-model-picker">
@@ -19,6 +20,7 @@ export default function ModelPicker({
         disabled={disabled || loading}
         showLabel={false}
         portalDropdown
+        preferAbove={preferAbove}
         showAllModels
       />
       {error && (
