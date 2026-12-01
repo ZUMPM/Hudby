@@ -19,6 +19,7 @@ export default function ModelPicker({
         disabled={disabled || loading}
         showLabel={false}
         portalDropdown
+          showAllModels
       />
       {error && (
         <div className="hudby-studio-model-picker__error" role="status">
