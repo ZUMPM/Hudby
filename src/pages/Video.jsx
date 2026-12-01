@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, Captions, Check, ChevronDown, Clock3, Mic, Music2,
-  Film, Loader2, Plus, RefreshCw,
+  AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
+  Film, Loader2, Plus,
   Sparkles, Trash2, Upload, X
 } from "lucide-react";
 import { toast } from "sonner";
