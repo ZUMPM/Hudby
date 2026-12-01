@@ -56,8 +56,16 @@ const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
 let catalogCache: { expiresAt: number; value: any } | null = null;
 
 function getModalities(model: any, kind: "input" | "output") {
-  const value = model?.architecture?.[kind === "input" ? "input_modalities" : "output_modalities"];
-  return Array.isArray(value) ? value.map((item: unknown) => String(item).toLowerCase()) : [];
+  const key = kind === "input" ? "input_modalities" : "output_modalities";
+  const architectureValue = model?.architecture?.[key];
+  const directValue = model?.[key];
+  const values = [
+    ...(Array.isArray(architectureValue) ? architectureValue : []),
+    ...(Array.isArray(directValue) ? directValue : []),
+  ];
+  return [...new Set(values.map((item: any) =>
+    String(typeof item === "string" ? item : item?.type || "").toLowerCase()
+  ).filter(Boolean))];
 }
 function centsFromSku(key: string, value: number) {
   const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -116,8 +124,10 @@ export async function getVideoStudioCatalog(
   const outputById = new Map((Array.isArray(outputPayload?.data) ? outputPayload.data : []).map((model: any) => [model.id, model]));
   const allVideoModels = (Array.isArray(videoPayload?.data) ? videoPayload.data : []).map((model: any) => {
     const metadata: any = outputById.get(model.id) || {};
-    const input = getModalities(metadata, "input");
-    const output = getModalities(metadata, "output");
+    // Use both sources: /videos/models is authoritative for video API inputs,
+    // while /models provides normalized architecture metadata when available.
+    const input = [...new Set([...getModalities(metadata, "input"), ...getModalities(model, "input")])];
+    const output = [...new Set([...getModalities(metadata, "output"), ...getModalities(model, "output")])];
     const override = VERIFIED_VIDEO_WORKFLOWS[model.id];
     const pricingOptions = getModelPricingOptions(model);
     const imageEntries = Object.entries(model?.pricing_skus || {}).filter(([key, value]) =>

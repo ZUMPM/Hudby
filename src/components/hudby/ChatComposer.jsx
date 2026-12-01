@@ -186,14 +186,44 @@ function providerDomainLogo(provider) {
   const domain = PROVIDER_DOMAINS[canonicalKey] || PROVIDER_DOMAINS[key];
   return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128` : "";
 }
+function localProviderLogo(provider) {
+  const initials = String(provider || "AI")
+    .split(/[^a-z0-9]+/i)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "") || "AI";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7054a8"/><stop offset="1" stop-color="#302642"/></linearGradient></defs><rect x="1" y="1" width="62" height="62" rx="15" fill="url(#g)" stroke="#a695c5" stroke-opacity=".45"/><text x="32" y="40" fill="#fff" font-family="Arial,sans-serif" font-size="22" font-weight="700" text-anchor="middle">${initials}</text></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
 function handleModelLogoError(event, theme) {
   const image = event.currentTarget;
-  const fallback = image.dataset.fallback;
-  const domainFallback = image.dataset.domainFallback;
-  const lastFallback = image.dataset.lastFallback;
-  if (fallback && image.src !== fallback) { image.src = fallback; applyLogoTone(image, theme); return; }
-  if (domainFallback && image.src !== domainFallback) { image.src = domainFallback; applyLogoTone(image, theme); return; }
-  if (lastFallback && image.src !== lastFallback) { image.src = lastFallback; applyLogoTone(image, theme); return; }
+  const attempted = new Set(String(image.dataset.logoAttempts || "").split("|").filter(Boolean));
+  attempted.add(image.currentSrc || image.src);
+  image.dataset.logoAttempts = [...attempted].join("|");
+
+  const candidates = [image.dataset.fallback, image.dataset.domainFallback, image.dataset.lastFallback].filter(Boolean);
+  const next = candidates.find((candidate) => {
+    try {
+      return !attempted.has(new URL(candidate, document.baseURI).href);
+    } catch {
+      return !attempted.has(candidate);
+    }
+  });
+  if (next) {
+    image.src = next;
+    applyLogoTone(image, theme);
+    return;
+  }
+  if (image.dataset.logoLocalFallback !== "true") {
+    image.dataset.logoLocalFallback = "true";
+    image.src = localProviderLogo(image.dataset.provider || "AI");
+    image.style.visibility = "visible";
+    image.style.filter = "";
+    return;
+  }
   image.style.visibility = "hidden";
 }
 
@@ -229,6 +259,24 @@ const C_LIGHT = {
 };
 
 
+function getModelPickerPortalPosition(rect) {
+ const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+ const viewportHeight = window.innerHeight;
+ const width = Math.max(0, Math.min(340, viewportWidth - 24));
+ const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
+ const below = Math.max(0, viewportHeight - rect.bottom - 20);
+ const above = Math.max(0, rect.top - 20);
+ // Keep the menu below the selector whenever it has enough room for a useful,
+ // scrollable list. Only flip above when the lower viewport is genuinely tight.
+ const placeBelow = below >= 180 || below >= above;
+ const availableHeight = placeBelow ? below : above;
+ const maxHeight = Math.max(96, Math.min(520, availableHeight, viewportHeight - 24));
+ const top = placeBelow
+  ? Math.min(viewportHeight - maxHeight - 12, rect.bottom + 8)
+  : Math.max(12, rect.top - maxHeight - 8);
+ return { left, top, width, maxHeight };
+}
+
 export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false }) {
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
@@ -239,19 +287,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
    return;
   }
   if (portalDropdown && triggerRef.current) {
-   const rect = triggerRef.current.getBoundingClientRect();
-   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
-   const viewportHeight = window.innerHeight;
-   const width = Math.max(0, Math.min(340, viewportWidth - 24));
-   const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
-   const below = Math.max(0, viewportHeight - rect.bottom - 20);
-   const above = Math.max(0, rect.top - 20);
-   const placeBelow = below >= Math.min(above, 320);
-   const maxHeight = Math.max(120, Math.min(520, (placeBelow ? below : above) - 8, viewportHeight - 24));
-   const top = placeBelow
-    ? Math.min(viewportHeight - maxHeight - 12, rect.bottom + 8)
-    : Math.max(12, rect.top - maxHeight - 8);
-   setPortalPosition({ left, top, width, maxHeight });
+   setPortalPosition(getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect()));
   }
   setOpen(true);
  };
@@ -259,19 +295,13 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
   if (!open || !portalDropdown) return undefined;
   const updatePosition = () => {
    if (!triggerRef.current) return;
-   const rect = triggerRef.current.getBoundingClientRect();
-   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
-   const viewportHeight = window.innerHeight;
-   const width = Math.max(0, Math.min(340, viewportWidth - 24));
-   const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
-   const below = Math.max(0, viewportHeight - rect.bottom - 20);
-   const above = Math.max(0, rect.top - 20);
-   const placeBelow = below >= Math.min(above, 320);
-   const maxHeight = Math.max(120, Math.min(520, (placeBelow ? below : above) - 8, viewportHeight - 24));
-   const top = placeBelow
-    ? Math.min(viewportHeight - maxHeight - 12, rect.bottom + 8)
-    : Math.max(12, rect.top - maxHeight - 8);
-   setPortalPosition({ left, top, width, maxHeight });
+   const nextPosition = getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect());
+   setPortalPosition((current) =>
+    current && current.left === nextPosition.left && current.top === nextPosition.top &&
+    current.width === nextPosition.width && current.maxHeight === nextPosition.maxHeight
+     ? current
+     : nextPosition
+   );
   };
   updatePosition();
   window.addEventListener("resize", updatePosition);
@@ -292,21 +322,21 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  const select=id=>{onChange?.(id,id?(availableModels.find(x=>x.id===id)?.name||id):"");setOpen(false);setSearch("");};
  const isDisabled = locked || disabled;
  const row=(item,key)=><button key={item.id} type="button" onClick={()=>select(item.id)} className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
- {key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain"/>:<img src={providerLogo(key)} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{filter:theme!=="light"&&isMonochromeLogo(providerLogo(key))?"brightness(0) invert(1)":undefined}} loading="lazy"/>}
+ {key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain"/>:<img src={providerLogo(key)} data-provider={key} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{filter:theme!=="light"&&isMonochromeLogo(providerLogo(key))?"brightness(0) invert(1)":undefined}} loading="lazy"/>}
  <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(item)}</div><ModelPriceBadge model={item} models={availableModels}/></div><div className="truncate text-[11px]" style={{color:C.placeholder}}>{`${getProviderInfo(key).name} · ${Array.isArray(item.supported_parameters)&&item.supported_parameters.includes("tools")?"Tools supported":"No tool calling"}`}</div></div>{value===item.id&&<Check size={15} className="mt-1 shrink-0" style={{color:C.sparkle}}/>}
  </button>;
  const key=model?getProviderKey(model):"";
  return <div className="relative min-w-0">{showLabel && <label className="hudby-muted mb-1 block text-[10.5px] font-medium">{label}{required ? <span className="ml-1" style={{color:"rgb(var(--hudby-danger-rgb))"}}>*</span> : !locked && <span className="opacity-60"> · Optional</span>}</label>}
  <motion.button type="button" disabled={isDisabled} aria-required={required} whileTap={isDisabled?undefined:{scale:.98}} ref={triggerRef} onClick={()=>{if(!isDisabled)showDropdown()}} className="flex w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-[12px] font-medium transition-colors" style={{background:C.pillBg,borderColor:open?C.borderLit:C.pillBorder,color:"rgb(var(--hudby-text-rgb))"}}>
- {model&&key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:model?<img src={providerLogo(key)} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:<span className="h-4 w-4 shrink-0 rounded-sm border" style={{borderColor:C.border}}/>}
+ {model&&key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:model?<img src={providerLogo(key)} data-provider={key} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:<span className="h-4 w-4 shrink-0 rounded-sm border" style={{borderColor:C.border}}/>}
  <span className="min-w-0 flex-1 truncate">{model?getDisplayModelName(model):(placeholder || (required ? "Select a model" : "Use chat default"))}</span>{locked?<Lock size={13} style={{color:C.icon}}/>:<motion.span animate={{rotate:open?180:0}} style={{color:C.icon}}><ChevronDown size={13}/></motion.span>}</motion.button>
  {portalDropdown ? createPortal(<AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0" : "fixed inset-0 z-40"} style={portalDropdown ? { zIndex: 9998 } : undefined} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? (portalPosition || { left: 12, top: 12, width: 340, maxHeight: 520 }) : {}),...(portalDropdown ? { zIndex: 9999 } : {}),background:C.bg,borderColor:C.border}}>
  <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search models or providers…" className="hudby-text-bright mb-1.5 rounded-lg border px-3 py-2 text-[12px] outline-none" style={{background:C.pillBg,borderColor:C.border,color:C.placeholder}}/>
  <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">{!required&&<button type="button" onClick={()=>select("")} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[rgba(74,56,117,0.25)]"><span className="h-5 w-5 rounded-md border" style={{borderColor:C.border}}/><span className="hudby-text-bright flex-1">Use chat default</span>{!value&&<Check size={15} style={{color:C.sparkle}}/>}</button>}
- {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>, document.body) : <AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0 z-[90]" : "fixed inset-0 z-40"} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed z-[100] flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? portalPosition : {}),background:C.bg,borderColor:C.border}}>
+ {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} data-provider={group.key} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>, document.body) : <AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0 z-[90]" : "fixed inset-0 z-40"} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed z-[100] flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? portalPosition : {}),background:C.bg,borderColor:C.border}}>
  <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search models or providers…" className="hudby-text-bright mb-1.5 rounded-lg border px-3 py-2 text-[12px] outline-none" style={{background:C.pillBg,borderColor:C.border,color:C.placeholder}}/>
  <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">{!required&&<button type="button" onClick={()=>select("")} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[rgba(74,56,117,0.25)]"><span className="h-5 w-5 rounded-md border" style={{borderColor:C.border}}/><span className="hudby-text-bright flex-1">Use chat default</span>{!value&&<Check size={15} style={{color:C.sparkle}}/>}</button>}
- {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>}</div>;
+ {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} data-provider={group.key} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>}</div>;
 }
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
@@ -558,7 +588,7 @@ export default function ChatComposer({
               }}
             >
               {getProviderKey(model) === "hudby" ? <img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="h-4 w-4 rounded-sm object-contain" /> : (
-                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={providerDomainLogo(getProviderKey(model))} onError={(event) => handleModelLogoError(event, theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(model))) ? "brightness(0) invert(1)" : undefined }} />
+                <img src={providerLogo(getProviderKey(model))} data-fallback={providerLogoFallback(getProviderKey(model))} data-domain-fallback={providerDomainLogo(getProviderKey(model))} data-provider={getProviderKey(model)} onError={(event) => handleModelLogoError(event, theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(model))) ? "brightness(0) invert(1)" : undefined }} />
               )}
               {getDisplayModelName(model)}
               <motion.span animate={{ rotate: modelOpen ? 180 : 0 }} style={{ color: C.icon }}>
@@ -591,7 +621,7 @@ export default function ChatComposer({
                           return (
                             <button key={m.id} onClick={() => { onModelChange?.(m.id); setModelOpen(false); setModelSearch(""); }}
                               className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(74,56,117,0.25)]">
-                              {getProviderKey(m) === "hudby" ? <img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} onError={(event) => handleModelLogoError(event, theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(m))) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
+                              {getProviderKey(m) === "hudby" ? <img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" /> : <img src={providerLogo(getProviderKey(m))} data-fallback={providerLogoFallback(getProviderKey(m))} data-domain-fallback={providerDomainLogo(getProviderKey(m))} data-provider={getProviderKey(m)} onError={(event) => handleModelLogoError(event, theme)} alt="" className="mt-0.5 h-5 w-5 rounded-md object-contain" style={{ filter: theme !== "light" && isMonochromeLogo(providerLogo(getProviderKey(m))) ? "brightness(0) invert(1)" : undefined }} loading="lazy" />}
                               <div className="min-w-0 flex-1">
                                 <div className="flex min-w-0 items-center gap-2"><div className="hudby-text-bright min-w-0 flex-1 truncate text-[13px] font-medium">{getDisplayModelName(m)}</div><ModelPriceBadge model={m} models={availableModels} /></div>
                                 <div className="truncate text-[11px]" style={{ color: C.placeholder }}>{getProviderInfo(getProviderKey(m)).name} · {(m.supported_parameters || []).includes("tools") ? "Tools supported" : "No tool calling"}</div>
@@ -606,7 +636,7 @@ export default function ChatComposer({
                         return (
                           <section key={group.key} className="py-1">
                             <div className="flex items-center gap-2 px-2.5 pb-1 pt-2">
-                              <img src={group.key === "hudby" ? "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" : providerLogo(group.key)} data-fallback={group.key === "hudby" ? "" : providerLogoFallback(group.key)} data-domain-fallback={group.key === "hudby" ? "" : providerDomainLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: group.key !== "hudby" && theme !== "light" && isMonochromeLogo(providerLogo(group.key)) ? "brightness(0) invert(1)" : undefined }} loading="lazy" onError={handleModelLogoError} />
+                              <img src={group.key === "hudby" ? "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" : providerLogo(group.key)} data-fallback={group.key === "hudby" ? "" : providerLogoFallback(group.key)} data-domain-fallback={group.key === "hudby" ? "" : providerDomainLogo(group.key)} data-provider={group.key} alt="" className="h-4 w-4 rounded-sm object-contain" style={{ filter: group.key !== "hudby" && theme !== "light" && isMonochromeLogo(providerLogo(group.key)) ? "brightness(0) invert(1)" : undefined }} loading="lazy" onError={(event) => handleModelLogoError(event, theme)} />
                               <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.placeholder }}>{group.info.name}</span>
                               <span className="text-[10px] tabular-nums" style={{ color: C.placeholder }}>{group.items.length}</span>
                               {group.items.length > 3 && (
