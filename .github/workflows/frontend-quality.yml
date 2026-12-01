@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/platform-visual-modernization
+      - feat/creative-studios-launch-20261130
   pull_request:
     branches:
       - main
@@ -34,6 +35,14 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test Video Studio backend helpers
+        run: deno test supabase/functions/videoStudio/helpers.test.ts
 
       - name: Capture branch ESLint diagnostics
         shell: bash
