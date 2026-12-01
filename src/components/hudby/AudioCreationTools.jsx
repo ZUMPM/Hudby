@@ -212,11 +212,16 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
     return (
       <div className="voice-audio__processing">
         <div className="voice-audio__notice"><Sparkles size={14} /> Local speech cleanup runs in your browser. It applies a high-pass filter, presence EQ, compression and peak normalization. Your original file is not uploaded; only the processed WAV is saved to your private audio history.</div>
-        <label className="voice-audio__field">
+        <div className="voice-audio__field">
           <span>RECORDING <small>MP3, WAV, FLAC, M4A, OGG or WebM · up to 20 MB · 6 minutes</small></span>
-          <input type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" onChange={(event) => setAudioFile(event.target.files?.[0] || null)} disabled={enhancing} />
-        </label>
-        {audioFile && <div className="voice-audio__file-selected"><span className="voice-audio__file-icon"><Upload size={18} /></span><span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB</small></span></div>}
+          <label className="voice-audio__enhance-dropzone" htmlFor="voice-audio-enhance-file">
+            <Upload size={20} />
+            <strong>{audioFile ? "Replace source recording" : "Choose an audio recording"}</strong>
+            <small>Supported audio formats · 20 MB maximum</small>
+            <input id="voice-audio-enhance-file" type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" onChange={(event) => setAudioFile(event.target.files?.[0] || null)} disabled={enhancing} />
+          </label>
+        </div>
+        {audioFile && <div className="voice-audio__file-selected"><span className="voice-audio__file-icon"><Upload size={18} /></span><span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB</small></span><button type="button" onClick={() => setAudioFile(null)} disabled={enhancing} aria-label="Remove selected audio file">Remove</button></div>}
         <div className="voice-audio__generate-row">
           <div className="voice-audio__estimate"><span>PROCESSING COST</span><strong>Free · 0 credits</strong><small>Processed audio is stored privately for 24 hours. This is speech clarity processing, not AI source separation or full background-noise removal.</small></div>
           <button type="button" className="voice-audio__generate" onClick={enhance} disabled={!audioFile || enhancing}>
@@ -241,23 +246,24 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
           : (
             <>
               <div className="voice-audio__control-grid">
-                <label className="voice-audio__field voice-audio__field--model">
+                <div className="voice-audio__field voice-audio__field--model">
                   <span>MODEL</span>
-                  <select className="voice-audio__select" value={modelId} onChange={(event) => setModelId(event.target.value)} disabled={submitting}>
-                    {allowedModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                  </select>
-                </label>
+                  <ModelPicker kind="audio" models={allowedModels} value={modelId} onChange={setModelId} disabled={submitting || modelsLoading} loading={modelsLoading} error={modelsError} onRetry={loadModels} />
+                </div>
                 <div className="voice-audio__processing-model-note">
-                  <span>OUTPUT</span>
+                  <span>OUTPUT PROFILE</span>
                   <strong>{modelId.endsWith("clip-preview") ? "30-second audio clip" : "Full-length song"}</strong>
                   <small>Private WAV output · 24-hour retention</small>
                 </div>
               </div>
+              <section className="voice-audio__creation-prompt">
+              <div className="voice-audio__section-heading"><span>01</span><div><strong>{toolId === "sound-effects" ? "Design your sound effect" : toolId === "background-music" ? "Set the musical atmosphere" : "Describe your music"}</strong><small>{toolId === "sound-effects" ? "Focus on one clear sound, its texture and environment" : toolId === "background-music" ? "Describe mood, energy and how the track should sit under other content" : "Shape genre, mood, instruments, tempo and vocal direction"}</small></div></div>
               <label className="voice-audio__field voice-audio__script-field">
                 <span>DESCRIBE YOUR AUDIO <small>{prompt.length.toLocaleString()} / 3,000</small></span>
                 <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} rows={7} disabled={submitting} placeholder={placeholder} />
               </label>
               <div className="voice-audio__inline-note"><AudioLines size={13} /> {toolId === "sound-effects" ? "Use a focused prompt for one distinct effect. The selected clip model may still introduce musical texture." : toolId === "background-music" ? "The clip model creates a short background bed; describe the mood and keep the arrangement unobtrusive." : "Lyria 3 generates original 48 kHz audio from your text prompt."}</div>
+              </section>
               <div className="voice-audio__generate-row">
                 <div className="voice-audio__estimate">
                   <span>ESTIMATED COST</span>

@@ -1051,7 +1051,7 @@ export default function VoiceAudio() {
                   <span className="voice-audio__tool-icon"><Icon size={15} /></span>
                   <span className="voice-audio__tool-copy">
                     <span>{tool.label}</span>
-                    {!tool.ready && <small>Coming soon</small>}
+                    <small>{tool.description}</small>
                   </span>
                   {tool.ready ? <span className="voice-audio__tool-dot" /> : <span className="voice-audio__soon">SOON</span>}
                 </button>

@@ -1001,7 +1001,8 @@ export default function ImageStudio() {
         </section>
 
         <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
-          <div className="image-studio__tool-picker">
+          <section className="image-studio__setup-section image-studio__tool-picker">
+            <div className="image-studio__section-heading"><span>01</span><div><strong>Choose your workflow</strong><small>Select the image task you want to complete</small></div></div>
             <label className="image-control-label">WORKFLOW TOOL</label>
             <select value={selectedTool} onChange={(event) => {
                  const nextTool = event.target.value;
@@ -1025,15 +1026,16 @@ export default function ImageStudio() {
                    : "No discovered image model currently advertises SVG output; available raster formats remain usable."}
                </p>
              )}
-          </div>
+          </section>
 
           {!isAnalyze ? (
-            <>
-              <label className="image-control-label mt-4">IMAGE MODEL</label>
+            <section className="image-studio__setup-section image-studio__model-section">
+              <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a model</strong><small>Only compatible image models and routes are shown</small></div></div>
+              <label className="image-control-label mt-2">IMAGE MODEL</label>
               <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || (activeWorkspace === "EDIT" && !availableImageModels.length)} loading={loading} error={modelsError} onRetry={loadModels} />
               {activeWorkspace === "EDIT" && !availableImageModels.length && <p className="mt-2 text-[10px] text-amber-500">No currently discovered image models advertise reference-image input.</p>}
-              {selectedModel?.description && <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
-            </>
+              {selectedModel?.description && <p className="image-studio__model-description mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
+            </section>
           ) : (
             <>
               <label className="image-control image-studio__vision-control">
@@ -1048,8 +1050,9 @@ export default function ImageStudio() {
           )}
 
           {activeWorkspace !== "EDIT" && (
-            <>
-          <label className="image-control-label mt-4">{isAnalyze ? (selectedTool === "understanding" ? "QUESTION ABOUT THE IMAGE" : "OPTIONAL FOCUS") : "PROMPT"}</label>
+            <section className="image-studio__setup-section image-studio__prompt-section">
+          <div className="image-studio__section-heading"><span>03</span><div><strong>{isAnalyze ? "Ask about your image" : "Describe your image"}</strong><small>{isAnalyze ? "Ask a focused question or leave blank for a general visual analysis" : "Set the subject, composition and visual direction"}</small></div></div>
+          <label className="image-control-label mt-2">{isAnalyze ? (selectedTool === "understanding" ? "QUESTION ABOUT THE IMAGE" : "OPTIONAL FOCUS") : "PROMPT"}</label>
           <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isAnalyze ? 3000 : 4000}
             placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : "Describe the subject, composition, camera, lighting, materials, mood and visual style…"}
             className="image-studio__prompt" />
@@ -1072,9 +1075,11 @@ export default function ImageStudio() {
               ].map(([key, label]) => <button type="button" key={key} onClick={() => improvePrompt(key)} className="image-studio__prompt-chip">{label}</button>)}
             </div>
           )}
-            </>
+            </section>
           )}
-          <div className="mt-4">
+          <section className="image-studio__setup-section image-studio__reference-section">
+          <div className="image-studio__section-heading"><span>{activeWorkspace === "EDIT" ? "03" : "04"}</span><div><strong>Bring in your images</strong><small>{isAnalyze ? "Choose the image to inspect" : activeWorkspace === "EDIT" ? "Add the source image or supporting references" : "Add optional visual references to guide the result"}</small></div></div>
+          <div className="mt-2">
             <button type="button" onClick={() => setShowReferences((value) => !value)} className="flex w-full items-center justify-between text-left">
               <span className="flex items-center gap-2 text-xs font-semibold hudby-text-bright"><ImagePlus size={14} /> {isAnalyze ? "Image to analyze" : activeWorkspace === "EDIT" ? (selectedTool === "image-to-image" ? "Source image" : "Image input") : "Reference images"} <span className="hudby-muted font-normal">({references.length}/{effectiveMaxReferences})</span></span>
               <ChevronDown size={14} className={showReferences ? "rotate-180 transition-transform" : "transition-transform"} />
@@ -1132,9 +1137,11 @@ export default function ImageStudio() {
               </div>
             )}
           </div>
+          </section>
 
           {activeWorkspace === "EDIT" && (
-            <div className="image-studio__edit-prompt">
+            <section className="image-studio__setup-section image-studio__edit-prompt">
+              <div className="image-studio__section-heading"><span>04</span><div><strong>Describe the edit</strong><small>Tell the model what to change and what to preserve</small></div></div>
               <label className="image-control-label mt-4">EDIT INSTRUCTIONS</label>
               <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
                 placeholder={selectedTool === "image-to-image"
@@ -1157,11 +1164,12 @@ export default function ImageStudio() {
                   ["concept", "Concept art"],
                 ].map(([key, label]) => <button type="button" key={key} onClick={() => improvePrompt(key)} className="image-studio__prompt-chip">{label}</button>)}
               </div>
-            </div>
+            </section>
           )}
 
-          {!isAnalyze && <div className="mt-4">
-            <label className="image-control-label">OUTPUT SETTINGS</label>
+          {!isAnalyze && <section className="image-studio__setup-section image-studio__output-settings">
+            <div className="image-studio__section-heading"><span>05</span><div><strong>Output settings</strong><small>Available options depend on the selected model and provider</small></div></div>
+            <label className="image-control-label mt-2">OUTPUT SETTINGS</label>
             <div className="image-studio__controls">
               {renderEnum("resolution", "Resolution")}
               {renderEnum("aspect_ratio", "Aspect ratio")}
@@ -1184,7 +1192,7 @@ export default function ImageStudio() {
                 </label>
               )}
             </div>
-          </div>}
+          </section>}
 
           {!isAnalyze && <>
           <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="mt-4 flex items-center justify-between border-t pt-3 text-xs hudby-muted" style={{ borderColor: "rgba(var(--hudby-border-rgb),.55)" }}>
