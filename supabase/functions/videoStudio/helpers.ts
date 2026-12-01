@@ -2,6 +2,49 @@ const VIDEO_BUCKET = "video-studio";
 const VIDEO_BUCKET_MAX_BYTES = 100 * 1024 * 1024;
 const VIDEO_BUCKET_MIME_TYPES = ["video/mp4"];
 
+export const VIDEO_OUTPUT_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getVideoOutputBaseTimestamp(generation: any): number {
+  if (!generation || generation.mode === "analysis") return Number.NaN;
+  const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+  const explicitAvailableAt = Date.parse(String(settings.output_available_at || ""));
+  if (Number.isFinite(explicitAvailableAt)) return explicitAvailableAt;
+
+  const legacyOutputTimes = [settings.output_archived_at, generation.completed_at]
+    .map((value) => Date.parse(String(value || "")))
+    .filter(Number.isFinite);
+  if (legacyOutputTimes.length) return Math.min(...legacyOutputTimes);
+
+  const recordedExpiry = Date.parse(String(settings.expires_at || ""));
+  if (Number.isFinite(recordedExpiry)) return recordedExpiry - VIDEO_OUTPUT_TTL_MS;
+
+  const createdAt = Date.parse(String(generation.created_at || ""));
+  return Number.isFinite(createdAt) ? createdAt : Number.NaN;
+}
+
+export function getVideoOutputExpiry(generation: any): string | null {
+  const availableAt = getVideoOutputBaseTimestamp(generation);
+  return Number.isFinite(availableAt) ? new Date(availableAt + VIDEO_OUTPUT_TTL_MS).toISOString() : null;
+}
+
+export function getVideoOutputAvailabilityTimestamp(generation: any, now = Date.now()): string {
+  const settings = generation?.settings && typeof generation.settings === "object" ? generation.settings : {};
+  const explicitAvailableAt = Date.parse(String(settings.output_available_at || ""));
+  if (Number.isFinite(explicitAvailableAt)) return new Date(explicitAvailableAt).toISOString();
+
+  const legacyOutputTimes = [settings.output_archived_at, generation?.completed_at]
+    .map((value) => Date.parse(String(value || "")))
+    .filter(Number.isFinite);
+  if (legacyOutputTimes.length) return new Date(Math.min(...legacyOutputTimes)).toISOString();
+
+  const recordedExpiry = Date.parse(String(settings.expires_at || ""));
+  if (Number.isFinite(recordedExpiry)) return new Date(recordedExpiry - VIDEO_OUTPUT_TTL_MS).toISOString();
+
+  // Called only after the provider confirms completion: never start a new output's
+  // retention clock at generation creation when completion metadata is not written yet.
+  return new Date(now).toISOString();
+}
+
 const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
   "black-forest-labs/flux-video-edit": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video", max_input_bytes: 50 * 1024 * 1024, max_duration_seconds: 15 },
   "runway/aleph-2": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video" },
@@ -302,6 +345,15 @@ export async function getStoredVideoMetadata(db: any, userId: string, path: unkn
 
 export async function archiveVideoOutput(db: any, generation: any, openRouter: (path: string, init?: RequestInit) => Promise<Response>) {
   if (!generation?.openrouter_job_id) return { archived: false, permanent: true, error: "Provider job reference is missing." };
+  const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+  const availableAtValue = getVideoOutputBaseTimestamp(generation);
+  const availableAtMs = Number.isFinite(availableAtValue) ? availableAtValue : Date.now();
+  const expiresAt = new Date(availableAtMs + VIDEO_OUTPUT_TTL_MS).toISOString();
+  if (originalSettings.output_expired === true || Date.parse(expiresAt) <= Date.now()) {
+    return { archived: false, permanent: true, error: "This temporary video output has expired." };
+  }
+  const availableAt = new Date(availableAtMs).toISOString();
+
   try {
     await ensureVideoStudioBucket(db);
     const response = await openRouter(`/videos/${encodeURIComponent(generation.openrouter_job_id)}/content?index=0`, {
@@ -309,29 +361,49 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
     });
     const contentType = response.headers.get("Content-Type") || "video/mp4";
     const length = Number(response.headers.get("Content-Length") || 0);
-    if (length > VIDEO_BUCKET_MAX_BYTES) return { archived: false, permanent: true, error: "The completed video exceeds Hudby's private storage limit." };
+    if (length > VIDEO_BUCKET_MAX_BYTES) throw new Error("The completed video exceeds Hudby's private storage limit.");
     const blob = await response.blob();
-    if (!blob.size || blob.size > VIDEO_BUCKET_MAX_BYTES) return { archived: false, permanent: true, error: "The completed video exceeds Hudby's private storage limit." };
+    if (!blob.size || blob.size > VIDEO_BUCKET_MAX_BYTES) throw new Error("The completed video exceeds Hudby's private storage limit.");
     const path = `${generation.user_id}/outputs/${generation.id}/output.mp4`;
     const { error } = await db.storage.from(VIDEO_BUCKET).upload(path, blob, {
       contentType, upsert: true, cacheControl: "3600",
     });
     if (error) throw error;
+    const archivedAt = String(originalSettings.output_archived_at || new Date().toISOString());
     const settings = {
-      ...(generation.settings || {}), output_storage_path: path, output_mime_type: contentType,
-      output_bytes: blob.size, output_archived_at: new Date().toISOString(), output_storage_error: null,
+      ...originalSettings,
+      output_storage_path: path,
+      output_mime_type: contentType,
+      output_bytes: blob.size,
+      output_archived_at: archivedAt,
+      output_available_at: availableAt,
+      expires_at: expiresAt,
+      output_storage_error: null,
+      output_status: "available",
+      output_expired: false,
+      output_retention_policy_version: 1,
     };
     const { error: updateError } = await db.from("video_generations").update({
       settings, updated_at: new Date().toISOString(),
     }).eq("id", generation.id);
     if (updateError) throw updateError;
-    return { archived: true, path };
+    return { archived: true, path, expires_at: expiresAt };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const permanent = /410|expired|exceeds Hudby's private storage limit/i.test(message);
-    const settings = { ...(generation.settings || {}), output_storage_error: message.slice(0, 400) };
-    await db.from("video_generations").update({ settings, updated_at: new Date().toISOString() }).eq("id", generation.id);
-    return { archived: false, permanent, error: message };
+    // Even when private archival fails, the provider fallback is user-accessible.
+    // Start its retention clock once and never extend it on a retry.
+    const fallbackSettings = {
+      ...originalSettings,
+      output_available_at: availableAt,
+      expires_at: expiresAt,
+      output_status: /410|expired/i.test(message) ? "unavailable" : "available",
+      output_expired: false,
+      output_retention_policy_version: 1,
+      output_storage_error: message.slice(0, 400),
+    };
+    await db.from("video_generations").update({ settings: fallbackSettings, updated_at: new Date().toISOString() }).eq("id", generation.id);
+    return { archived: false, permanent, error: message, expires_at: expiresAt };
   }
 }
 

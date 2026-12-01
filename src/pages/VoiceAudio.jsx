@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
@@ -8,6 +9,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import AudioCreationTools from "@/components/hudby/AudioCreationTools";
+import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./VoiceAudio.css";
 
 const invokeAudio = async (body) => {
@@ -229,6 +231,8 @@ function toolName(toolId) {
 }
 
 export default function VoiceAudio() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [categoryId, setCategoryId] = useState("voice");
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
@@ -250,6 +254,7 @@ export default function VoiceAudio() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [handoffNotice, setHandoffNotice] = useState("");
   const [voice, setVoice] = useState("");
   const [voiceReferenceFile, setVoiceReferenceFile] = useState(null);
   const [voiceCloneConsent, setVoiceCloneConsent] = useState(false);
@@ -270,6 +275,7 @@ export default function VoiceAudio() {
   const [activeId, setActiveId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [audioFile, setAudioFile] = useState(null);
+  const [sourceVideoGenerationId, setSourceVideoGenerationId] = useState(null);
   const [audioDuration, setAudioDuration] = useState(null);
   const [transcriptionEstimate, setTranscriptionEstimate] = useState(null);
   const [transcriptionEstimateLoading, setTranscriptionEstimateLoading] = useState(false);
@@ -289,6 +295,7 @@ export default function VoiceAudio() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
+  const handoffHandledRef = useRef(false);
   const fileInputRef = useRef(null);
 
   const activeCategory = categories.find((item) => item.id === categoryId) || categories[0];
@@ -298,6 +305,69 @@ export default function VoiceAudio() {
   const selectedUnderstandingModel = understandingModels.find((item) => item.id === understandingModelId) || null;
   const selectedTranslationModel = translationModels.find((item) => item.id === translationModelId) || null;
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
+
+  useEffect(() => {
+    const handoff = location.state?.hudbyHandoff;
+    if (!handoff || handoff.target !== "voice-audio") {
+      handoffHandledRef.current = false;
+      return;
+    }
+    if (handoffHandledRef.current) return;
+    const category = categories.find((item) => item.tools.some((tool) => tool.id === handoff.toolId));
+    if (!category) {
+      handoffHandledRef.current = true;
+      toast.error("This audio handoff is not supported.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    handoffHandledRef.current = true;
+    setCategoryId(category.id);
+    setToolId(handoff.toolId);
+    setPrompt(String(handoff.prompt || "").slice(0, 2000));
+    setActiveId(null);
+    setVoiceReferenceFile(null);
+    setVoiceCloneConsent(false);
+    setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+    if (handoff.toolId === "captioning" && handoff.file instanceof File) {
+      setAudioFile(handoff.file);
+      setAudioDuration(Number(handoff.durationSeconds) > 0 ? Number(handoff.durationSeconds) : null);
+      setSourceVideoGenerationId(String(handoff.sourceVideoGenerationId || ""));
+      setTranscriptResult(null);
+      setUnderstandingResult(null);
+      setProcessingLanguage("");
+      setProcessingPrompt("");
+      setIncludeTimestamps(true);
+      setTimestampGranularity("segment");
+      setHandoffNotice("The video's audio track was extracted locally. Only the audio file is sent to the existing captioning workflow; the original video stays in your private Video Studio library.");
+      toast.info("Video audio is ready. Choose a transcription model and review its credit estimate before generating captions.");
+    } else {
+      setSourceVideoGenerationId(null);
+      setHandoffNotice(handoff.toolId === "voiceover"
+        ? "The video's original prompt is loaded as a starting script. Review and edit the spoken text before generating."
+        : "The video's creative brief is loaded as a text prompt. The original video file is not attached to audio generation.");
+      toast.info(handoff.toolId === "voiceover"
+        ? "The video's prompt was imported as a starting voiceover script. Review and edit it before generating."
+        : "The video's creative brief was imported. Adjust the audio prompt before generating; the video file itself is not attached.");
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
+
+  useEffect(() => {
+    const saved = activeGeneration?.settings?.transcript_result;
+    if (saved && typeof saved === "object") {
+      setTranscriptResult({
+        ...saved,
+        generationId: activeGeneration.id,
+        tool: activeGeneration.tool,
+        status: activeGeneration.status,
+        error: activeGeneration.error_message || null,
+        sourceVideoGenerationId: activeGeneration.settings?.source_video_generation_id || null,
+      });
+    } else {
+      setTranscriptResult((current) => current?.generationId === activeGeneration?.id ? null : current);
+    }
+  }, [activeGeneration?.id, activeGeneration?.settings?.transcript_result, activeGeneration?.status, activeGeneration?.error_message]);
+
   useEffect(() => {
     if (activeGeneration?.script_content) {
       setGeneratedScript(activeGeneration.script_content);
@@ -711,6 +781,7 @@ export default function VoiceAudio() {
       return;
     }
     setAudioFile(file);
+    setSourceVideoGenerationId(null);
     setTranscriptResult(null);
     setUnderstandingResult(null);
     setTranscriptionEstimate(null);
@@ -730,6 +801,7 @@ export default function VoiceAudio() {
       form.set("action", isTranslation ? "translate" : "transcribe");
       form.set("request_id", crypto.randomUUID());
       form.set("file", audioFile);
+      if (sourceVideoGenerationId) form.set("source_video_generation_id", sourceVideoGenerationId);
       if (isTranslation) {
         form.set("transcription_model", transcriptionModelId);
         form.set("translation_model", translationModelId);
@@ -955,6 +1027,15 @@ export default function VoiceAudio() {
         })}
       </nav>
 
+      {handoffNotice && (
+        <div className="voice-audio__handoff-note">
+          <div className="voice-audio__handoff-copy">
+            <strong>Context imported from Video Studio</strong>
+            <span>{handoffNotice}</span>
+          </div>
+          <button type="button" onClick={() => setHandoffNotice("")} aria-label="Dismiss video context notice" className="voice-audio__handoff-dismiss"><X size={14} /></button>
+        </div>
+      )}
       <div className="voice-audio__layout">
         <aside className="voice-audio__tools hudby-glass-card">
           <div className="voice-audio__panel-heading">
@@ -1191,7 +1272,7 @@ export default function VoiceAudio() {
                         <div className="voice-audio__file-selected">
                           <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
                           <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {formatDuration(audioDuration)} · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setTranscriptResult(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                          <button type="button" onClick={() => { setAudioFile(null); setSourceVideoGenerationId(null); setTranscriptResult(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
                         </div>
                       ) : (
                         <>
@@ -1296,7 +1377,7 @@ export default function VoiceAudio() {
                         ) : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {transcriptResult.error || "The provider did not return transcript text."}</div>}
                         {transcriptResult.originalTranscript && <details className="voice-audio__original-transcript"><summary>View original transcript</summary><p>{transcriptResult.originalTranscript}</p></details>}
                         {transcriptResult.error && <div className="voice-audio__notice"><AlertCircle size={14} /> {transcriptResult.error}</div>}
-                        <small className="voice-audio__retention-note">Transcript and translation content are held in this session only and are not stored in your HUDBY history.</small>
+                        <small className="voice-audio__retention-note">Transcripts and timestamped captions are saved to your private HUDBY history. Uploaded and extracted source audio is not retained.</small>
                       </div>
                     )}
                   </div>
@@ -1330,7 +1411,7 @@ catalogLoading ? (
                         <div className="voice-audio__file-selected">
                           <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
                           <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setUnderstandingResult(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                          <button type="button" onClick={() => { setAudioFile(null); setSourceVideoGenerationId(null); setUnderstandingResult(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
                         </div>
                       ) : (
                         <>
@@ -1425,10 +1506,10 @@ catalogLoading ? (
                 <span className="voice-audio__history-copy">
                   <strong>{toolName(item.tool)}</strong>
                   <small>{item.actual_model || item.model}</small>
-                  <small>{statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()}</small>
+                  <small>{item.expires_at && Date.parse(item.expires_at) <= now ? (item.status === "completed_settlement_pending" ? "Output expired · billing check" : "Output expired") : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()}</small>
                   {item.expires_at && <small>{formatRemaining(item.expires_at, now)}</small>}
                 </span>
-                <span className={item.status === "completed" ? "voice-audio__history-dot is-ready" : "voice-audio__history-dot"} />
+                <span className={item.expires_at && Date.parse(item.expires_at) <= now ? "voice-audio__history-dot is-expired" : item.status === "completed" ? "voice-audio__history-dot is-ready" : "voice-audio__history-dot"} />
               </button>
             ))}
           </div>
@@ -1446,6 +1527,24 @@ catalogLoading ? (
               <button type="button" onClick={() => setActiveId(null)} className="voice-audio__icon-button" aria-label="Close output"><X size={14} /></button>
             </div>
           </div>
+          {activeGeneration.expires_at && (
+            <TemporaryOutputNotice
+              expiresAt={activeGeneration.expires_at}
+              isBillingPending={activeGeneration.status === "completed_settlement_pending"}
+              onExpired={() => {
+                previewRequestRef.current += 1;
+                setPreviewLoading(false);
+                setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+                setGenerations((current) => current.map((row) => row.id === activeGeneration.id
+                  ? {
+                      ...row,
+                      status: row.status === "completed_settlement_pending" ? row.status : "expired",
+                      error_message: "This temporary audio has expired and cannot be recovered.",
+                    }
+                  : row));
+              }}
+            />
+          )}
           {(activeGeneration.settings?.long_form || activeGeneration.settings?.scripted_background) && ["processing", "finalizing"].includes(activeGeneration.status) ? (
             <div className="voice-audio__long-form-progress">
               <div className="voice-audio__progress-track"><span style={{ width: Math.min(100, Number(activeGeneration.settings.completed_chunks || 0) / Math.max(1, Number(activeGeneration.settings.chunk_count || 1)) * 100) + "%" }} /></div>

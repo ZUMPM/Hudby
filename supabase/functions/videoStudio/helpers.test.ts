@@ -1,10 +1,13 @@
 import {
   analysisReservationCents,
+  archiveVideoOutput,
   createVideoUpload,
   ensureVideoStudioBucket,
   getPerSecondRateCents,
   getUpscaleRates,
   getVideoStudioCatalog,
+  getVideoOutputExpiry,
+  getVideoOutputAvailabilityTimestamp,
   deleteVideoUpload,
 } from "./helpers.ts";
 
@@ -134,4 +137,110 @@ Deno.test("video upload deletion rejects paths outside the authenticated user's 
   } catch { rejected = true; }
   assert(rejected, "cross-user upload deletion must be rejected");
   assertEquals(touchedStorage, false);
+});
+
+
+Deno.test("video archive retries cannot restart retention from a later archive attempt", async () => {
+  let providerCalled = false;
+  const result = await archiveVideoOutput(
+    {},
+    {
+      openrouter_job_id: "provider-job",
+      created_at: "2000-01-01T00:00:00.000Z",
+      completed_at: "2000-01-01T00:00:00.000Z",
+      settings: { output_archived_at: new Date().toISOString() },
+    },
+    async () => {
+      providerCalled = true;
+      throw new Error("An expired output must not be fetched from OpenRouter.");
+    },
+  );
+  assertEquals(result.archived, false);
+  assertEquals(result.permanent, true);
+  assertEquals(providerCalled, false, "expired provider content must never be requested again");
+});
+
+Deno.test("first provider completion anchors retention to availability, not request creation", () => {
+  const availableAt = "2026-12-01T00:00:00.000Z";
+  assertEquals(
+    getVideoOutputAvailabilityTimestamp(
+      { created_at: "2026-11-29T00:00:00.000Z", settings: {} },
+      Date.parse(availableAt),
+    ),
+    availableAt,
+  );
+  assertEquals(
+    getVideoOutputAvailabilityTimestamp({
+      created_at: "2026-11-29T00:00:00.000Z",
+      settings: { output_archived_at: "2026-11-30T23:00:00.000Z" },
+    }, Date.parse(availableAt)),
+    "2026-11-30T23:00:00.000Z",
+    "legacy archive timestamps remain authoritative",
+  );
+  assertEquals(
+    getVideoOutputAvailabilityTimestamp({
+      completed_at: "2026-11-30T22:00:00.000Z",
+      settings: { output_archived_at: "2026-11-30T23:00:00.000Z" },
+    }, Date.parse(availableAt)),
+    "2026-11-30T22:00:00.000Z",
+    "the earliest known legacy completion/archive timestamp wins",
+  );
+  assertEquals(
+    getVideoOutputAvailabilityTimestamp({
+      settings: { expires_at: "2026-12-02T00:00:00.000Z" },
+    }, Date.parse(availableAt)),
+    "2026-12-01T00:00:00.000Z",
+    "a recorded expiry preserves its original 24-hour window",
+  );
+});
+
+Deno.test("video output expiry is absolute, stable, and excludes analysis results", () => {
+  assertEquals(
+    getVideoOutputExpiry({ settings: { expires_at: "2026-12-01T12:00:00.000Z" } }),
+    "2026-12-01T12:00:00.000Z",
+    "stored expiry remains the fallback when no availability timestamp exists",
+  );
+  assertEquals(
+    getVideoOutputExpiry({
+      settings: {
+        output_available_at: "2026-11-30T12:00:00.000Z",
+        expires_at: "2026-12-03T12:00:00.000Z",
+      },
+    }),
+    "2026-12-01T12:00:00.000Z",
+    "a later stored expiry must never extend the original availability window",
+  );
+  assertEquals(
+    getVideoOutputExpiry({ settings: { output_archived_at: "2026-11-30T12:00:00.000Z" } }),
+    "2026-12-01T12:00:00.000Z",
+    "legacy archived outputs derive expiry from their archive timestamp",
+  );
+  assertEquals(
+    getVideoOutputExpiry({
+      settings: {
+        output_available_at: "2026-11-30T12:00:00.000Z",
+        output_archived_at: "2026-11-30T18:00:00.000Z",
+      },
+    }),
+    "2026-12-01T12:00:00.000Z",
+    "archiving later must never extend the 24-hour availability window",
+  );
+  assertEquals(
+    getVideoOutputExpiry({
+      completed_at: "2026-11-30T12:00:00.000Z",
+      settings: { output_archived_at: "2026-11-30T18:00:00.000Z" },
+    }),
+    "2026-12-01T12:00:00.000Z",
+    "a later archive timestamp must not extend an earlier completed output",
+  );
+  assertEquals(
+    getVideoOutputExpiry({ completed_at: "2026-11-30T12:00:00.000Z" }),
+    "2026-12-01T12:00:00.000Z",
+    "provider-only completed outputs derive expiry from completion",
+  );
+  assertEquals(
+    getVideoOutputExpiry({ mode: "analysis", settings: { output_archived_at: "2026-11-30T12:00:00.000Z" } }),
+    null,
+    "analysis results are not temporary video media",
+  );
 });

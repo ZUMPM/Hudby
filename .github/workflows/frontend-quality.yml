@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/platform-visual-modernization
+      - feat/creative-studios-launch-20261130
   pull_request:
     branches:
       - main
@@ -34,6 +35,20 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test Video Studio backend helpers
+        run: deno test supabase/functions/videoStudio/helpers.test.ts
+
+      - name: Test Audio Studio transcript persistence
+        run: deno test supabase/functions/audioStudio/transcription.test.ts
+
+      - name: Type-check Audio Studio Edge Function
+        run: deno check --config supabase/functions/audioStudio/deno.json supabase/functions/audioStudio/index.ts
 
       - name: Capture branch ESLint diagnostics
         shell: bash
@@ -150,6 +165,21 @@ jobs:
         env:
           PREVIEW_URL: http://127.0.0.1:4173
         run: node scripts/preview-smoke.mjs
+
+      - name: Install FFmpeg for deterministic browser fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Create deterministic video-with-audio fixture
+        run: |
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=160x90:r=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 200k -c:a libopus -b:a 96k -f webm /tmp/hudby-video-caption-fixture.webm
+
+      - name: Test browser video-to-audio extraction
+        run: node scripts/video-audio-extraction-smoke.mjs
+
+      - name: Validate extracted audio with HUDBY server metadata parser
+        run: deno run --allow-read scripts/verify-video-caption-audio.ts /tmp/hudby-video-caption-audio.bin /tmp/hudby-video-caption-audio.json
 
       - name: Upload validation reports and browser screenshots
         if: always()

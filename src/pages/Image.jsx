@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus, SlidersHorizontal,
-  Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil,
+  Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil, Film,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
+import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
 import "./Image.css";
 
 const invokeImage = async (body) => {
@@ -115,6 +117,7 @@ function defaultsFor(values = {}) {
 }
 
 export default function ImageStudio() {
+  const navigate = useNavigate();
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState("");
   const [endpoints, setEndpoints] = useState([]);
@@ -605,6 +608,50 @@ export default function ImageStudio() {
     toast.success("Added as a temporary reference.");
   };
 
+  const animateImageInVideo = async () => {
+    if (!activeImage?.url || activeImageExpired || (activeImage.expires_at && Date.parse(activeImage.expires_at) <= Date.now())) {
+      toast.error("This image is no longer available to use as a video reference.");
+      return;
+    }
+    if (activeImage.hosted_by !== "supabase") {
+      toast.error("Only privately stored HUDBY images can be transferred securely. Download this older image and upload it in Video Studio.");
+      return;
+    }
+    try {
+      const response = await fetch(activeImage.url, {
+        cache: "no-store",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) throw new Error("The private image could not be opened. It may have expired.");
+      const blob = await response.blob();
+      if (activeImage.expires_at && Date.parse(activeImage.expires_at) <= Date.now()) {
+        throw new Error("This image expired while it was being prepared. Generate or select a new image.");
+      }
+      const mimeType = String(blob.type || activeImage.media_type || "").toLowerCase();
+      if (!["image/png", "image/jpeg", "image/webp"].includes(mimeType)) {
+        throw new Error("Video references currently support PNG, JPEG, and WebP images.");
+      }
+      if (!blob.size || blob.size > 2 * 1024 * 1024) {
+        throw new Error("Video Studio's existing reference limit is 2 MB per image. Download and optimize this image before transferring it.");
+      }
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1];
+      const file = new File([blob], `hudby-image-reference.${extension}`, { type: mimeType });
+      navigate("/video", {
+        state: {
+          hudbyHandoff: {
+            target: "video",
+            kind: "image",
+            toolId: "image-to-video",
+            file,
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(error.message || "Could not send this image to Video Studio.");
+    }
+  };
+
   const analyzeThisImage = (image) => {
     if (!image?.url || !activeGeneration) return;
     replaceReferences([{
@@ -791,7 +838,7 @@ export default function ImageStudio() {
                   <span className="block truncate text-[11px] font-medium hudby-text-bright">{item.prompt || "Untitled image"}</span>
                   <span className="mt-1 block truncate text-[9px] hudby-muted">{item.settings?.tool || "Text to Image"} · {item.actual_model || item.model}</span>
                   <span className="mt-1 block text-[9px] hudby-muted">
-                    {statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
+                    {["completed", "completed_settlement_pending"].includes(item.status) && item.images?.[0]?.expires_at && Date.parse(item.images[0].expires_at) <= now ? "Output expired" : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
                       ? formatRemaining(item.images[0].expires_at, now)
                       : item.images?.[0] ? "Legacy saved" : "No output"}
                   </span>
@@ -802,7 +849,7 @@ export default function ImageStudio() {
         </aside>
 
         <section className="image-studio__workspace hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3 sm:p-4">
-          {activeGeneration && <span className="image-studio__status image-studio__floating-status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+          {activeGeneration && <span className="image-studio__status image-studio__floating-status">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
           <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
             {isAnalyze && analysisResult ? (
               <div className="image-studio__analysis-result">
@@ -858,6 +905,10 @@ export default function ImageStudio() {
                       className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
                     <button type="button" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")}
                       disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Pencil size={12} /> Edit image</button>
+                    <button type="button" onClick={animateImageInVideo}
+                      disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}
+                      title="Send this private HUDBY image to Video Studio as a temporary reference"
+                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Film size={12} /> Animate in Video</button>
                     <button type="button" onClick={() => {
                       startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
                       if (outputRange && Number(outputRange.max) >= 2) {
@@ -881,10 +932,12 @@ export default function ImageStudio() {
                   </div>
                 </div>
                 {activeImage?.expires_at && (
-                  <div className={activeImageExpired ? "image-studio__notice is-expired" : "image-studio__notice"}>
-                    <Clock3 size={14} />
-                    <span className="flex-1">{activeImageExpired ? "This temporary image has expired and is no longer available." : activeImage.hosted_by === "supabase" ? "Temporarily stored by HUDBY. Download before it is automatically deleted after 24 hours." : "Temporarily hosted by OpenRouter. Download before the link expires."} Expires {new Date(activeImage.expires_at).toLocaleString()} · {formatRemaining(activeImage.expires_at, now)}.</span>
-                  </div>
+                  <TemporaryOutputNotice
+                    expiresAt={activeImage.expires_at}
+                    isBillingPending={activeGeneration?.status === "completed_settlement_pending"}
+                    isProviderHosted={activeImage.hosted_by !== "supabase"}
+                    onExpired={() => setNow(Date.now())}
+                  />
                 )}
                 {activeImage?.url && activeImage?.hosted_by === "openrouter" && !activeImage?.expires_at && (
                   <div className="image-studio__notice"><Clock3 size={14} /><span>This older image does not have a recorded expiry. Download it while it remains available.</span></div>

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown,
+  AlertCircle, ArrowDownToLine, AudioLines, Captions, Check, ChevronDown, Clock3, Mic, Music2,
   Film, Loader2, Plus, RefreshCw,
   Sparkles, Trash2, Upload, X
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import VideoModelPicker from "@/components/hudby/VideoModelPicker";
+import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
 import {
   VIDEO_STUDIO_TOOLS,
   VIDEO_STUDIO_TOOL_MAP,
@@ -62,7 +65,17 @@ const statusLabels = {
   cancelled: "Cancelled", expired: "Expired",
 };
 
+function isVideoOutputExpired(generation) {
+  if (!generation || generation.mode === "analysis") return false;
+  if (generation.settings?.output_expired === true) return true;
+  if (!["completed", "completed_settlement_pending"].includes(generation.status)) return false;
+  const expiry = generation.expires_at || generation.settings?.expires_at;
+  return Boolean(expiry && Date.parse(expiry) <= Date.now());
+}
+
 export default function Video() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [models, setModels] = useState([]);
   const [toolModels, setToolModels] = useState({ editing: [], upscale: [], avatar: [], continuation: [] });
   const [analysisModels, setAnalysisModels] = useState([]);
@@ -92,9 +105,12 @@ export default function Video() {
   const [submitting, setSubmitting] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [extractingCaptions, setExtractingCaptions] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
+  const pendingHandoffRef = useRef(null);
+  const handoffProcessedRef = useRef(false);
   const requestIdRef = useRef(null);
   const videoUploadRef = useRef(null);
   const imagesRef = useRef([]);
@@ -301,7 +317,13 @@ export default function Video() {
         try {
           const data = await invokeVideo({ action: "status", generation_id: item.id });
           if (cancelled) return;
-          setGenerations((current) => current.map((row) => row.id === item.id ? data.generation : row));
+          setGenerations((current) => current.map((row) => row.id === item.id
+            ? {
+                ...row,
+                ...data.generation,
+                expires_at: data.generation?.expires_at || data.generation?.settings?.expires_at || row.expires_at || null,
+              }
+            : row));
         } catch (error) {
           console.warn("[videoStudio] status check failed:", error.message);
         }
@@ -384,6 +406,59 @@ export default function Video() {
     const pool = getVideoStudioModelPool(tool, modelCatalog);
     setModelId(pool[0]?.id || "");
   };
+
+  useEffect(() => {
+    const handoff = location.state?.hudbyHandoff;
+    if (!handoff) {
+      handoffProcessedRef.current = false;
+      return;
+    }
+    if (handoff.target !== "video" || handoff.kind !== "image") {
+      handoffProcessedRef.current = false;
+      return;
+    }
+    if (handoffProcessedRef.current || loading) return;
+
+    const tool = VIDEO_STUDIO_TOOLS.find((item) => item.id === handoff.toolId);
+    const file = handoff.file;
+    if (!tool || tool.id !== "image-to-video" || tool.enabled === false || !(typeof File !== "undefined" && file instanceof File)) {
+      handoffProcessedRef.current = true;
+      toast.error(tool?.disabledReason || "This image handoff is not supported.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      handoffProcessedRef.current = true;
+      toast.error("This image does not meet Video Studio's existing reference upload requirements.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+    if (!getVideoStudioModelPool(tool, modelCatalog).length) {
+      handoffProcessedRef.current = true;
+      toast.error("No verified image-to-video model is currently available.");
+      navigate(location.pathname, { replace: true, state: null });
+      return;
+    }
+
+    handoffProcessedRef.current = true;
+    pendingHandoffRef.current = { ...handoff, toolId: tool.id };
+    setActiveId("new");
+    selectTool(tool).catch((error) => {
+      pendingHandoffRef.current = null;
+      toast.error(error.message || "Could not prepare the image-to-video handoff.");
+      navigate(location.pathname, { replace: true, state: null });
+    });
+  }, [location.state, location.pathname, navigate, loading, modelCatalog, selectTool]);
+
+  useEffect(() => {
+    const handoff = pendingHandoffRef.current;
+    if (!handoff || activeToolId !== handoff.toolId) return;
+    pendingHandoffRef.current = null;
+    setPrompt("");
+    void onSelectImages({ target: { files: [handoff.file], value: "" } });
+    navigate(location.pathname, { replace: true, state: null });
+    toast.info("Image added as a temporary Video Studio reference. Add a motion prompt to continue.");
+  }, [activeToolId, location.pathname, navigate, onSelectImages]);
 
   const uploadVideoFile = async (event) => {
     const file = event.target.files?.[0];
@@ -548,6 +623,51 @@ export default function Video() {
     anchor.remove();
   };
 
+  const continueInAudio = (toolId) => {
+    const videoPrompt = String(activeGeneration?.prompt || "").trim();
+    if (!videoPrompt) {
+      toast.error("This video has no saved creative prompt to reuse.");
+      return;
+    }
+    let prompt = videoPrompt;
+    if (toolId === "background-music") {
+      prompt = `Instrumental background music for a video with this creative brief:\n${videoPrompt}\nCreate a music bed that matches the visual mood and pacing.`;
+    } else if (toolId === "sound-effects") {
+      prompt = `Sound effects for a video with this creative brief:\n${videoPrompt}\nCreate effects that match the described action and environment.`;
+    }
+    navigate("/voice-audio", {
+      state: { hudbyHandoff: { target: "voice-audio", toolId, prompt, source: "video-prompt" } },
+    });
+  };
+
+  const createVideoCaptions = async () => {
+    if (!activeGeneration || !previewUrl || isVideoOutputExpired(activeGeneration)) {
+      toast.error("Load an available video before creating captions.");
+      return;
+    }
+    setExtractingCaptions(true);
+    try {
+      const extracted = await extractAudioFromVideo(previewUrl, "hudby-video-" + activeGeneration.id + "-audio");
+      navigate("/voice-audio", {
+        state: {
+          hudbyHandoff: {
+            target: "voice-audio",
+            toolId: "captioning",
+            source: "video-audio",
+            file: extracted.file,
+            durationSeconds: extracted.durationSeconds,
+            sourceVideoGenerationId: activeGeneration.id,
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(error?.message || "Could not extract audio from this video.");
+    } finally {
+      setExtractingCaptions(false);
+    }
+  };
+
+  const activeOutputExpired = isVideoOutputExpired(activeGeneration);
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   
 
@@ -566,11 +686,11 @@ export default function Video() {
                 <button key={item.id} onClick={() => setActiveId(item.id)} className={`video-studio__history-item w-full text-left rounded-xl p-3 border transition-colors ${activeId === item.id ? "is-active border-[rgba(var(--hudby-accent-rgb),0.55)] bg-[rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:bg-[rgba(var(--hudby-border-rgb),0.16)]"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium hudby-text-bright truncate">{item.prompt || "Untitled video"}</span>
-                    <span className={`h-2 w-2 rounded-full shrink-0 ${item.status === "completed" ? "bg-emerald-500" : ["failed","expired"].includes(item.status) ? "bg-red-400" : "bg-amber-400"}`}/>
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${isVideoOutputExpired(item) || ["failed","expired"].includes(item.status) ? "bg-red-400" : item.status === "completed" ? "bg-emerald-500" : "bg-amber-400"}`}/>
                   </div>
                   <div className="hudby-muted text-[11px] mt-1 flex items-center justify-between gap-2">
                     <span className="truncate">{item.model}</span>
-                    <span className="shrink-0">{statusLabels[item.status] || item.status}</span>
+                    <span className="shrink-0">{isVideoOutputExpired(item) ? (item.status === "completed_settlement_pending" ? "Output expired · billing check" : "Output expired") : statusLabels[item.status] || item.status}</span>
                   </div>
                 </button>
               ))}
@@ -578,16 +698,59 @@ export default function Video() {
           </aside>
 
           <section className="video-studio__preview hudby-glass-card rounded-2xl p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden">
-            {activeGeneration && <span className="video-studio__floating-status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+            {activeGeneration && <span className="video-studio__floating-status">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
             <div className="video-studio__stage flex-1 min-h-[180px] rounded-xl overflow-hidden bg-black/90 flex items-center justify-center relative">
               {activeGeneration?.mode === "analysis" && (analysisResult || activeGeneration.settings?.analysis_result) ? <div className="w-full h-full overflow-y-auto p-5 text-left text-sm text-white/90 whitespace-pre-wrap">{analysisResult || activeGeneration.settings.analysis_result}</div> :
                 previewUrl ? <video src={previewUrl} controls playsInline className="w-full h-full object-contain" /> :
                 previewLoading ? <Loader2 className="h-8 w-8 animate-spin text-white/70"/> :
+                activeOutputExpired ?
+                  <div className="text-center text-white/80 p-6"><Clock3 className="h-8 w-8 mx-auto mb-3 text-red-300"/><p className="text-sm font-medium">This video output has expired</p><p className="text-xs text-white/55 mt-1">The temporary output is no longer available and cannot be recovered.</p></div> :
+                activeGeneration?.status === "expired" ?
+                  <div className="text-center text-white/80 p-6"><Clock3 className="h-8 w-8 mx-auto mb-3 text-amber-300"/><p className="text-sm font-medium">This video generation expired</p><p className="text-xs text-white/55 mt-1">The provider job expired before a downloadable output was available.</p></div> :
                 activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status) ?
                   <div className="text-center text-white/80 p-6"><Loader2 className="h-8 w-8 animate-spin mx-auto mb-3"/><p className="text-sm font-medium">Your video is being created</p><p className="text-xs text-white/50 mt-1">This can take a few minutes. You can safely leave this page.</p></div> :
                   <div className="text-center text-white/60 p-6"><div className="h-14 w-14 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center mx-auto mb-3"><Film className="h-6 w-6"/></div><p className="text-sm font-medium text-white/80">Your next creation starts here</p><p className="text-xs mt-1">Write a prompt and choose a model to generate a video.</p></div>}
             </div>
-            {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
+            {activeGeneration && activeGeneration.mode !== "analysis" && ["completed", "completed_settlement_pending"].includes(activeGeneration.status) && activeGeneration.expires_at && (
+              <TemporaryOutputNotice
+                expiresAt={activeGeneration.expires_at}
+                isBillingPending={activeGeneration.status === "completed_settlement_pending"}
+                onExpired={() => {
+                  previewRequestRef.current += 1;
+                  setPreviewLoading(false);
+                  setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+                  setGenerations((current) => current.map((row) => row.id === activeGeneration.id
+                    ? {
+                        ...row,
+                        settings: {
+                          ...(row.settings || {}),
+                          output_status: "expired",
+                          output_expired: true,
+                          output_expired_at: row.settings?.output_expired_at || new Date().toISOString(),
+                        },
+                      }
+                    : row));
+                }}
+              />
+            )}
+            {activeGeneration?.status === "completed" && activeGeneration?.mode !== "analysis" && activeGeneration?.prompt?.trim() && (
+              <div className="video-studio__audio-handoff">
+                <div className="video-studio__audio-handoff-copy">
+                  <strong>Continue in Voice &amp; Audio</strong>
+                  <span>Extract timed captions from this video's audio, or reuse its creative brief for voiceover and sound design.</span>
+                </div>
+                <div className="video-studio__audio-handoff-actions">
+                  <button type="button" onClick={createVideoCaptions} disabled={extractingCaptions || !previewUrl || activeOutputExpired} className="hudby-glass-btn disabled:opacity-50">
+                    {extractingCaptions ? <Loader2 size={13} className="animate-spin" /> : <Captions size={13} />}
+                    {extractingCaptions ? "Extracting audio…" : "Create captions"}
+                  </button>
+                  <button type="button" onClick={() => continueInAudio("voiceover")} className="hudby-glass-btn"><Mic size={13} /> Voiceover</button>
+                  <button type="button" onClick={() => continueInAudio("background-music")} className="hudby-glass-btn"><Music2 size={13} /> Soundtrack</button>
+                  <button type="button" onClick={() => continueInAudio("sound-effects")} className="hudby-glass-btn"><AudioLines size={13} /> Sound effects</button>
+                </div>
+              </div>
+            )}
+                        {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
             {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500"><div className="font-medium">Video generation failed</div><div className="mt-1">{activeGeneration.error_message || "The video provider could not complete this request."}</div><div className="mt-2 text-[11px] opacity-80">Your reserved credits have been released. Try again with another model if this provider continues to fail.</div></div>}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 shrink-0">
               <span className="hudby-muted text-xs">{activeGeneration?.model || "No video selected"}</span>
