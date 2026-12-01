@@ -672,7 +672,7 @@ export default function Video() {
   
 
   return (
-    <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
+    <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden" data-workspace={activeWorkspace} data-tool-id={activeToolId}>
       <header className="video-studio__header">
         <div className="video-studio__brand">
           <span className="video-studio__brand-icon"><Film size={21} /></span>
@@ -795,7 +795,7 @@ export default function Video() {
               {VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === activeWorkspace).map((tool) => {
                 const pool = getVideoStudioModelPool(tool, modelCatalog);
                 const unavailable = tool.enabled === false || pool.length === 0;
-                return <button key={tool.id} disabled={tool.enabled === false} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
+                return <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={tool.enabled === false} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
                   className={`rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
                   <span className="block font-semibold">{tool.label}</span>
                   {unavailable && <span className="block mt-0.5 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}
@@ -837,7 +837,7 @@ export default function Video() {
               <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links</span>
             </button>
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden"/>
-            {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
+            {images.length > 0 && <div className="video-studio__reference-list mt-3">{images.map((image,index) => <div key={image.name+index} className="video-studio__reference-item"><span className="video-studio__reference-thumb"><img src={image.data} alt="" loading="lazy" /></span><span className="video-studio__reference-copy"><strong>{mode === "frames" ? (index === 0 ? "Starting frame" : "Ending frame") : `Reference ${index + 1}`}</strong><small title={image.name}>{image.name}</small></span><button type="button" aria-label={`Remove ${image.name}`} title="Remove image" onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}<button type="button" className="video-studio__clear-references" onClick={clearImages}>Remove all reference images</button></div>}
             {activeTool.mode === "frames" && <p className="hudby-muted text-[10px] mt-2">{activeTool.frameRole === "last_frame" ? "The uploaded image is used as the ending frame." : activeTool.frameRole === "first_frame" ? "The uploaded image is used as the opening frame." : "First image = starting frame. Second image = ending frame."}</p>}
             {activeTool.mode === "references" && <p className="hudby-muted text-[10px] mt-2">Reference images guide the scene; they are not fixed opening or ending frames.</p>}
           </div>}
