@@ -1037,16 +1037,17 @@ export default function ImageStudio() {
               {selectedModel?.description && <p className="image-studio__model-description mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
             </section>
           ) : (
-            <>
+            <section className="image-studio__setup-section image-studio__model-section">
+              <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a vision model</strong><small>Models are filtered for image input, text output and published pricing</small></div></div>
               <label className="image-control image-studio__vision-control">
                 <span>VISION MODEL</span>
                 <select className="image-studio__vision-select" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
                   {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
                 </select>
               </label>
-              <p className="mt-2 text-[9px] hudby-muted">{visionLoading ? "Discovering image-input models…" : visionModels.length ? "Models are discovered live and filtered for image input, text output and published token pricing." : "No verified image-analysis models are currently available."}</p>
+              <p className="mt-2 text-[9px] hudby-muted">{visionLoading ? "Discovering image-input models…" : visionModels.length ? "Live model discovery · image input · text output · published token pricing" : "No verified image-analysis models are currently available."}</p>
               {!visionLoading && visionLoaded && !visionModels.length && <button type="button" onClick={() => setVisionLoaded(false)} className="mt-1 text-[10px] underline hudby-muted">Retry model discovery</button>}
-            </>
+            </section>
           )}
 
           {activeWorkspace !== "EDIT" && (

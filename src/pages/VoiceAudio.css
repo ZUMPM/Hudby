@@ -513,3 +513,5 @@
 .voice-audio__file-selected>button{flex:0 0 auto;padding:6px 9px;border:1px solid rgb(var(--hudby-border-rgb)/.7);border-radius:7px;color:rgb(var(--hudby-muted-rgb));font-size:9px}
 @media(min-width:901px){.voice-audio__tool-list{gap:5px}.voice-audio__tool{min-height:61px}}
 @media(max-width:640px){.voice-audio__creation-prompt{padding:11px}.voice-audio__tool-copy>small{-webkit-line-clamp:1}}
+
+.voice-audio__enhance-dropzone{position:relative}
