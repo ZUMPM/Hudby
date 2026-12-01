@@ -233,7 +233,28 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
  const [portalPosition,setPortalPosition] = useState(null);
- const showDropdown = () => setOpen((current) => !current);
+ const showDropdown = () => {
+  if (open) {
+   setOpen(false);
+   return;
+  }
+  if (portalDropdown && triggerRef.current) {
+   const rect = triggerRef.current.getBoundingClientRect();
+   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+   const viewportHeight = window.innerHeight;
+   const width = Math.max(0, Math.min(340, viewportWidth - 24));
+   const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
+   const below = Math.max(0, viewportHeight - rect.bottom - 20);
+   const above = Math.max(0, rect.top - 20);
+   const placeBelow = below >= Math.min(above, 320);
+   const maxHeight = Math.max(120, Math.min(520, (placeBelow ? below : above) - 8, viewportHeight - 24));
+   const top = placeBelow
+    ? Math.min(viewportHeight - maxHeight - 12, rect.bottom + 8)
+    : Math.max(12, rect.top - maxHeight - 8);
+   setPortalPosition({ left, top, width, maxHeight });
+  }
+  setOpen(true);
+ };
  useEffect(() => {
   if (!open || !portalDropdown) return undefined;
   const updatePosition = () => {
