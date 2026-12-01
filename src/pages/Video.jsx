@@ -808,8 +808,8 @@ export default function Video() {
                   className={`video-studio__tool-card rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
                   <span className="video-studio__tool-icon"><ToolIcon size={15} strokeWidth={1.8} /></span>
                   <span className="video-studio__tool-copy"><span className="video-studio__tool-title">{tool.label}</span>
-                  <span className="video-studio__tool-description">{tool.description}</span></span>
-                  {unavailable && <span className="block mt-1 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}
+                  <span className="video-studio__tool-description">{tool.description}</span>
+                  {unavailable && <span className="mt-1 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}</span>
                 </button>;
               })}
             </div>
