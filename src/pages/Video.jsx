@@ -673,12 +673,26 @@ export default function Video() {
 
   return (
     <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
+      <header className="video-studio__header">
+        <div className="video-studio__brand">
+          <span className="video-studio__brand-icon"><Film size={21} /></span>
+          <div className="min-w-0">
+            <span className="video-studio__eyebrow">CREATIVE STUDIO</span>
+            <h1>Video Studio</h1>
+            <p>Create, transform and refine video with AI-powered workflows.</p>
+          </div>
+        </div>
+        <div className="video-studio__header-meta">Creation · Editing · Analysis</div>
+      </header>
       <div className="video-studio__layout grid flex-1 min-h-0">
         
           <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
-            <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} aria-label="Start a new video" className="video-studio__new-button hudby-glass-btn h-8 w-8 rounded-lg flex items-center justify-center" title="New video">
-              <Plus className="h-4 w-4" />
-            </button>
+            <div className="video-studio__history-heading">
+              <div><span className="video-studio__eyebrow">YOUR LIBRARY</span><strong>Recent videos</strong></div>
+              <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} aria-label="Start a new video" className="video-studio__new-button hudby-glass-btn h-8 w-8 rounded-lg flex items-center justify-center" title="New video">
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
             <div className="video-studio__history-list space-y-2 overflow-y-auto pr-1 min-h-0">
               {loading && <div className="hudby-muted text-xs p-3">Loading your videos…</div>}
               {!loading && generations.length === 0 && <div className="rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.7)] p-4 text-center"><Film className="h-6 w-6 mx-auto hudby-muted mb-2"/><p className="hudby-muted text-xs">Your generated videos will appear here.</p></div>}
@@ -763,7 +777,8 @@ export default function Video() {
           </section>
 
         <aside className="video-studio__composer hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
-          <div className="mb-4">
+          <div className="video-studio__tool-navigation mb-4">
+            <div className="video-studio__picker-label">CHOOSE A WORKSPACE</div>
             <div className="grid grid-cols-3 gap-1.5 mb-3">
               {VIDEO_STUDIO_WORKSPACES.map((workspace) => (
                 <button key={workspace.id} onClick={() => {
@@ -775,7 +790,8 @@ export default function Video() {
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+            <div className="video-studio__picker-label">SELECT A TOOL</div>
+            <div className="video-studio__tool-grid grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
               {VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === activeWorkspace).map((tool) => {
                 const pool = getVideoStudioModelPool(tool, modelCatalog);
                 const unavailable = tool.enabled === false || pool.length === 0;
