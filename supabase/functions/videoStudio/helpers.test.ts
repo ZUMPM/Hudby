@@ -163,9 +163,19 @@ Deno.test("video archive retries cannot restart retention from a later archive a
 
 Deno.test("video output expiry is absolute, stable, and excludes analysis results", () => {
   assertEquals(
-    getVideoOutputExpiry({ settings: { expires_at: "2026-12-01T12:00:00.000Z" }, created_at: "2026-11-30T12:00:00.000Z" }),
+    getVideoOutputExpiry({ settings: { expires_at: "2026-12-01T12:00:00.000Z" } }),
     "2026-12-01T12:00:00.000Z",
-    "a recorded expiry must never be recalculated",
+    "stored expiry remains the fallback when no availability timestamp exists",
+  );
+  assertEquals(
+    getVideoOutputExpiry({
+      settings: {
+        output_available_at: "2026-11-30T12:00:00.000Z",
+        expires_at: "2026-12-03T12:00:00.000Z",
+      },
+    }),
+    "2026-12-01T12:00:00.000Z",
+    "a later stored expiry must never extend the original availability window",
   );
   assertEquals(
     getVideoOutputExpiry({ settings: { output_archived_at: "2026-11-30T12:00:00.000Z" } }),

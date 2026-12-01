@@ -7,16 +7,15 @@ export const VIDEO_OUTPUT_TTL_MS = 24 * 60 * 60 * 1000;
 export function getVideoOutputExpiry(generation: any): string | null {
   if (!generation || generation.mode === "analysis") return null;
   const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
-  const recorded = Date.parse(String(settings.expires_at || ""));
-  if (Number.isFinite(recorded)) return new Date(recorded).toISOString();
-
-  // The retention clock starts when the result first becomes available, not when it is archived later.
+  // The retention clock starts at first availability. A stored expiry is only a fallback
+  // for legacy rows that do not have any trustworthy availability/completion timestamp.
   const bases = [settings.output_available_at, settings.output_archived_at, generation.completed_at, generation.created_at];
   for (const value of bases) {
     const timestamp = Date.parse(String(value || ""));
     if (Number.isFinite(timestamp)) return new Date(timestamp + VIDEO_OUTPUT_TTL_MS).toISOString();
   }
-  return null;
+  const recorded = Date.parse(String(settings.expires_at || ""));
+  return Number.isFinite(recorded) ? new Date(recorded).toISOString() : null;
 }
 
 const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
@@ -323,17 +322,17 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
   const recordedExpiry = Date.parse(String(originalSettings.expires_at || ""));
   const previousOutputBase = originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || generation.created_at;
   const previousOutputBaseMs = Date.parse(String(previousOutputBase || ""));
-  const previousExpiryMs = Number.isFinite(recordedExpiry)
-    ? recordedExpiry
-    : Number.isFinite(previousOutputBaseMs) ? previousOutputBaseMs + VIDEO_OUTPUT_TTL_MS : Number.NaN;
+  const previousExpiryMs = Number.isFinite(previousOutputBaseMs)
+    ? previousOutputBaseMs + VIDEO_OUTPUT_TTL_MS
+    : recordedExpiry;
   if (originalSettings.output_expired === true || (Number.isFinite(previousExpiryMs) && previousExpiryMs <= Date.now())) {
     return { archived: false, permanent: true, error: "This temporary video output has expired." };
   }
-  const availableAt = String(originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || generation.created_at || new Date().toISOString());
-  const availableAtMs = Date.parse(availableAt);
-  const expiresAt = Number.isFinite(recordedExpiry)
-    ? new Date(recordedExpiry).toISOString()
-    : new Date((Number.isFinite(availableAtMs) ? availableAtMs : Date.now()) + VIDEO_OUTPUT_TTL_MS).toISOString();
+  const availableAtMs = Number.isFinite(previousOutputBaseMs)
+    ? previousOutputBaseMs
+    : Number.isFinite(recordedExpiry) ? recordedExpiry - VIDEO_OUTPUT_TTL_MS : Date.now();
+  const availableAt = String(previousOutputBase || new Date(availableAtMs).toISOString());
+  const expiresAt = new Date(availableAtMs + VIDEO_OUTPUT_TTL_MS).toISOString();
 
   try {
     await ensureVideoStudioBucket(db);

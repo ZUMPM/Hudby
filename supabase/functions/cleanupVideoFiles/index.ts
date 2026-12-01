@@ -59,7 +59,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
-      const currentExpiry = Date.parse(String(originalSettings.expires_at || row.expires_at || ""));
+      const currentExpiry = Date.parse(String(row.expires_at || originalSettings.expires_at || ""));
       if (!Number.isFinite(currentExpiry) || currentExpiry > Date.now()) {
         skippedCount++;
         continue;

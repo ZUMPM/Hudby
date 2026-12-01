@@ -46,11 +46,11 @@ as $function$
     g.user_id::text,
     nullif(g.settings->>'output_storage_path', ''),
     coalesce(
-      nullif(g.settings->>'expires_at', '')::timestamptz,
       nullif(g.settings->>'output_available_at', '')::timestamptz + interval '24 hours',
       nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',
       g.completed_at + interval '24 hours',
-      g.created_at + interval '24 hours'
+      g.created_at + interval '24 hours',
+      nullif(g.settings->>'expires_at', '')::timestamptz
     )
   from public.video_generations as g
   where g.mode <> 'analysis'
@@ -60,11 +60,11 @@ as $function$
       or nullif(g.settings->>'output_storage_path', '') is not null
     )
     and coalesce(
-      nullif(g.settings->>'expires_at', '')::timestamptz,
       nullif(g.settings->>'output_available_at', '')::timestamptz + interval '24 hours',
       nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',
       g.completed_at + interval '24 hours',
-      g.created_at + interval '24 hours'
+      g.created_at + interval '24 hours',
+      nullif(g.settings->>'expires_at', '')::timestamptz
     ) <= now()
   order by 4 asc
   limit 5000;
