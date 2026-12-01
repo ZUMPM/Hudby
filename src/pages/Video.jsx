@@ -65,11 +65,11 @@ const statusLabels = {
 };
 
 function isVideoOutputExpired(generation) {
-  if (!generation || generation.mode === "analysis" ||
-      !["completed", "completed_settlement_pending"].includes(generation.status)) return false;
+  if (!generation || generation.mode === "analysis") return false;
+  if (generation.settings?.output_expired === true) return true;
+  if (!["completed", "completed_settlement_pending"].includes(generation.status)) return false;
   const expiry = generation.expires_at || generation.settings?.expires_at;
-  return generation.settings?.output_expired === true ||
-    Boolean(expiry && Date.parse(expiry) <= Date.now());
+  return Boolean(expiry && Date.parse(expiry) <= Date.now());
 }
 
 export default function Video() {
