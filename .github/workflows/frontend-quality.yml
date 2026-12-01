@@ -47,6 +47,9 @@ jobs:
       - name: Test Audio Studio transcript persistence
         run: deno test supabase/functions/audioStudio/transcription.test.ts
 
+      - name: Type-check Audio Studio Edge Function
+        run: deno check --config supabase/functions/audioStudio/deno.json supabase/functions/audioStudio/index.ts
+
       - name: Capture branch ESLint diagnostics
         shell: bash
         run: |
@@ -162,6 +165,11 @@ jobs:
         env:
           PREVIEW_URL: http://127.0.0.1:4173
         run: node scripts/preview-smoke.mjs
+
+      - name: Install FFmpeg for deterministic browser fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
       - name: Create deterministic video-with-audio fixture
         run: |

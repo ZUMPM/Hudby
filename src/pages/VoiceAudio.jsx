@@ -1411,7 +1411,7 @@ catalogLoading ? (
                         <div className="voice-audio__file-selected">
                           <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
                           <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setUnderstandingResult(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                          <button type="button" onClick={() => { setAudioFile(null); setSourceVideoGenerationId(null); setUnderstandingResult(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
                         </div>
                       ) : (
                         <>
