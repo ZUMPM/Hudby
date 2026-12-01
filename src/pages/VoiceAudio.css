@@ -508,6 +508,13 @@
 .voice-audio__file-selected>button{flex:0 0 auto}
 .voice-audio__transcript-segment{min-width:0;overflow-wrap:anywhere}
 .voice-audio__notice,.voice-audio__error{line-height:1.5;overflow-wrap:anywhere}
+.voice-audio__enhance-dropzone{position:relative;display:grid;min-height:142px;place-content:center;justify-items:center;gap:8px;padding:18px;border:1px dashed rgb(var(--hudby-border-rgb)/.85);border-radius:11px;background:rgb(var(--hudby-surface-2-rgb)/.32);text-align:center;cursor:pointer;transition:border-color .16s ease,background-color .16s ease}
+.voice-audio__enhance-dropzone:hover{border-color:rgb(var(--hudby-accent-rgb)/.55);background:rgb(var(--hudby-accent-rgb)/.06)}
+.voice-audio__enhance-dropzone>strong{color:rgb(var(--hudby-text-bright-rgb));font-size:11px}
+.voice-audio__enhance-dropzone>small{color:rgb(var(--hudby-muted-rgb));font-size:10px}
+.voice-audio__enhance-dropzone input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+.voice-audio__enhance-dropzone:focus-within{outline:2px solid rgb(var(--hudby-accent-rgb)/.72);outline-offset:3px}
+.voice-audio__file-selected>button{flex:0 0 auto;padding:6px 9px;border:1px solid rgb(var(--hudby-border-rgb)/.7);border-radius:8px;color:rgb(var(--hudby-muted-rgb));font-size:10px}
 @media(max-width:1439px){.voice-audio__layout{grid-template-columns:minmax(205px,225px) minmax(0,1fr)}.voice-audio__history{display:none}}
 @media(max-width:900px){.voice-audio{height:auto!important;overflow:visible!important}.voice-audio__layout{display:flex;flex-direction:column;min-height:0}.voice-audio__tools{width:100%;max-height:none}.voice-audio__tool-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:290px}.voice-audio__workspace{width:100%;padding:16px;overflow:visible}.voice-audio__history{display:flex;max-height:300px}.voice-audio__output{max-height:none}}
 @media(max-width:640px){.voice-audio__header{align-items:flex-start}.voice-audio__header-meta{display:none}.voice-audio__categories{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.voice-audio__category{flex:0 0 auto;min-height:37px;padding:0 10px}.voice-audio__layout{gap:10px}.voice-audio__tools{padding:10px}.voice-audio__tool-list{grid-template-columns:minmax(0,1fr);max-height:250px}.voice-audio__workspace{padding:13px}.voice-audio__workspace-top{gap:8px}.voice-audio__workspace-top h2{font-size:17px}.voice-audio__control-grid{grid-template-columns:minmax(0,1fr)}.voice-audio__generate-row{align-items:stretch;flex-direction:column}.voice-audio__generate{width:100%}.voice-audio__script-field textarea{min-height:160px}}
