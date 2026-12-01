@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, AudioLines, Loader2, Music2, Sparkles, Upload, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
+import ModelPicker from "@/components/hudby/ModelPicker";
 
 const invokeAudio = async (body) => {
   const { data, error } = await supabase.functions.invoke("audioStudio", { body });
