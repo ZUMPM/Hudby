@@ -1,19 +1,9 @@
 -- Enforce HUDBY's 24-hour retention for generated video outputs.
--- This is additive: no generation, billing, reservation, or history records are deleted.
+-- Legacy outputs are evaluated from their original availability/completion timestamps.
+-- Media may be removed after expiry; generation, billing, reservation, and history rows remain.
 
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
-
--- Existing videos have no historical retention timestamp. Give them a one-time
--- 24-hour grace period from rollout so users are not surprised by immediate deletion.
-update public.video_generations as g
-set settings = coalesce(g.settings, '{}'::jsonb) || jsonb_build_object(
-  'expires_at', (now() + interval '24 hours')::text,
-  'output_retention_policy_version', 1
-)
-where g.mode <> 'analysis'
-  and g.status in ('completed', 'completed_settlement_pending')
-  and nullif(g.settings->>'expires_at', '') is null;
 
 do $block$
 begin
@@ -53,12 +43,12 @@ set search_path = ''
 as $function$
   select
     g.id,
-    g.user_id,
+    g.user_id::text,
     nullif(g.settings->>'output_storage_path', ''),
     coalesce(
       nullif(g.settings->>'expires_at', '')::timestamptz,
-      nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',
       nullif(g.settings->>'output_available_at', '')::timestamptz + interval '24 hours',
+      nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',
       g.completed_at + interval '24 hours',
       g.created_at + interval '24 hours'
     )
@@ -71,8 +61,8 @@ as $function$
     )
     and coalesce(
       nullif(g.settings->>'expires_at', '')::timestamptz,
-      nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',
       nullif(g.settings->>'output_available_at', '')::timestamptz + interval '24 hours',
+      nullif(g.settings->>'output_archived_at', '')::timestamptz + interval '24 hours',
       g.completed_at + interval '24 hours',
       g.created_at + interval '24 hours'
     ) <= now()

@@ -150,6 +150,16 @@ Deno.test("video output expiry is absolute, stable, and excludes analysis result
     "legacy archived outputs derive expiry from their archive timestamp",
   );
   assertEquals(
+    getVideoOutputExpiry({
+      settings: {
+        output_available_at: "2026-11-30T12:00:00.000Z",
+        output_archived_at: "2026-11-30T18:00:00.000Z",
+      },
+    }),
+    "2026-12-01T12:00:00.000Z",
+    "archiving later must never extend the 24-hour availability window",
+  );
+  assertEquals(
     getVideoOutputExpiry({ completed_at: "2026-11-30T12:00:00.000Z" }),
     "2026-12-01T12:00:00.000Z",
     "provider-only completed outputs derive expiry from completion",

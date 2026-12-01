@@ -10,7 +10,8 @@ export function getVideoOutputExpiry(generation: any): string | null {
   const recorded = Date.parse(String(settings.expires_at || ""));
   if (Number.isFinite(recorded)) return new Date(recorded).toISOString();
 
-  const bases = [settings.output_archived_at, settings.output_available_at, generation.completed_at, generation.created_at];
+  // The retention clock starts when the result first becomes available, not when it is archived later.
+  const bases = [settings.output_available_at, settings.output_archived_at, generation.completed_at, generation.created_at];
   for (const value of bases) {
     const timestamp = Date.parse(String(value || ""));
     if (Number.isFinite(timestamp)) return new Date(timestamp + VIDEO_OUTPUT_TTL_MS).toISOString();
@@ -320,7 +321,7 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
   if (!generation?.openrouter_job_id) return { archived: false, permanent: true, error: "Provider job reference is missing." };
   const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
   const recordedExpiry = Date.parse(String(originalSettings.expires_at || ""));
-  const previousOutputBase = originalSettings.output_archived_at || originalSettings.output_available_at || generation.completed_at;
+  const previousOutputBase = originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at;
   const previousOutputBaseMs = Date.parse(String(previousOutputBase || ""));
   const previousExpiryMs = Number.isFinite(recordedExpiry)
     ? recordedExpiry
