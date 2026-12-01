@@ -593,3 +593,57 @@
 @media (max-width: 480px) {
   .voice-audio__speaker-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Manuscript counters: three quiet, aligned stat cells with clear label hierarchy. */
+.voice-audio__manuscript-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .72);
+  border-radius: 10px;
+  background: rgb(var(--hudby-surface-2-rgb) / .42);
+}
+.voice-audio__manuscript-metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 8px;
+}
+.voice-audio__manuscript-metric + .voice-audio__manuscript-metric {
+  border-left: 1px solid rgb(var(--hudby-border-rgb) / .65);
+}
+.voice-audio__manuscript-metric strong {
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 16px;
+  font-weight: 680;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.voice-audio__manuscript-metric span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.hudby-studio-model-picker { width: 100%; min-width: 0; }
+.hudby-studio-model-picker__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 10px;
+  line-height: 1.4;
+}
+.hudby-studio-model-picker__error button {
+  flex: 0 0 auto;
+  border: 1px solid rgb(var(--hudby-border-rgb));
+  border-radius: 7px;
+  padding: 5px 9px;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px;
+}
