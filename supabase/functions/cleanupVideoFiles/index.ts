@@ -30,84 +30,78 @@ Deno.serve(async (req: Request) => {
 
     let expiredCount = 0;
     let skippedCount = 0;
-    for (const row of Array.isArray(rows) ? rows : []) {
-      const id = String(row?.id || "");
-      const userId = String(row?.user_id || "");
-      const listedPath = row?.storage_path == null ? "" : String(row.storage_path);
-      const listedExpiry = Date.parse(String(row?.expires_at || ""));
-      if (!UUID.test(id) || !UUID.test(userId) || !Number.isFinite(listedExpiry) || listedExpiry > Date.now()) {
-        skippedCount++;
-        continue;
-      }
+    const records = Array.isArray(rows) ? rows : [];
 
-      const expectedPath = `${userId}/outputs/${id}/output.mp4`;
-      if (listedPath && listedPath !== expectedPath) {
-        // Never delete a path that does not exactly belong to this user and generation.
-        skippedCount++;
-        continue;
-      }
-
-      const { data: generation, error: readError } = await db.from("video_generations")
-        .select("settings,status")
-        .eq("id", id)
-        .eq("user_id", userId)
-        .in("status", ["completed", "completed_settlement_pending"])
-        .maybeSingle();
-      if (readError || !generation) {
-        skippedCount++;
-        continue;
-      }
-
-      const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
-      const currentExpiry = Date.parse(String(row.expires_at || originalSettings.expires_at || ""));
-      if (!Number.isFinite(currentExpiry) || currentExpiry > Date.now()) {
-        skippedCount++;
-        continue;
-      }
-
-      const currentPath = String(originalSettings.output_storage_path || "");
-      if (currentPath && currentPath !== expectedPath) {
-        skippedCount++;
-        continue;
-      }
-      if (listedPath && currentPath && listedPath !== currentPath) {
-        skippedCount++;
-        continue;
-      }
-
-      const pathToDelete = currentPath || listedPath;
-      if (pathToDelete) {
-        const { error: removeError } = await db.storage.from(BUCKET).remove([pathToDelete]);
-        if (removeError) {
-          skippedCount++;
-          continue;
+    async function expireRecord(row: any): Promise<boolean> {
+      try {
+        const id = String(row?.id || "");
+        const userId = String(row?.user_id || "");
+        const listedPath = row?.storage_path == null ? "" : String(row.storage_path);
+        const listedExpiry = Date.parse(String(row?.expires_at || ""));
+        if (!UUID.test(id) || !UUID.test(userId) || !Number.isFinite(listedExpiry) || listedExpiry > Date.now()) {
+          return false;
         }
-      }
 
-      const now = new Date().toISOString();
-      const settings = {
-        ...originalSettings,
-        output_storage_path: null,
-        output_mime_type: null,
-        output_bytes: null,
-        output_status: "expired",
-        output_expired: true,
-        output_expired_at: originalSettings.output_expired_at || now,
-      };
-      const { error: updateError } = await db.from("video_generations")
-        .update({ settings, updated_at: now })
-        .eq("id", id)
-        .eq("user_id", userId)
-        .in("status", ["completed", "completed_settlement_pending"]);
-      if (updateError) {
-        skippedCount++;
-        continue;
+        const expectedPath = `${userId}/outputs/${id}/output.mp4`;
+        if (listedPath && listedPath !== expectedPath) return false;
+
+        const { data: generation, error: readError } = await db.from("video_generations")
+          .select("settings,status")
+          .eq("id", id)
+          .eq("user_id", userId)
+          .in("status", ["completed", "completed_settlement_pending"])
+          .maybeSingle();
+        if (readError || !generation) return false;
+
+        const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
+        const currentExpiry = Date.parse(String(row.expires_at || originalSettings.expires_at || ""));
+        if (!Number.isFinite(currentExpiry) || currentExpiry > Date.now()) return false;
+
+        const currentPath = String(originalSettings.output_storage_path || "");
+        if (currentPath && currentPath !== expectedPath) return false;
+        if (listedPath && currentPath && listedPath !== currentPath) return false;
+
+        const pathToDelete = currentPath || listedPath;
+        if (pathToDelete) {
+          const { error: removeError } = await db.storage.from(BUCKET).remove([pathToDelete]);
+          if (removeError) return false;
+        }
+
+        const now = new Date().toISOString();
+        const settings = {
+          ...originalSettings,
+          output_storage_path: null,
+          output_mime_type: null,
+          output_bytes: null,
+          output_status: "expired",
+          output_expired: true,
+          output_expired_at: originalSettings.output_expired_at || now,
+        };
+        const { error: updateError } = await db.from("video_generations")
+          .update({ settings, updated_at: now })
+          .eq("id", id)
+          .eq("user_id", userId)
+          .in("status", ["completed", "completed_settlement_pending"]);
+        return !updateError;
+      } catch (error) {
+        console.warn("[cleanupVideoFiles] record cleanup failed:", error instanceof Error ? error.message : "cleanup failed");
+        return false;
       }
-      expiredCount++;
     }
 
+    // Bound concurrency so large histories do not serialize thousands of storage/DB round trips.
+    let nextIndex = 0;
+    const workerCount = Math.min(8, records.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (nextIndex < records.length) {
+        const index = nextIndex++;
+        if (await expireRecord(records[index])) expiredCount++;
+        else skippedCount++;
+      }
+    }));
+
     console.info("[cleanupVideoFiles] completed", JSON.stringify({
-      records_checked: Array.isArray(rows) ? rows.length : 0,
+      records_checked: records.length,
       records_expired: expiredCount,
       skipped: skippedCount,
     }));
