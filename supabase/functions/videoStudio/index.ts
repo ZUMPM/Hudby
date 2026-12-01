@@ -9,6 +9,7 @@ import {
   extractResponseText,
   getStoredVideoMetadata,
   getVideoOutputExpiry,
+  getVideoOutputAvailabilityTimestamp,
   getVideoStudioCatalog,
 } from "./helpers.ts";
 
@@ -730,7 +731,14 @@ async function reconcileVideoGeneration(db: any, generation: any) {
   const status = String(provider?.status || "").toLowerCase();
   if (["queued", "in_progress", "processing", "pending", "validating"].includes(status)) return { retry: true, generation };
   if (status === "completed") {
-    if (!generation.settings?.output_storage_path) await archiveVideoOutput(db, generation, openRouter);
+    const generationForArchive = {
+      ...generation,
+      settings: {
+        ...(generation.settings || {}),
+        output_available_at: getVideoOutputAvailabilityTimestamp(generation),
+      },
+    };
+    if (!generation.settings?.output_storage_path) await archiveVideoOutput(db, generationForArchive, openRouter);
     await updateGeneration(db, generation.id, {
       status: "in_progress",
       openrouter_generation_id: provider.generation_id || generation.openrouter_generation_id || null,

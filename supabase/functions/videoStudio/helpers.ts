@@ -27,6 +27,24 @@ export function getVideoOutputExpiry(generation: any): string | null {
   return Number.isFinite(availableAt) ? new Date(availableAt + VIDEO_OUTPUT_TTL_MS).toISOString() : null;
 }
 
+export function getVideoOutputAvailabilityTimestamp(generation: any, now = Date.now()): string {
+  const settings = generation?.settings && typeof generation.settings === "object" ? generation.settings : {};
+  const explicitAvailableAt = Date.parse(String(settings.output_available_at || ""));
+  if (Number.isFinite(explicitAvailableAt)) return new Date(explicitAvailableAt).toISOString();
+
+  const legacyOutputTimes = [settings.output_archived_at, generation?.completed_at]
+    .map((value) => Date.parse(String(value || "")))
+    .filter(Number.isFinite);
+  if (legacyOutputTimes.length) return new Date(Math.min(...legacyOutputTimes)).toISOString();
+
+  const recordedExpiry = Date.parse(String(settings.expires_at || ""));
+  if (Number.isFinite(recordedExpiry)) return new Date(recordedExpiry - VIDEO_OUTPUT_TTL_MS).toISOString();
+
+  // Called only after the provider confirms completion: never start a new output's
+  // retention clock at generation creation when completion metadata is not written yet.
+  return new Date(now).toISOString();
+}
+
 const VERIFIED_VIDEO_WORKFLOWS: Record<string, any> = {
   "black-forest-labs/flux-video-edit": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video", max_input_bytes: 50 * 1024 * 1024, max_duration_seconds: 15 },
   "runway/aleph-2": { pool: "editing", capabilities: ["video_to_video", "ai_video_editor", "video_effects", "style_transfer"], requires: "video" },
