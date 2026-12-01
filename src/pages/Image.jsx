@@ -789,7 +789,7 @@ export default function ImageStudio() {
   const allowedPassthrough = selectedEndpoint?.allowed_passthrough_parameters || [];
 
   return (
-    <div className="image-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
+    <div className="image-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden" data-workspace={activeWorkspace.toLowerCase()} data-tool-id={selectedTool}>
       <div className="image-studio__workspaces">
         <div className="image-studio__workspace-heading">
           <div>
