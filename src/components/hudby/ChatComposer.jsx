@@ -229,26 +229,45 @@ const C_LIGHT = {
 };
 
 
-export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false }) {
+export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false }) {
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
  const [portalPosition,setPortalPosition] = useState(null);
- const showDropdown = () => {
-  if (portalDropdown && triggerRef.current) {
+ const showDropdown = () => setOpen((current) => !current);
+ useEffect(() => {
+  if (!open || !portalDropdown) return undefined;
+  const updatePosition = () => {
+   if (!triggerRef.current) return;
    const rect = triggerRef.current.getBoundingClientRect();
-   const width = Math.min(340, window.innerWidth - 32);
-   const below = window.innerHeight - rect.bottom - 16;
-   const above = rect.top - 16;
-   const placeBelow = below >= above;
-   const available = Math.max(160, Math.min(520, (placeBelow ? below : above) - 8));
-   setPortalPosition({ left: Math.max(16, Math.min(rect.left, window.innerWidth - width - 16)), top: placeBelow ? rect.bottom + 8 : Math.max(8, rect.top - available - 8), width, maxHeight: available });
-  }
-  setOpen(v=>!v);
- };
+   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+   const viewportHeight = window.innerHeight;
+   const width = Math.max(0, Math.min(340, viewportWidth - 24));
+   const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
+   const below = Math.max(0, viewportHeight - rect.bottom - 20);
+   const above = Math.max(0, rect.top - 20);
+   const placeBelow = below >= Math.min(above, 320);
+   const maxHeight = Math.max(120, Math.min(520, (placeBelow ? below : above) - 8, viewportHeight - 24));
+   const top = placeBelow
+    ? Math.min(viewportHeight - maxHeight - 12, rect.bottom + 8)
+    : Math.max(12, rect.top - maxHeight - 8);
+   setPortalPosition({ left, top, width, maxHeight });
+  };
+  updatePosition();
+  window.addEventListener("resize", updatePosition);
+  window.addEventListener("scroll", updatePosition, true);
+  const onKeyDown = (event) => { if (event.key === "Escape") setOpen(false); };
+  window.addEventListener("keydown", onKeyDown);
+  return () => {
+   window.removeEventListener("resize", updatePosition);
+   window.removeEventListener("scroll", updatePosition, true);
+   window.removeEventListener("keydown", onKeyDown);
+  };
+ }, [open, portalDropdown]);
  const {theme}=useTheme(),C=theme==="light"?C_LIGHT:C_DARK;
- const availableModels=(Array.isArray(options)?options:[]).filter(item=>{if(getProviderKey(item)!=="hudby")return true;const hidden=new Set(["auto router beta","body builder beta"]);return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));});
+ const availableModels=(Array.isArray(options)?options:[]).filter(item=>{if(showAllModels||getProviderKey(item)!=="hudby")return true;const hidden=new Set(["auto router beta","body builder beta"]);return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));});
  const model=availableModels.find(item=>item.id===value),query=search.trim().toLowerCase();
  const providerGroups=(()=>{const groups=new Map();availableModels.forEach(item=>{const key=getProviderKey(item);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});const rank=item=>{const id=String(item.id||"").toLowerCase();if(getProviderKey(item)==="hudby"){if(id==="openrouter/free"||id==="hudby-free")return -300;if(id==="openrouter/auto"||id==="hudby-auto")return -290;if(id==="openrouter/auto-code"||id==="hudby-code")return -280;return 50;}if(item.featured)return -100;const n=POPULAR_MODEL_HINTS.findIndex(p=>p.test(`${item.id||""} ${item.name||""}`.toLowerCase()));return n<0?100:n;};return [...groups.entries()].map(([key,items])=>({key,info:getProviderInfo(key),items:[...items].sort((a,b)=>rank(a)-rank(b)||Number(b.created||0)-Number(a.created||0)||Number(b.context_length||0)-Number(a.context_length||0)||String(a.name||a.id).localeCompare(String(b.name||b.id)))})).sort((a,b)=>{const ai=PROVIDER_PRIORITY.indexOf(a.key),bi=PROVIDER_PRIORITY.indexOf(b.key);if(ai!==-1||bi!==-1)return(ai===-1?999:ai)-(bi===-1?999:bi);return a.info.name.localeCompare(b.info.name);});})();
+ useEffect(() => { if (showAllModels) setExpandedProviders(new Set(providerGroups.map((group) => group.key))); }, [showAllModels, options]);
  const filtered=query?availableModels.filter(item=>[item.name,item.id,item.provider,getProviderInfo(getProviderKey(item)).name,item.description].some(v=>String(v||"").toLowerCase().includes(query))):[];
  const select=id=>{onChange?.(id,id?(availableModels.find(x=>x.id===id)?.name||id):"");setOpen(false);setSearch("");};
  const isDisabled = locked || disabled;
@@ -261,7 +280,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  <motion.button type="button" disabled={isDisabled} aria-required={required} whileTap={isDisabled?undefined:{scale:.98}} ref={triggerRef} onClick={()=>{if(!isDisabled)showDropdown()}} className="flex w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-[12px] font-medium transition-colors" style={{background:C.pillBg,borderColor:open?C.borderLit:C.pillBorder,color:"rgb(var(--hudby-text-rgb))"}}>
  {model&&key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:model?<img src={providerLogo(key)} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:<span className="h-4 w-4 shrink-0 rounded-sm border" style={{borderColor:C.border}}/>}
  <span className="min-w-0 flex-1 truncate">{model?getDisplayModelName(model):(placeholder || (required ? "Select a model" : "Use chat default"))}</span>{locked?<Lock size={13} style={{color:C.icon}}/>:<motion.span animate={{rotate:open?180:0}} style={{color:C.icon}}><ChevronDown size={13}/></motion.span>}</motion.button>
- {portalDropdown ? createPortal(<AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0 z-[90]" : "fixed inset-0 z-40"} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed z-[100] flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? portalPosition : {}),background:C.bg,borderColor:C.border}}>
+ {portalDropdown ? createPortal(<AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0" : "fixed inset-0 z-40"} style={portalDropdown ? { zIndex: 9998 } : undefined} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? (portalPosition || { left: 12, top: 12, width: 340, maxHeight: 520 }) : {}),...(portalDropdown ? { zIndex: 9999 } : {}),background:C.bg,borderColor:C.border}}>
  <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search models or providers…" className="hudby-text-bright mb-1.5 rounded-lg border px-3 py-2 text-[12px] outline-none" style={{background:C.pillBg,borderColor:C.border,color:C.placeholder}}/>
  <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">{!required&&<button type="button" onClick={()=>select("")} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[rgba(74,56,117,0.25)]"><span className="h-5 w-5 rounded-md border" style={{borderColor:C.border}}/><span className="hudby-text-bright flex-1">Use chat default</span>{!value&&<Check size={15} style={{color:C.sparkle}}/>}</button>}
  {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>, document.body) : <AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0 z-[90]" : "fixed inset-0 z-40"} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed z-[100] flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? portalPosition : {}),background:C.bg,borderColor:C.border}}>
