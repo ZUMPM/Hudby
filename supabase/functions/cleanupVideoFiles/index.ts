@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
         .select("settings,status")
         .eq("id", id)
         .eq("user_id", userId)
-        .eq("status", "completed")
+        .in("status", ["completed", "completed_settlement_pending"])
         .maybeSingle();
       if (readError || !generation) {
         skippedCount++;
@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
         .update({ settings, updated_at: now })
         .eq("id", id)
         .eq("user_id", userId)
-        .eq("status", "completed");
+        .in("status", ["completed", "completed_settlement_pending"]);
       if (updateError) {
         skippedCount++;
         continue;

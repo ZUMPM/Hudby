@@ -1502,7 +1502,11 @@ catalogLoading ? (
                 setPreviewLoading(false);
                 setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
                 setGenerations((current) => current.map((row) => row.id === activeGeneration.id
-                  ? { ...row, status: "expired", error_message: "This temporary audio has expired and cannot be recovered." }
+                  ? {
+                      ...row,
+                      status: row.status === "completed_settlement_pending" ? row.status : "expired",
+                      error_message: "This temporary audio has expired and cannot be recovered.",
+                    }
                   : row));
               }}
             />

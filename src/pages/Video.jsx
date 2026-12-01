@@ -631,7 +631,7 @@ export default function Video() {
   };
 
   const activeOutputExpired = Boolean(
-    activeGeneration?.status === "completed" &&
+    ["completed", "completed_settlement_pending"].includes(activeGeneration?.status) &&
     (
       activeGeneration?.settings?.output_expired ||
       (activeGeneration?.expires_at && Date.parse(activeGeneration.expires_at) <= Date.now())

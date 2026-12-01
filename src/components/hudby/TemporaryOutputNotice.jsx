@@ -41,8 +41,7 @@ export default function TemporaryOutputNotice({ expiresAt, isBillingPending = fa
 
   const remaining = expiryMs - now;
   const expired = remaining <= 0;
-  const pendingExpiry = expired && isBillingPending;
-  const state = pendingExpiry ? "pending" : expired ? "expired" : remaining <= 60 * 60 * 1000 ? "critical" : remaining <= 6 * 60 * 60 * 1000 ? "warning" : "normal";
+  const state = expired ? "expired" : remaining <= 60 * 60 * 1000 ? "critical" : remaining <= 6 * 60 * 60 * 1000 ? "warning" : "normal";
   const Icon = state === "expired" ? AlertTriangle : Clock3;
 
   let title = isProviderHosted ? "Temporary provider-hosted image" : "Temporary output — automatically deleted after 24 hours.";
@@ -59,14 +58,12 @@ export default function TemporaryOutputNotice({ expiresAt, isBillingPending = fa
     detail = "Download your result now to avoid losing access.";
   } else if (state === "expired") {
     title = isProviderHosted ? "This provider-hosted image has expired." : "This output has expired.";
-    detail = isProviderHosted
-      ? "The provider link is no longer available and HUDBY cannot recover it."
-      : "It is no longer available and HUDBY cannot recover it.";
+    detail = isBillingPending
+      ? "The media has expired and cannot be recovered. Billing reconciliation remains available."
+      : isProviderHosted
+        ? "The provider link is no longer available and HUDBY cannot recover it."
+        : "It is no longer available and HUDBY cannot recover it.";
     countdown = "Expired";
-  } else if (state === "pending") {
-    title = "Output retention is awaiting billing reconciliation.";
-    detail = "The 24-hour deadline has passed. HUDBY is preserving the output state while billing is reconciled.";
-    countdown = "Awaiting settlement";
   }
 
   return (

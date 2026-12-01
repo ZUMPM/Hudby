@@ -54,7 +54,7 @@ as $function$
     )
   from public.video_generations as g
   where g.mode <> 'analysis'
-    and g.status = 'completed'
+    and g.status in ('completed', 'completed_settlement_pending')
     and (
       coalesce((g.settings->>'output_expired')::boolean, false) = false
       or nullif(g.settings->>'output_storage_path', '') is not null

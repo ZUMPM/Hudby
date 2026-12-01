@@ -776,10 +776,10 @@ Deno.serve(async (req: Request) => {
       const expiresAt = getVideoOutputExpiry(generation);
       const expiresAtMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
       const billingPending = generation.status === "completed_settlement_pending";
-      if (!billingPending && (
+      if (
         generation.settings?.output_expired === true ||
         (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now())
-      )) {
+      ) {
         const expiredAt = generation.settings?.output_expired_at || new Date().toISOString();
         try {
           await updateGeneration(db, generation.id, {
@@ -803,11 +803,7 @@ Deno.serve(async (req: Request) => {
           return json({ error: "The private video output path could not be verified." }, 403);
         }
         const remainingSeconds = Number.isFinite(expiresAtMs) ? Math.floor((expiresAtMs - Date.now()) / 1000) : 90;
-        // Settlement-pending outputs remain accessible until billing is reconciled,
-        // but a URL issued after the scheduled expiry is deliberately very short-lived.
-        const signedUrlTtl = billingPending && remainingSeconds <= 0
-          ? 15
-          : Math.max(1, Math.min(90, remainingSeconds));
+        const signedUrlTtl = Math.max(1, Math.min(90, remainingSeconds));
         const { data: signed, error: signedError } = await db.storage.from(VIDEO_BUCKET)
           .createSignedUrl(generation.settings.output_storage_path, signedUrlTtl);
         if (signedError || !signed?.signedUrl) return json({ error: "The private video output could not be opened." }, 500);
