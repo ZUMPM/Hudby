@@ -321,7 +321,7 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
   if (!generation?.openrouter_job_id) return { archived: false, permanent: true, error: "Provider job reference is missing." };
   const originalSettings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
   const recordedExpiry = Date.parse(String(originalSettings.expires_at || ""));
-  const previousOutputBase = originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at;
+  const previousOutputBase = originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || generation.created_at;
   const previousOutputBaseMs = Date.parse(String(previousOutputBase || ""));
   const previousExpiryMs = Number.isFinite(recordedExpiry)
     ? recordedExpiry
@@ -329,7 +329,7 @@ export async function archiveVideoOutput(db: any, generation: any, openRouter: (
   if (originalSettings.output_expired === true || (Number.isFinite(previousExpiryMs) && previousExpiryMs <= Date.now())) {
     return { archived: false, permanent: true, error: "This temporary video output has expired." };
   }
-  const availableAt = String(originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || new Date().toISOString());
+  const availableAt = String(originalSettings.output_available_at || originalSettings.output_archived_at || generation.completed_at || generation.created_at || new Date().toISOString());
   const availableAtMs = Date.parse(availableAt);
   const expiresAt = Number.isFinite(recordedExpiry)
     ? new Date(recordedExpiry).toISOString()

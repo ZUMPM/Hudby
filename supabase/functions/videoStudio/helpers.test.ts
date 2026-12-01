@@ -1,5 +1,6 @@
 import {
   analysisReservationCents,
+  archiveVideoOutput,
   createVideoUpload,
   ensureVideoStudioBucket,
   getPerSecondRateCents,
@@ -137,6 +138,28 @@ Deno.test("video upload deletion rejects paths outside the authenticated user's 
   assertEquals(touchedStorage, false);
 });
 
+
+Deno.test("video archive retries cannot restart retention from a later archive attempt", async () => {
+  let providerCalled = false;
+  const result = await archiveVideoOutput(
+    {},
+    {
+      openrouter_job_id: "provider-job",
+      created_at: "2000-01-01T00:00:00.000Z",
+      settings: {
+        output_available_at: "2000-01-01T00:00:00.000Z",
+        output_archived_at: new Date().toISOString(),
+      },
+    },
+    async () => {
+      providerCalled = true;
+      throw new Error("An expired output must not be fetched from OpenRouter.");
+    },
+  );
+  assertEquals(result.archived, false);
+  assertEquals(result.permanent, true);
+  assertEquals(providerCalled, false, "expired provider content must never be requested again");
+});
 
 Deno.test("video output expiry is absolute, stable, and excludes analysis results", () => {
   assertEquals(
