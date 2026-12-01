@@ -41,6 +41,6 @@ Deno.test("transcription results discard malformed empty rows", () => {
     segments: [{ start: "bad", end: -2, text: "" }, { start: 1, end: 2, text: "Kept" }],
     words: [{ start: "bad", word: " " }, { start: 1, end: 1.2, word: "Okay" }],
   }, null, 1);
-  assertEquals(result.segments, [{ start: 0, end: 0, text: "Kept" }]);
-  assertEquals(result.words, [{ start: 0, end: 0, word: "Okay" }]);
+  assertEquals(result.segments, [{ start: 1, end: 2, text: "Kept" }]);
+  assertEquals(result.words, [{ start: 1, end: 1.2, word: "Okay" }]);
 });

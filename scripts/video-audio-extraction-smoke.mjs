@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import fs from "node:fs/promises";
 
 const source = await fs.readFile("src/lib/videoAudioExtraction.js", "utf8");
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage();
 try {
   await page.setContent("<button id='run'>Run extraction test</button><pre id='result'></pre>");

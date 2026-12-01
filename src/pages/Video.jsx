@@ -641,7 +641,7 @@ export default function Video() {
   };
 
   const createVideoCaptions = async () => {
-    if (!activeGeneration || !previewUrl || activeOutputExpired) {
+    if (!activeGeneration || !previewUrl || isVideoOutputExpired(activeGeneration)) {
       toast.error("Load an available video before creating captions.");
       return;
     }
