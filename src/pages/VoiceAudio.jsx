@@ -997,7 +997,7 @@ export default function VoiceAudio() {
   const ActiveToolIcon = activeTool.icon;
 
   return (
-    <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden">
+    <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden" data-category-id={categoryId} data-tool-id={toolId}>
       <header className="voice-audio__header">
         <div className="voice-audio__brand">
           <span className="voice-audio__brand-icon"><AudioLines size={21} /></span>
@@ -1046,7 +1046,7 @@ export default function VoiceAudio() {
             {selectedCategoryTools.map((tool) => {
               const Icon = tool.icon;
               return (
-                <button key={tool.id} type="button" className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
+                <button key={tool.id} type="button" aria-pressed={toolId === tool.id} className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
                   onClick={() => { setToolId(tool.id); setEstimate(null); }}>
                   <span className="voice-audio__tool-icon"><Icon size={15} /></span>
                   <span className="voice-audio__tool-copy">
