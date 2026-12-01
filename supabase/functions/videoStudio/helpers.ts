@@ -7,10 +7,13 @@ export const VIDEO_OUTPUT_TTL_MS = 24 * 60 * 60 * 1000;
 function getVideoOutputBaseTimestamp(generation: any): number {
   if (!generation || generation.mode === "analysis") return Number.NaN;
   const settings = generation.settings && typeof generation.settings === "object" ? generation.settings : {};
-  const knownOutputTimes = [settings.output_available_at, settings.output_archived_at, generation.completed_at]
+  const explicitAvailableAt = Date.parse(String(settings.output_available_at || ""));
+  if (Number.isFinite(explicitAvailableAt)) return explicitAvailableAt;
+
+  const legacyOutputTimes = [settings.output_archived_at, generation.completed_at]
     .map((value) => Date.parse(String(value || "")))
     .filter(Number.isFinite);
-  if (knownOutputTimes.length) return Math.min(...knownOutputTimes);
+  if (legacyOutputTimes.length) return Math.min(...legacyOutputTimes);
 
   const recordedExpiry = Date.parse(String(settings.expires_at || ""));
   if (Number.isFinite(recordedExpiry)) return recordedExpiry - VIDEO_OUTPUT_TTL_MS;

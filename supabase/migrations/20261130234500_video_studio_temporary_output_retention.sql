@@ -46,8 +46,8 @@ as $function$
     g.user_id::text,
     nullif(g.settings->>'output_storage_path', ''),
     coalesce(
+      nullif(g.settings->>'output_available_at', '')::timestamptz + interval '24 hours',
       least(
-        nullif(g.settings->>'output_available_at', '')::timestamptz,
         nullif(g.settings->>'output_archived_at', '')::timestamptz,
         g.completed_at
       ) + interval '24 hours',
@@ -62,8 +62,8 @@ as $function$
       or nullif(g.settings->>'output_storage_path', '') is not null
     )
     and coalesce(
+      nullif(g.settings->>'output_available_at', '')::timestamptz + interval '24 hours',
       least(
-        nullif(g.settings->>'output_available_at', '')::timestamptz,
         nullif(g.settings->>'output_archived_at', '')::timestamptz,
         g.completed_at
       ) + interval '24 hours',
