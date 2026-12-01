@@ -15,6 +15,7 @@ export default function ModelPicker({
         value={value || ""}
         options={models}
         onChange={onChange}
+        required
         disabled={disabled || loading}
         showLabel={false}
         portalDropdown
