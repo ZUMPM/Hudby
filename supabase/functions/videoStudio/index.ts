@@ -775,7 +775,6 @@ Deno.serve(async (req: Request) => {
 
       const expiresAt = getVideoOutputExpiry(generation);
       const expiresAtMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
-      const billingPending = generation.status === "completed_settlement_pending";
       if (
         generation.settings?.output_expired === true ||
         (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now())

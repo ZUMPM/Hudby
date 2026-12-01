@@ -29,7 +29,6 @@ export default function TemporaryOutputNotice({ expiresAt, isBillingPending = fa
     if (
       Number.isFinite(expiryMs) &&
       now >= expiryMs &&
-      !isBillingPending &&
       !notifiedRef.current
     ) {
       notifiedRef.current = true;
