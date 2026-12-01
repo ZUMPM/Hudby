@@ -1194,7 +1194,7 @@ export default function VoiceAudio() {
                     {isScriptedTool && <small className="voice-audio__hint">The topic is used to generate a spoken dialogue. The script model and TTS model are billed together using a conservative maximum reservation.</small>}
                     {isLongFormTool && <small className="voice-audio__hint">{capabilities?.supports_long_form ? "Text is split at paragraph boundaries into model-sized segments and combined into one audio file. Audiobooks also detect Markdown or Chapter headings." : "Select a speech model with a published input limit and MP3 or WAV support to enable long-form generation."}</small>}
                   </label>
-                  {isLongFormTool && <div className="voice-audio__manuscript-metrics"><span><strong>{prompt.trim() ? prompt.trim().split(/\\s+/).filter(Boolean).length.toLocaleString() : "0"}</strong> words</span><span><strong>{prompt.split(/\\n/).filter((line) => /^(?:#{1,6}\\s+|chapter\\s+\\d+\\b)/i.test(line.trim())).length}</strong> detected chapter headings</span><span><strong>{prompt.length.toLocaleString()}</strong> characters</span></div>}
+                  {isLongFormTool && <div className="voice-audio__manuscript-metrics"><span><strong>{prompt.trim() ? prompt.trim().split(/\s+/).filter(Boolean).length.toLocaleString() : "0"}</strong> words</span><span><strong>{prompt.split(/\n/).filter((line) => /^(?:#{1,6}\s+|chapter\s+\d+\b)/i.test(line.trim())).length}</strong> detected chapter headings</span><span><strong>{prompt.length.toLocaleString()}</strong> characters</span></div>}
                   </section>
 
                   {toolId === "voice-emotion" && capabilities?.supports_instructions && (
