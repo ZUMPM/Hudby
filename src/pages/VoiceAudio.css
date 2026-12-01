@@ -332,3 +332,47 @@
 .voice-audio__long-form-progress small { color: rgb(var(--hudby-muted-rgb)); font-size: 10px; line-height: 1.5; }
 .voice-audio__progress-track { height: 5px; overflow: hidden; border-radius: 999px; background: rgb(var(--hudby-border-rgb) / .55); }
 .voice-audio__progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--hudby-accent); transition: width .25s ease; }
+
+
+.voice-audio__handoff-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .82);
+  border-radius: 12px;
+  padding: 11px 13px;
+  background: rgb(var(--hudby-surface-2-rgb) / .72);
+}
+.voice-audio__handoff-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+.voice-audio__handoff-copy strong {
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 11px;
+  font-weight: 650;
+}
+.voice-audio__handoff-copy span {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 11px;
+  line-height: 1.45;
+}
+.voice-audio__handoff-dismiss {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .8);
+  border-radius: 8px;
+  color: rgb(var(--hudby-muted-rgb));
+  transition: color .15s ease, background .15s ease;
+}
+.voice-audio__handoff-dismiss:hover {
+  color: rgb(var(--hudby-text-bright-rgb));
+  background: rgb(var(--hudby-border-rgb) / .35);
+}

@@ -254,6 +254,7 @@ export default function VoiceAudio() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [handoffNotice, setHandoffNotice] = useState("");
   const [voice, setVoice] = useState("");
   const [voiceReferenceFile, setVoiceReferenceFile] = useState(null);
   const [voiceCloneConsent, setVoiceCloneConsent] = useState(false);
@@ -326,6 +327,9 @@ export default function VoiceAudio() {
     setVoiceReferenceFile(null);
     setVoiceCloneConsent(false);
     setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
+    setHandoffNotice(handoff.toolId === "voiceover"
+      ? "The video's original prompt is loaded as a starting script. Review and edit the spoken text before generating."
+      : "The video's creative brief is loaded as a text prompt. The original video file is not attached to audio generation.");
     toast.info(handoff.toolId === "voiceover"
       ? "The video's prompt was imported as a starting voiceover script. Review and edit it before generating."
       : "The video's creative brief was imported. Adjust the audio prompt before generating; the video file itself is not attached.");
@@ -989,6 +993,15 @@ export default function VoiceAudio() {
         })}
       </nav>
 
+      {handoffNotice && (
+        <div className="voice-audio__handoff-note">
+          <div className="voice-audio__handoff-copy">
+            <strong>Context imported from Video Studio</strong>
+            <span>{handoffNotice}</span>
+          </div>
+          <button type="button" onClick={() => setHandoffNotice("")} aria-label="Dismiss video context notice" className="voice-audio__handoff-dismiss"><X size={14} /></button>
+        </div>
+      )}
       <div className="voice-audio__layout">
         <aside className="voice-audio__tools hudby-glass-card">
           <div className="voice-audio__panel-heading">
