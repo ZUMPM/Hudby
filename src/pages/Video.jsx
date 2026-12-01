@@ -781,7 +781,7 @@ export default function Video() {
             <div className="video-studio__picker-label">CHOOSE A WORKSPACE</div>
             <div className="grid grid-cols-3 gap-1.5 mb-3">
               {VIDEO_STUDIO_WORKSPACES.map((workspace) => (
-                <button key={workspace.id} onClick={() => {
+                <button key={workspace.id} type="button" aria-pressed={activeWorkspace === workspace.id} onClick={() => {
                   setActiveWorkspace(workspace.id);
                   const firstTool = VIDEO_STUDIO_TOOLS.find((tool) => tool.workspace === workspace.id);
                   if (firstTool) selectTool(firstTool);
@@ -795,7 +795,7 @@ export default function Video() {
               {VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === activeWorkspace).map((tool) => {
                 const pool = getVideoStudioModelPool(tool, modelCatalog);
                 const unavailable = tool.enabled === false || pool.length === 0;
-                return <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={tool.enabled === false} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
+                return <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
                   className={`rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
                   <span className="block font-semibold">{tool.label}</span>
                   <span className="video-studio__tool-description">{tool.description}</span>
@@ -867,8 +867,8 @@ export default function Video() {
 
           <section className="video-studio__config-section video-studio__prompt-section">
             <div className="video-studio__section-heading"><span>03</span><div><strong>{activeTool.promptLabel || "Creative direction"}</strong><small>{activeTool.modelPool === "avatar" ? "Write the exact spoken script for this video" : activeTool.analysis ? "Ask a question or describe what to focus on" : "Describe the action, visual treatment and intended result"}</small></div></div>
-          <label className="text-xs font-medium hudby-muted mb-2">{activeTool.promptLabel || "PROMPT"}</label>
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
+          <label className="text-xs font-medium hudby-muted mb-2" htmlFor="video-studio-prompt">{activeTool.promptLabel || "PROMPT"}</label>
+          <textarea id="video-studio-prompt" aria-label={activeTool.promptLabel || "Video prompt"} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
           <div className="flex justify-end hudby-muted text-[10px] mb-4">{prompt.length}/5000</div>
           </section>
 
@@ -877,19 +877,19 @@ export default function Video() {
             <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
-                <select value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                <select aria-label="Video duration" value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
                   {supportedDurations.length ? supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}
                 </select>
               </div>
               <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
-                <select value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                <select aria-label="Video resolution" value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
                   {(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value)=><option key={value} value={value === "Default" ? "" : value}>{value}</option>)}
                 </select>
               </div>
             </div>
             {supportedRatios.length > 0 && <div>
               <label className="text-xs font-medium hudby-muted mb-2 block">ASPECT RATIO</label>
-              <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
+              <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} type="button" aria-pressed={aspectRatio===ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
             </div>}
             </div>
           </section>}

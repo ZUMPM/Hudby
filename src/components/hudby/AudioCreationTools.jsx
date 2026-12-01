@@ -219,7 +219,7 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
             <Upload size={20} />
             <strong>{audioFile ? "Replace source recording" : "Choose an audio recording"}</strong>
             <small>Supported audio formats · 20 MB maximum</small>
-            <input id="voice-audio-enhance-file" type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" onChange={(event) => setAudioFile(event.target.files?.[0] || null)} disabled={enhancing} />
+            <input id="voice-audio-enhance-file" type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" onChange={(event) => { setAudioFile(event.target.files?.[0] || null); event.target.value = ""; }} disabled={enhancing} />
           </label>
         </div>
         {audioFile && <div className="voice-audio__file-selected"><span className="voice-audio__file-icon"><Upload size={18} /></span><span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB</small></span><button type="button" onClick={() => setAudioFile(null)} disabled={enhancing} aria-label="Remove selected audio file">Remove</button></div>}

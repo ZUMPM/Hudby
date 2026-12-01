@@ -1003,8 +1003,8 @@ export default function ImageStudio() {
         <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
           <section className="image-studio__setup-section image-studio__tool-picker">
             <div className="image-studio__section-heading"><span>01</span><div><strong>Choose your workflow</strong><small>Select the image task you want to complete</small></div></div>
-            <label className="image-control-label">WORKFLOW TOOL</label>
-            <select value={selectedTool} onChange={(event) => {
+            <label className="image-control-label" htmlFor="image-workflow-tool">WORKFLOW TOOL</label>
+            <select id="image-workflow-tool" aria-label="Image workflow" value={selectedTool} onChange={(event) => {
                  const nextTool = event.target.value;
                  setSelectedTool(nextTool);
                  setAnalysisResult(null);
@@ -1053,7 +1053,7 @@ export default function ImageStudio() {
             <section className="image-studio__setup-section image-studio__prompt-section">
           <div className="image-studio__section-heading"><span>03</span><div><strong>{isAnalyze ? "Ask about your image" : "Describe your image"}</strong><small>{isAnalyze ? "Ask a focused question or leave blank for a general visual analysis" : "Set the subject, composition and visual direction"}</small></div></div>
           <label className="image-control-label mt-2">{isAnalyze ? (selectedTool === "understanding" ? "QUESTION ABOUT THE IMAGE" : "OPTIONAL FOCUS") : "PROMPT"}</label>
-          <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isAnalyze ? 3000 : 4000}
+          <textarea aria-label={isAnalyze ? "Question about the image" : "Image prompt"} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isAnalyze ? 3000 : 4000}
             placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : "Describe the subject, composition, camera, lighting, materials, mood and visual style…"}
             className="image-studio__prompt" />
           <div className="mt-1 flex justify-between text-[9px] hudby-muted">
@@ -1143,7 +1143,7 @@ export default function ImageStudio() {
             <section className="image-studio__setup-section image-studio__edit-prompt">
               <div className="image-studio__section-heading"><span>04</span><div><strong>Describe the edit</strong><small>Tell the model what to change and what to preserve</small></div></div>
               <label className="image-control-label mt-4">EDIT INSTRUCTIONS</label>
-              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
+              <textarea aria-label="Image edit instructions" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={4000}
                 placeholder={selectedTool === "image-to-image"
                   ? "Describe the new composition or variation you want, and what should stay consistent…"
                   : "Describe exactly what you want changed. Mention what should remain untouched…"}
