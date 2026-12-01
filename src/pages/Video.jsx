@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, Captions, ChevronDown, Clock3, Mic, Music2,
   Film, Loader2, Plus,
-  Sparkles, Trash2, Upload, X
+  Sparkles, Trash2, Upload, X, ImagePlus, Images, Package, MessageCircle, Presentation, Scissors, Palette, Languages, Mic2, ArrowUpRight, ScanEye, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -18,6 +18,14 @@ import {
   getVideoStudioModelPool,
 } from "@/lib/videoStudioTools";
 import "./Video.css";
+
+const VIDEO_TOOL_ICONS = {
+  "text-to-video": Film, "image-to-video": ImagePlus, "first-last-frame": Images, "product-video": Package,
+  "talking-photo": MessageCircle, "lip-sync": Captions, "video-presenter": Presentation, "video-to-video": ArrowUpRight,
+  "ai-video-editor": Scissors, "video-effects": Sparkles, "style-transfer": Palette, "video-translation": Languages,
+  "video-dubbing": Mic2, "video-upscaling": ArrowUpRight, "video-extension": Film, "video-understanding": ScanEye,
+  "video-summarizer": FileText, "video-description": FileText, "scene-analyzer": ScanEye,
+};
 
 const invokeVideo = async (body) => {
   const { data, error } = await supabase.functions.invoke("videoStudio", { body });
@@ -795,10 +803,12 @@ export default function Video() {
               {VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === activeWorkspace).map((tool) => {
                 const pool = getVideoStudioModelPool(tool, modelCatalog);
                 const unavailable = tool.enabled === false || pool.length === 0;
+                const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
                 return <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
-                  className={`rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
-                  <span className="block font-semibold">{tool.label}</span>
-                  <span className="video-studio__tool-description">{tool.description}</span>
+                  className={`video-studio__tool-card rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
+                  <span className="video-studio__tool-icon"><ToolIcon size={15} strokeWidth={1.8} /></span>
+                  <span className="video-studio__tool-copy"><span className="video-studio__tool-title">{tool.label}</span>
+                  <span className="video-studio__tool-description">{tool.description}</span></span>
                   {unavailable && <span className="block mt-1 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}
                 </button>;
               })}

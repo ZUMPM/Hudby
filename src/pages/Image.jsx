@@ -4,6 +4,7 @@ import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus, SlidersHorizontal,
   Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil, Film,
+  UserRound, Package, PenTool, Smile, Palette, Paintbrush, Expand, Layers, SwatchBook, FileText, ScanSearch,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -45,6 +46,12 @@ const statusLabels = {
 
 const providerName = (endpoint) => endpoint?.provider_name || endpoint?.provider_slug || "Default provider";
 const enumValues = (capabilities, key) => capabilities?.[key]?.type === "enum" ? capabilities[key].values || [] : [];
+
+const IMAGE_TOOL_ICONS = {
+  "text-to-image": ImageIcon, portrait: UserRound, "product-photography": Package, logo: PenTool, character: Smile, art: Palette,
+  "image-to-image": Images, "image-editing": WandSparkles, inpainting: Paintbrush, outpainting: Expand, background: Layers,
+  enhancer: Sparkles, "style-transfer": SwatchBook, understanding: Eye, description: FileText, ocr: ScanSearch, analyzer: ScanSearch,
+};
 
 const TOOL_CATALOG = {
   CREATE: [
@@ -1004,7 +1011,9 @@ export default function ImageStudio() {
           <section className="image-studio__setup-section image-studio__tool-picker">
             <div className="image-studio__section-heading"><span>01</span><div><strong>Choose your workflow</strong><small>Select the image task you want to complete</small></div></div>
             <div className="image-studio__workflow-grid" role="group" aria-label="Image workflow">
-              {workspaceTools.map((tool) => (
+              {workspaceTools.map((tool) => {
+                const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
+                return (
                 <button key={tool.id} type="button" aria-pressed={selectedTool === tool.id}
                   className={selectedTool === tool.id ? "image-studio__workflow-card is-active" : "image-studio__workflow-card"}
                   onClick={() => {
@@ -1018,10 +1027,11 @@ export default function ImageStudio() {
                       if (vectorModel) setModelId(vectorModel.id);
                     }
                   }}>
-                  <strong>{tool.label}</strong>
-                  <span>{tool.description}</span>
+                  <span className="image-studio__workflow-icon"><ToolIcon size={15} strokeWidth={1.8} /></span>
+                  <span className="image-studio__workflow-copy"><strong>{tool.label}</strong><small>{tool.description}</small></span>
                 </button>
-              ))}
+                );
+              })}
             </div>
              {activeWorkspace === "CREATE" && selectedTool === "logo" && (
                <p className="mt-1 text-[9px] hudby-muted">

@@ -2171,3 +2171,15 @@
 @media(max-width:860px){.image-studio__layout{display:flex;flex-direction:column;overflow-y:visible}.image-studio__history{max-height:220px}.image-studio__workspace{min-height:380px}.image-studio__composer{max-height:none}}
 @media(max-width:639px){.image-studio__workspace-heading{align-items:stretch;flex-direction:column;gap:10px}.image-studio__workspace-tabs{width:100%}.image-studio__workspace-tab{flex:1 1 0;padding:0 6px;font-size:10px}.image-studio__composer{padding:13px!important}.image-studio__workflow-grid{gap:7px}.image-studio__workflow-card{min-height:64px;padding:9px}.image-studio__controls{gap:8px}.image-studio__composer-footer{position:static;background:none}}
 @media(max-width:380px){.image-studio__workflow-grid,.image-studio__controls{grid-template-columns:minmax(0,1fr)}}
+
+ 
+/* Workflow cards — align icon, title and supporting copy with Voice & Audio. */
+.image-studio__workflow-card{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:68px;padding:10px;border-color:rgb(var(--hudby-border-rgb)/.62);background:rgb(var(--hudby-surface-2-rgb)/.28);transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
+.image-studio__workflow-card:hover{border-color:rgb(var(--hudby-accent-rgb)/.28);background:rgb(var(--hudby-surface-2-rgb)/.48)}
+.image-studio__workflow-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:1px solid rgb(var(--hudby-border-rgb)/.48);border-radius:9px;background:rgb(var(--hudby-border-rgb)/.18);color:rgb(var(--hudby-muted-rgb));transition:color .16s ease,background-color .16s ease,border-color .16s ease}
+.image-studio__workflow-copy{display:grid;gap:3px;min-width:0}
+.image-studio__workflow-copy strong{color:rgb(var(--hudby-text-bright-rgb));font-size:11px;font-weight:680;line-height:1.3;overflow-wrap:anywhere}
+.image-studio__workflow-copy small{display:-webkit-box;max-width:100%;overflow:hidden;color:rgb(var(--hudby-muted-rgb));font-size:10px;font-weight:450;line-height:1.35;text-overflow:ellipsis;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.image-studio__workflow-card.is-active{border-color:rgb(var(--hudby-accent-rgb)/.42);background:rgb(var(--hudby-accent-rgb)/.075);box-shadow:inset 0 0 0 1px rgb(var(--hudby-accent-rgb)/.08)}
+.image-studio__workflow-card.is-active .image-studio__workflow-icon{border-color:rgb(var(--hudby-accent-rgb)/.2);background:rgb(var(--hudby-accent-rgb)/.13);color:rgb(var(--hudby-accent-rgb))}
+.image-studio__workflow-card.is-active .image-studio__workflow-copy small{color:rgb(var(--hudby-text-rgb)/.82)}
