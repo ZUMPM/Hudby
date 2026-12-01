@@ -1046,7 +1046,7 @@ export default function ImageStudio() {
             <section className="image-studio__setup-section image-studio__model-section">
               <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a model</strong><small>Only compatible image models and routes are shown</small></div></div>
               <label className="image-control-label mt-2">IMAGE MODEL</label>
-              <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || (activeWorkspace === "EDIT" && !availableImageModels.length)} loading={loading} error={modelsError} onRetry={loadModels} />
+              <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || (activeWorkspace === "EDIT" && !availableImageModels.length)} loading={loading} error={modelsError} onRetry={loadModels} preferAbove />
               {activeWorkspace === "EDIT" && !availableImageModels.length && <p className="mt-2 text-[10px] text-amber-500">No currently discovered image models advertise reference-image input.</p>}
               {selectedModel?.description && <p className="image-studio__model-description mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
             </section>
