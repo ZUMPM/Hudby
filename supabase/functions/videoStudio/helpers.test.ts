@@ -146,10 +146,8 @@ Deno.test("video archive retries cannot restart retention from a later archive a
     {
       openrouter_job_id: "provider-job",
       created_at: "2000-01-01T00:00:00.000Z",
-      settings: {
-        output_available_at: "2000-01-01T00:00:00.000Z",
-        output_archived_at: new Date().toISOString(),
-      },
+      completed_at: "2000-01-01T00:00:00.000Z",
+      settings: { output_archived_at: new Date().toISOString() },
     },
     async () => {
       providerCalled = true;
@@ -191,6 +189,14 @@ Deno.test("video output expiry is absolute, stable, and excludes analysis result
     }),
     "2026-12-01T12:00:00.000Z",
     "archiving later must never extend the 24-hour availability window",
+  );
+  assertEquals(
+    getVideoOutputExpiry({
+      completed_at: "2026-11-30T12:00:00.000Z",
+      settings: { output_archived_at: "2026-11-30T18:00:00.000Z" },
+    }),
+    "2026-12-01T12:00:00.000Z",
+    "a later archive timestamp must not extend an earlier completed output",
   );
   assertEquals(
     getVideoOutputExpiry({ completed_at: "2026-11-30T12:00:00.000Z" }),
