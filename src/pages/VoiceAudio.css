@@ -519,3 +519,77 @@
 @media(max-width:900px){.voice-audio{height:auto!important;overflow:visible!important}.voice-audio__layout{display:flex;flex-direction:column;min-height:0}.voice-audio__tools{width:100%;max-height:none}.voice-audio__tool-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:290px}.voice-audio__workspace{width:100%;max-height:none;padding:16px;overflow:visible}.voice-audio__history{display:flex;max-height:300px}.voice-audio__output{max-height:none}}
 @media(max-width:640px){.voice-audio__header{align-items:flex-start}.voice-audio__header-meta{display:none}.voice-audio__categories{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.voice-audio__category{flex:0 0 auto;min-height:37px;padding:0 10px}.voice-audio__layout{gap:10px}.voice-audio__tools{padding:10px}.voice-audio__tool-list{grid-template-columns:minmax(0,1fr);max-height:250px}.voice-audio__workspace{padding:13px}.voice-audio__workspace-top{gap:8px}.voice-audio__workspace-top h2{font-size:17px}.voice-audio__control-grid{grid-template-columns:minmax(0,1fr)}.voice-audio__generate-row{align-items:stretch;flex-direction:column}.voice-audio__generate{width:100%}.voice-audio__script-field textarea{min-height:160px}}
 @media(prefers-reduced-motion:reduce){.voice-audio *,.voice-audio *::before,.voice-audio *::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+
+/* Speaker assignment cards: keep the index, speaker identity and role label distinct. */
+.voice-audio__speaker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.voice-audio__speaker-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .72);
+  border-radius: 11px;
+  background: rgb(var(--hudby-surface-2-rgb) / .42);
+}
+.voice-audio__speaker-card-heading {
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 3px;
+  min-width: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(var(--hudby-border-rgb) / .55);
+}
+.voice-audio__speaker-card-heading > span {
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid rgb(var(--hudby-accent-rgb) / .28);
+  border-radius: 7px;
+  background: rgb(var(--hudby-accent-rgb) / .09);
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.voice-audio__speaker-card-heading > strong {
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(var(--hudby-text-bright-rgb));
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voice-audio__speaker-card-heading > small {
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: .075em;
+}
+.voice-audio__speaker-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.voice-audio__speaker-row > * { min-width: 0; }
+.voice-audio__speaker-row .voice-audio__select { min-height: 40px; }
+@media (max-width: 760px) {
+  .voice-audio__speaker-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .voice-audio__speaker-row { grid-template-columns: minmax(0, 1fr); }
+}
