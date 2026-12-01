@@ -1472,10 +1472,10 @@ catalogLoading ? (
                 <span className="voice-audio__history-copy">
                   <strong>{toolName(item.tool)}</strong>
                   <small>{item.actual_model || item.model}</small>
-                  <small>{statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()}</small>
+                  <small>{item.expires_at && Date.parse(item.expires_at) <= now ? (item.status === "completed_settlement_pending" ? "Output expired · billing check" : "Output expired") : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()}</small>
                   {item.expires_at && <small>{formatRemaining(item.expires_at, now)}</small>}
                 </span>
-                <span className={item.status === "completed" ? "voice-audio__history-dot is-ready" : "voice-audio__history-dot"} />
+                <span className={item.expires_at && Date.parse(item.expires_at) <= now ? "voice-audio__history-dot is-expired" : item.status === "completed" ? "voice-audio__history-dot is-ready" : "voice-audio__history-dot"} />
               </button>
             ))}
           </div>

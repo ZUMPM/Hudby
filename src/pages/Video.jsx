@@ -64,6 +64,14 @@ const statusLabels = {
   cancelled: "Cancelled", expired: "Expired",
 };
 
+function isVideoOutputExpired(generation) {
+  if (!generation || generation.mode === "analysis" ||
+      !["completed", "completed_settlement_pending"].includes(generation.status)) return false;
+  const expiry = generation.expires_at || generation.settings?.expires_at;
+  return generation.settings?.output_expired === true ||
+    Boolean(expiry && Date.parse(expiry) <= Date.now());
+}
+
 export default function Video() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -630,13 +638,7 @@ export default function Video() {
     });
   };
 
-  const activeOutputExpired = Boolean(
-    ["completed", "completed_settlement_pending"].includes(activeGeneration?.status) &&
-    (
-      activeGeneration?.settings?.output_expired ||
-      (activeGeneration?.expires_at && Date.parse(activeGeneration.expires_at) <= Date.now())
-    )
-  );
+  const activeOutputExpired = isVideoOutputExpired(activeGeneration);
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   
 
@@ -655,11 +657,11 @@ export default function Video() {
                 <button key={item.id} onClick={() => setActiveId(item.id)} className={`video-studio__history-item w-full text-left rounded-xl p-3 border transition-colors ${activeId === item.id ? "is-active border-[rgba(var(--hudby-accent-rgb),0.55)] bg-[rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:bg-[rgba(var(--hudby-border-rgb),0.16)]"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium hudby-text-bright truncate">{item.prompt || "Untitled video"}</span>
-                    <span className={`h-2 w-2 rounded-full shrink-0 ${item.status === "completed" ? "bg-emerald-500" : ["failed","expired"].includes(item.status) ? "bg-red-400" : "bg-amber-400"}`}/>
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${isVideoOutputExpired(item) || ["failed","expired"].includes(item.status) ? "bg-red-400" : item.status === "completed" ? "bg-emerald-500" : "bg-amber-400"}`}/>
                   </div>
                   <div className="hudby-muted text-[11px] mt-1 flex items-center justify-between gap-2">
                     <span className="truncate">{item.model}</span>
-                    <span className="shrink-0">{item.status === "completed" && item.settings?.output_expired ? "Output expired" : statusLabels[item.status] || item.status}</span>
+                    <span className="shrink-0">{isVideoOutputExpired(item) ? (item.status === "completed_settlement_pending" ? "Output expired · billing check" : "Output expired") : statusLabels[item.status] || item.status}</span>
                   </div>
                 </button>
               ))}

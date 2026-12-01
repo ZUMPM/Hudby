@@ -838,7 +838,7 @@ export default function ImageStudio() {
                   <span className="block truncate text-[11px] font-medium hudby-text-bright">{item.prompt || "Untitled image"}</span>
                   <span className="mt-1 block truncate text-[9px] hudby-muted">{item.settings?.tool || "Text to Image"} · {item.actual_model || item.model}</span>
                   <span className="mt-1 block text-[9px] hudby-muted">
-                    {statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
+                    {["completed", "completed_settlement_pending"].includes(item.status) && item.images?.[0]?.expires_at && Date.parse(item.images[0].expires_at) <= now ? "Output expired" : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
                       ? formatRemaining(item.images[0].expires_at, now)
                       : item.images?.[0] ? "Legacy saved" : "No output"}
                   </span>
@@ -849,7 +849,7 @@ export default function ImageStudio() {
         </aside>
 
         <section className="image-studio__workspace hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3 sm:p-4">
-          {activeGeneration && <span className="image-studio__status image-studio__floating-status">{statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+          {activeGeneration && <span className="image-studio__status image-studio__floating-status">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
           <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
             {isAnalyze && analysisResult ? (
               <div className="image-studio__analysis-result">

@@ -121,6 +121,7 @@
 .voice-audio__history-copy small { overflow: hidden; color: rgb(var(--hudby-muted-rgb)); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .voice-audio__history-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: #d6a44e; }
 .voice-audio__history-dot.is-ready { background: #45c68b; }
+.voice-audio__history-dot.is-expired { background: #e26c6c; }
 .voice-audio__history-empty { display: flex; min-height: 180px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: rgb(var(--hudby-muted-rgb)); text-align: center; }
 .voice-audio__history-empty strong { color: rgb(var(--hudby-text-rgb)); font-size: 10px; }
 .voice-audio__history-empty span { max-width: 150px; font-size: 8px; line-height: 1.5; }
