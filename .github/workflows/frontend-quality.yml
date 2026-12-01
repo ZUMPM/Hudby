@@ -173,7 +173,7 @@ jobs:
 
       - name: Create deterministic video-with-audio fixture
         run: |
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=160x90:r=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart -shortest /tmp/hudby-video-caption-fixture.mp4
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=blue:s=160x90:r=24 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libvpx -deadline realtime -cpu-used 8 -b:v 200k -c:a libopus -b:a 96k -f webm /tmp/hudby-video-caption-fixture.webm
 
       - name: Test browser video-to-audio extraction
         run: node scripts/video-audio-extraction-smoke.mjs

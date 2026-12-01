@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
 
-const fixture = await fs.readFile("/tmp/hudby-video-caption-fixture.mp4");
+const fixture = await fs.readFile("/tmp/hudby-video-caption-fixture.webm");
 const fixtureBase64 = fixture.toString("base64");
 const source = await fs.readFile("src/lib/videoAudioExtraction.js", "utf8");
 const browser = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
@@ -13,7 +13,7 @@ try {
   await page.evaluate((base64) => {
     document.querySelector("#run").addEventListener("click", async () => {
       const videoBytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-      const videoBlob = new Blob([videoBytes], { type: "video/mp4" });
+      const videoBlob = new Blob([videoBytes], { type: "video/webm" });
       const videoUrl = URL.createObjectURL(videoBlob);
       try {
         const extracted = await window.extractAudioFromVideo(videoUrl, "hudby-caption-smoke");

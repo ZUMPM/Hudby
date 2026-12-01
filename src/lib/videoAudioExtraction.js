@@ -18,7 +18,7 @@ function waitForMediaEvent(video, eventName) {
 
 export async function extractAudioFromVideo(videoUrl, fileName = "hudby-video-audio") {
   if (typeof videoUrl !== "string" || !videoUrl) throw new Error("The video preview is no longer available. Reload it and try again.");
-  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  const AudioContextConstructor = window.AudioContext || Reflect.get(window, "webkitAudioContext");
   if (!AudioContextConstructor || typeof window.MediaRecorder !== "function") {
     throw new Error("This browser does not support local video-audio extraction. Try a current version of Chrome, Edge, Firefox or Safari.");
   }
