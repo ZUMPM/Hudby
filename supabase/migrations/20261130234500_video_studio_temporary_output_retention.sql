@@ -113,3 +113,5 @@ begin
   );
 end;
 $block$;
+
+notify pgrst, 'reload schema';
