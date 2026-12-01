@@ -1003,22 +1003,26 @@ export default function ImageStudio() {
         <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
           <section className="image-studio__setup-section image-studio__tool-picker">
             <div className="image-studio__section-heading"><span>01</span><div><strong>Choose your workflow</strong><small>Select the image task you want to complete</small></div></div>
-            <label className="image-control-label" htmlFor="image-workflow-tool">WORKFLOW TOOL</label>
-            <select id="image-workflow-tool" aria-label="Image workflow" value={selectedTool} onChange={(event) => {
-                 const nextTool = event.target.value;
-                 setSelectedTool(nextTool);
-                 setAnalysisResult(null);
-                 if (nextTool === "logo") {
-                   const vectorModel = availableImageModels.find((item) =>
-                     item.supported_parameters?.output_format?.type === "enum" &&
-                     item.supported_parameters.output_format.values?.includes("svg")
-                   );
-                   if (vectorModel) setModelId(vectorModel.id);
-                 }
-               }}>
-              {workspaceTools.map((tool) => <option key={tool.id} value={tool.id}>{tool.label}</option>)}
-            </select>
-            {selectedToolConfig?.description && <p className="image-studio__tool-description">{selectedToolConfig.description}</p>}
+            <div className="image-studio__workflow-grid" role="group" aria-label="Image workflow">
+              {workspaceTools.map((tool) => (
+                <button key={tool.id} type="button" aria-pressed={selectedTool === tool.id}
+                  className={selectedTool === tool.id ? "image-studio__workflow-card is-active" : "image-studio__workflow-card"}
+                  onClick={() => {
+                    setSelectedTool(tool.id);
+                    setAnalysisResult(null);
+                    if (tool.id === "logo") {
+                      const vectorModel = availableImageModels.find((item) =>
+                        item.supported_parameters?.output_format?.type === "enum" &&
+                        item.supported_parameters.output_format.values?.includes("svg")
+                      );
+                      if (vectorModel) setModelId(vectorModel.id);
+                    }
+                  }}>
+                  <strong>{tool.label}</strong>
+                  <span>{tool.description}</span>
+                </button>
+              ))}
+            </div>
              {activeWorkspace === "CREATE" && selectedTool === "logo" && (
                <p className="mt-1 text-[9px] hudby-muted">
                  {availableImageModels.some((item) => item.supported_parameters?.output_format?.type === "enum" && item.supported_parameters.output_format.values?.includes("svg"))

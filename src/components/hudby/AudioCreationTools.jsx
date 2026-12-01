@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, AudioLines, Loader2, Music2, Sparkles, Upload, Wand2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, AudioLines, Loader2, Music2, RefreshCw, Sparkles, Upload, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
@@ -124,6 +124,25 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
   const [submitting, setSubmitting] = useState(false);
   const [audioFile, setAudioFile] = useState(null);
   const [enhancing, setEnhancing] = useState(false);
+  const modelRequestRef = useRef(0);
+
+  const loadModels = useCallback(async () => {
+    const requestId = ++modelRequestRef.current;
+    setModelsLoading(true);
+    setModelsError("");
+    try {
+      const data = await invokeAudio({ action: "models" });
+      if (requestId !== modelRequestRef.current) return;
+      const next = Array.isArray(data.models?.creation) ? data.models.creation : [];
+      setModels(next);
+      setModelId((current) => next.some((item) => item.id === current) ? current : next[0]?.id || "");
+      if (!next.length) setModelsError("No supported music-generation models are currently available through OpenRouter.");
+    } catch (error) {
+      if (requestId === modelRequestRef.current) setModelsError(error.message || "Could not load audio creation models.");
+    } finally {
+      if (requestId === modelRequestRef.current) setModelsLoading(false);
+    }
+  }, []);
 
   const allowedModels = useMemo(() => {
     if (toolId === "music-generation") return models.filter((model) => ["google/lyria-3-pro-preview", "google/lyria-3-clip-preview"].includes(model.id));
@@ -136,20 +155,9 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
   }, [allowedModels, modelId]);
 
   useEffect(() => {
-    let cancelled = false;
-    setModelsLoading(true);
-    invokeAudio({ action: "models" })
-      .then((data) => {
-        if (cancelled) return;
-        const next = Array.isArray(data.models?.creation) ? data.models.creation : [];
-        setModels(next);
-        setModelId((current) => next.some((item) => item.id === current) ? current : next[0]?.id || "");
-        setModelsError(next.length ? "" : "No supported music-generation models are currently available through OpenRouter.");
-      })
-      .catch((error) => { if (!cancelled) setModelsError(error.message || "Could not load audio creation models."); })
-      .finally(() => { if (!cancelled) setModelsLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
+    loadModels();
+    return () => { modelRequestRef.current += 1; };
+  }, [loadModels]);
 
   useEffect(() => {
     setEstimate(null);
@@ -243,7 +251,7 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
   return (
     <div className="voice-audio__composer">
       {modelsLoading ? <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading verified audio generation models…</div>
-        : modelsError ? <div className="voice-audio__error"><AlertCircle size={15} /> {modelsError}</div>
+        : modelsError ? <div className="voice-audio__error"><AlertCircle size={15} /> <span>{modelsError}</span><button type="button" onClick={loadModels} disabled={modelsLoading}><RefreshCw size={13} /> Retry</button></div>
           : (
             <>
               <div className="voice-audio__control-grid">
