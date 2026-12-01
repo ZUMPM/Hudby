@@ -803,7 +803,7 @@ export default function Video() {
                 </button>;
               })}
             </div>
-            <p className="hudby-muted text-[10px] mt-2">{activeTool.description}</p>
+            
           </div>
 
           <section className="video-studio__config-section video-studio__model-section">
