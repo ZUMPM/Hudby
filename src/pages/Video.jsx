@@ -803,7 +803,6 @@ export default function Video() {
                 </button>;
               })}
             </div>
-            
           </div>
 
           <section className="video-studio__config-section video-studio__model-section">
