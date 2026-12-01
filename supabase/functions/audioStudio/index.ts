@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { requireMfaIfEnrolled } from "../_shared/mfa.ts";
 import { inspectAudioFile, MAX_AUDIO_DURATION_SECONDS, MAX_AUDIO_UPLOAD_BYTES } from "../_shared/audioMetadata.ts";
+import { buildTranscriptionResult } from "./transcription.ts";
 
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const AUDIO_BUCKET = "audio-studio";
@@ -2318,6 +2319,19 @@ Deno.serve(async (req: Request) => {
       if (!allowedTools.has(tool)) return json({ error: "This audio-processing workflow is not available yet." }, 409);
       if (!(file instanceof File)) return json({ error: "Choose an audio file to transcribe." }, 400);
 
+      const sourceVideoGenerationId = String(body.source_video_generation_id || "").trim();
+      if (sourceVideoGenerationId) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sourceVideoGenerationId)) {
+          return json({ error: "The linked source video identifier is invalid." }, 400);
+        }
+        const { data: sourceVideo, error: sourceVideoError } = await db.from("video_generations")
+          .select("id,mode,status").eq("id", sourceVideoGenerationId).eq("user_id", user.id).maybeSingle();
+        if (sourceVideoError) throw sourceVideoError;
+        if (!sourceVideo || sourceVideo.mode === "analysis" || sourceVideo.status !== "completed") {
+          return json({ error: "The linked source video is unavailable or does not belong to this account." }, 404);
+        }
+      }
+
       let audio: Awaited<ReturnType<typeof inspectAudioFile>>;
       try { audio = await inspectAudioFile(file); }
       catch (error) { return json({ error: safeError(error, "The uploaded audio file could not be validated.") }, 415); }
@@ -2399,6 +2413,7 @@ Deno.serve(async (req: Request) => {
         timestamp_granularities: granularities,
         diarization: diarize,
         ...(numSpeakers ? { num_speakers: numSpeakers } : {}),
+        ...(sourceVideoGenerationId ? { source_video_generation_id: sourceVideoGenerationId } : {}),
       };
       const { data: inserted, error: insertError } = await db.from("audio_generations").insert({
         id: generationId,
@@ -2461,7 +2476,6 @@ Deno.serve(async (req: Request) => {
       let payload: ModelRecord = {};
       try { payload = await providerResponse.json(); }
       catch { payload = {}; }
-      const transcript = typeof payload.text === "string" ? payload.text : Array.isArray(payload.segments) ? payload.segments.map((item: ModelRecord) => String(item.text || "")).filter(Boolean).join(" ") : null;
       const usage = payload.usage && typeof payload.usage === "object" ? payload.usage : {};
       const { cost, generationId: providerGenerationId } = await getFinalProviderCost(getOpenRouterKey(), {
         ...payload,
@@ -2469,7 +2483,10 @@ Deno.serve(async (req: Request) => {
       });
       const providerRef = providerGenerationId || providerGenerationHeader || null;
       const audioSeconds = Math.max(0, Number(usage.seconds || payload.duration || audio.durationSeconds));
+      const transcriptResult = buildTranscriptionResult(payload, language || null, audioSeconds);
+      const transcript = transcriptResult.transcript || null;
       const hasTranscript = typeof transcript === "string" && Boolean(transcript.trim());
+      const persistedSettings = { ...(inserted.settings || settings), transcript_result: transcriptResult };
       const baseValues = {
         openrouter_generation_id: providerRef,
         audio_seconds: audioSeconds,
@@ -2480,15 +2497,16 @@ Deno.serve(async (req: Request) => {
         await updateGeneration(db, generationId, {
           ...baseValues,
           status: "completed_settlement_pending",
+          settings: persistedSettings,
           error_message: "The transcript was received, but OpenRouter usage is not yet verifiable. Reserved credits remain held while billing is reconciled.",
         });
         return json({
           generation: await loadOwnedGeneration(db, user.id, generationId),
           transcript,
-          segments: Array.isArray(payload.segments) ? payload.segments : [],
-          words: Array.isArray(payload.words) ? payload.words : [],
-          language: payload.language || language || null,
-          duration: payload.duration || audioSeconds,
+          segments: transcriptResult.segments,
+          words: transcriptResult.words,
+          language: transcriptResult.language,
+          duration: transcriptResult.duration,
         }, 202);
       }
 
@@ -2499,6 +2517,7 @@ Deno.serve(async (req: Request) => {
         await updateGeneration(db, generationId, {
           ...baseValues,
           status: "completed_settlement_pending",
+          settings: persistedSettings,
           error_message: "The transcript was received, but credit settlement is pending. Reserved credits remain held while billing is reconciled.",
         });
         return json({
@@ -2515,6 +2534,7 @@ Deno.serve(async (req: Request) => {
       await updateGeneration(db, generationId, {
         ...baseValues,
         status: finalStatus,
+        settings: persistedSettings,
         input_tokens: Number(usage.prompt_tokens || usage.input_tokens || 0),
         output_tokens: Number(usage.completion_tokens || usage.output_tokens || 0),
         total_tokens: Number(usage.total_tokens || 0),
@@ -2525,10 +2545,10 @@ Deno.serve(async (req: Request) => {
       return json({
         generation: await loadOwnedGeneration(db, user.id, generationId),
         transcript,
-        segments: Array.isArray(payload.segments) ? payload.segments : [],
-        words: Array.isArray(payload.words) ? payload.words : [],
-        language: payload.language || language || null,
-        duration: payload.duration || audioSeconds,
+        segments: transcriptResult.segments,
+        words: transcriptResult.words,
+        language: transcriptResult.language,
+        duration: transcriptResult.duration,
       });
     }
 

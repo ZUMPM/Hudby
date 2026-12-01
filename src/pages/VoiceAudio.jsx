@@ -275,6 +275,7 @@ export default function VoiceAudio() {
   const [activeId, setActiveId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [audioFile, setAudioFile] = useState(null);
+  const [sourceVideoGenerationId, setSourceVideoGenerationId] = useState(null);
   const [audioDuration, setAudioDuration] = useState(null);
   const [transcriptionEstimate, setTranscriptionEstimate] = useState(null);
   const [transcriptionEstimateLoading, setTranscriptionEstimateLoading] = useState(false);
@@ -327,14 +328,45 @@ export default function VoiceAudio() {
     setVoiceReferenceFile(null);
     setVoiceCloneConsent(false);
     setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
-    setHandoffNotice(handoff.toolId === "voiceover"
-      ? "The video's original prompt is loaded as a starting script. Review and edit the spoken text before generating."
-      : "The video's creative brief is loaded as a text prompt. The original video file is not attached to audio generation.");
-    toast.info(handoff.toolId === "voiceover"
-      ? "The video's prompt was imported as a starting voiceover script. Review and edit it before generating."
-      : "The video's creative brief was imported. Adjust the audio prompt before generating; the video file itself is not attached.");
+    if (handoff.toolId === "captioning" && handoff.file instanceof File) {
+      setAudioFile(handoff.file);
+      setAudioDuration(Number(handoff.durationSeconds) > 0 ? Number(handoff.durationSeconds) : null);
+      setSourceVideoGenerationId(String(handoff.sourceVideoGenerationId || ""));
+      setTranscriptResult(null);
+      setUnderstandingResult(null);
+      setProcessingLanguage("");
+      setProcessingPrompt("");
+      setIncludeTimestamps(true);
+      setTimestampGranularity("segment");
+      setHandoffNotice("The video's audio track was extracted locally. Only the audio file is sent to the existing captioning workflow; the original video stays in your private Video Studio library.");
+      toast.info("Video audio is ready. Choose a transcription model and review its credit estimate before generating captions.");
+    } else {
+      setSourceVideoGenerationId(null);
+      setHandoffNotice(handoff.toolId === "voiceover"
+        ? "The video's original prompt is loaded as a starting script. Review and edit the spoken text before generating."
+        : "The video's creative brief is loaded as a text prompt. The original video file is not attached to audio generation.");
+      toast.info(handoff.toolId === "voiceover"
+        ? "The video's prompt was imported as a starting voiceover script. Review and edit it before generating."
+        : "The video's creative brief was imported. Adjust the audio prompt before generating; the video file itself is not attached.");
+    }
     navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate]);
+
+  useEffect(() => {
+    const saved = activeGeneration?.settings?.transcript_result;
+    if (saved && typeof saved === "object") {
+      setTranscriptResult({
+        ...saved,
+        generationId: activeGeneration.id,
+        tool: activeGeneration.tool,
+        status: activeGeneration.status,
+        error: activeGeneration.error_message || null,
+        sourceVideoGenerationId: activeGeneration.settings?.source_video_generation_id || null,
+      });
+    } else {
+      setTranscriptResult((current) => current?.generationId === activeGeneration?.id ? null : current);
+    }
+  }, [activeGeneration?.id, activeGeneration?.settings?.transcript_result, activeGeneration?.status, activeGeneration?.error_message]);
 
   useEffect(() => {
     if (activeGeneration?.script_content) {
@@ -749,6 +781,7 @@ export default function VoiceAudio() {
       return;
     }
     setAudioFile(file);
+    setSourceVideoGenerationId(null);
     setTranscriptResult(null);
     setUnderstandingResult(null);
     setTranscriptionEstimate(null);
@@ -768,6 +801,7 @@ export default function VoiceAudio() {
       form.set("action", isTranslation ? "translate" : "transcribe");
       form.set("request_id", crypto.randomUUID());
       form.set("file", audioFile);
+      if (sourceVideoGenerationId) form.set("source_video_generation_id", sourceVideoGenerationId);
       if (isTranslation) {
         form.set("transcription_model", transcriptionModelId);
         form.set("translation_model", translationModelId);
@@ -1238,7 +1272,7 @@ export default function VoiceAudio() {
                         <div className="voice-audio__file-selected">
                           <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
                           <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {formatDuration(audioDuration)} · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setTranscriptResult(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
+                          <button type="button" onClick={() => { setAudioFile(null); setSourceVideoGenerationId(null); setTranscriptResult(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
                         </div>
                       ) : (
                         <>
@@ -1343,7 +1377,7 @@ export default function VoiceAudio() {
                         ) : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {transcriptResult.error || "The provider did not return transcript text."}</div>}
                         {transcriptResult.originalTranscript && <details className="voice-audio__original-transcript"><summary>View original transcript</summary><p>{transcriptResult.originalTranscript}</p></details>}
                         {transcriptResult.error && <div className="voice-audio__notice"><AlertCircle size={14} /> {transcriptResult.error}</div>}
-                        <small className="voice-audio__retention-note">Transcript and translation content are held in this session only and are not stored in your HUDBY history.</small>
+                        <small className="voice-audio__retention-note">Transcripts and timestamped captions are saved to your private HUDBY history. Uploaded and extracted source audio is not retained.</small>
                       </div>
                     )}
                   </div>

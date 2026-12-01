@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  AlertCircle, ArrowDownToLine, AudioLines, Check, ChevronDown, Clock3, Mic, Music2,
+  AlertCircle, ArrowDownToLine, AudioLines, Captions, Check, ChevronDown, Clock3, Mic, Music2,
   Film, Loader2, Plus, RefreshCw,
   Sparkles, Trash2, Upload, X
 } from "lucide-react";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import VideoModelPicker from "@/components/hudby/VideoModelPicker";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
 import {
   VIDEO_STUDIO_TOOLS,
   VIDEO_STUDIO_TOOL_MAP,
@@ -104,6 +105,7 @@ export default function Video() {
   const [submitting, setSubmitting] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [extractingCaptions, setExtractingCaptions] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
@@ -638,6 +640,33 @@ export default function Video() {
     });
   };
 
+  const createVideoCaptions = async () => {
+    if (!activeGeneration || !previewUrl || activeOutputExpired) {
+      toast.error("Load an available video before creating captions.");
+      return;
+    }
+    setExtractingCaptions(true);
+    try {
+      const extracted = await extractAudioFromVideo(previewUrl, "hudby-video-" + activeGeneration.id + "-audio");
+      navigate("/voice-audio", {
+        state: {
+          hudbyHandoff: {
+            target: "voice-audio",
+            toolId: "captioning",
+            source: "video-audio",
+            file: extracted.file,
+            durationSeconds: extracted.durationSeconds,
+            sourceVideoGenerationId: activeGeneration.id,
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(error?.message || "Could not extract audio from this video.");
+    } finally {
+      setExtractingCaptions(false);
+    }
+  };
+
   const activeOutputExpired = isVideoOutputExpired(activeGeneration);
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
   
@@ -708,9 +737,13 @@ export default function Video() {
               <div className="video-studio__audio-handoff">
                 <div className="video-studio__audio-handoff-copy">
                   <strong>Continue in Voice &amp; Audio</strong>
-                  <span>Use this video's creative prompt as a starting point. The video file itself is not sent to audio generation.</span>
+                  <span>Extract timed captions from this video's audio, or reuse its creative brief for voiceover and sound design.</span>
                 </div>
                 <div className="video-studio__audio-handoff-actions">
+                  <button type="button" onClick={createVideoCaptions} disabled={extractingCaptions || !previewUrl || activeOutputExpired} className="hudby-glass-btn disabled:opacity-50">
+                    {extractingCaptions ? <Loader2 size={13} className="animate-spin" /> : <Captions size={13} />}
+                    {extractingCaptions ? "Extracting audio…" : "Create captions"}
+                  </button>
                   <button type="button" onClick={() => continueInAudio("voiceover")} className="hudby-glass-btn"><Mic size={13} /> Voiceover</button>
                   <button type="button" onClick={() => continueInAudio("background-music")} className="hudby-glass-btn"><Music2 size={13} /> Soundtrack</button>
                   <button type="button" onClick={() => continueInAudio("sound-effects")} className="hudby-glass-btn"><AudioLines size={13} /> Sound effects</button>
