@@ -259,16 +259,16 @@ const C_LIGHT = {
 };
 
 
-function getModelPickerPortalPosition(rect) {
+function getModelPickerPortalPosition(rect, preferAbove = false) {
  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
  const viewportHeight = window.innerHeight;
  const width = Math.max(0, Math.min(340, viewportWidth - 24));
  const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
  const below = Math.max(0, viewportHeight - rect.bottom - 20);
  const above = Math.max(0, rect.top - 20);
- // Keep the menu below the selector whenever it has enough room for a useful,
- // scrollable list. Only flip above when the lower viewport is genuinely tight.
- const placeBelow = below >= 180 || below >= above;
+ // Studio pages can request an upward-opening menu while retaining a safe
+ // downward fallback when there is not enough usable space above the trigger.
+ const placeBelow = preferAbove ? above < 180 && below > above : below >= 180 || below >= above;
  const availableHeight = placeBelow ? below : above;
  const maxHeight = Math.max(96, Math.min(520, availableHeight, viewportHeight - 24));
  const top = placeBelow
@@ -277,7 +277,7 @@ function getModelPickerPortalPosition(rect) {
  return { left, top, width, maxHeight };
 }
 
-export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false }) {
+export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false, preferAbove = false }) {
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
  const [portalPosition,setPortalPosition] = useState(null);
@@ -287,7 +287,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
    return;
   }
   if (portalDropdown && triggerRef.current) {
-   setPortalPosition(getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect()));
+   setPortalPosition(getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove));
   }
   setOpen(true);
  };
@@ -295,7 +295,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
   if (!open || !portalDropdown) return undefined;
   const updatePosition = () => {
    if (!triggerRef.current) return;
-   const nextPosition = getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect());
+   const nextPosition = getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove);
    setPortalPosition((current) =>
     current && current.left === nextPosition.left && current.top === nextPosition.top &&
     current.width === nextPosition.width && current.maxHeight === nextPosition.maxHeight
