@@ -672,7 +672,7 @@ export default function Video() {
   
 
   return (
-    <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden">
+    <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden" data-workspace={activeWorkspace} data-tool-id={activeToolId}>
       <header className="video-studio__header">
         <div className="video-studio__brand">
           <span className="video-studio__brand-icon"><Film size={21} /></span>
@@ -781,7 +781,7 @@ export default function Video() {
             <div className="video-studio__picker-label">CHOOSE A WORKSPACE</div>
             <div className="grid grid-cols-3 gap-1.5 mb-3">
               {VIDEO_STUDIO_WORKSPACES.map((workspace) => (
-                <button key={workspace.id} onClick={() => {
+                <button key={workspace.id} type="button" aria-pressed={activeWorkspace === workspace.id} onClick={() => {
                   setActiveWorkspace(workspace.id);
                   const firstTool = VIDEO_STUDIO_TOOLS.find((tool) => tool.workspace === workspace.id);
                   if (firstTool) selectTool(firstTool);
@@ -795,21 +795,26 @@ export default function Video() {
               {VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === activeWorkspace).map((tool) => {
                 const pool = getVideoStudioModelPool(tool, modelCatalog);
                 const unavailable = tool.enabled === false || pool.length === 0;
-                return <button key={tool.id} disabled={tool.enabled === false} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
+                return <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
                   className={`rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
                   <span className="block font-semibold">{tool.label}</span>
-                  {unavailable && <span className="block mt-0.5 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}
+                  <span className="video-studio__tool-description">{tool.description}</span>
+                  {unavailable && <span className="block mt-1 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}
                 </button>;
               })}
             </div>
             <p className="hudby-muted text-[10px] mt-2">{activeTool.description}</p>
           </div>
 
+          <section className="video-studio__config-section video-studio__model-section">
+            <div className="video-studio__section-heading"><span>01</span><div><strong>Model</strong><small>Choose from routes verified for this workflow</small></div></div>
           <div className="video-studio__model-picker mb-4">
             <VideoModelPicker value={modelId} options={availableModels} onChange={setModelId} loading={loading} onRetry={loadModels} disabled={loading} />
           </div>
+          </section>
 
-
+          {(activeTool.requiresVideoUpload || activeTool.mode !== "text" || activeTool.requiresParent) && <section className="video-studio__config-section video-studio__source-section">
+            <div className="video-studio__section-heading"><span>02</span><div><strong>Source media</strong><small>{activeTool.mode === "frames" ? "Add the opening and optional ending frame" : activeTool.mode === "references" ? "Add images to guide the generated scene" : activeTool.requiresParent ? "Choose the completed video to extend" : "Upload the clip you want to work with"}</small></div></div>
           {activeTool.requiresVideoUpload && <div className="mb-4 rounded-xl border border-[rgba(var(--hudby-border-rgb),0.7)] p-3">
             <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-semibold hudby-text-bright">SOURCE VIDEO</span><span className="hudby-muted text-[10px]">MP4 · up to 100 MB</span></div>
             {!videoUpload ? <button onClick={() => videoFileRef.current?.click()} disabled={videoUploading} className="w-full rounded-lg border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)]">
@@ -833,12 +838,12 @@ export default function Video() {
           </div>}
 
           {activeTool.mode && activeTool.mode !== "text" && <div className="mb-4">
-            <button onClick={() => fileRef.current?.click()} className="w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors">
-              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">Upload reference images</span><span className="hudby-muted text-[10px]">PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links</span>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={images.length >= Number(activeTool.maxImages || 3)} className="video-studio__reference-upload w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors disabled:opacity-45 disabled:cursor-not-allowed">
+              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">{activeTool.mode === "frames" ? (activeTool.frameRole === "last_frame" ? "Add ending frame" : activeTool.frameRole === "first_frame" ? "Add starting frame" : images.length === 0 ? "Add starting frame" : images.length === 1 ? "Add ending frame" : "Frame sequence ready") : "Add reference images"}</span><span className="hudby-muted text-[10px]">{activeTool.mode === "frames" ? "Starting frame first · ending frame second · only supported frame roles are sent" : "PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links"}</span>
             </button>
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden"/>
-            {images.length > 0 && <div className="mt-2 space-y-1">{images.map((image,index) => <div key={image.name+index} className="flex items-center justify-between rounded-lg bg-[rgba(var(--hudby-border-rgb),0.14)] px-2 py-1.5 text-xs"><span className="truncate">{image.name}</span><button onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}</div>}
-            {activeTool.mode === "frames" && <p className="hudby-muted text-[10px] mt-2">{activeTool.frameRole === "last_frame" ? "The uploaded image is used as the ending frame." : activeTool.frameRole === "first_frame" ? "The uploaded image is used as the opening frame." : "First image = starting frame. Second image = ending frame."}</p>}
+            {images.length > 0 && <div className="video-studio__reference-list mt-3">{images.map((image,index) => <div key={image.name+index} className="video-studio__reference-item"><span className="video-studio__reference-thumb"><img src={image.data} alt="" loading="lazy" /></span><span className="video-studio__reference-copy"><strong>{mode === "frames" ? (index === 0 ? "Starting frame" : "Ending frame") : `Reference ${index + 1}`}</strong><small title={image.name}>{image.name}</small></span><button type="button" aria-label={`Remove ${image.name}`} title="Remove image" onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}<button type="button" className="video-studio__clear-references" onClick={clearImages}>Remove all reference images</button></div>}
+            {activeTool.mode === "frames" && <p className="hudby-muted text-[10px] mt-2">{activeTool.frameRole === "last_frame" ? "This workflow uses the supplied image as its ending frame." : activeTool.frameRole === "first_frame" ? "This workflow uses the supplied image as its opening frame." : "Frame order matters: the first image sets the opening composition; the second guides the ending composition."}</p>}
             {activeTool.mode === "references" && <p className="hudby-muted text-[10px] mt-2">Reference images guide the scene; they are not fixed opening or ending frames.</p>}
           </div>}
 
@@ -853,37 +858,45 @@ export default function Video() {
             <div className="flex justify-between text-[10px] hudby-muted"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><span className="hudby-text-bright font-semibold">{upscaleFactor}×</span><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div>
           </div>}
 
-          {activeTool.requiresConsent && <label className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[11px] hudby-muted">
+          </section>}
+
+          {activeTool.requiresConsent && <label className="video-studio__consent mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[11px] hudby-muted">
             <input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} className="mt-0.5 accent-[rgb(var(--hudby-accent-rgb))]"/>
             <span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span>
           </label>}
 
-          <label className="text-xs font-medium hudby-muted mb-2">{activeTool.promptLabel || "PROMPT"}</label>
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
+          <section className="video-studio__config-section video-studio__prompt-section">
+            <div className="video-studio__section-heading"><span>03</span><div><strong>{activeTool.promptLabel || "Creative direction"}</strong><small>{activeTool.modelPool === "avatar" ? "Write the exact spoken script for this video" : activeTool.analysis ? "Ask a question or describe what to focus on" : "Describe the action, visual treatment and intended result"}</small></div></div>
+          <label className="text-xs font-medium hudby-muted mb-2" htmlFor="video-studio-prompt">{activeTool.promptLabel || "PROMPT"}</label>
+          <textarea id="video-studio-prompt" aria-label={activeTool.promptLabel || "Video prompt"} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
           <div className="flex justify-end hudby-muted text-[10px] mb-4">{prompt.length}/5000</div>
+          </section>
 
-          {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <div className="space-y-3">
+          {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="video-studio__config-section video-studio__format-section">
+            <div className="video-studio__section-heading"><span>04</span><div><strong>Video format</strong><small>Only durations, resolutions and ratios priced for this model are available</small></div></div>
+            <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
-                <select value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                <select aria-label="Video duration" value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
                   {supportedDurations.length ? supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}
                 </select>
               </div>
               <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
-                <select value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
+                <select aria-label="Video resolution" value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
                   {(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value)=><option key={value} value={value === "Default" ? "" : value}>{value}</option>)}
                 </select>
               </div>
             </div>
             {supportedRatios.length > 0 && <div>
               <label className="text-xs font-medium hudby-muted mb-2 block">ASPECT RATIO</label>
-              <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
+              <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} type="button" aria-pressed={aspectRatio===ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
             </div>}
-          </div>}
+            </div>
+          </section>}
 
           {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <>
-            <button onClick={()=>setShowAdvanced((value)=>!value)} className="flex items-center justify-between mt-4 py-2 text-xs hudby-muted"><span>Advanced settings</span><ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`}/></button>
-            {showAdvanced && <div className="py-2 border-t border-[rgba(var(--hudby-border-rgb),0.5)]">
+            <button type="button" onClick={()=>setShowAdvanced((value)=>!value)} className="flex items-center justify-between mt-4 py-2 text-xs hudby-muted"><span>Advanced settings</span><ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`}/></button>
+            {showAdvanced && <div className="video-studio__advanced-panel py-3 border-t border-[rgba(var(--hudby-border-rgb),0.5)]">
               <label className={`flex items-center justify-between gap-3 text-xs ${selectedModel?.generate_audio === true ? "hudby-text-bright" : "hudby-muted"}`}><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio {audioControlNote}</span><input type="checkbox" checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
             </div>}
           </>}

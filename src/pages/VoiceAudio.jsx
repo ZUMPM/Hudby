@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
-  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Users, Wand2, X,
+  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -997,7 +997,7 @@ export default function VoiceAudio() {
   const ActiveToolIcon = activeTool.icon;
 
   return (
-    <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden">
+    <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden" data-category-id={categoryId} data-tool-id={toolId}>
       <header className="voice-audio__header">
         <div className="voice-audio__brand">
           <span className="voice-audio__brand-icon"><AudioLines size={21} /></span>
@@ -1046,12 +1046,12 @@ export default function VoiceAudio() {
             {selectedCategoryTools.map((tool) => {
               const Icon = tool.icon;
               return (
-                <button key={tool.id} type="button" className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
+                <button key={tool.id} type="button" aria-pressed={toolId === tool.id} className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
                   onClick={() => { setToolId(tool.id); setEstimate(null); }}>
                   <span className="voice-audio__tool-icon"><Icon size={15} /></span>
                   <span className="voice-audio__tool-copy">
                     <span>{tool.label}</span>
-                    {!tool.ready && <small>Coming soon</small>}
+                    <small>{tool.description}</small>
                   </span>
                   {tool.ready ? <span className="voice-audio__tool-dot" /> : <span className="voice-audio__soon">SOON</span>}
                 </button>
@@ -1119,7 +1119,8 @@ export default function VoiceAudio() {
                   )}
 
                   {isScriptedTool && (
-                    <div className="voice-audio__scripted-panel">
+                    <section className="voice-audio__scripted-panel">
+                      <div className="voice-audio__section-heading"><span>01</span><div><strong>Build your cast</strong><small>Choose the script direction, speaker count and a distinct supported voice for each participant</small></div></div>
                       <div className="voice-audio__control-grid">
                         <label className="voice-audio__field">
                           <span>SCRIPT MODEL</span>
@@ -1142,9 +1143,11 @@ export default function VoiceAudio() {
                       </div>
                       <div className="voice-audio__speaker-grid">
                         {activeSpeakers.map((speaker, index) => (
-                          <div className="voice-audio__speaker-row" key={index}>
+                          <div className="voice-audio__speaker-card" key={index}>
+                            <div className="voice-audio__speaker-card-heading"><span>{String(index + 1).padStart(2, "0")}</span><strong>{speaker.name.trim() || `Speaker ${index + 1}`}</strong><small>VOICE ASSIGNMENT</small></div>
+                            <div className="voice-audio__speaker-row">
                             <label className="voice-audio__field">
-                              <span>SPEAKER {index + 1} NAME</span>
+                              <span>SPEAKER NAME</span>
                               <input className="voice-audio__select" value={speaker.name} maxLength={32} onChange={(event) => setSpeakerConfigs((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} disabled={submitting} />
                             </label>
                             <label className="voice-audio__field">
@@ -1153,21 +1156,26 @@ export default function VoiceAudio() {
                                 {scriptedVoiceChoices.map((item) => <option key={item} value={item}>{item}</option>)}
                               </select>
                             </label>
+                            </div>
                           </div>
                         ))}
                       </div>
                       {!capabilityLoading && !capabilities?.supports_multi_speaker && <div className="voice-audio__notice"><AlertCircle size={14} /> This model has no verified multi-speaker provider route. Select a compatible TTS model.</div>}
                       <small className="voice-audio__hint">HUDBY generates the dialogue with your selected text model, then sends speaker-labelled turns to a provider-verified multi-speaker TTS route. The script is returned in this session and is not saved to history.</small>
-                    </div>
+                    </section>
                   )}
 
                   {isCloningTool && (
                     <div className="voice-audio__clone-panel">
-                      <label className="voice-audio__field">
-                        <span>REFERENCE VOICE RECORDING <small>MP3 or WAV · up to 5 MB · max 3 minutes</small></span>
-                        <input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" disabled={submitting}
-                          onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { toast.error("Voice reference recordings are limited to 5 MB."); event.target.value = ""; return; } setVoiceReferenceFile(file); setVoiceCloneConsent(false); }} />
+                      <div className="voice-audio__section-heading"><span>01</span><div><strong>Voice reference</strong><small>Use a recording you own or have permission to use · MP3 or WAV · 5 MB maximum</small></div></div>
+                      <label className="voice-audio__clone-upload" htmlFor="voice-clone-reference-file">
+                        <Upload size={18} />
+                        <strong>{voiceReferenceFile ? "Replace reference recording" : "Choose reference recording"}</strong>
+                        <small>{voiceReferenceFile ? `${voiceReferenceFile.name} · ${(voiceReferenceFile.size / (1024 * 1024)).toFixed(2)} MB` : "A clean, short recording works best"}</small>
+                        <input id="voice-clone-reference-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" disabled={submitting}
+                          onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { toast.error("Voice reference recordings are limited to 5 MB."); event.target.value = ""; return; } setVoiceReferenceFile(file); setVoiceCloneConsent(false); event.target.value = ""; }} />
                       </label>
+                      {voiceReferenceFile && <button type="button" className="voice-audio__clone-remove" onClick={() => { setVoiceReferenceFile(null); setVoiceCloneConsent(false); }}>Remove reference recording</button> }
                       <label className="voice-audio__consent">
                         <input type="checkbox" checked={voiceCloneConsent} onChange={(event) => setVoiceCloneConsent(event.target.checked)} disabled={submitting} />
                         <span>I own this voice or have explicit permission to use this recording. I will not use generated speech to impersonate, deceive, defraud, or misrepresent another person.</span>
@@ -1177,6 +1185,8 @@ export default function VoiceAudio() {
                     </div>
                   )}
 
+                  <section className="voice-audio__script-stage">
+                  <div className="voice-audio__section-heading"><span>02</span><div><strong>{isScriptedTool ? "Set the conversation direction" : toolId === "audiobook" ? "Prepare your manuscript" : toolId === "narrator" ? "Write your narration" : "Write your script"}</strong><small>{isLongFormTool ? "Long-form text is split at paragraph boundaries and assembled into one audio output" : isScriptedTool ? "Describe the episode or exchange; HUDBY creates the speaker-labelled dialogue" : "Enter the words you want spoken"}</small></div></div>
                   <label className="voice-audio__field voice-audio__script-field">
                     <span>{isScriptedTool ? (toolId === "podcast" ? "PODCAST TOPIC" : "CONVERSATION PROMPT") : toolId === "audiobook" ? "YOUR MANUSCRIPT" : toolId === "narrator" ? "NARRATION TEXT" : "YOUR SCRIPT"} <small>{prompt.length.toLocaleString()} / {(isLongFormTool ? 200000 : isScriptedTool ? 2000 : selectedModel?.max_input_characters || 2000).toLocaleString()}</small></span>
                     <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isLongFormTool ? 200000 : isScriptedTool ? 2000 : selectedModel?.max_input_characters || 2000}
@@ -1184,6 +1194,8 @@ export default function VoiceAudio() {
                     {isScriptedTool && <small className="voice-audio__hint">The topic is used to generate a spoken dialogue. The script model and TTS model are billed together using a conservative maximum reservation.</small>}
                     {isLongFormTool && <small className="voice-audio__hint">{capabilities?.supports_long_form ? "Text is split at paragraph boundaries into model-sized segments and combined into one audio file. Audiobooks also detect Markdown or Chapter headings." : "Select a speech model with a published input limit and MP3 or WAV support to enable long-form generation."}</small>}
                   </label>
+                  {isLongFormTool && <div className="voice-audio__manuscript-metrics"><span><strong>{prompt.trim() ? prompt.trim().split(/\s+/).filter(Boolean).length.toLocaleString() : "0"}</strong> words</span><span><strong>{prompt.split(/\n/).filter((line) => /^(?:#{1,6}\s+|chapter\s+\d+\b)/i.test(line.trim())).length}</strong> detected chapter headings</span><span><strong>{prompt.length.toLocaleString()}</strong> characters</span></div>}
+                  </section>
 
                   {toolId === "voice-emotion" && capabilities?.supports_instructions && (
                     <label className="voice-audio__field">
