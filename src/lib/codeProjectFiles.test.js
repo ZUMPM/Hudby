@@ -37,7 +37,7 @@ test("normalizes files and rejects traversal, reserved paths, secrets and oversi
     { path: "src/App.tsx", content: "export default 1;" },
   ]);
   assert.doesNotThrow(() => normalizeCodeProjectFiles([{ path: ".env.example", content: "VITE_API_URL=" }]));
-  for (const path of ["", "../escape.ts", "/absolute.ts", "src\\escape.ts", ".env", ".env.local", "keys/server.pem", ".git/config", "node_modules/pkg/index.js", "dist/index.js"]) {
+  for (const path of ["", "../escape.ts", "/absolute.ts", "src\\escape.ts", ".env", ".env.local", ".ENV.local", "keys/server.pem", ".git/config", ".GIT/config", "node_modules/pkg/index.js", "NODE_MODULES/pkg/index.js", "src/bad\\nname.ts", "dist/index.js"]) {
     assert.throws(() => normalizeCodeProjectFiles([{ path, content: "" }]));
   }
   assert.throws(() => normalizeCodeProjectFiles([{ path: "src/large.ts", content: "x".repeat(1024 * 1024 + 1) }]));

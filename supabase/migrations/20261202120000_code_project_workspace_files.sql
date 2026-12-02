@@ -20,9 +20,11 @@ create table public.code_project_files (
     and path !~ '^/'
     and path !~ '(^|/)\.\.(/|$)'
     and position(chr(92) in path) = 0
-    and path !~ '(^|/)\.git(/|$)'
-    and path !~ '(^|/)(node_modules|dist|build|\.next)(/|$)'
-    and (path !~ '(^|/)\.env($|\.)' or path ~ '(^|/)\.env\.example$')
+    and position(chr(10) in path) = 0
+    and position(chr(13) in path) = 0
+    and path !~* '(^|/)\.git(/|$)'
+    and path !~* '(^|/)(node_modules|dist|build|\.next)(/|$)'
+    and (path !~* '(^|/)\.env($|\.)' or path ~* '(^|/)\.env\.example$')
     and path !~* '(^|/)(id_rsa|id_ed25519|[^/]+\.(pem|key))$'
   ),
   constraint code_project_files_owner_matches_creator check (user_id = created_by_id)
@@ -52,11 +54,13 @@ where project.mode = 'code'
   and (file.item ->> 'path') !~ '^/'
   and (file.item ->> 'path') !~ '(^|/)\.\.(/|$)'
   and position(chr(92) in (file.item ->> 'path')) = 0
-  and (file.item ->> 'path') !~ '(^|/)\.git(/|$)'
-  and (file.item ->> 'path') !~ '(^|/)(node_modules|dist|build|\.next)(/|$)'
+  and position(chr(10) in (file.item ->> 'path')) = 0
+  and position(chr(13) in (file.item ->> 'path')) = 0
+  and (file.item ->> 'path') !~* '(^|/)\.git(/|$)'
+  and (file.item ->> 'path') !~* '(^|/)(node_modules|dist|build|\.next)(/|$)'
   and (
-    (file.item ->> 'path') !~ '(^|/)\.env($|\.)'
-    or (file.item ->> 'path') ~ '(^|/)\.env\.example$'
+    (file.item ->> 'path') !~* '(^|/)\.env($|\.)'
+    or (file.item ->> 'path') ~* '(^|/)\.env\.example$'
   )
   and (file.item ->> 'path') !~* '(^|/)(id_rsa|id_ed25519|[^/]+\.(pem|key))$'
   and file.item ->> 'content' is not null

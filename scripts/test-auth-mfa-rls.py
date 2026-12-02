@@ -261,6 +261,10 @@ def expect_workspace_check_violation(path, content=""):
 
 expect_workspace_check_violation("../escape.ts")
 expect_workspace_check_violation(".env.local")
+expect_workspace_check_violation(".ENV.local")
+expect_workspace_check_violation(".GIT/config")
+expect_workspace_check_violation("NODE_MODULES/pkg/index.js")
+expect_workspace_check_violation("src/bad\\nname.ts")
 expect_workspace_check_violation("keys/server.pem")
 expect_workspace_check_violation("src/oversized.ts", "x" * 1048577)
 

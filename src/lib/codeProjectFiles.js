@@ -1,5 +1,6 @@
 const MAX_CODE_FILE_BYTES = 1024 * 1024;
 const RESERVED_DIRECTORY = /(^|\/)(?:\.git|node_modules|dist|build|\.next)(\/|$)/i;
+const CONTROL_CHARACTERS = /[\r\n]/;
 const PRIVATE_KEY_FILE = /(^|\/)(?:id_rsa|id_ed25519|[^/]+\.(?:pem|key))$/i;
 const ENV_FILE = /(^|\/)\.env(?:$|\.)/i;
 
