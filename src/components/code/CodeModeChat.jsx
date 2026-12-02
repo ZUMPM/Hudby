@@ -141,7 +141,12 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             </AnimatePresence>
             {busy && (
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
-                <div className="hudby-surface hudby-border flex items-center gap-2.5 rounded-2xl rounded-bl-md border px-3.5 py-2.5">
+                <div
+                  className="hudby-surface hudby-border flex items-center gap-2.5 rounded-2xl rounded-bl-md border px-3.5 py-2.5"
+                  role="status"
+                  aria-label="Code generation in progress"
+                  title="This request cannot be cancelled after it has been submitted."
+                >
                   <CodeLogoLoader size={18} />
                   <span className="hudby-muted text-[13px]">{t("code.writingCode")}</span>
                 </div>
@@ -189,15 +194,20 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
               />
             )}
             {busy ? (
-              <button
-                onClick={onStop}
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors"
-                style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}
-              >
-                <Square size={14} fill="currentColor" />
-              </button>
+              onStop ? (
+                <button
+                  type="button"
+                  onClick={onStop}
+                  title="Stop generation"
+                  aria-label="Stop generation"
+                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+                  style={{ background: "rgba(var(--hudby-danger-rgb),0.1)", color: "rgb(var(--hudby-danger-rgb))" }}
+                >
+                  <Square size={14} fill="currentColor" />
+                </button>
+              ) : null
             ) : (
-              <button onClick={onSubmit} disabled={!input.trim()} className="hudby-glass-btn group mt-0.5 h-8 w-8 shrink-0 p-0">
+              <button type="button" onClick={onSubmit} disabled={!input.trim()} className="hudby-glass-btn group mt-0.5 h-8 w-8 shrink-0 p-0">
                 <ArrowUp size={15} strokeWidth={2.4} className="transition-transform duration-300 ease-out group-hover:rotate-90" />
               </button>
             )}

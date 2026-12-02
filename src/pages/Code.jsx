@@ -1282,7 +1282,10 @@ export default function Code() {
             onSubmit={mode === "code" ? handleCodeSend : builderMode === "plan" ? handlePlanSend : handleSend}
             builderMode={builderMode}
             onBuilderModeChange={setBuilderMode}
-            onStop={mode === "code" ? () => setCodeBusy(false) : stop}
+            // Code chat runs as a single server-side Edge Function request and has no
+            // cancellation endpoint. Do not fake a stop by clearing busy state; that
+            // would permit overlapping paid generations against the same project.
+            onStop={mode === "code" ? undefined : stop}
             onRetry={mode === "code" ? retryCode : handleContinueWithLogs}
             busy={busy}
             costTier={costTier}
