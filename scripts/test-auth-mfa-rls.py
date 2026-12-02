@@ -47,7 +47,9 @@ GRANT EXECUTE ON FUNCTION auth.uid(), auth.jwt() TO PUBLIC;
 
 CREATE TABLE public.code_projects (
   id text PRIMARY KEY,
-  created_by_id text NOT NULL
+  created_by_id text NOT NULL,
+  mode text NOT NULL DEFAULT 'builder',
+  code_files jsonb
 );
 ALTER TABLE public.code_projects ENABLE ROW LEVEL SECURITY;
 CREATE POLICY code_projects_owner_select ON public.code_projects
@@ -134,8 +136,14 @@ with psycopg2.connect(**CONNECT) as conn:
             (USERS["mfa"],),
         )
         cur.execute(
-            "INSERT INTO public.code_projects(id, created_by_id) VALUES (%s, %s), (%s, %s)",
-            ("project-active", USERS["active"], "project-mfa", USERS["mfa"]),
+            "INSERT INTO public.code_projects(id, created_by_id, mode, code_files) VALUES "
+            "(%s, %s, 'code', %s::jsonb), (%s, %s, 'code', %s::jsonb)",
+            (
+                "project-active", USERS["active"],
+                json.dumps([{"path": "src/App.tsx", "content": "export default function App() {}"}]),
+                "project-mfa", USERS["mfa"],
+                json.dumps([{"path": "src/App.tsx", "content": "export default function App() {}"}]),
+            ),
         )
         migration_files = list(Path("supabase/migrations").glob("*_hudby_auth_and_mfa_rls.sql"))
         if len(migration_files) != 1:
@@ -145,14 +153,7 @@ with psycopg2.connect(**CONNECT) as conn:
         if len(workspace_migrations) != 1:
             raise RuntimeError("Expected exactly one Code Project workspace files migration.")
         cur.execute(workspace_migrations[0].read_text())
-        cur.execute(
-            "INSERT INTO public.code_project_files(project_id, user_id, created_by_id, path, content) "
-            "VALUES (%s, %s, %s, %s, %s), (%s, %s, %s, %s, %s)",
-            (
-                "project-active", USERS["active"], USERS["active"], "src/App.tsx", "export default function App() {}",
-                "project-mfa", USERS["mfa"], USERS["mfa"], "src/App.tsx", "export default function App() {}",
-            ),
-        )
+
 
 # OTP and TOTP are accepted; password, magic link, phone OTP and legacy refresh are rejected.
 assert "claims" in hook_result("otp", "user@example.com", amr=[{"method": "otp", "timestamp": 1}])
