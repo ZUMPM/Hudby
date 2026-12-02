@@ -57,14 +57,18 @@ try {
   }
 
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(new URL("/image", baseUrl).toString(), {
-    waitUntil: "domcontentloaded",
-    timeout: 60000,
-  });
-  await page.waitForTimeout(1000);
-  const protectedRoute = new URL(page.url());
-  if (protectedRoute.pathname !== "/login") {
-    throw new Error(`Unauthenticated /image did not redirect to /login (landed on ${protectedRoute.pathname})`);
+  const protectedRoutes = {};
+  for (const route of ["/image", "/code"]) {
+    await page.goto(new URL(route, baseUrl).toString(), {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    await page.waitForTimeout(1000);
+    const destination = new URL(page.url());
+    protectedRoutes[route] = destination.pathname;
+    if (destination.pathname !== "/login") {
+      throw new Error(`Unauthenticated ${route} did not redirect to /login (landed on ${destination.pathname})`);
+    }
   }
 
   if (runtimeErrors.length) {
@@ -74,11 +78,11 @@ try {
   await fs.writeFile("artifacts/preview-smoke/report.json", JSON.stringify({
     preview: baseUrl,
     routes: report,
-    protectedImageRoute: protectedRoute.pathname,
+    protectedRoutes,
     runtimeErrors,
   }, null, 2));
 
-  console.log(JSON.stringify({ routes: report, protectedImageRoute: protectedRoute.pathname, runtimeErrors }, null, 2));
+  console.log(JSON.stringify({ routes: report, protectedRoutes, runtimeErrors }, null, 2));
 } finally {
   await browser.close();
 }
