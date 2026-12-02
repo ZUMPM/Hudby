@@ -5,6 +5,7 @@ import {
   getRuntimeAllowedDomains,
   getSandboxName,
   getSandboxOwnerTag,
+  getStaleWorkspacePaths,
   getWorkspaceManifest,
   normalizeAllowedDomain,
   RUNTIME_DEFAULT_ALLOWED_DOMAINS,
@@ -31,6 +32,16 @@ test("network allowlists accept valid domains and reject broad or private destin
   assert.deepEqual(domains.slice(0, RUNTIME_DEFAULT_ALLOWED_DOMAINS.length), RUNTIME_DEFAULT_ALLOWED_DOMAINS);
   assert.equal(domains.filter((domain) => domain === "api.example.com").length, 1);
   assert.equal(domains.includes("localhost"), false);
+});
+
+test("runtime manifest deletion list only contains valid, non-protected stale paths", () => {
+  assert.deepEqual(
+    getStaleWorkspacePaths(
+      ["src/Old.tsx", "src/Keep.tsx", ".env.local", ".hudby/runtime.log", "../outside.ts"],
+      ["src/Keep.tsx"],
+    ),
+    ["src/Old.tsx"],
+  );
 });
 
 test("runtime manifest enforces source file count and aggregate size", () => {

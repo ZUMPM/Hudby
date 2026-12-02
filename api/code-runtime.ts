@@ -7,6 +7,7 @@ import {
   getRuntimeAllowedDomains,
   getSandboxName,
   getSandboxOwnerTag,
+  getStaleWorkspacePaths,
   getWorkspaceManifest,
 } from "./code-runtime-utils.js";
 
@@ -34,6 +35,11 @@ function response(res, status, body) {
 
 function isMissingRuntimeSchema(error) {
   return ["42P01", "42883", "PGRST202", "PGRST205"].includes(String(error?.code || ""));
+}
+
+function isMissingSandbox(error) {
+  return Number(error?.statusCode || error?.status) === 404 ||
+    String(error?.code || "").toLowerCase() === "not_found";
 }
 
 function createUserSupabase(token) {
@@ -163,7 +169,13 @@ async function stopOtherOwnerSandboxes(supabase, user, currentProjectId, current
 
   for await (const metadata of listing) {
     if (metadata.name === currentSandboxName || metadata.status === "stopped" || metadata.status === "failed") continue;
-    const existing = await Sandbox.get({ name: metadata.name, resume: false });
+    let existing;
+    try {
+      existing = await Sandbox.get({ name: metadata.name, resume: false });
+    } catch (error) {
+      if (isMissingSandbox(error)) continue;
+      throw error;
+    }
     if (existing && existing.status !== "stopped" && existing.status !== "failed") {
       await existing.stop();
     }
@@ -204,18 +216,36 @@ async function prepareSandbox(sandbox, files, workspaceHash) {
     timeoutMs: 5000,
   });
 
-  const existingHash = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/source-hash")).trim();
-  if (existingHash !== workspaceHash) {
-    const sourceFiles = files.map((file) => ({
-      path: SANDBOX_CWD + "/" + file.path,
-      content: file.content,
-    }));
-    if (sourceFiles.length) await sandbox.writeFiles(sourceFiles);
-    await sandbox.writeFiles([{
-      path: SANDBOX_CWD + "/.hudby/source-hash",
-      content: workspaceHash,
-    }]);
+  const manifestPath = SANDBOX_CWD + "/.hudby/manifest.json";
+  let previousPaths = [];
+  try {
+    const parsed = JSON.parse(await readSandboxText(sandbox, manifestPath));
+    if (Array.isArray(parsed)) previousPaths = parsed;
+  } catch {
+    previousPaths = [];
   }
+
+  const currentPaths = files.map((file) => file.path);
+  const stalePaths = getStaleWorkspacePaths(previousPaths, currentPaths);
+  if (stalePaths.length) {
+    const removed = await sandbox.runCommand({
+      cmd: "rm",
+      args: ["-f", "--", ...stalePaths.map((path) => SANDBOX_CWD + "/" + path)],
+      cwd: SANDBOX_CWD,
+      timeoutMs: 10000,
+    });
+    if (removed.exitCode !== 0) throw new Error("Unable to remove deleted workspace files from the runtime.");
+  }
+
+  const sourceFiles = files.map((file) => ({
+    path: SANDBOX_CWD + "/" + file.path,
+    content: file.content,
+  }));
+  if (sourceFiles.length) await sandbox.writeFiles(sourceFiles);
+  await sandbox.writeFiles([
+    { path: manifestPath, content: JSON.stringify(currentPaths) },
+    { path: SANDBOX_CWD + "/.hudby/source-hash", content: workspaceHash },
+  ]);
 
   const scripts = buildRuntimeScripts();
   await sandbox.writeFiles([
@@ -395,6 +425,11 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
     .eq("created_by_id", user.id);
   if (projectError) throw projectError;
 
+  const syncedPaths = manifest.map((file) => file.path);
+  await sandbox.writeFiles([
+    { path: SANDBOX_CWD + "/.hudby/manifest.json", content: JSON.stringify(syncedPaths) },
+    { path: SANDBOX_CWD + "/.hudby/source-hash", content: getWorkspaceHash(manifest) },
+  ]);
   return { savedFiles: manifest.length, skippedFiles };
 }
 
@@ -453,8 +488,8 @@ export default async function handler(req, res) {
         if (existingSandbox && existingSandbox.status !== "stopped" && existingSandbox.status !== "failed") {
           await existingSandbox.stop();
         }
-      } catch {
-        // A sandbox that already timed out or expired is already stopped.
+      } catch (error) {
+        if (!isMissingSandbox(error)) throw error;
       }
       const stopped = await updateSession(supabase, project.id, "stopped", null, null, null);
       return response(res, 200, { status: stopped.status, previewUrl: null });

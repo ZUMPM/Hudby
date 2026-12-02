@@ -54,6 +54,21 @@ export function getRuntimeAllowedDomains(sourceSettings = {}) {
   return [...domains];
 }
 
+export function getStaleWorkspacePaths(previousPaths, currentPaths) {
+  const current = new Set(Array.isArray(currentPaths) ? currentPaths : []);
+  const stale = [];
+  for (const path of Array.isArray(previousPaths) ? previousPaths : []) {
+    if (typeof path !== "string" || current.has(path)) continue;
+    try {
+      const normalized = normalizeCodeProjectFiles([{ path, content: "" }])[0];
+      stale.push(normalized.path);
+    } catch {
+      // Ignore malformed or protected paths in a tampered runtime manifest.
+    }
+  }
+  return [...new Set(stale)].sort();
+}
+
 export function getWorkspaceManifest(files) {
   const normalized = normalizeCodeProjectFiles(files);
   if (normalized.length > RUNTIME_MAX_FILES) {
