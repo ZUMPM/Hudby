@@ -384,10 +384,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
 
     let content = stripFences(stripGeneratedTransportArtifacts(String(raw || '')));
     if (!content.trim()) throw continuationError('The AI returned an empty ' + target.path + '. Previous completed files are saved; click Continue to retry this file.');
-    if (content.length < 40 && !/^(<!doctype|<html|\\{)/i.test(content.trim())) {
-      throw continuationError('The AI response for ' + target.path + ' looks incomplete. Previous completed files are saved; click Continue to retry this file.');
-    }
-
+    // Do not impose a generic minimum file length: valid files such as
+    // src/vite-env.d.ts may consist of a single 38-character triple-slash
+    // reference. Empty output is rejected above; structural/runtime checks
+    // below determine whether non-empty output is usable.
     let validation = validateGeneratedFile(target.path, content, packageType);
     let corrected = false;
     if (!validation.valid) {

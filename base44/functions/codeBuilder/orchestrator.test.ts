@@ -160,3 +160,14 @@ Deno.test("generated local import validation rejects missing modules before depl
     );
   }
 });
+
+Deno.test("short but valid TypeScript declaration files are accepted", () => {
+  const source = '/// <reference types="vite/client" />';
+  if (source.length >= 40) {
+    throw new Error("Regression fixture must remain shorter than the old 40-character cutoff.");
+  }
+  const result = validateGeneratedFile("src/vite-env.d.ts", source);
+  if (!result.valid) {
+    throw new Error("A valid Vite environment declaration must not be rejected: " + result.message);
+  }
+});
