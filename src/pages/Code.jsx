@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageSquare, Eye } from "lucide-react";
@@ -19,6 +19,7 @@ import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import HostingSwitcher from "@/components/code/HostingSwitcher";
 import { useT } from "@/lib/i18n";
+import { getProjectMode, sortCodeProjects } from "@/lib/codeProjectWorkspace";
 import "./Code.css";
 
 export default function Code() {
@@ -73,6 +74,11 @@ export default function Code() {
   const permissionResolver = useRef(null);
   const pendingImportedBuildRef = useRef(false);
   const importedBuildStartingRef = useRef(false);
+  const projectLoadPromiseRef = useRef(null);
+  const unifiedProjects = useMemo(
+    () => sortCodeProjects([...projects, ...codeProjects]),
+    [projects, codeProjects]
+  );
 
   // Called by the orchestration flow when a connector permission is needed.
   // Shows the popup and returns a Promise that resolves when the user decides.
@@ -109,8 +115,7 @@ export default function Code() {
 // Load connections and projects on mount
   useEffect(() => {
     loadConnections();
-    loadProjects();
-    loadCodeProjects();
+    loadUnifiedProjects();
   }, []);
 
   // Persist edits made directly in the lightweight Code workspace.
@@ -169,23 +174,41 @@ export default function Code() {
     } catch {}
   };
 
-  const loadProjects = async () => {
+  // One authenticated backend query now feeds both legacy workspace adapters.
+  // The mode field is retained only to open old projects in their compatible
+  // editor until the shared agent/runtime migration is complete.
+  const loadUnifiedProjects = async () => {
+    if (projectLoadPromiseRef.current) return projectLoadPromiseRef.current;
     setLoadingProjects(true);
+    setLoadingCodeProjects(true);
+    const pending = (async () => {
+      try {
+        const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "all" });
+        const all = sortCodeProjects(res.data?.projects || []);
+        setProjects(all.filter((project) => getProjectMode(project) !== "code"));
+        setCodeProjects(all.filter((project) => getProjectMode(project) === "code"));
+        return all;
+      } catch {
+        setProjects([]);
+        setCodeProjects([]);
+        return [];
+      } finally {
+        setLoadingProjects(false);
+        setLoadingCodeProjects(false);
+      }
+    })();
+    projectLoadPromiseRef.current = pending;
     try {
-      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "builder" });
-      setProjects(res.data?.projects || []);
-    } catch { setProjects([]); }
-    finally { setLoadingProjects(false); }
+      return await pending;
+    } finally {
+      if (projectLoadPromiseRef.current === pending) projectLoadPromiseRef.current = null;
+    }
   };
 
-  const loadCodeProjects = async () => {
-    setLoadingCodeProjects(true);
-    try {
-      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "code" });
-      setCodeProjects(res.data?.projects || []);
-    } catch { setCodeProjects([]); }
-    finally { setLoadingCodeProjects(false); }
-  };
+  // Compatibility aliases keep existing save/publish callbacks on the same
+  // canonical project loader while the remaining mode-specific views are migrated.
+  const loadProjects = loadUnifiedProjects;
+  const loadCodeProjects = loadUnifiedProjects;
 
   const renameProject = async (project, title, projectMode) => {
     if (!project?.id || !title?.trim()) throw new Error("Enter a project name.");
@@ -276,21 +299,25 @@ export default function Code() {
     setMobileTab("chat");
   };
 
+  const selectUnifiedProject = async (project) => {
+    if (!project?.id) return;
+    const nextMode = getProjectMode(project);
+    setMode(nextMode);
+    const nextHash = nextMode === "builder" ? "#VIBE" : "";
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+    if (nextMode === "code") await selectCodeProject(project);
+    else await selectProject(project);
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const requestedId = params.get("project");
-    const requestedMode = params.get("mode") || (window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
-    if (!requestedId) return;
-    if (requestedMode === "builder") {
-      if (loadingProjects) return;
-      const project = projects.find((item) => item.id === requestedId);
-      if (project && activeProject?.id !== requestedId) selectProject(project);
-    } else {
-      if (loadingCodeProjects) return;
-      const project = codeProjects.find((item) => item.id === requestedId);
-      if (project && activeCodeProject?.id !== requestedId) selectCodeProject(project);
-    }
-  }, [location.search, projects, codeProjects, loadingProjects, loadingCodeProjects, activeProject?.id, activeCodeProject?.id]);
+    if (!requestedId || loadingProjects || loadingCodeProjects) return;
+    const project = unifiedProjects.find((item) => item.id === requestedId);
+    if (!project) return;
+    const activeId = getProjectMode(project) === "code" ? activeCodeProject?.id : activeProject?.id;
+    if (activeId !== requestedId) void selectUnifiedProject(project);
+  }, [location.search, unifiedProjects, loadingProjects, loadingCodeProjects, activeProject?.id, activeCodeProject?.id]);
 
   const importCodeProject = async (codeProject) => {
     if (!codeProject?.repo_full_name) return;
@@ -1027,11 +1054,16 @@ export default function Code() {
     <div className="hudby-code-page flex h-full min-h-0 flex-col overflow-hidden">
       {/* Top bar — mode switcher, Supabase backend, project controls */}
       <div className="hudby-code-toolbar hudby-border flex min-h-[52px] items-center gap-2 border-b px-3 py-2 sm:px-4">
-        {mode === "builder" ? (
-          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" onRename={renameProject} onDelete={deleteProject} />
-        ) : (
-          <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" onRename={renameProject} onDelete={deleteProject} />
-        )}
+        <CodeProjectsDropdown
+          projects={unifiedProjects}
+          activeProject={mode === "code" ? activeCodeProject : activeProject}
+          onSelect={selectUnifiedProject}
+          onNew={mode === "code" ? newCodeProject : newProject}
+          loading={loadingProjects || loadingCodeProjects}
+          mode="all"
+          onRename={renameProject}
+          onDelete={deleteProject}
+        />
         <div className="hidden h-6 w-px shrink-0 bg-white/10 sm:block" />
         <CodeModeSwitcher mode={mode} onChange={(nextMode) => { setMode(nextMode); window.history.replaceState(null, "", window.location.pathname + window.location.search + (nextMode === "builder" ? "#VIBE" : "")); setSourceSelection(nextMode === "code" ? (activeCodeProject?.source_settings || {}) : (activeProject?.source_settings || {})); setSourceContext(""); setReferenceUrls([]); }} />
         <div className="flex-1" />

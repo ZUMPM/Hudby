@@ -1220,14 +1220,36 @@ export default async function(req) {
       }
 
       case 'list_projects': {
-        const query = body.mode === 'code' ? { mode: 'code' } : { mode: { $ne: 'code' } };
+        // "all" is the canonical workspace listing. Existing callers that omit
+        // mode retain the legacy Builder-only behaviour until the UI migration
+        // is complete; "code" remains available for older clients.
+        const requestedMode = body.mode === 'all' ? 'all' : body.mode === 'code' ? 'code' : 'builder';
+        const query = requestedMode === 'all'
+          ? {}
+          : requestedMode === 'code'
+            ? { mode: 'code' }
+            : { mode: { $ne: 'code' } };
         const requestedLimit = Number(body.limit);
         const limit = Number.isFinite(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 200;
         const page = await base44.entities.CodeProject.filter(
           query,
-          { sort: '-updated_date', limit, fields: ['id', 'title', 'description', 'status', 'repo_name', 'repo_full_name', 'deployment_url', 'framework', 'hosting_provider', 'mode', 'updated_date'] }
+          {
+            sort: '-updated_date',
+            limit,
+            fields: [
+              'id', 'title', 'description', 'status', 'repo_name', 'repo_full_name',
+              'repo_url', 'branch', 'deployment_url', 'framework', 'hosting_provider',
+              'site_id', 'netlify_linked', 'deploy_status', 'last_commit_sha',
+              'current_task_id', 'mode', 'updated_date', 'created_date',
+            ],
+          }
         );
-        const projects = (page.items || []).filter((project) => project.mode === (body.mode === 'code' ? 'code' : project.mode) && project.id);
+        const projects = (page.items || []).filter((project) =>
+          project.id && (
+            requestedMode === 'all' ||
+            (requestedMode === 'code' ? project.mode === 'code' : project.mode !== 'code')
+          )
+        );
         return Response.json({ projects });
       }
 
