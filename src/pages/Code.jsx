@@ -1254,9 +1254,8 @@ export default function Code() {
         )}
       </div>
 
-      {mode === "builder" && (
-        <>
-      {/* Mobile tab switcher */}
+      {/* One responsive workspace shell for every project. Project type selects
+          the internal execution/editor adapter, never a separate page or mode UI. */}
       <div className="hudby-border flex border-b md:hidden">
         <button
           onClick={() => setMobileTab("chat")}
@@ -1270,58 +1269,24 @@ export default function Code() {
           className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
           style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
         >
-          <Eye size={15} /> {t("code.preview")}
+          <Eye size={15} /> {mode === "code" ? t("code.code") : t("code.preview")}
         </button>
       </div>
 
-      {/* Main workspace */}
       <div className="hudby-code-workspace flex min-h-0 flex-1">
-        {/* Chat panel — desktop */}
-        <div className="hudby-code-chat-column hidden w-[380px] shrink-0 md:block lg:w-[400px]">
+        <div className={`hudby-code-chat-column hudby-code-chat-mobile min-w-0 w-full shrink-0 ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] lg:w-[400px]`}>
           <CodeChatPanel
+            codeMode={mode === "code"}
+            activeConnectors={activeConnectors}
+            onToggleConnector={toggleConnector}
             messages={messages}
             input={input}
             setInput={setInput}
-            onSubmit={builderMode === "plan" ? handlePlanSend : handleSend}
+            onSubmit={mode === "code" ? handleCodeSend : builderMode === "plan" ? handlePlanSend : handleSend}
             builderMode={builderMode}
             onBuilderModeChange={setBuilderMode}
-            onStop={stop}
-            busy={busy}
-            costTier={costTier}
-            onCostTierChange={setCostTier}
-            botContext={botContext}
-            onSelectBot={selectBot}
-            onClearBot={clearBot}
-            onEnabledUrlsChange={setReferenceUrls}
-            onSourceContextChange={setSourceContext}
-                sourceSelection={sourceSelection}
-                onSourceSelectionChange={setSourceSelection}
-            projects={projects}
-            activeProject={activeProject}
-            onSelectProject={selectProject}
-            onNewProject={newProject}
-            loadingProjects={loadingProjects}
-            connections={connections}
-            selectedHosting={selectedHosting}
-            permissionRequest={permissionRequest}
-            onApprovePermission={() => resolvePermission('approve')}
-            onDenyPermission={() => resolvePermission('deny')}
-            onAlwaysAllowPermission={() => resolvePermission('always_allow')}
-            onContinue={handleContinue}
-            onRetry={handleContinueWithLogs}
-          />
-        </div>
-
-        {/* Chat panel — mobile */}
-        <div className={`hudby-code-chat-column hudby-code-chat-mobile min-w-0 flex-1 ${mobileTab === "chat" ? "block" : "hidden"} md:hidden`}>
-          <CodeChatPanel
-            messages={messages}
-            input={input}
-            setInput={setInput}
-            onSubmit={builderMode === "plan" ? handlePlanSend : handleSend}
-            builderMode={builderMode}
-            onBuilderModeChange={setBuilderMode}
-            onStop={stop}
+            onStop={mode === "code" ? () => setCodeBusy(false) : stop}
+            onRetry={mode === "code" ? retryCode : handleContinueWithLogs}
             busy={busy}
             costTier={costTier}
             onCostTierChange={setCostTier}
@@ -1344,127 +1309,75 @@ export default function Code() {
             onDenyPermission={() => resolvePermission("deny")}
             onAlwaysAllowPermission={() => resolvePermission("always_allow")}
             onContinue={handleContinue}
-            onRetry={handleContinueWithLogs}
           />
         </div>
 
-        {/* Preview panel */}
         <div className={`hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
-          <CodePreviewPanel
-            project={activeProject}
-            busy={busy}
-            deployStatus={deployStatus}
-            previewUrl={previewUrl}
-            onRefresh={refreshBuilderProject}
-            connections={connections}
-            selectedHosting={selectedHosting}
-            onSelectHosting={handleSelectHosting}
-            onConnected={handleBuilderConnected}
-            onRevert={handleRevert}
-            onContinueWithLogs={handleContinueWithLogs}
-            codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}
-            codeProjectsLoading={loadingCodeProjects}
-            onSelectCodeProject={importCodeProject}
-            maxFiles={Number(activeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-            frozenPaths={activeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-            onMaxFilesChange={handleBuilderMaxFilesChange}
-            onToggleFreeze={toggleBuilderFrozenPath}
-            onToggleFreezeAll={handleBuilderToggleFreezeAll}
-            onOnlyThisFile={handleBuilderOnlyThisFile}
-          />
+          {mode === "code" ? (
+            activeCodeProject?.repo_full_name ? (
+              <div className="h-full min-h-0">
+                <CodeRepoWorkspacePanel
+                  key={activeCodeProject.id + ":" + repoRefreshKey}
+                  project={activeCodeProject}
+                  busy={codeBusy}
+                  freezeControls
+                  frozenPaths={activeCodeProject.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                  maxFiles={Number(activeCodeProject.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                  onMaxFilesChange={handleCodeMaxFilesChange}
+                  onToggleFreeze={toggleFrozenPath}
+                  onToggleFreezeAll={handleToggleFreezeAll}
+                  onOnlyThisFile={handleOnlyThisFile}
+                  onSaveCommitted={() => setRepoRefreshKey((value) => value + 1)}
+                />
+              </div>
+            ) : (
+              <div className="h-full min-h-0">
+                <CodePlayground
+                  files={codeFiles}
+                  view={codeView}
+                  setView={setCodeView}
+                  activeFile={activeFile}
+                  setActiveFile={setActiveFile}
+                  onEditFile={handleEditFile}
+                  onCreateFile={handleCreateCodeFile}
+                  language={codeLanguage}
+                  readOnly={codeBusy}
+                  onSave={flushCodeFiles}
+                  maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                  frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                  onMaxFilesChange={handleCodeMaxFilesChange}
+                  onToggleFreeze={toggleFrozenPath}
+                  onToggleFreezeAll={handleToggleFreezeAll}
+                  onOnlyThisFile={handleOnlyThisFile}
+                />
+              </div>
+            )
+          ) : (
+            <CodePreviewPanel
+              project={activeProject}
+              busy={busy}
+              deployStatus={deployStatus}
+              previewUrl={previewUrl}
+              onRefresh={refreshBuilderProject}
+              connections={connections}
+              selectedHosting={selectedHosting}
+              onSelectHosting={handleSelectHosting}
+              onConnected={handleBuilderConnected}
+              onRevert={handleRevert}
+              onContinueWithLogs={handleContinueWithLogs}
+              codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}
+              codeProjectsLoading={loadingCodeProjects}
+              onSelectCodeProject={importCodeProject}
+              maxFiles={Number(activeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+              frozenPaths={activeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+              onMaxFilesChange={handleBuilderMaxFilesChange}
+              onToggleFreeze={toggleBuilderFrozenPath}
+              onToggleFreezeAll={handleBuilderToggleFreezeAll}
+              onOnlyThisFile={handleBuilderOnlyThisFile}
+            />
+          )}
         </div>
       </div>
-        </>
-      )}
-
-      {/* Code mode — pure code generation, no deploy */}
-      {mode === "code" && (
-        <>
-          <div className="hudby-border flex border-b md:hidden">
-            <button
-              onClick={() => setMobileTab("chat")}
-              className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "chat" ? "hudby-text-bright" : "hudby-muted"}`}
-              style={mobileTab === "chat" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
-            >
-              <MessageSquare size={15} /> {t("code.chat")}
-            </button>
-            <button
-              onClick={() => setMobileTab("preview")}
-              className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
-              style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
-            >
-              <Eye size={15} /> {t("code.code")}
-            </button>
-          </div>
-          <div className="hudby-code-workspace hudby-code-workspace--editor flex min-h-0 flex-1">
-            <div className={`hudby-code-chat-column hudby-code-chat-mobile w-full ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] md:shrink-0 lg:w-[400px]`}>
-              <CodeChatPanel
-                codeMode
-                activeConnectors={activeConnectors}
-                onToggleConnector={toggleConnector}
-                messages={codeMessages}
-                input={codeInput}
-                setInput={setCodeInput}
-                onSubmit={handleCodeSend}
-                onStop={() => setCodeBusy(false)}
-                onRetry={retryCode}
-                busy={codeBusy}
-                costTier={costTier}
-                onCostTierChange={setCostTier}
-                activeConnectors={activeConnectors}
-                onToggleConnector={toggleConnector}
-                botContext={botContext}
-                onSelectBot={selectBot}
-                onClearBot={clearBot}
-                onEnabledUrlsChange={setReferenceUrls}
-            onSourceContextChange={setSourceContext}
-            sourceSelection={sourceSelection}
-            onSourceSelectionChange={setSourceSelection}
-              />
-            </div>
-            <div className={"hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
-                            {activeCodeProject?.repo_full_name ? (
-                <div className="h-full min-h-0">
-                  <CodeRepoWorkspacePanel
-                    key={activeCodeProject.id + ":" + repoRefreshKey}
-                    project={activeCodeProject}
-                    busy={codeBusy}
-                    freezeControls
-                    frozenPaths={activeCodeProject.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-                    maxFiles={Number(activeCodeProject.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-                    onMaxFilesChange={handleCodeMaxFilesChange}
-                    onToggleFreeze={toggleFrozenPath}
-                    onToggleFreezeAll={handleToggleFreezeAll}
-                    onOnlyThisFile={handleOnlyThisFile}
-                    onSaveCommitted={() => setRepoRefreshKey((value) => value + 1)}
-                  />
-                </div>
-              ) : (
-                <div className="h-full min-h-0">
-                  <CodePlayground
-                    files={codeFiles}
-                    view={codeView}
-                    setView={setCodeView}
-                    activeFile={activeFile}
-                    setActiveFile={setActiveFile}
-                    onEditFile={handleEditFile}
-                    onCreateFile={handleCreateCodeFile}
-                    language={codeLanguage}
-                    readOnly={codeBusy}
-                    onSave={flushCodeFiles}
-                    maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-                    frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-                    onMaxFilesChange={handleCodeMaxFilesChange}
-                    onToggleFreeze={toggleFrozenPath}
-                    onToggleFreezeAll={handleToggleFreezeAll}
-                    onOnlyThisFile={handleOnlyThisFile}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }
