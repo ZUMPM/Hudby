@@ -305,7 +305,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
   if (!open || !portalDropdown) return undefined;
   const updatePosition = () => {
    if (!triggerRef.current) return;
-   const measuredHeight = dropdownRef.current?.getBoundingClientRect().height || 520;
+   const measuredHeight = dropdownRef.current?.offsetHeight || 520;
    const nextPosition = getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove, alignRight, measuredHeight);
    setPortalPosition((current) =>
     current && current.left === nextPosition.left && current.top === nextPosition.top &&
