@@ -376,7 +376,7 @@ function SidebarContent({ collapsed, onToggle, theme, toggleTheme, user, profile
               initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -6 }}
               className="flex items-center gap-2"
             >
-              <span className="hudby-text-bright text-[16px] font-semibold tracking-tight">HUDby</span>
+              <span className="hudby-text-bright text-[16px] font-semibold tracking-tight">Hudby</span>
             </motion.div>
           )}
         </AnimatePresence>
