@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -259,28 +259,37 @@ const C_LIGHT = {
 };
 
 
-function getModelPickerPortalPosition(rect, preferAbove = false, alignRight = false) {
+function getModelPickerPortalPosition(rect, preferAbove = false, alignRight = false, menuHeight = 520) {
  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
  const viewportHeight = window.innerHeight;
  const width = Math.max(0, Math.min(340, viewportWidth - 24));
  const anchorLeft = alignRight ? rect.right - width : rect.left;
  const left = Math.max(12, Math.min(anchorLeft, viewportWidth - width - 12));
- const below = Math.max(0, viewportHeight - rect.bottom - 20);
- const above = Math.max(0, rect.top - 20);
- // Studio pages can request an upward-opening menu while retaining a safe
- // downward fallback when there is not enough usable space above the trigger.
- const placeBelow = preferAbove ? above < 180 && below > above : below >= 180 || below >= above;
+ const gap = 8;
+ const edge = 12;
+ const above = Math.max(0, rect.top - gap - edge);
+ const below = Math.max(0, viewportHeight - rect.bottom - gap - edge);
+ const desiredHeight = Math.min(520, Math.max(96, menuHeight));
+ // Choose a side based on the menu's measured height, not the 520px ceiling.
+ // This keeps short one-model menus attached to controls near the bottom of the rail.
+ const fitsAbove = above >= desiredHeight;
+ const fitsBelow = below >= desiredHeight;
+ const placeBelow = preferAbove
+  ? (!fitsAbove && (fitsBelow || below > above))
+  : (fitsBelow || (!fitsAbove && below >= above));
  const availableHeight = placeBelow ? below : above;
  const maxHeight = Math.max(96, Math.min(520, availableHeight, viewportHeight - 24));
+ const renderedHeight = Math.min(desiredHeight, maxHeight);
  const top = placeBelow
-  ? Math.min(viewportHeight - maxHeight - 12, rect.bottom + 8)
-  : Math.max(12, rect.top - maxHeight - 8);
- return { left, top, width, maxHeight };
+  ? rect.bottom + gap
+  : rect.top - renderedHeight - gap;
+ return { left, top: Math.max(edge, Math.min(top, viewportHeight - renderedHeight - edge)), width, maxHeight };
 }
 
 export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false, preferAbove = false, alignRight = false }) {
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
+ const dropdownRef = useRef(null);
  const [portalPosition,setPortalPosition] = useState(null);
  const showDropdown = () => {
   if (open) {
@@ -292,11 +301,12 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
   }
   setOpen(true);
  };
- useEffect(() => {
+ useLayoutEffect(() => {
   if (!open || !portalDropdown) return undefined;
   const updatePosition = () => {
    if (!triggerRef.current) return;
-   const nextPosition = getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove, alignRight);
+   const measuredHeight = dropdownRef.current?.getBoundingClientRect().height || 520;
+   const nextPosition = getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove, alignRight, measuredHeight);
    setPortalPosition((current) =>
     current && current.left === nextPosition.left && current.top === nextPosition.top &&
     current.width === nextPosition.width && current.maxHeight === nextPosition.maxHeight
@@ -331,7 +341,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  <motion.button type="button" disabled={isDisabled} aria-required={required} whileTap={isDisabled?undefined:{scale:.98}} ref={triggerRef} onClick={()=>{if(!isDisabled)showDropdown()}} className="flex w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-[12px] font-medium transition-colors" style={{background:C.pillBg,borderColor:open?C.borderLit:C.pillBorder,color:"rgb(var(--hudby-text-rgb))"}}>
  {model&&key==="hudby"?<img src="https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:model?<img key={key} src={providerLogo(key)} data-provider={key} data-fallback={providerLogoFallback(key)} data-domain-fallback={providerDomainLogo(key)} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain"/>:<span className="h-4 w-4 shrink-0 rounded-sm border" style={{borderColor:C.border}}/>}
  <span className="min-w-0 flex-1 truncate">{model?getDisplayModelName(model):(placeholder || (required ? "Select a model" : "Use chat default"))}</span>{locked?<Lock size={13} style={{color:C.icon}}/>:<motion.span animate={{rotate:open?180:0}} style={{color:C.icon}}><ChevronDown size={13}/></motion.span>}</motion.button>
- {portalDropdown ? createPortal(<AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0" : "fixed inset-0 z-40"} style={portalDropdown ? { zIndex: 9998 } : undefined} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? (portalPosition || { left: 12, top: 12, width: 340, maxHeight: 520 }) : {}),...(portalDropdown ? { zIndex: 9999 } : {}),background:C.bg,borderColor:C.border}}>
+ {portalDropdown ? createPortal(<AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0" : "fixed inset-0 z-40"} style={portalDropdown ? { zIndex: 9998 } : undefined} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} ref={portalDropdown ? dropdownRef : undefined} className={portalDropdown ? "hudby-popover-panel fixed flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? (portalPosition || { left: 12, top: 12, width: 340, maxHeight: 520 }) : {}),...(portalDropdown ? { zIndex: 9999 } : {}),background:C.bg,borderColor:C.border}}>
  <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search models or providers…" className="hudby-text-bright mb-1.5 rounded-lg border px-3 py-2 text-[12px] outline-none" style={{background:C.pillBg,borderColor:C.border,color:C.placeholder}}/>
  <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">{!required&&<button type="button" onClick={()=>select("")} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[rgba(74,56,117,0.25)]"><span className="h-5 w-5 rounded-md border" style={{borderColor:C.border}}/><span className="hudby-text-bright flex-1">Use chat default</span>{!value&&<Check size={15} style={{color:C.sparkle}}/>}</button>}
  {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} data-provider={group.key} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>, document.body) : <AnimatePresence>{open&&!isDisabled&&<><div className={portalDropdown ? "fixed inset-0 z-[90]" : "fixed inset-0 z-40"} onClick={()=>setOpen(false)}/><motion.div initial={{opacity:0,y:8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8,scale:.96}} transition={{duration:.16,ease:[.22,1,.36,1]}} className={portalDropdown ? "hudby-popover-panel fixed z-[100] flex flex-col overflow-hidden rounded-xl border p-1.5 shadow-2xl" : "hudby-popover-panel absolute bottom-full right-0 z-50 mb-2 flex max-h-[min(70vh,520px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col rounded-xl border p-1.5 shadow-2xl"} style={{...(portalDropdown ? portalPosition : {}),background:C.bg,borderColor:C.border}}>
