@@ -8658,9 +8658,6 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     }
     let content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
     if (!content.trim()) throw continuationError("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
-    if (content.length < 40 && !/^(<!doctype|<html|\\{)/i.test(content.trim())) {
-      throw continuationError("The AI response for " + target.path + " looks incomplete. Previous completed files are saved; click Continue to retry this file.");
-    }
     let validation = validateGeneratedFile(target.path, content, packageType);
     let corrected = false;
     if (!validation.valid) {
