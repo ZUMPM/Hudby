@@ -21,6 +21,23 @@ const MAX_COMMAND_TIMEOUT_MS = 25000;
 const MAX_LOG_LENGTH = 8000;
 const SANDBOX_CWD = "/vercel/sandbox";
 
+class HttpError extends Error {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode: number) {
+    super(message);
+    this.name = "HttpError";
+    this.statusCode = statusCode;
+  }
+}
+
+type ExistingCodeProjectFileRow = {
+  id: string;
+  path: string;
+  content: string;
+  revision: number | null;
+};
+
 function safeError(error) {
   return String(error?.message || "The workspace runtime request failed.")
     .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
@@ -59,17 +76,13 @@ async function authenticate(req) {
     ? authorization.slice(7).trim()
     : "";
   if (!token) {
-    const error = new Error("Authentication required.");
-    error.statusCode = 401;
-    throw error;
+    throw new HttpError("Authentication required.", 401);
   }
 
   const supabase = createUserSupabase(token);
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data?.user?.id) {
-    const authError = new Error("Your session is invalid or has expired.");
-    authError.statusCode = 401;
-    throw authError;
+    throw new HttpError("Your session is invalid or has expired.", 401);
   }
   return { supabase, user: data.user };
 }
@@ -82,14 +95,10 @@ async function loadOwnedProject(supabase, user, projectId) {
     .maybeSingle();
   if (error) throw error;
   if (!data || data.created_by_id !== user.id) {
-    const notFound = new Error("Project not found.");
-    notFound.statusCode = 404;
-    throw notFound;
+    throw new HttpError("Project not found.", 404);
   }
   if (!["builder", "code"].includes(data.mode)) {
-    const invalid = new Error("This project does not support a code workspace runtime.");
-    invalid.statusCode = 400;
-    throw invalid;
+    throw new HttpError("This project does not support a code workspace runtime.", 400);
   }
   return data;
 }
@@ -387,7 +396,10 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
     .eq("user_id", user.id);
   if (existingError) throw existingError;
 
-  const existingByPath = new Map((existing || []).map((row) => [row.path, row]));
+  const existingRows = (existing || []) as ExistingCodeProjectFileRow[];
+  const existingByPath = new Map<string, ExistingCodeProjectFileRow>(
+    existingRows.map((row) => [row.path, row]),
+  );
   const nextPaths = new Set(manifest.map((file) => file.path));
   const changedRows = manifest.filter((file) => existingByPath.get(file.path)?.content !== file.content)
     .map((file) => ({
@@ -407,7 +419,7 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
     if (error) throw error;
   }
 
-  const staleIds = (existing || []).filter((row) => !nextPaths.has(row.path)).map((row) => row.id);
+  const staleIds = existingRows.filter((row) => !nextPaths.has(row.path)).map((row) => row.id);
   if (staleIds.length) {
     const { error } = await supabase
       .from("code_project_files")
