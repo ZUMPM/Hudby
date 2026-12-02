@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  buildRuntimeScripts,
+  getRuntimeAllowedDomains,
+  getSandboxName,
+  getSandboxOwnerTag,
+  getWorkspaceManifest,
+  normalizeAllowedDomain,
+  RUNTIME_DEFAULT_ALLOWED_DOMAINS,
+} from "./code-runtime-utils.js";
+
+test("sandbox identities are deterministic and scoped to owner and project", () => {
+  const first = getSandboxName("user-a", "project-a");
+  assert.match(first, /^hudby-[0-9a-f]{24}$/);
+  assert.equal(first, getSandboxName("user-a", "project-a"));
+  assert.notEqual(first, getSandboxName("user-b", "project-a"));
+  assert.notEqual(first, getSandboxName("user-a", "project-b"));
+  assert.throws(() => getSandboxName("", "project-a"));
+  assert.match(getSandboxOwnerTag("user-a"), /^[0-9a-f]{24}$/);
+  assert.equal(getSandboxOwnerTag("user-a"), getSandboxOwnerTag("user-a"));
+  assert.notEqual(getSandboxOwnerTag("user-a"), getSandboxOwnerTag("user-b"));
+});
+
+test("network allowlists accept valid domains and reject broad or private destinations", () => {
+  assert.equal(normalizeAllowedDomain("*.api.example.com"), "*.api.example.com");
+  for (const value of ["*", "*.com", "localhost", "service.local", "metadata.google.internal", "127.0.0.1", "http://example.com", "example.com:443", "bad host"]) {
+    assert.equal(normalizeAllowedDomain(value), null, value);
+  }
+  const domains = getRuntimeAllowedDomains({ __hudby_runtime_allowed_domains: ["api.example.com", "*.api.example.com", "localhost", "api.example.com"] });
+  assert.deepEqual(domains.slice(0, RUNTIME_DEFAULT_ALLOWED_DOMAINS.length), RUNTIME_DEFAULT_ALLOWED_DOMAINS);
+  assert.equal(domains.filter((domain) => domain === "api.example.com").length, 1);
+  assert.equal(domains.includes("localhost"), false);
+});
+
+test("runtime manifest enforces source file count and aggregate size", () => {
+  assert.deepEqual(getWorkspaceManifest([{ path: "src/App.tsx", content: "export default 1;" }]), [
+    { path: "src/App.tsx", content: "export default 1;" },
+  ]);
+  assert.throws(() => getWorkspaceManifest(Array.from({ length: 251 }, (_, index) => ({
+    path: "src/file-" + index + ".ts", content: "x",
+  }))), /too many source files/);
+  assert.throws(() => getWorkspaceManifest([{ path: "src/large.ts", content: "x".repeat(2 * 1024 * 1024 + 1) }]), /2 MB/);
+});
+
+test("runtime scripts install dependencies, bind the preview port and protect internal files", () => {
+  const scripts = buildRuntimeScripts();
+  assert.match(scripts.start, /npm ci --no-audit --no-fund/);
+  assert.match(scripts.start, /npm install --no-audit --no-fund/);
+  assert.match(scripts.start, /--host 0\.0\.0\.0 --port 3000/);
+  assert.match(scripts.start, /--hostname 0\.0\.0\.0 --port 3000/);
+  assert.match(scripts.staticServer, /realpath/);
+  assert.match(scripts.staticServer, /\.hudby/);
+  assert.match(scripts.staticServer, /\.env/);
+  assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);
+});

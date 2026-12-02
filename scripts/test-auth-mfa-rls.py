@@ -103,6 +103,20 @@ def run_as_authenticated(claims, statement, params=None, expect_allowed=True):
                 if error.pgcode != "42501":
                     raise AssertionError(f"Expected RLS denial 42501, got {error.pgcode}") from error
 
+def expect_sqlstate(claims, statement, params, expected_code):
+    with psycopg2.connect(**CONNECT) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE authenticated")
+            cur.execute("SELECT set_config('request.jwt.claims', %s, true)", (json.dumps(claims),))
+            try:
+                cur.execute(statement, params)
+            except psycopg2.Error as error:
+                if error.pgcode != expected_code:
+                    raise AssertionError(f"Expected SQLSTATE {expected_code}, got {error.pgcode}") from error
+            else:
+                raise AssertionError(f"Expected SQLSTATE {expected_code} for SQL: {statement}")
+
+
 def hook_result(method, email, phone="", amr=None, app_metadata=None):
     event = {
         "user_id": USERS["active"],
@@ -137,12 +151,13 @@ with psycopg2.connect(**CONNECT) as conn:
         )
         cur.execute(
             "INSERT INTO public.code_projects(id, created_by_id, mode, code_files) VALUES "
-            "(%s, %s, 'code', %s::jsonb), (%s, %s, 'code', %s::jsonb)",
+            "(%s, %s, 'code', %s::jsonb), (%s, %s, 'code', %s::jsonb), (%s, %s, 'builder', '[]'::jsonb)",
             (
                 "project-active", USERS["active"],
                 json.dumps([{"path": "src/App.tsx", "content": "export default function App() {}"}]),
                 "project-mfa", USERS["mfa"],
                 json.dumps([{"path": "src/App.tsx", "content": "export default function App() {}"}]),
+                "project-active-2", USERS["active"],
             ),
         )
         migration_files = list(Path("supabase/migrations").glob("*_hudby_auth_and_mfa_rls.sql"))
@@ -153,6 +168,15 @@ with psycopg2.connect(**CONNECT) as conn:
         if len(workspace_migrations) != 1:
             raise RuntimeError("Expected exactly one Code Project workspace files migration.")
         cur.execute(workspace_migrations[0].read_text())
+        cur.execute(
+            "INSERT INTO public.code_project_runtime_sessions "
+            "(project_id, user_id, created_by_id, sandbox_name, status, install_status, preview_url) "
+            "VALUES (%s, %s, %s, %s, 'running', 'ready', %s), (%s, %s, %s, %s, 'running', 'ready', %s)",
+            (
+                "project-active", USERS["active"], USERS["active"], "hudby-" + "a" * 24, "https://preview-active.example",
+                "project-mfa", USERS["mfa"], USERS["mfa"], "hudby-" + "b" * 24, "https://preview-mfa.example",
+            ),
+        )
 
 
 # OTP and TOTP are accepted; password, magic link, phone OTP and legacy refresh are rejected.
@@ -260,13 +284,22 @@ def expect_workspace_check_violation(path, content=""):
                 raise AssertionError(f"Unsafe workspace file was accepted: {path}")
 
 expect_workspace_check_violation("../escape.ts")
+expect_workspace_check_violation("./src/App.tsx")
+expect_workspace_check_violation("src//App.tsx")
+expect_workspace_check_violation("src/")
+expect_workspace_check_violation(".hudby/start-runtime.sh")
+expect_workspace_check_violation(".vercel/project.json")
+expect_workspace_check_violation("src/bad\nname.ts")
 expect_workspace_check_violation(".env.local")
 expect_workspace_check_violation(".ENV.local")
 expect_workspace_check_violation(".GIT/config")
 expect_workspace_check_violation("NODE_MODULES/pkg/index.js")
 expect_workspace_check_violation("src/bad\\nname.ts")
 expect_workspace_check_violation("keys/server.pem")
-expect_workspace_check_violation("src/oversized.ts", "x" * 1048577)
+expect_workspace_check_violation(".npmrc")
+expect_workspace_check_violation(".yarnrc.yml")
+expect_workspace_check_violation("auth.json")
+expect_workspace_check_violation("src/oversized.ts", "x" * 2097153)
 
 with psycopg2.connect(**CONNECT) as conn:
     with conn.cursor() as cur:
@@ -277,5 +310,66 @@ with psycopg2.connect(**CONNECT) as conn:
         cur.execute("SELECT count(*) FROM public.code_project_files WHERE project_id = 'project-mfa'")
         assert cur.fetchone()[0] == 1
 
-print("Auth/MFA RLS and canonical Code Project file isolation integration tests passed.")
+
+# Runtime session metadata is owner-readable; writes are only possible through
+# the MFA-aware RPCs, and one active sandbox is allowed per account.
+assert run_as_authenticated(active_claims, "SELECT project_id FROM public.code_project_runtime_sessions ORDER BY project_id") == [("project-active",)]
+assert run_as_authenticated(mfa_claims, "SELECT project_id FROM public.code_project_runtime_sessions") == []
+assert run_as_authenticated(mfa_aal2_claims, "SELECT project_id FROM public.code_project_runtime_sessions") == [("project-mfa",)]
+run_as_authenticated(active_claims, "UPDATE public.code_project_runtime_sessions SET status = 'stopped' WHERE project_id = 'project-active'", expect_allowed=False)
+assert run_as_authenticated(
+    active_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-active", "hudby-" + "c" * 24),
+) == [("project-active",)]
+expect_sqlstate(
+    active_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-active-2", "hudby-" + "d" * 24),
+    "53300",
+)
+assert run_as_authenticated(
+    active_claims,
+    "SELECT project_id FROM public.update_code_project_runtime_session(%s, %s, %s, %s, %s)",
+    ("project-active", "stopped", None, None, None),
+) == [("project-active",)]
+assert run_as_authenticated(
+    active_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-active-2", "hudby-" + "d" * 24),
+) == [("project-active-2",)]
+run_as_authenticated(
+    mfa_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-mfa", "hudby-" + "e" * 24),
+    expect_allowed=False,
+)
+assert run_as_authenticated(
+    mfa_aal2_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-mfa", "hudby-" + "e" * 24),
+) == [("project-mfa",)]
+run_as_authenticated(
+    active_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-mfa", "hudby-" + "f" * 24),
+    expect_allowed=False,
+)
+with psycopg2.connect(**CONNECT) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT has_table_privilege('authenticated', 'public.code_project_runtime_sessions', 'SELECT')")
+        assert cur.fetchone()[0] is True
+        cur.execute("SELECT has_table_privilege('authenticated', 'public.code_project_runtime_sessions', 'UPDATE')")
+        assert cur.fetchone()[0] is False
+        cur.execute("SELECT has_table_privilege('anon', 'public.code_project_runtime_sessions', 'SELECT')")
+        assert cur.fetchone()[0] is False
+        cur.execute("SELECT has_function_privilege('authenticated', 'public.claim_code_project_runtime_session(text,text)', 'EXECUTE')")
+        assert cur.fetchone()[0] is True
+        cur.execute("SELECT has_function_privilege('anon', 'public.claim_code_project_runtime_session(text,text)', 'EXECUTE')")
+        assert cur.fetchone()[0] is False
+        cur.execute("SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'code_project_runtime_sessions_one_active_per_user_idx'")
+        active_index = cur.fetchone()
+        assert active_index and "UNIQUE INDEX" in active_index[0] and "status" in active_index[0]
+
+print("Auth/MFA RLS, canonical workspace files, and runtime session isolation integration tests passed.")
 

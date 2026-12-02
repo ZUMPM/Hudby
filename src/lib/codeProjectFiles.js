@@ -1,8 +1,9 @@
-const MAX_CODE_FILE_BYTES = 1024 * 1024;
-const RESERVED_DIRECTORY = /(^|\/)(?:\.git|node_modules|dist|build|\.next)(\/|$)/i;
+const MAX_CODE_FILE_BYTES = 2 * 1024 * 1024;
+const RESERVED_DIRECTORY = /(^|\/)(?:\.git|node_modules|dist|build|\.next|\.hudby|\.vercel|\.cache|\.turbo)(\/|$)/i;
 const CONTROL_CHARACTERS = /[\r\n]/;
 const PRIVATE_KEY_FILE = /(^|\/)(?:id_rsa|id_ed25519|[^/]+\.(?:pem|key))$/i;
 const ENV_FILE = /(^|\/)\.env(?:$|\.)/i;
+const PRIVATE_CONFIG_FILE = /(^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|\.pypirc|\.netrc|auth\.json|credentials\.json|\.dockerconfigjson)$/i;
 
 const saveQueues = new Map();
 
@@ -28,11 +29,11 @@ export function normalizeCodeProjectFiles(files) {
       segments.some((segment) => !segment || segment === "." || segment === "..") ||
       RESERVED_DIRECTORY.test(path) ||
       (ENV_FILE.test(path) && !/(^|\/)\.env\.example$/i.test(path)) ||
-      PRIVATE_KEY_FILE.test(path)) {
+      PRIVATE_KEY_FILE.test(path) || PRIVATE_CONFIG_FILE.test(path)) {
       throw new Error(`The workspace path "${path || "(empty)"}" is not allowed.`);
     }
     if (bytes > MAX_CODE_FILE_BYTES) {
-      throw new Error(`"${path}" exceeds the 1 MB workspace file limit.`);
+      throw new Error(`"${path}" exceeds the 2 MB workspace file limit.`);
     }
     if (seen.has(path)) throw new Error(`The workspace contains the duplicate path "${path}".`);
     seen.add(path);

@@ -490,7 +490,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add supabase/functions/codeBuilder/index.ts supabase/functions/adminAction/index.ts supabase/functions/adjustCredits/index.ts
+          git add supabase/functions/codeBuilder/index.ts supabase/functions/adminAction/index.ts supabase/functions/adjustCredits/index.ts package-lock.json
           if git diff --cached --quiet; then
             echo "Generated admin Edge Function bundles are already current."
             exit 0

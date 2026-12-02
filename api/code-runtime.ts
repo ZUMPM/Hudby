@@ -1,0 +1,526 @@
+import { Sandbox } from "@vercel/sandbox";
+import { createClient } from "@supabase/supabase-js";
+import { createHash } from "node:crypto";
+import { normalizeCodeProjectFiles } from "../src/lib/codeProjectFiles.js";
+import {
+  buildRuntimeScripts,
+  getRuntimeAllowedDomains,
+  getSandboxName,
+  getSandboxOwnerTag,
+  getWorkspaceManifest,
+} from "./code-runtime-utils.js";
+
+const SANDBOX_IMAGE = "vercel/sandbox/node:24";
+const SANDBOX_TIMEOUT_MS = 15 * 60 * 1000;
+const SANDBOX_EXTEND_THRESHOLD_MS = 10 * 60 * 1000;
+const SANDBOX_EXTEND_BY_MS = 5 * 60 * 1000;
+const SNAPSHOT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_COMMAND_LENGTH = 2000;
+const MAX_COMMAND_TIMEOUT_MS = 25000;
+const MAX_LOG_LENGTH = 8000;
+const SANDBOX_CWD = "/vercel/sandbox";
+
+function safeError(error) {
+  return String(error?.message || "The workspace runtime request failed.")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/(?:sk|or)-[A-Za-z0-9_-]{12,}/g, "[redacted]")
+    .slice(0, 1000);
+}
+
+function response(res, status, body) {
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(status).json(body);
+}
+
+function isMissingRuntimeSchema(error) {
+  return ["42P01", "42883", "PGRST202", "PGRST205"].includes(String(error?.code || ""));
+}
+
+function createUserSupabase(token) {
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Supabase runtime configuration is missing.");
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: "Bearer " + token } },
+  });
+}
+
+async function authenticate(req) {
+  const header = req.headers?.authorization;
+  const authorization = Array.isArray(header) ? header[0] : header;
+  const token = typeof authorization === "string" && authorization.startsWith("Bearer ")
+    ? authorization.slice(7).trim()
+    : "";
+  if (!token) {
+    const error = new Error("Authentication required.");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const supabase = createUserSupabase(token);
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data?.user?.id) {
+    const authError = new Error("Your session is invalid or has expired.");
+    authError.statusCode = 401;
+    throw authError;
+  }
+  return { supabase, user: data.user };
+}
+
+async function loadOwnedProject(supabase, user, projectId) {
+  const { data, error } = await supabase
+    .from("code_projects")
+    .select("id,created_by_id,mode,code_files,source_settings")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || data.created_by_id !== user.id) {
+    const notFound = new Error("Project not found.");
+    notFound.statusCode = 404;
+    throw notFound;
+  }
+  if (!["builder", "code"].includes(data.mode)) {
+    const invalid = new Error("This project does not support a code workspace runtime.");
+    invalid.statusCode = 400;
+    throw invalid;
+  }
+  return data;
+}
+
+async function loadWorkspaceFiles(supabase, user, project) {
+  const { data, error } = await supabase
+    .from("code_project_files")
+    .select("path,content,revision")
+    .eq("project_id", project.id)
+    .eq("user_id", user.id)
+    .order("path", { ascending: true });
+
+  if (error && !isMissingRuntimeSchema(error)) throw error;
+  const rows = !error && Array.isArray(data) ? data : [];
+  const source = rows.length
+    ? rows.map((row) => ({ path: row.path, content: row.content }))
+    : (Array.isArray(project.code_files) ? project.code_files : []);
+  const manifest = getWorkspaceManifest(source);
+
+  if (!error && !rows.length && manifest.length) {
+    const backfillRows = manifest.map((file) => ({
+      project_id: project.id,
+      user_id: user.id,
+      created_by_id: user.id,
+      path: file.path,
+      content: file.content,
+      revision: 1,
+    }));
+    const { error: backfillError } = await supabase
+      .from("code_project_files")
+      .upsert(backfillRows, { onConflict: "project_id,path" });
+    if (backfillError) throw backfillError;
+  }
+  return manifest;
+}
+
+async function readSession(supabase, projectId, userId) {
+  const { data, error } = await supabase
+    .from("code_project_runtime_sessions")
+    .select("project_id,user_id,sandbox_name,status,install_status,preview_url,last_error,last_active_at")
+    .eq("project_id", projectId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+
+async function claimSession(supabase, projectId, sandboxName) {
+  const { data, error } = await supabase.rpc("claim_code_project_runtime_session", {
+    p_project_id: projectId,
+    p_sandbox_name: sandboxName,
+  });
+  if (error) throw error;
+  return data;
+}
+
+async function updateSession(supabase, projectId, status, installStatus, previewUrl, lastError) {
+  const { data, error } = await supabase.rpc("update_code_project_runtime_session", {
+    p_project_id: projectId,
+    p_status: status,
+    p_install_status: installStatus,
+    p_preview_url: previewUrl,
+    p_last_error: lastError,
+  });
+  if (error) throw error;
+  return data;
+}
+
+async function stopOtherOwnerSandboxes(supabase, user, currentProjectId, currentSandboxName) {
+  const ownerTag = getSandboxOwnerTag(user.id);
+  const listing = await Sandbox.list({
+    tags: { "hudby-owner": ownerTag },
+    sortBy: "createdAt",
+    sortOrder: "desc",
+    limit: 50,
+  });
+
+  for await (const metadata of listing) {
+    if (metadata.name === currentSandboxName || metadata.status === "stopped" || metadata.status === "failed") continue;
+    const existing = await Sandbox.get({ name: metadata.name, resume: false });
+    if (existing && existing.status !== "stopped" && existing.status !== "failed") {
+      await existing.stop();
+    }
+  }
+
+  const { data: sessions, error } = await supabase
+    .from("code_project_runtime_sessions")
+    .select("project_id")
+    .eq("user_id", user.id)
+    .neq("project_id", currentProjectId);
+  if (error) throw error;
+
+  for (const session of sessions || []) {
+    await updateSession(supabase, session.project_id, "stopped", null, null, null);
+  }
+}
+
+async function readSandboxText(sandbox, path) {
+  try {
+    const value = await sandbox.fs.readFile(path);
+    return typeof value === "string" ? value : new TextDecoder().decode(value);
+  } catch {
+    return "";
+  }
+}
+
+function getWorkspaceHash(files) {
+  return createHash("sha256")
+    .update(JSON.stringify(files.map((file) => [file.path, file.content])))
+    .digest("hex");
+}
+
+async function prepareSandbox(sandbox, files, workspaceHash) {
+  await sandbox.runCommand({
+    cmd: "mkdir",
+    args: ["-p", SANDBOX_CWD + "/.hudby"],
+    cwd: SANDBOX_CWD,
+    timeoutMs: 5000,
+  });
+
+  const existingHash = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/source-hash")).trim();
+  if (existingHash !== workspaceHash) {
+    const sourceFiles = files.map((file) => ({
+      path: SANDBOX_CWD + "/" + file.path,
+      content: file.content,
+    }));
+    if (sourceFiles.length) await sandbox.writeFiles(sourceFiles);
+    await sandbox.writeFiles([{
+      path: SANDBOX_CWD + "/.hudby/source-hash",
+      content: workspaceHash,
+    }]);
+  }
+
+  const scripts = buildRuntimeScripts();
+  await sandbox.writeFiles([
+    { path: SANDBOX_CWD + "/.hudby/start-runtime.sh", content: scripts.start },
+    { path: SANDBOX_CWD + "/.hudby/static-server.mjs", content: scripts.staticServer },
+  ]);
+
+  await sandbox.runCommand({
+    cmd: "bash",
+    args: [SANDBOX_CWD + "/.hudby/start-runtime.sh"],
+    cwd: SANDBOX_CWD,
+    detached: true,
+  });
+}
+
+async function getSandbox(name, ownerTag, files, sourceSettings) {
+  const workspaceHash = getWorkspaceHash(files);
+  const allowedDomains = getRuntimeAllowedDomains(sourceSettings);
+  const prepare = (sandbox) => prepareSandbox(sandbox, files, workspaceHash);
+
+  return Sandbox.getOrCreate({
+    name,
+    image: SANDBOX_IMAGE,
+    resources: { vcpus: 1 },
+    timeout: SANDBOX_TIMEOUT_MS,
+    persistent: true,
+    ports: [3000],
+    tags: { "hudby-owner": ownerTag },
+    networkPolicy: { allow: allowedDomains },
+    snapshotExpiration: SNAPSHOT_RETENTION_MS,
+    keepLastSnapshots: { count: 2, expiration: SNAPSHOT_RETENTION_MS },
+    resume: true,
+    onCreate: prepare,
+    onResume: prepare,
+  });
+}
+
+async function maybeExtendSandboxTimeout(sandbox) {
+  const expiresAt = sandbox.expiresAt ? new Date(sandbox.expiresAt).getTime() : 0;
+  if (expiresAt && expiresAt - Date.now() < SANDBOX_EXTEND_THRESHOLD_MS) {
+    await sandbox.extendTimeout(SANDBOX_EXTEND_BY_MS);
+  }
+}
+
+async function getRuntimeStatus(sandbox) {
+  const installStatus = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/install.status")).trim() || "pending";
+  const runtimeStatus = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/runtime.status")).trim();
+  let healthy = false;
+
+  try {
+    const probe = await sandbox.runCommand({
+      cmd: "node",
+      args: ["-e", "fetch('http://127.0.0.1:3000').then(()=>process.exit(0)).catch(()=>process.exit(1))"],
+      cwd: SANDBOX_CWD,
+      timeoutMs: 5000,
+    });
+    healthy = probe.exitCode === 0;
+  } catch {
+    healthy = false;
+  }
+
+  let status = "provisioning";
+  if (healthy) status = "running";
+  else if (installStatus === "installing") status = "installing";
+  else if (installStatus === "failed" || runtimeStatus === "failed") status = "error";
+
+  let previewUrl = null;
+  if (healthy) {
+    try {
+      previewUrl = sandbox.domain(3000);
+    } catch {
+      previewUrl = null;
+      status = "provisioning";
+    }
+  }
+
+  const installLog = await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/install.log");
+  const devLog = await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/dev.log");
+  const lastError = status === "error"
+    ? safeError((devLog || installLog).slice(-MAX_LOG_LENGTH) || "The development server failed to start.")
+    : null;
+
+  return {
+    status,
+    installStatus,
+    previewUrl,
+    lastError,
+    logs: {
+      install: installLog.slice(-MAX_LOG_LENGTH),
+      dev: devLog.slice(-MAX_LOG_LENGTH),
+    },
+  };
+}
+
+async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
+  const listing = await sandbox.runCommand({
+    cmd: "bash",
+    args: ["-lc", "find . -type f -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.hudby/*' -not -path '*/.vercel/*' -not -path '*/dist/*' -not -path '*/build/*' -not -path '*/.next/*' -not -path '*/.cache/*' -not -path '*/.turbo/*' -print | sed 's#^\\./##' | sort | head -n 251"],
+    cwd: SANDBOX_CWD,
+    timeoutMs: 10000,
+  });
+  const pathOutput = await listing.stdout();
+  const paths = String(pathOutput || "").split(/\r?\n/).map((path) => path.trim()).filter(Boolean);
+  if (paths.length > 250) throw new Error("The workspace contains more than 250 source files.");
+
+  const files = [];
+  let skippedFiles = 0;
+  let totalBytes = 0;
+  for (let index = 0; index < paths.length; index += 16) {
+    const batch = paths.slice(index, index + 16);
+    const results = await Promise.all(batch.map(async (path) => {
+      if (path === ".env" || (path.startsWith(".env.") && path !== ".env.example")) {
+        return { skipped: true };
+      }
+      try {
+        const raw = await sandbox.fs.readFile(SANDBOX_CWD + "/" + path);
+        const content = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+        return { file: normalizeCodeProjectFiles([{ path, content }])[0] };
+      } catch {
+        return { skipped: true };
+      }
+    }));
+    for (const result of results) {
+      if (!result.file) {
+        skippedFiles += 1;
+        continue;
+      }
+      totalBytes += new TextEncoder().encode(result.file.content).byteLength;
+      if (totalBytes > 20 * 1024 * 1024) throw new Error("The workspace exceeds the 20 MB source limit.");
+      files.push(result.file);
+    }
+  }
+
+  const manifest = getWorkspaceManifest(files);
+  const { data: existing, error: existingError } = await supabase
+    .from("code_project_files")
+    .select("id,path,content,revision")
+    .eq("project_id", project.id)
+    .eq("user_id", user.id);
+  if (existingError) throw existingError;
+
+  const existingByPath = new Map((existing || []).map((row) => [row.path, row]));
+  const nextPaths = new Set(manifest.map((file) => file.path));
+  const changedRows = manifest.filter((file) => existingByPath.get(file.path)?.content !== file.content)
+    .map((file) => ({
+      project_id: project.id,
+      user_id: user.id,
+      created_by_id: user.id,
+      path: file.path,
+      content: file.content,
+      revision: Math.max(0, Number(existingByPath.get(file.path)?.revision) || 0) + 1,
+      updated_date: new Date().toISOString(),
+    }));
+
+  if (changedRows.length) {
+    const { error } = await supabase
+      .from("code_project_files")
+      .upsert(changedRows, { onConflict: "project_id,path" });
+    if (error) throw error;
+  }
+
+  const staleIds = (existing || []).filter((row) => !nextPaths.has(row.path)).map((row) => row.id);
+  if (staleIds.length) {
+    const { error } = await supabase
+      .from("code_project_files")
+      .delete()
+      .eq("project_id", project.id)
+      .eq("user_id", user.id)
+      .in("id", staleIds);
+    if (error) throw error;
+  }
+
+  const { error: projectError } = await supabase
+    .from("code_projects")
+    .update({ code_files: manifest })
+    .eq("id", project.id)
+    .eq("created_by_id", user.id);
+  if (projectError) throw projectError;
+
+  return { savedFiles: manifest.length, skippedFiles };
+}
+
+async function runWorkspaceCommand(sandbox, command) {
+  const result = await sandbox.runCommand({
+    cmd: "bash",
+    args: ["-lc", command],
+    cwd: SANDBOX_CWD,
+    timeoutMs: MAX_COMMAND_TIMEOUT_MS,
+  });
+  return {
+    exitCode: result.exitCode,
+    stdout: String(await result.stdout()).slice(-MAX_LOG_LENGTH),
+    stderr: String(await result.stderr()).slice(-MAX_LOG_LENGTH),
+  };
+}
+
+export const maxDuration = 60;
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return response(res, 405, { error: "Method not allowed." });
+  if (process.env.VERCEL !== "1") {
+    return response(res, 503, { error: "The isolated runtime is available from a HUDBY Vercel deployment." });
+  }
+
+  let supabase;
+  let user;
+  let project;
+  let sandboxName;
+  let claimed = false;
+  let sessionKnown = false;
+
+  try {
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+    const action = String(body.action || "");
+    const projectId = String(body.projectId || "");
+    const command = action === "command" ? String(body.command || "").trim() : "";
+    if (!projectId || projectId.length > 128) return response(res, 400, { error: "A valid projectId is required." });
+    if (action === "command" && (!command || command.length > MAX_COMMAND_LENGTH)) {
+      return response(res, 400, { error: "Enter a terminal command under 2,000 characters." });
+    }
+    if (!["start", "status", "logs", "sync", "command", "stop"].includes(action)) {
+      return response(res, 400, { error: "Unsupported runtime action." });
+    }
+
+    ({ supabase, user } = await authenticate(req));
+    project = await loadOwnedProject(supabase, user, projectId);
+    sandboxName = getSandboxName(user.id, project.id);
+
+    if (action === "stop") {
+      const session = await readSession(supabase, project.id, user.id);
+      if (!session) return response(res, 404, { error: "This project does not have a runtime session yet." });
+      sessionKnown = true;
+      try {
+        const existingSandbox = await Sandbox.get({ name: sandboxName, resume: false });
+        if (existingSandbox && existingSandbox.status !== "stopped" && existingSandbox.status !== "failed") {
+          await existingSandbox.stop();
+        }
+      } catch {
+        // A sandbox that already timed out or expired is already stopped.
+      }
+      const stopped = await updateSession(supabase, project.id, "stopped", null, null, null);
+      return response(res, 200, { status: stopped.status, previewUrl: null });
+    }
+
+    if (action !== "start") {
+      const session = await readSession(supabase, project.id, user.id);
+      if (!session) return response(res, 404, { error: "This project does not have a runtime session yet." });
+      sessionKnown = true;
+    }
+
+    const files = await loadWorkspaceFiles(supabase, user, project);
+    if (action === "start" && !files.length) {
+      return response(res, 409, { error: "Build the project files before starting its preview runtime." });
+    }
+
+    await stopOtherOwnerSandboxes(supabase, user, project.id, sandboxName);
+    await claimSession(supabase, project.id, sandboxName);
+    claimed = true;
+
+    const ownerTag = getSandboxOwnerTag(user.id);
+    const sandbox = await getSandbox(sandboxName, ownerTag, files, project.source_settings || {});
+    await maybeExtendSandboxTimeout(sandbox);
+    if (action === "start" || action === "sync") {
+      await prepareSandbox(sandbox, files, getWorkspaceHash(files));
+    }
+
+    if (action === "command") {
+      const status = await getRuntimeStatus(sandbox);
+      if (status.status !== "running") {
+        await updateSession(supabase, project.id, status.status, status.installStatus, status.previewUrl, status.lastError);
+        return response(res, 409, { error: "The development runtime is not ready yet.", status: status.status, logs: status.logs });
+      }
+      const commandResult = await runWorkspaceCommand(sandbox, command);
+      const syncResult = await syncSandboxFilesToSupabase(sandbox, supabase, user, project);
+      const nextStatus = await getRuntimeStatus(sandbox);
+      await updateSession(supabase, project.id, nextStatus.status, nextStatus.installStatus, nextStatus.previewUrl, nextStatus.lastError);
+      return response(res, 200, { ...commandResult, sync: syncResult, status: nextStatus.status, previewUrl: nextStatus.previewUrl });
+    }
+
+    const status = await getRuntimeStatus(sandbox);
+    const session = await updateSession(supabase, project.id, status.status, status.installStatus, status.previewUrl, status.lastError);
+    if (action === "logs") {
+      return response(res, 200, { status: session.status, previewUrl: session.preview_url, logs: status.logs });
+    }
+    return response(res, 200, {
+      status: session.status,
+      installStatus: session.install_status,
+      previewUrl: session.preview_url,
+      lastError: session.last_error,
+      logs: status.logs,
+    });
+  } catch (error) {
+    const code = String(error?.code || "");
+    const statusCode = Number(error?.statusCode) ||
+      (code === "53300" || code === "23505" ? 409 :
+        (code === "42501" ? 403 :
+          (isMissingRuntimeSchema(error) ? 503 : 500)));
+    const message = safeError(error);
+    if ((claimed || sessionKnown) && supabase && project) {
+      try {
+        await updateSession(supabase, project.id, "error", "failed", null, message);
+      } catch {
+        // Preserve the original runtime error if session metadata cannot be updated.
+      }
+    }
+    return response(res, statusCode, { error: message });
+  }
+}
