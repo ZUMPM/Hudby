@@ -1240,7 +1240,7 @@ export default async function(req) {
               'id', 'title', 'description', 'status', 'repo_name', 'repo_full_name',
               'repo_url', 'branch', 'deployment_url', 'framework', 'hosting_provider',
               'site_id', 'netlify_linked', 'deploy_status', 'last_commit_sha',
-              'current_task_id', 'mode', 'updated_date', 'created_date',
+              'current_task_id', 'created_by_id', 'mode', 'updated_date', 'created_date',
             ],
           }
         );

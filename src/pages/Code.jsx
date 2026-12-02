@@ -19,7 +19,7 @@ import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import HostingSwitcher from "@/components/code/HostingSwitcher";
 import { useT } from "@/lib/i18n";
-import { getProjectMode, sortCodeProjects } from "@/lib/codeProjectWorkspace";
+import { getProjectMode, isSameProjectIdentity, sortCodeProjects } from "@/lib/codeProjectWorkspace";
 import "./Code.css";
 
 export default function Code() {
@@ -321,7 +321,7 @@ export default function Code() {
 
   const importCodeProject = async (codeProject) => {
     if (!codeProject?.repo_full_name) return;
-    const existing = projects.find((project) => project.repo_full_name === codeProject.repo_full_name);
+    const existing = projects.find((project) => isSameProjectIdentity(project, codeProject));
     if (existing) {
       await selectProject(existing);
       pendingImportedBuildRef.current = true;

@@ -40,7 +40,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
       document.removeEventListener("pointerdown", pointerHandler);
       document.removeEventListener("keydown", keyHandler);
     };
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (editingId) editRef.current?.focus();
