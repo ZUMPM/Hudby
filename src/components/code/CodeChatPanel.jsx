@@ -14,13 +14,15 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
+import CodeModeChat from "./CodeModeChat";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, costTier = "low", onCostTierChange,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
   botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
-  builderMode = "build", onBuilderModeChange,
+  builderMode = "build", onBuilderModeChange, codeMode = false,
+  activeConnectors, onToggleConnector,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -62,6 +64,34 @@ export default function CodeChatPanel({
     setInput(prompt);
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
+
+  // Keep the established Code-mode generation flow behind the shared chat surface.
+  // Both project types now mount CodeChatPanel; this adapter preserves the existing
+  // connector, retry, prompt, and model-routing behaviour without a mode switcher.
+  if (codeMode) {
+    return (
+      <CodeModeChat
+        messages={messages}
+        input={input}
+        setInput={setInput}
+        onSubmit={onSubmit}
+        onStop={onStop}
+        onRetry={onRetry}
+        busy={busy}
+        activeConnectors={activeConnectors}
+        onToggleConnector={onToggleConnector}
+        botContext={botContext}
+        onSelectBot={onSelectBot}
+        onClearBot={onClearBot}
+        onEnabledUrlsChange={onEnabledUrlsChange}
+        onSourceContextChange={onSourceContextChange}
+        sourceSelection={sourceSelection}
+        onSourceSelectionChange={onSourceSelectionChange}
+        costTier={costTier}
+        onCostTierChange={onCostTierChange}
+      />
+    );
+  }
 
   return (
     <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">

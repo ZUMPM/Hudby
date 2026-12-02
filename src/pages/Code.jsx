@@ -6,7 +6,6 @@ import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
-import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
 import CodeLanguagePicker from "@/components/code/CodeLanguagePicker";
 import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
@@ -1399,7 +1398,10 @@ export default function Code() {
           </div>
           <div className="hudby-code-workspace hudby-code-workspace--editor flex min-h-0 flex-1">
             <div className={`hudby-code-chat-column hudby-code-chat-mobile w-full ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] md:shrink-0 lg:w-[400px]`}>
-              <CodeModeChat
+              <CodeChatPanel
+                codeMode
+                activeConnectors={activeConnectors}
+                onToggleConnector={toggleConnector}
                 messages={codeMessages}
                 input={codeInput}
                 setInput={setCodeInput}
