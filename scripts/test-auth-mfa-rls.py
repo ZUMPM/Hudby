@@ -45,6 +45,18 @@ RETURNS jsonb LANGUAGE sql STABLE
 AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
 GRANT EXECUTE ON FUNCTION auth.uid(), auth.jwt() TO PUBLIC;
 
+CREATE TABLE public.code_projects (
+  id text PRIMARY KEY,
+  created_by_id text NOT NULL
+);
+ALTER TABLE public.code_projects ENABLE ROW LEVEL SECURITY;
+CREATE POLICY code_projects_owner_select ON public.code_projects
+  FOR SELECT TO authenticated USING (created_by_id = auth.uid()::text);
+CREATE POLICY code_projects_owner_insert ON public.code_projects
+  FOR INSERT TO authenticated WITH CHECK (created_by_id = auth.uid()::text);
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.code_projects TO authenticated;
+
 CREATE TABLE public.security_probe (id integer PRIMARY KEY, value text NOT NULL);
 ALTER TABLE public.security_probe ENABLE ROW LEVEL SECURITY;
 CREATE POLICY security_probe_allow ON public.security_probe FOR ALL TO authenticated USING (true) WITH CHECK (true);
@@ -121,10 +133,26 @@ with psycopg2.connect(**CONNECT) as conn:
             "INSERT INTO auth.mfa_factors(user_id, factor_type, status) VALUES (%s, 'totp', 'verified')",
             (USERS["mfa"],),
         )
+        cur.execute(
+            "INSERT INTO public.code_projects(id, created_by_id) VALUES (%s, %s), (%s, %s)",
+            ("project-active", USERS["active"], "project-mfa", USERS["mfa"]),
+        )
         migration_files = list(Path("supabase/migrations").glob("*_hudby_auth_and_mfa_rls.sql"))
         if len(migration_files) != 1:
             raise RuntimeError("Expected exactly one HUDBY Auth/MFA migration file.")
         cur.execute(migration_files[0].read_text())
+        workspace_migrations = list(Path("supabase/migrations").glob("*_code_project_workspace_files.sql"))
+        if len(workspace_migrations) != 1:
+            raise RuntimeError("Expected exactly one Code Project workspace files migration.")
+        cur.execute(workspace_migrations[0].read_text())
+        cur.execute(
+            "INSERT INTO public.code_project_files(project_id, user_id, created_by_id, path, content) "
+            "VALUES (%s, %s, %s, %s, %s), (%s, %s, %s, %s, %s)",
+            (
+                "project-active", USERS["active"], USERS["active"], "src/App.tsx", "export default function App() {}",
+                "project-mfa", USERS["mfa"], USERS["mfa"], "src/App.tsx", "export default function App() {}",
+            ),
+        )
 
 # OTP and TOTP are accepted; password, magic link, phone OTP and legacy refresh are rejected.
 assert "claims" in hook_result("otp", "user@example.com", amr=[{"method": "otp", "timestamp": 1}])
@@ -180,4 +208,69 @@ with psycopg2.connect(**CONNECT) as conn:
         cur.execute("SELECT has_function_privilege('authenticated', 'private.hudby_user_can_access()', 'EXECUTE')")
         assert cur.fetchone()[0] is True
 
-print("Auth hook and account/MFA RLS integration tests passed.")
+
+
+# Canonical workspace files remain isolated by both file owner and parent project owner.
+assert run_as_authenticated(active_claims, "SELECT path FROM public.code_project_files") == [("src/App.tsx",)]
+assert run_as_authenticated(mfa_claims, "SELECT path FROM public.code_project_files") == []
+assert run_as_authenticated(mfa_aal2_claims, "SELECT path FROM public.code_project_files") == [("src/App.tsx",)]
+
+# Users cannot create a file under another account's project or reassign file ownership.
+run_as_authenticated(
+    active_claims,
+    "INSERT INTO public.code_project_files(project_id, user_id, path, content) VALUES (%s, %s, %s, %s)",
+    ("project-mfa", USERS["active"], "src/Injected.tsx", "malicious"),
+    expect_allowed=False,
+)
+run_as_authenticated(
+    active_claims,
+    "UPDATE public.code_project_files SET user_id = %s WHERE project_id = %s",
+    (USERS["mfa"], "project-active"),
+    expect_allowed=False,
+)
+
+# A valid owner can create and update their own files.
+run_as_authenticated(
+    active_claims,
+    "INSERT INTO public.code_project_files(project_id, user_id, path, content) VALUES (%s, %s, %s, %s)",
+    ("project-active", USERS["active"], "src/Feature.tsx", "export const Feature = true;"),
+)
+assert run_as_authenticated(
+    active_claims,
+    "SELECT path FROM public.code_project_files WHERE project_id = %s ORDER BY path",
+    ("project-active",),
+) == [("src/App.tsx",), ("src/Feature.tsx",)]
+
+# The database rejects unsafe paths, secret files, and oversized source payloads.
+def expect_workspace_check_violation(path, content=""):
+    with psycopg2.connect(**CONNECT) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE authenticated")
+            cur.execute("SELECT set_config('request.jwt.claims', %s, true)", (json.dumps(active_claims),))
+            try:
+                cur.execute(
+                    "INSERT INTO public.code_project_files(project_id, user_id, path, content) VALUES (%s, %s, %s, %s)",
+                    ("project-active", USERS["active"], path, content),
+                )
+            except psycopg2.Error as error:
+                if error.pgcode != "23514":
+                    raise AssertionError(f"Expected workspace CHECK violation, got {error.pgcode}") from error
+            else:
+                raise AssertionError(f"Unsafe workspace file was accepted: {path}")
+
+expect_workspace_check_violation("../escape.ts")
+expect_workspace_check_violation(".env.local")
+expect_workspace_check_violation("keys/server.pem")
+expect_workspace_check_violation("src/oversized.ts", "x" * 1048577)
+
+with psycopg2.connect(**CONNECT) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT has_table_privilege('anon', 'public.code_project_files', 'SELECT')")
+        assert cur.fetchone()[0] is False
+        cur.execute("SELECT has_table_privilege('authenticated', 'public.code_project_files', 'SELECT')")
+        assert cur.fetchone()[0] is True
+        cur.execute("SELECT count(*) FROM public.code_project_files WHERE project_id = 'project-mfa'")
+        assert cur.fetchone()[0] == 1
+
+print("Auth/MFA RLS and canonical Code Project file isolation integration tests passed.")
+
