@@ -72,7 +72,7 @@ function FileNodes({ nodes, depth = 0, activeFile, collapsed, onToggle, onSelect
   });
 }
 
-export default function CodePlayground({ files = [], view, setView, activeFile, setActiveFile, onEditFile, onCreateFile, language = "auto", maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile }) {
+export default function CodePlayground({ files = [], view, setView, activeFile, setActiveFile, onEditFile, onCreateFile, language = "auto", maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile, onSave, readOnly = false }) {
   const [collapsed, setCollapsed] = useState(new Set());
   const [addingFile, setAddingFile] = useState(false);
   const [newPath, setNewPath] = useState("");
@@ -103,12 +103,12 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
                 <span className="hudby-muted text-[9px] font-semibold uppercase tracking-[.13em]">Files · {files.length}</span>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={() => onToggleFreezeAll?.(files.map((file) => file.path), !allLocked)} className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] hover:bg-white/[.06]" style={{ color: allLocked ? "rgb(var(--hudby-accent-rgb))" : "var(--hudby-text-secondary,#a1a1aa)" }}>{allLocked ? <Unlock size={11} /> : <Lock size={11} />}{allLocked ? "Unlock all" : "Lock all"}</button>
-                  <button type="button" onClick={() => setAddingFile((value) => !value)} title="New file" className="hudby-muted rounded-md p-1 hover:bg-white/[.06] hover:text-white"><FilePlus2 size={13} /></button>
+                  <button type="button" disabled={readOnly} onClick={() => setAddingFile((value) => !value)} title={readOnly ? "File changes are paused while Hudby is working" : "New file"} className="hudby-muted rounded-md p-1 hover:bg-white/[.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"><FilePlus2 size={13} /></button>
                 </div>
               </div>
-              <label className="flex items-center justify-between gap-2"><span className="hudby-muted text-[10px]">Max files per reply</span><select value={maxFiles || 0} onChange={(event) => onMaxFilesChange?.(Number(event.target.value))} className="hudby-input h-7 min-w-[112px] rounded-md px-2 text-[10.5px]"><option value={0}>Unlimited</option><option value={1}>1 file</option><option value={2}>2 files</option><option value={3}>3 files</option><option value={4}>4 files</option></select></label>
+              <label className="flex items-center justify-between gap-2"><span className="hudby-muted text-[10px]">Max files per reply</span><select disabled={readOnly} value={maxFiles || 0} onChange={(event) => onMaxFilesChange?.(Number(event.target.value))} className="hudby-input h-7 min-w-[112px] rounded-md px-2 text-[10.5px] disabled:opacity-50"><option value={0}>Unlimited</option><option value={1}>1 file</option><option value={2}>2 files</option><option value={3}>3 files</option><option value={4}>4 files</option></select></label>
             </div>
-            {addingFile && (
+            {addingFile && !readOnly && (
               <form onSubmit={createFile} className="flex gap-1 px-2 pb-2">
                 <input autoFocus value={newPath} onChange={(event) => setNewPath(event.target.value)} placeholder="src/file.ts" className="hudby-input min-w-0 flex-1 rounded-md px-2 py-1.5 text-[10.5px]" />
                 <button type="submit" className="rounded-md px-2 text-[10px] font-medium" style={{ background: "rgba(var(--hudby-accent-rgb),.16)", color: "rgb(var(--hudby-text-bright-rgb))" }}>Add</button>
@@ -135,7 +135,7 @@ export default function CodePlayground({ files = [], view, setView, activeFile, 
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {current ? (
-                <CodeModeMonacoEditor file={current} onChange={onEditFile} />
+                <CodeModeMonacoEditor file={current} readOnly={readOnly} onChange={onEditFile} onSave={onSave} />
               ) : (
                 <div className="flex h-full items-center justify-center bg-[#08090d] px-6 text-center">
                   <p className="hudby-muted text-[11.5px]">Describe what you want to write and Hudby will create the files.</p>

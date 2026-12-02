@@ -51,3 +51,21 @@ export function isSameProjectIdentity(left, right) {
   const rightIdentity = projectIdentity(right);
   return Boolean(leftIdentity && rightIdentity && leftIdentity === rightIdentity);
 }
+
+// Update one legacy view of the project collection without creating a second
+// source of truth. The mode value is compatibility metadata only; IDs remain
+// the canonical identity for records owned by the authenticated account.
+export function updateProjectCollection(projects, mode, update) {
+  const targetMode = mode === LEGACY_CODE_MODE ? LEGACY_CODE_MODE : "builder";
+  const current = Array.isArray(projects) ? projects : [];
+  const matching = current.filter((project) => getProjectMode(project) === targetMode);
+  const retained = current.filter((project) => getProjectMode(project) !== targetMode);
+  const nextMatching = typeof update === "function" ? update(matching) : update;
+  const byId = new Map();
+
+  [...retained, ...(Array.isArray(nextMatching) ? nextMatching : [])].forEach((project) => {
+    if (project?.id) byId.set(project.id, project);
+  });
+
+  return sortCodeProjects([...byId.values()]);
+}

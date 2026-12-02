@@ -5,6 +5,7 @@ import {
   getProjectStatus,
   isSameProjectIdentity,
   sortCodeProjects,
+  updateProjectCollection,
 } from "./codeProjectWorkspace.js";
 
 test("legacy mode is compatibility metadata and unknown modes default to builder", () => {
@@ -44,4 +45,30 @@ test("repository identity includes owner, branch and hosting provider", () => {
   assert.equal(isSameProjectIdentity(base, { ...base, branch: "develop" }), false);
   assert.equal(isSameProjectIdentity(base, { ...base, hosting_provider: "netlify" }), false);
   assert.equal(isSameProjectIdentity(base, { repo_full_name: "owner/repo" }), false);
+});
+
+test("project collection updates preserve the other legacy view and deduplicate by project ID", () => {
+  const builder = { id: "builder-1", mode: "builder", title: "Builder" };
+  const code = { id: "code-1", mode: "code", title: "Code" };
+  const current = [builder, code];
+
+  const updated = updateProjectCollection(current, "code", (items) => [
+    ...items.map((item) => ({ ...item, title: "Updated code" })),
+    { ...code, title: "Duplicate stale record" },
+  ]);
+
+  assert.equal(updated.length, 2);
+  assert.equal(updated.find((item) => item.id === "builder-1").title, "Builder");
+  assert.equal(updated.find((item) => item.id === "code-1").title, "Duplicate stale record");
+});
+
+test("project collection supports deleting a mode-specific project without affecting other projects", () => {
+  const builder = { id: "builder-1", mode: "builder" };
+  const code = { id: "code-1", mode: "code" };
+
+  const updated = updateProjectCollection([builder, code], "builder", (items) =>
+    items.filter((item) => item.id !== "builder-1")
+  );
+
+  assert.deepEqual(updated.map((item) => item.id), ["code-1"]);
 });
