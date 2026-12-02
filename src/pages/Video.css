@@ -1859,3 +1859,10 @@
 .video-studio__tool-grid>button[aria-pressed=true] .video-studio__tool-icon{border-color:rgb(var(--hudby-accent-rgb)/.2);background:rgb(var(--hudby-accent-rgb)/.13);color:rgb(var(--hudby-accent-rgb))}
 .video-studio__tool-grid>button[aria-pressed=true] .video-studio__tool-description{color:rgb(var(--hudby-text-rgb)/.82)}
 @media(max-width:680px){.video-studio__tool-grid>button.video-studio__tool-card{min-height:66px;gap:8px;padding:8px!important}.video-studio__tool-icon{flex-basis:31px;width:31px;height:31px}}
+
+/* Keep the Video configuration rail's single scroll surface predictable. */
+.video-studio__composer {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}

@@ -9,6 +9,7 @@ export default function ModelPicker({
   error = "",
   onRetry,
   preferAbove = false,
+  alignRight = false,
 }) {
   return (
     <div className="hudby-studio-model-picker">
@@ -21,6 +22,7 @@ export default function ModelPicker({
         showLabel={false}
         portalDropdown
         preferAbove={preferAbove}
+        alignRight={alignRight}
         showAllModels
       />
       {error && (
