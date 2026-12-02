@@ -10,7 +10,7 @@ import DomainButton from "./CodeIntegrationsBar";
 import { codeBuilder } from "@/lib/codePipeline";
 import { useT } from "@/lib/i18n";
 
-const CodeWorkspacePanel = lazy(() => import("./CodeWorkspacePanel"));
+const CodeRepoWorkspacePanel = lazy(() => import("./CodeRepoWorkspacePanel"));
 
 export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile }) {
   const [iframeKey, setIframeKey] = useState(0);
@@ -115,7 +115,8 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
         </div>
         <div className="min-h-0 flex-1">
           <Suspense fallback={<div className="hudby-muted flex h-full items-center justify-center gap-2 text-[12px]"><Loader2 size={15} className="animate-spin" /> Loading code workspace...</div>}>
-            <CodeWorkspacePanel
+            <CodeRepoWorkspacePanel
+              freezeControls
               project={project}
               busy={busy}
               deployState={editorDeployState}
