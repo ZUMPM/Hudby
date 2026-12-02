@@ -10284,10 +10284,6 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           throw e;
         }
         const project = body.project_id ? await loadProject() : null;
-        // Legacy local Code projects remain supported. The unified workspace can
-        // also use this focused edit path for repository-backed Builder projects;
-        // ownership still comes from the authenticated CodeProject RLS read above.
-        // Keep repo-less Builder projects on the durable Builder orchestration path.
         const supportsFocusedCodeEdit = project?.mode === "code" || Boolean(project?.repo_full_name);
         if (body.project_id && (!project || !supportsFocusedCodeEdit)) return fail("Workspace not found.", 404);
         const files = Array.isArray(body.files) ? body.files : [];
