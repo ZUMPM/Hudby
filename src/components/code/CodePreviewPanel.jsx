@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ExternalLink, RefreshCw, AlertCircle, Globe, Rocket, Code2,
@@ -9,8 +9,7 @@ import CodeOnboarding from "./CodeOnboarding";
 import DomainButton from "./CodeIntegrationsBar";
 import { codeBuilder } from "@/lib/codePipeline";
 import { useT } from "@/lib/i18n";
-
-const CodeRepoWorkspacePanel = lazy(() => import("./CodeRepoWorkspacePanel"));
+import CodeRepoWorkspacePanel from "./CodeRepoWorkspacePanel";
 
 export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile }) {
   const [iframeKey, setIframeKey] = useState(0);
@@ -114,8 +113,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           </div>
         </div>
         <div className="min-h-0 flex-1">
-          <Suspense fallback={<div className="hudby-muted flex h-full items-center justify-center gap-2 text-[12px]"><Loader2 size={15} className="animate-spin" /> Loading code workspace...</div>}>
-            <CodeRepoWorkspacePanel
+          <CodeRepoWorkspacePanel
               freezeControls
               project={project}
               busy={busy}
@@ -128,8 +126,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               onToggleFreeze={onToggleFreeze}
               onToggleFreezeAll={onToggleFreezeAll}
               onOnlyThisFile={onOnlyThisFile}
-            />
-          </Suspense>
+          />
         </div>
       </div>
     );
