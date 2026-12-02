@@ -259,11 +259,12 @@ const C_LIGHT = {
 };
 
 
-function getModelPickerPortalPosition(rect, preferAbove = false) {
+function getModelPickerPortalPosition(rect, preferAbove = false, alignRight = false) {
  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
  const viewportHeight = window.innerHeight;
  const width = Math.max(0, Math.min(340, viewportWidth - 24));
- const left = Math.max(12, Math.min(rect.left, viewportWidth - width - 12));
+ const anchorLeft = alignRight ? rect.right - width : rect.left;
+ const left = Math.max(12, Math.min(anchorLeft, viewportWidth - width - 12));
  const below = Math.max(0, viewportHeight - rect.bottom - 20);
  const above = Math.max(0, rect.top - 20);
  // Studio pages can request an upward-opening menu while retaining a safe
@@ -277,7 +278,7 @@ function getModelPickerPortalPosition(rect, preferAbove = false) {
  return { left, top, width, maxHeight };
 }
 
-export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false, preferAbove = false }) {
+export function ChatModelPicker({ value = "", options = [], onChange, required = false, locked = false, disabled = false, label = "AI model", showLabel = true, placeholder, portalDropdown = false, showAllModels = false, preferAbove = false, alignRight = false }) {
  const [open,setOpen]=useState(false),[search,setSearch]=useState(""),[expandedProviders,setExpandedProviders]=useState(()=>new Set());
  const triggerRef = useRef(null);
  const [portalPosition,setPortalPosition] = useState(null);
@@ -287,7 +288,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
    return;
   }
   if (portalDropdown && triggerRef.current) {
-   setPortalPosition(getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove));
+   setPortalPosition(getModelPickerPortalPosition(triggerRef.current.getBoundingClientRect(), preferAbove, alignRight));
   }
   setOpen(true);
  };
@@ -313,7 +314,7 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
    window.removeEventListener("scroll", updatePosition, true);
    window.removeEventListener("keydown", onKeyDown);
   };
- }, [open, portalDropdown]);
+ }, [open, portalDropdown, preferAbove, alignRight]);
  const {theme}=useTheme(),C=theme==="light"?C_LIGHT:C_DARK;
  const availableModels=(Array.isArray(options)?options:[]).filter(item=>{if(showAllModels||getProviderKey(item)!=="hudby")return true;const hidden=new Set(["auto router beta","body builder beta"]);return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));});
  const model=availableModels.find(item=>item.id===value),query=search.trim().toLowerCase();
