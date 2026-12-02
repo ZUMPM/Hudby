@@ -105,7 +105,7 @@ export default function Code() {
         timestamp: new Date().toISOString(),
       }]);
     }
-  }, [activeCodeProject?.id, activeCodeProject?.repo_full_name, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
+  }, [activeCodeProject, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
 
   // Both legacy views are projections of one canonical, account-scoped
   // collection. Their update adapters preserve existing callbacks while
@@ -169,7 +169,7 @@ export default function Code() {
         .catch((error) => console.warn("[codeMode] Code files could not be saved:", error?.message || error));
     }, 450);
     return () => clearTimeout(timer);
-  }, [codeFiles, mode, activeCodeProject?.id, activeCodeProject?.repo_full_name]);
+  }, [codeFiles, mode, activeCodeProject, setCodeMessages]);
 
   // Persist builder conversation checkpoints while work is running, not only when the
   // browser request finishes. The cleanup prevents a previous project's messages from
@@ -281,6 +281,8 @@ export default function Code() {
     codeRunRef.current++;
     setBusy(false);
     stopRef.current = false;
+    setCodeFiles([]);
+    setActiveFile(null);
     setInput("");
     setSourceContext("");
     setReferenceUrls([]);
