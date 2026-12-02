@@ -1321,8 +1321,7 @@ export default function Code() {
                   project={activeCodeProject}
                   busy={codeBusy}
                   deployState={activeCodeProject.deploy_status ? { status: activeCodeProject.deploy_status, error: activeCodeProject.error_message } : null}
-                  {/* Legacy Code's focused-edit endpoint has no Builder task-repair flow.
-                      Surface deployment state without routing this project through Builder orchestration. */}
+
                   onContinueWithLogs={undefined}
                   freezeControls
                   frozenPaths={activeCodeProject.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
