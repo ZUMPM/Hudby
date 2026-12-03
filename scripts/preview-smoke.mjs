@@ -137,16 +137,29 @@ try {
           }
           if (reactVendorUrl) {
             parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-start", ok: false }, "*");
-            globalThis.__HUDBY_REACT_VENDOR__ = await import(reactVendorUrl);
+            globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
+              const timeout = window.setTimeout(() => reject(new Error("Local React vendor import timed out after 15 seconds.")), 15000);
+              import(reactVendorUrl).then((module) => {
+                window.clearTimeout(timeout);
+                resolve(module);
+              }).catch((error) => {
+                window.clearTimeout(timeout);
+                reject(error);
+              });
+            });
             parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
-          const moduleStartupTimeout = setTimeout(() => reject(new Error("Generated workspace module did not finish executing within 30 seconds. Check unresolved package imports and browser console errors.")), 30000);
           await new Promise((resolve, reject) => {
             const moduleScript = document.createElement("script");
             moduleScript.type = "module";
             const readyEvent = "hudby-runtime-smoke-module-ready";
+            const moduleStartupTimeout = window.setTimeout(() => {
+              window.removeEventListener(readyEvent, handleReady);
+              reject(new Error("Generated workspace module did not finish executing within 30 seconds. Check unresolved package imports and browser console errors."));
+            }, 30000);
             const handleReady = () => {
+              window.clearTimeout(moduleStartupTimeout);
               window.removeEventListener(readyEvent, handleReady);
               resolve();
             };
@@ -154,12 +167,12 @@ try {
             moduleScript.textContent = String(data.js || "") +
               "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
             moduleScript.onerror = () => {
+              window.clearTimeout(moduleStartupTimeout);
               window.removeEventListener(readyEvent, handleReady);
               reject(new Error("Generated preview module failed to load."));
             };
             document.body.appendChild(moduleScript);
           });
-          clearTimeout(moduleStartupTimeout);
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {

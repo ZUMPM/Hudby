@@ -85,7 +85,16 @@ body{min-height:100%;overflow:auto}
       }
       if (reactVendorUrl) {
         report("loading", "Loading HUDBY's local React runtime in the isolated preview.");
-        globalThis.__HUDBY_REACT_VENDOR__ = await import(reactVendorUrl);
+        globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
+          const timeout = window.setTimeout(() => reject(new Error("HUDBY's local React runtime did not initialize within 15 seconds.")), 15000);
+          import(reactVendorUrl).then((module) => {
+            window.clearTimeout(timeout);
+            resolve(module);
+          }).catch((error) => {
+            window.clearTimeout(timeout);
+            reject(error);
+          });
+        });
       }
 
       if (data.tailwind) {
