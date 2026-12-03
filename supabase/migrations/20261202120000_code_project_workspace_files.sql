@@ -25,6 +25,7 @@ create table public.code_project_files (
     and position(chr(92) in path) = 0
     and position(chr(10) in path) = 0
     and position(chr(13) in path) = 0
+    and path !~ '[[:cntrl:]]'
     and path !~* '(^|/)\.git(/|$)'
     and path !~* '(^|/)(node_modules|dist|build|\.next|\.hudby|\.vercel|\.cache|\.turbo)(/|$)'
     and (path !~* '(^|/)\.env($|\.)' or path ~* '(^|/)\.env\.example$')
@@ -63,6 +64,7 @@ where project.mode = 'code'
   and position(chr(92) in (file.item ->> 'path')) = 0
   and position(chr(10) in (file.item ->> 'path')) = 0
   and position(chr(13) in (file.item ->> 'path')) = 0
+  and (file.item ->> 'path') !~ '[[:cntrl:]]'
   and (file.item ->> 'path') !~* '(^|/)\.git(/|$)'
   and (file.item ->> 'path') !~* '(^|/)(node_modules|dist|build|\.next|\.hudby|\.vercel|\.cache|\.turbo)(/|$)'
   and (
