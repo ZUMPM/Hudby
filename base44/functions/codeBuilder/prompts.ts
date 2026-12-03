@@ -67,7 +67,7 @@ export function planPrompt(message: string, connectorContext = '', framework = '
   const designContext = getDesignContext(message, framework || 'React + Vite + TypeScript', 4);
   const engineeringKnowledge = '';
   return `You plan a website or web app for HUDBY's local-first workspace. The AI writes complete project files into the user's private workspace; GitHub, Supabase and Vercel are optional user-triggered connections.
-${connectorContext ? `${connectorContext}\n` : ''}${designContext}\n${engineeringKnowledge}\n${LOCAL_WORKSPACE_RULES}\nRequest: "${message}"
+${connectorContext ? `${connectorContext}\n` : ''}${designContext}\n${engineeringKnowledge}\n${APP_BUILDER_RULES}\n${LOCAL_WORKSPACE_RULES}\nRequest: "${message}"
 
 If this is not a build request (greeting, question, or chat), reply with JSON {"is_build_request": false, "reply": "short friendly answer that asks what to build"}.
 
@@ -86,7 +86,7 @@ export function taskPlanPrompt(project: any, paths: string[], message: string, h
   const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
   const designContext = getDesignContext(message, project.framework, isLocalWorkspace ? 4 : 12);
   const engineeringKnowledge = isLocalWorkspace ? "" : getWebKnowledgeContext(message, project.framework, 4);
-  const builderRules = isLocalWorkspace ? LOCAL_WORKSPACE_RULES : APP_BUILDER_RULES;
+  const builderRules = isLocalWorkspace ? `${APP_BUILDER_RULES}\n${LOCAL_WORKSPACE_RULES}` : APP_BUILDER_RULES;
   const architecture = project.architecture?.summary ? `\nKnown application architecture (verified from repository files):\n${JSON.stringify(project.architecture).slice(0, 9000)}\n` : '';
   const designDirection = project.plan?.design_direction ? "Established design direction (preserve unless the user requests a redesign):\n" + JSON.stringify(project.plan.design_direction).slice(0, 3000) + "\n" : '';
   const projectMemory = project.plan?.project_memory ? "Persistent project memory (durable user decisions and verified project facts; preserve these unless explicitly changed):\n" + JSON.stringify(project.plan.project_memory).slice(0, 7000) + "\n" : '';
