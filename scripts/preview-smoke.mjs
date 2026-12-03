@@ -124,9 +124,18 @@ try {
           await new Promise((resolve, reject) => {
             const moduleScript = document.createElement("script");
             moduleScript.type = "module";
-            moduleScript.textContent = String(data.js || "");
-            moduleScript.onload = resolve;
-            moduleScript.onerror = () => reject(new Error("Generated preview module failed to load."));
+            const readyEvent = "hudby-runtime-smoke-module-ready";
+            const handleReady = () => {
+              window.removeEventListener(readyEvent, handleReady);
+              resolve();
+            };
+            window.addEventListener(readyEvent, handleReady, { once: true });
+            moduleScript.textContent = String(data.js || "") +
+              "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
+            moduleScript.onerror = () => {
+              window.removeEventListener(readyEvent, handleReady);
+              reject(new Error("Generated preview module failed to load."));
+            };
             document.body.appendChild(moduleScript);
           });
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
