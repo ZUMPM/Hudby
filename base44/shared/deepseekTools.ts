@@ -401,6 +401,25 @@ export async function deepSeekWithTools(
         stableToolArgs(grant.arguments || {}) === stableToolArgs(args)
       );
     });
+    if (pendingCall) {
+      const info = toolMap[pendingCall.function?.name];
+      let args: any = {};
+      try { args = JSON.parse(pendingCall.function.arguments || "{}"); } catch {}
+      const permissionError: any = new Error(`${info.provider_name} needs your approval before running ${info.tool_name}.`);
+      permissionError.code = "connector_permission_required";
+      permissionError.permission_request = {
+        connection_id: info.connection_id,
+        connector: info.provider_name,
+        provider_name: info.provider_name,
+        tool_name: info.tool_name,
+        action: `Run ${info.tool_name}`,
+        reason: "This action is not covered by the integration's existing permissions. Review the exact arguments before allowing it.",
+        scope: JSON.stringify(args, null, 2).slice(0, 1800),
+        arguments: args,
+      };
+      throw permissionError;
+    }
+
     const externalCalls = toolCalls.filter((tc: any) => toolMap[tc.function?.name]?.kind === "external_code");
     if (externalCalls.length) {
       if (toolCalls.length !== 1) {
@@ -427,25 +446,6 @@ export async function deepSeekWithTools(
         },
         messages: msgs.slice(1),
       };
-    }
-
-    if (pendingCall) {
-      const info = toolMap[pendingCall.function?.name];
-      let args: any = {};
-      try { args = JSON.parse(pendingCall.function.arguments || "{}"); } catch {}
-      const permissionError: any = new Error(`${info.provider_name} needs your approval before running ${info.tool_name}.`);
-      permissionError.code = "connector_permission_required";
-      permissionError.permission_request = {
-        connection_id: info.connection_id,
-        connector: info.provider_name,
-        provider_name: info.provider_name,
-        tool_name: info.tool_name,
-        action: `Run ${info.tool_name}`,
-        reason: "This action is not covered by the integration's existing permissions. Review the exact arguments before allowing it.",
-        scope: JSON.stringify(args, null, 2).slice(0, 1800),
-        arguments: args,
-      };
-      throw permissionError;
     }
 
     msgs.push(choice.message);
