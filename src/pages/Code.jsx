@@ -271,10 +271,10 @@ export default function Code() {
     await base44.entities.CodeProject.delete(project.id);
     if (projectMode === "code") {
       setCodeProjects((current) => current.filter((item) => item.id !== project.id));
-      if (activeCodeProject?.id === project.id) newProject();
+      if (activeCodeProject?.id === project.id) void newProject({ skipSave: true });
     } else {
       setProjects((current) => current.filter((item) => item.id !== project.id));
-      if (activeProject?.id === project.id) newProject();
+      if (activeProject?.id === project.id) void newProject({ skipSave: true });
     }
   };
 
@@ -329,12 +329,16 @@ export default function Code() {
       setActiveFile(files[0]?.path || null);
       setCodeView("code");
       setCodeWorkspaceTab("editor");
-    } catch {
+    } catch (error) {
       if (projectSelectionRef.current !== selectionId) return;
       setActiveCodeProject(proj);
       setActiveConnectors(new Set());
       setCodeFiles([]);
-      setCodeMessages([]);
+      setCodeMessages((current) => [...current, {
+        role: "error",
+        text: error?.message || "Unable to load this workspace's saved files.",
+        timestamp: new Date().toISOString(),
+      }]);
     }
     setPreviewUrl(null);
     setDeployStatus(null);
@@ -510,7 +514,21 @@ export default function Code() {
     if (pendingImportedBuildRef.current && next?.[selectedHosting]) void startImportedCodeBuild(selectedHosting, next);
   };
 
-  const newProject = () => {
+  const newProject = async ({ skipSave = false } = {}) => {
+    const previousProject = activeProject;
+    if (!skipSave && getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        setCodeMessages((current) => [...current, {
+          role: "error",
+          text: error?.message || "Unable to save the current workspace before creating another.",
+          timestamp: new Date().toISOString(),
+        }]);
+        return false;
+      }
+    }
     pendingImportedBuildRef.current = false;
     importedBuildStartingRef.current = false;
     projectSelectionRef.current++;
@@ -537,25 +555,12 @@ export default function Code() {
     setDeployStatus(null);
     setInput("");
     setMobileTab("chat");
+    return true;
   };
 
   const newLocalWorkspace = async () => {
-    const previousProject = activeProject;
-    if (getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
-      try {
-        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
-        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
-      } catch (error) {
-        setCodeMessages((current) => [...current, {
-          role: "error",
-          text: error?.message || "Unable to save the current workspace before creating another.",
-          timestamp: new Date().toISOString(),
-        }]);
-        return;
-      }
-    }
-
-    newProject();
+    const prepared = await newProject();
+    if (!prepared) return;
     const selectionId = projectSelectionRef.current;
     try {
       const created = await base44.entities.CodeProject.create({
