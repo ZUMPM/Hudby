@@ -326,7 +326,7 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; executeTool?: (name: string, argumentsJson: string) => Promise<string>; parallelToolCalls?: boolean; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; executeTool?: (name: string, argumentsJson: string) => Promise<string>; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
 ): Promise<{ content: string; usage: TokenUsage; tool_results: any[]; pending_tool_call?: { id: string; name: string; arguments: string }; messages?: any[] }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
@@ -352,7 +352,7 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier, parallelToolCalls: opts.parallelToolCalls });
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier });
     if (!r.ok) {
       const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 300);
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'Hudby Free could not complete this request. Please try again shortly.');

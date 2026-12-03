@@ -494,7 +494,6 @@ export async function implementLocalAllFiles(
             toolMap: { ...localTools.toolMap, ...connectorTools.toolMap },
           },
           executeTool: localTools.executeTool,
-          parallelToolCalls: false,
           model,
           maxTokens,
           continueOnLength: true,
