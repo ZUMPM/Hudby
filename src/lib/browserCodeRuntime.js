@@ -165,6 +165,7 @@ function normalizeFiles(sourceFiles) {
     if (rawPath.split("/").includes("..")) continue;
     const path = cleanPath(rawPath);
     if (!path || /(^|\/)(?:node_modules|\.git|dist|build|\.next|\.vercel|\.hudby)(\/|$)/i.test(path)) continue;
+    if (/(^|\/)\.env(?:\.|$)/i.test(path) && path !== ".env.example") continue;
     files.set(path, { path, content: String(item?.content ?? "") });
   }
   return files;
@@ -314,7 +315,6 @@ function makePlugin(files) {
             return { errors: [{ text: "Vite import.meta.glob is not supported in the browser preview yet. Replace it with explicit imports so the project remains portable." }] };
           }
           contents = contents.replace(/\bimport\.meta\.env\b/g, "globalThis.__HUDBY_ENV__");
-        }
         }
         if (/\.css$/i.test(path)) {
           contents = contents
