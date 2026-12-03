@@ -331,6 +331,56 @@ export async function provisionProjectIntegration(
     return unwrapMcpPayload(raw);
   };
 
+  if (mode === "existing") {
+    const targetProjectId = previousResourceId || resourceReference;
+    if (!/^[a-z0-9]{10,40}$/i.test(targetProjectId)) {
+      return {
+        status: "failed",
+        message: "No previously verified Supabase development project is available to sync.",
+        usage: null,
+        tool_results: [],
+      };
+    }
+    try {
+      const urlPayload = await runProvisionTool("get_project_url", {
+        project_id: targetProjectId,
+      });
+      const keyPayload = await runProvisionTool("get_publishable_keys", {
+        project_id: targetProjectId,
+      });
+      const resourceProjectUrl = parseProjectApiUrl(urlPayload);
+      const resourcePublishableKey = parsePublishableKey(keyPayload);
+      if (!resourceProjectUrl || !resourcePublishableKey) {
+        throw new Error("Public preview settings were not returned.");
+      }
+      return {
+        status: "ready",
+        resource_id: targetProjectId,
+        resource_url: isSafePublicUrl(previousResourceUrl)
+          ? previousResourceUrl
+          : "",
+        resource_project_url: resourceProjectUrl,
+        resource_publishable_key: resourcePublishableKey,
+        resource_type: safeString(current.resource_type || "database", 80),
+        resource_name: previousResourceName || projectName,
+        message: "Synced the existing Supabase development project's public preview settings. No project was created.",
+        usage: null,
+        tool_results: [],
+      };
+    } catch {
+      return {
+        status: "failed",
+        resource_id: targetProjectId,
+        resource_url: isSafePublicUrl(previousResourceUrl)
+          ? previousResourceUrl
+          : "",
+        message: "Could not sync the existing Supabase development project's public preview settings. No project was created; verify the project in your Supabase dashboard and retry.",
+        usage: null,
+        tool_results: [],
+      };
+    }
+  }
+
   // Complete Supabase's legacy cost-ID handshake deterministically. Zero-cost
   // projects continue automatically; paid projects pause for an in-app approval.
   let provisioningMeta: any = null;
