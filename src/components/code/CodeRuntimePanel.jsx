@@ -19,6 +19,7 @@ body{min-height:100%;overflow:auto}
 <script id="hudby-preview-bootstrap">
 (() => {
   let activeUrl = null;
+  let startupTimer = null;
   const report = (status, detail) => parent.postMessage({
     type: "hudby-browser-preview-status",
     status,
@@ -143,10 +144,18 @@ body{min-height:100%;overflow:auto}
       if (data.js) {
         const blob = new Blob([data.js], { type: "text/javascript" });
         activeUrl = URL.createObjectURL(blob);
+        report("loading", "Loading app modules in the isolated preview.");
+        startupTimer = window.setTimeout(() => {
+          report("error", "Preview module loading timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network.");
+        }, 30000);
         await import(activeUrl);
+        window.clearTimeout(startupTimer);
+        startupTimer = null;
       }
-      report("running", "Browser build completed.");
+      report("running", "Browser app started successfully.");
     } catch (error) {
+      if (startupTimer) window.clearTimeout(startupTimer);
+      startupTimer = null;
       report("error", error?.message || error || "The preview failed to start.");
     }
   });
@@ -162,6 +171,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const [refreshKey, setRefreshKey] = useState(0);
   const [buildState, setBuildState] = useState({ status: "idle", result: null, error: "" });
   const [runtimeError, setRuntimeError] = useState("");
+  const [runtimeStatus, setRuntimeStatus] = useState("loading");
 
   useEffect(() => {
     if (busy) return undefined;
@@ -169,6 +179,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     const timer = window.setTimeout(() => {
       setBuildState({ status: "building", result: null, error: "" });
       setRuntimeError("");
+      setRuntimeStatus("loading");
       import("@/lib/browserCodeRuntime")
         .then(({ buildBrowserPreview }) => buildBrowserPreview(project, files))
         .then((result) => {
@@ -193,8 +204,16 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
       if (!data || data.type !== "hudby-browser-preview-status") return;
-      if (data.status === "error") setRuntimeError(String(data.detail || "A preview runtime error occurred."));
-      else setRuntimeError("");
+      if (data.status === "error") {
+        setRuntimeError(String(data.detail || "A preview runtime error occurred."));
+        setRuntimeStatus("error");
+      } else if (data.status === "loading") {
+        setRuntimeError("");
+        setRuntimeStatus("loading");
+      } else if (data.status === "running") {
+        setRuntimeError("");
+        setRuntimeStatus("running");
+      }
     };
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
@@ -209,11 +228,13 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     }, "*");
   }, [iframeLoaded, iframeLoadVersion, buildState]);
 
-  const status = buildState.status === "error" || runtimeError
+  const status = buildState.status === "error" || runtimeError || runtimeStatus === "error"
     ? "error"
-    : buildState.status === "ready"
-      ? "running"
-      : "building";
+    : buildState.status !== "ready"
+      ? "building"
+      : runtimeStatus === "running"
+        ? "running"
+        : "loading";
 
   const handleRefresh = async () => {
     if (typeof onSave === "function") {
@@ -238,7 +259,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {status === "error" ? <AlertCircle size={13} className="text-red-400" /> : status === "running" ? <CheckCircle2 size={13} className="text-emerald-400" /> : <Loader2 size={13} className="hudby-accent animate-spin" />}
           <span className="hudby-text truncate text-[12px] font-medium">
-            {status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : busy ? "AI editing workspace…" : "Building preview"}
+            {status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : status === "loading" ? "Starting browser preview" : busy ? "AI editing workspace…" : "Building preview"}
           </span>
           <span className="hudby-muted hidden text-[10px] sm:inline">
             {status === "running" ? `Built in ${buildState.result?.buildMs ?? 0} ms · compiled in browser` : "Private workspace · no hosted sandbox"}
@@ -248,6 +269,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         <button
           type="button"
           onClick={handleRefresh}
+          disabled={busy || buildState.status === "building"}
           title="Rebuild preview"
           className="hudby-muted rounded-lg p-1.5 hover:bg-white/[.06]"
         >
@@ -271,9 +293,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         </div>
       )}
       <div className="relative min-h-0 flex-1 bg-white">
-        {(buildState.status === "building" || !iframeLoaded) && !error && (
+        {(buildState.status === "building" || !iframeLoaded || status === "loading") && !error && (
           <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-white text-sm text-slate-500">
-            <Loader2 size={16} className="animate-spin" /> {busy ? "Saving AI changes…" : "Compiling project in your browser…"}
+            <Loader2 size={16} className="animate-spin" /> {busy ? "Saving AI changes…" : buildState.status === "building" ? "Compiling project in your browser…" : "Starting the isolated preview…"}
           </div>
         )}
         {buildState.status === "error" ? (
