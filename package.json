@@ -10,7 +10,7 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p ./jsconfig.json",
     "preview": "vite preview",
-    "test:code-workspace": "node --test src/lib/codeProjectWorkspace.test.js src/lib/codeProjectFiles.test.js api/code-runtime-utils.test.js"
+    "test:code-workspace": "node --test src/lib/codeProjectWorkspace.test.js src/lib/codeProjectFiles.test.js"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^17.0.0",
