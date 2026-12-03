@@ -83,12 +83,15 @@ body{min-height:100%;overflow:auto}
       }
 
       for (const item of data.externalScripts || []) {
-        const script = document.createElement("script");
-        script.src = item.src;
-        script.type = item.type || "text/javascript";
-        script.async = Boolean(item.async);
-        script.defer = Boolean(item.defer);
-        document.body.appendChild(script);
+        await new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = item.src;
+          script.type = item.type || "text/javascript";
+          script.async = false;
+          script.onload = resolve;
+          script.onerror = () => reject(new Error("An external preview script could not be loaded: " + item.src));
+          document.body.appendChild(script);
+        });
       }
 
       document.getElementById("hudby-preview-loading")?.remove();
