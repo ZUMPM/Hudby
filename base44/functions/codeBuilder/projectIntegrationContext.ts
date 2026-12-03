@@ -86,7 +86,7 @@ export function buildProjectIntegrationContext(
     const validProductionKey = isPublicPublishableKey(productionKey);
     const developmentRuntime = validDevelopmentUrl && validDevelopmentKey
       ? "HUDBY injects this development project's public URL and publishable key into the private browser preview as VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (also available as VITE_SUPABASE_ANON_KEY for compatibility). Read them through import.meta.env; use VITE_SUPABASE_PUBLISHABLE_KEY || VITE_SUPABASE_ANON_KEY for the key. Never hardcode them or create .env/.env.local files."
-      : "The Supabase development project is ready, but its public preview settings are not synchronized yet. Do not guess credentials or hardcode keys; ask the user to retry the Supabase connection.";
+      : "The Supabase development project is ready, but its public preview settings are not synchronized yet. The browser preview expects VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, and the VITE_SUPABASE_ANON_KEY compatibility alias. Do not guess credentials or hardcode keys; ask the user to retry the Supabase connection.";
     const productionRuntime = validProductionUrl && validProductionKey
       ? "Production Supabase is configured separately. Use import.meta.env.VITE_SUPABASE_URL and (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) in source code; the Vercel import flow requests the separate production URL and publishable key. Never embed either project's credentials in source or expose production values in preview."
       : "No production project is configured yet. Use the MCP-connected development project for preview/testing only; do not handle real customer data.";
