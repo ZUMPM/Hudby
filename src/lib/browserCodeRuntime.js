@@ -214,8 +214,15 @@ function prepareReactHtml(files) {
 }
 
 function resolveHtmlFile(fromPath, href, files) {
-  if (!href || /^(?:https?:|data:|blob:|\/\/|#)/i.test(href)) return null;
-  return resolveWorkspaceImport(fromPath, href, files);
+  if (!href || /^(?:https?:|data:|blob:|\\/\\/|#)/i.test(href)) return null;
+  if (href.startsWith("/")) {
+    const exactRootFile = findWorkspaceFile(cleanPath(href), files);
+    if (exactRootFile) return exactRootFile;
+  }
+  const relative = href.startsWith("./") || href.startsWith("../") || href.startsWith("@/") || href.startsWith("/")
+    ? href
+    : "./" + href;
+  return resolveWorkspaceImport(fromPath, relative, files);
 }
 
 function prepareStaticHtml(files) {
