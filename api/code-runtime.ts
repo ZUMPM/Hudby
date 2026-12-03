@@ -611,9 +611,11 @@ export default async function handler(req, res) {
       });
     }
 
-    await stopOtherOwnerSandboxes(supabase, user, project.id, sandboxName);
+    // Claim the database lease before touching any existing sandbox. A rejected
+    // concurrent start must never stop another workspace's active preview.
     await claimSession(supabase, project.id, sandboxName);
     claimed = true;
+    await stopOtherOwnerSandboxes(supabase, user, project.id, sandboxName);
 
     const ownerTag = getSandboxOwnerTag(user.id);
     const sandbox = await getSandbox(sandboxName, ownerTag, project.source_settings || {});

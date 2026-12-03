@@ -254,6 +254,11 @@ test("runtime workspace preparation is performed once by the request handler", (
     (runtimeSource.match(/await prepareSandbox\(sandbox, files, getWorkspaceHash\(files\)\)/g) || []).length,
     1,
   );
+  assert.ok(
+    runtimeSource.indexOf("await claimSession(supabase, project.id, sandboxName)") <
+      runtimeSource.indexOf("await stopOtherOwnerSandboxes(supabase, user, project.id, sandboxName)"),
+    "A rejected runtime lease must not stop another workspace's sandbox.",
+  );
 });
 
 test("Vercel Sandbox loads from the Node function CommonJS runtime", () => {
