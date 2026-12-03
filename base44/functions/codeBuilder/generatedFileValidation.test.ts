@@ -50,7 +50,6 @@ Deno.test("generated import validation resolves alias imports and index files", 
   if (!result.valid) throw new Error(result.message);
 });
 
-
 Deno.test("missing TypeScript page imports queue TSX files", () => {
   const result = validateLocalImports(
     [{
