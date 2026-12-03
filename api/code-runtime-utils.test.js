@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import test from "node:test";
+
+const require = createRequire(import.meta.url);
 import {
   buildRuntimeScripts,
   getRuntimeAllowedDomains,
@@ -75,4 +78,10 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.staticServer, /\.hudby/);
   assert.match(scripts.staticServer, /\.env/);
   assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);
+});
+
+test("Vercel Sandbox loads from the Node function CommonJS runtime", () => {
+  const sdk = require("@vercel/sandbox");
+  assert.equal(typeof sdk.Sandbox, "function");
+  assert.equal(typeof sdk.Sandbox.getOrCreate, "function");
 });

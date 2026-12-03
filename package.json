@@ -80,7 +80,7 @@
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.171.0",
     "vaul": "^1.1.2",
-    "@vercel/sandbox": "4.1.0"
+    "@vercel/sandbox": "4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
