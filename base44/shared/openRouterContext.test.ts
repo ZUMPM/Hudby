@@ -119,13 +119,18 @@ Deno.test("OpenRouter rejects oversized prompts when context metadata is unavail
 });
 
 
-import { getParetoCodingScore, normalizeParetoCodingTier, PARETO_CODE_MODEL } from "./modelMapping.ts";
+import { getParetoCodingScore, normalizeParetoCodingTier, resolveParetoCodingTier, PARETO_CODE_MODEL } from "./modelMapping.ts";
 Deno.test("Pareto Code tiers map to OpenRouter coding-score thresholds", () => {
   assertEquals(PARETO_CODE_MODEL, "openrouter/pareto-code", "Code router model must be fixed");
   assertEquals(normalizeParetoCodingTier("low"), "low", "Low tier should be preserved");
   assertEquals(normalizeParetoCodingTier("medium"), "medium", "Medium tier should be preserved");
   assertEquals(normalizeParetoCodingTier("high"), "high", "High tier should be preserved");
-  assertEquals(normalizeParetoCodingTier("unexpected"), "low", "Invalid tiers should default to Low");
+  assertEquals(normalizeParetoCodingTier(undefined), "high", "Missing tier should default to High");
+  assertEquals(normalizeParetoCodingTier(null), "high", "Null tier should default to High");
+  assertEquals(normalizeParetoCodingTier("unexpected"), "high", "Invalid tiers should default to High");
+  assertEquals(resolveParetoCodingTier("low", false), "high", "Legacy clients without an explicit selection should use High");
+  assertEquals(resolveParetoCodingTier("low", true), "low", "Explicit Low selection should be preserved");
+  assertEquals(resolveParetoCodingTier("medium", true), "medium", "Explicit Medium selection should be preserved");
   assertEquals(getParetoCodingScore("low"), 0, "Low tier score");
   assertEquals(getParetoCodingScore("medium"), 0.33, "Medium tier score");
   assertEquals(getParetoCodingScore("high"), 0.66, "High tier score");

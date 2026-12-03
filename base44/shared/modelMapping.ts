@@ -58,7 +58,10 @@ export function getZeroUsageCodeFallbackModel(model: string): string | null {
   return 'openrouter/auto';
 }
 export type ParetoCodingTier = 'low' | 'medium' | 'high';
-export function normalizeParetoCodingTier(value: unknown): ParetoCodingTier { return value === 'medium' || value === 'high' ? value : 'low'; }
+export function normalizeParetoCodingTier(value: unknown): ParetoCodingTier { return value === 'low' || value === 'medium' || value === 'high' ? value : 'high'; }
+export function resolveParetoCodingTier(value: unknown, explicitlySelected: boolean): ParetoCodingTier {
+  return explicitlySelected ? normalizeParetoCodingTier(value) : 'high';
+}
 export function getParetoCodingScore(tier: unknown): number {
   switch (normalizeParetoCodingTier(tier)) { case 'high': return 0.66; case 'medium': return 0.33; default: return 0; }
 }

@@ -491,9 +491,9 @@ export async function deepseekRequest(payload, opts = {}) {
           // Cap hidden reasoning so it cannot consume the entire output budget.
           // OpenRouter supports reasoning.max_tokens for Anthropic models and maps
           // it to an effort level for models that expose effort rather than a budget.
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 2048 };
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 4096 };
           body.usage = { include: true };
-          if ((Array.isArray(body.tools) && body.tools.length > 0) || body.response_format) {
+          if ((Array.isArray(body.tools) && body.tools.length > 0) || body.response_format || body.reasoning) {
             // Keep dynamic router candidates limited to providers that support the
             // request's tool/JSON response parameters instead of accepting empty output.
             body.provider = { ...(body.provider && typeof body.provider === 'object' ? body.provider : {}), require_parameters: true };

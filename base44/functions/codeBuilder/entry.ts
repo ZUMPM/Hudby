@@ -12,7 +12,7 @@ import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { hasTokens } from '../../shared/billing.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
-import { PARETO_CODE_MODEL, normalizeParetoCodingTier } from '../../shared/modelMapping.ts';
+import { PARETO_CODE_MODEL, resolveParetoCodingTier } from '../../shared/modelMapping.ts';
 import { getProviderById } from '../../shared/connectorCatalog.ts';
 import {
   isSafePublishableKey,
@@ -345,7 +345,7 @@ export default async function(req) {
         const project = await loadProject();
         if (body.project_id && !project) return fail('Project not found', 404);
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const history = (Array.isArray(body.history) ? body.history : [])
           .filter((item: any) => item && (item.role === 'user' || item.role === 'assistant'))
@@ -409,7 +409,7 @@ export default async function(req) {
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
@@ -627,7 +627,7 @@ export default async function(req) {
             throw e;
           }
           const modelKey = PARETO_CODE_MODEL;
-          const costTier = normalizeParetoCodingTier(body.cost_tier);
+          const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
           const pendingConfig = {
             ...current,
             provider_id: providerId,
@@ -736,7 +736,7 @@ export default async function(req) {
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const isLocalWorkspace = !project.repo_full_name ||
           project.hosting_provider === 'local' ||
@@ -804,7 +804,7 @@ export default async function(req) {
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -832,7 +832,7 @@ export default async function(req) {
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -863,7 +863,7 @@ export default async function(req) {
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -1027,7 +1027,7 @@ export default async function(req) {
       case 'code_chat': {
         if (!body.prompt) return fail('Type a message first');
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         try { await checkRpm(base44, user.id); } catch (e: any) {

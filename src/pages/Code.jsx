@@ -42,7 +42,9 @@ export default function Code() {
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
   const model = "openrouter/pareto-code";
-  const [costTier, setCostTier] = useState("low");
+  const [costTier, setCostTier] = useState("high");
+  const [costTierExplicit, setCostTierExplicit] = useState(false);
+  const handleCostTierChange = (tier) => { setCostTier(tier); setCostTierExplicit(true); };
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [supabaseRequested, setSupabaseRequested] = useState(false);
@@ -667,6 +669,7 @@ export default function Code() {
       resume,
       model,
       costTier,
+      costTierExplicit,
       activeConnectors,
       botId: botContext?.id,
       requestId,
@@ -799,6 +802,7 @@ export default function Code() {
       const result = await codeBuilderWithPermission("provision_project_integration", {
         project_id: projectId, connection_id: connection.id, mode: "create", resource_reference: "",
         provision_input: config.provision_input || "", model, cost_tier: costTier,
+        cost_tier_explicit: costTierExplicit,
       }, requestPermission);
       const savedIds = Array.isArray(result?.active_connectors) ? result.active_connectors : ids;
       const savedConfig = result?.integration_config || pendingConfig;
@@ -876,7 +880,8 @@ export default function Code() {
     setInput("");
     addMessage("user", prompt);
     try {
-      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: sourceContext ? prompt + "\n\nSelected sources:\n" + sourceContext : prompt, history: previousHistory, model, cost_tier: costTier, bot_id: botContext?.id });
+      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: sourceContext ? prompt + "\n\nSelected sources:\n" + sourceContext : prompt, history: previousHistory, model, cost_tier: costTier,
+        cost_tier_explicit: costTierExplicit, bot_id: botContext?.id });
       if (!isCurrent() || stopRef.current) return;
       addMessage("assistant", result?.reply || "Let us work through the next part of the plan.");
     } catch (error) {
@@ -920,7 +925,8 @@ export default function Code() {
         addMessage("progress", "Planning your application...", "plan");
         const supabaseConnection = (connections?.connected_connectors || []).find((item) => item.provider_id === "supabase");
         const initialConnectorIds = supabaseRequested && supabaseConnection ? [supabaseConnection.id] : [];
-        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, model, cost_tier: costTier, request_id: requestId, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
+        const { plan, connector_documentation } = await codeBuilderWithPermission("plan", { prompt: fullPrompt, model, cost_tier: costTier,
+        cost_tier_explicit: costTierExplicit, request_id: requestId, active_connectors: initialConnectorIds, bot_id: botContext?.id }, requestPermission);
         if (!isCurrent()) return;
         if (!plan?.is_build_request || !plan.files?.length) {
           addMessage("assistant", plan?.reply || "Tell me what you'd like to build — for example a landing page, a portfolio, or a small web app.");
@@ -1126,6 +1132,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
     const connectorsAtStart = [...activeConnectors];
     const botIdAtStart = botContext?.id;
     const costTierAtStart = costTier;
+    const costTierExplicitAtStart = costTierExplicit;
     const maxFiles = Math.max(0, Number(sourceSettingsAtStart.__code_max_files ?? projectAtStart?.source_settings?.__code_max_files ?? 0) || 0);
     const limitedPrompt = maxFiles > 0
       ? `${prompt}\n\nFILE OUTPUT LIMIT: Return no more than ${maxFiles} changed or newly created files. Prioritize the most important files and do not exceed this limit.`
@@ -1174,6 +1181,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
         files: filesAtStart.map((file) => ({ path: file.path, content: file.content })),
         model,
         cost_tier: costTierAtStart,
+        cost_tier_explicit: costTierExplicitAtStart,
         active_connectors: connectorsAtStart,
         bot_id: botIdAtStart,
       });
@@ -1506,7 +1514,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
             onRetry={mode === "code" ? retryCode : isLocalWorkspaceProject(activeProject) ? handleContinue : handleContinueWithLogs}
             busy={busy}
             costTier={costTier}
-            onCostTierChange={setCostTier}
+            onCostTierChange={handleCostTierChange}
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
