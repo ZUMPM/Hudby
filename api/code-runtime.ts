@@ -11,6 +11,7 @@ import {
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
   getWorkspaceManifest,
+  getSandboxWorkspaceBootstrap,
   validateAgentCommand,
 } from "./code-runtime-utils.js";
 
@@ -228,12 +229,12 @@ function getWorkspaceHash(files) {
 }
 
 async function prepareSandbox(sandbox, files, workspaceHash) {
-  await sandbox.runCommand({
-    cmd: "mkdir",
-    args: ["-p", SANDBOX_CWD + "/.hudby"],
-    cwd: SANDBOX_CWD,
-    timeoutMs: 5000,
-  });
+  // A newly-created Vercel Sandbox does not guarantee that /vercel/sandbox
+  // exists. Start from the image root, create the workspace, then use it as cwd.
+  const bootstrap = await sandbox.runCommand(getSandboxWorkspaceBootstrap(SANDBOX_CWD));
+  if (bootstrap.exitCode !== 0) {
+    throw new Error("Unable to create the isolated workspace directory.");
+  }
 
   const manifestPath = SANDBOX_CWD + "/.hudby/manifest.json";
   let previousPaths = [];
