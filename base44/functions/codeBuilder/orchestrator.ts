@@ -6,7 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { addUsage, type TokenUsage } from '../../shared/billing.ts';
-import { loadCodeProjectFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
+import { loadCodeProjectFiles, mergeCodeProjectCheckpointFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
 import {
   stripGeneratedTransportArtifacts,
   validateGeneratedFile,
@@ -345,7 +345,13 @@ async function persistLocalWorkspaceFiles(base44: any, project: any, userId: str
     return { path, content };
   }).sort((left: LocalWorkspaceFile, right: LocalWorkspaceFile) => left.path.localeCompare(right.path));
   const safeFiles = normalizeCodeProjectFiles(normalized);
-  await saveCodeProjectFiles(base44.entities, project, safeFiles);
+  const persistence = await saveCodeProjectFiles(base44.entities, project, safeFiles);
+  // The normalized file table is canonical. During schema rollout, preserve a
+  // durable JSONB fallback on the owned project row rather than silently claiming
+  // a checkpoint was saved when the table is unavailable.
+  if (persistence?.legacyOnly || persistence?.stored === false) {
+    await base44.entities.CodeProject.update(project.id, { code_files: safeFiles });
+  }
   return safeFiles;
 }
 
@@ -487,6 +493,11 @@ export async function implementLocalAllFiles(
           summary: target.summary || "",
         });
         try {
+          // Persist every successful file write into the canonical workspace now,
+          // not only into this task's temporary checkpoint array. If the next AI
+          // call times out, the Files panel and browser preview still see it.
+          const durableSnapshot = mergeCodeProjectCheckpointFiles(localFiles, [...generatedByPath.values()]);
+          await persistLocalWorkspaceFiles(base44, project, task.user_id, durableSnapshot);
           await base44.asServiceRole.entities.CodeTask.update(task.id, {
             generated_files: [...generatedByPath.values()],
             changes: [...changesByPath.values()],
