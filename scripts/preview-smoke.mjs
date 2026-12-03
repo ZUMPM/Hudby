@@ -79,8 +79,8 @@ try {
     const runtime = await import(moduleUrl);
     const files = [
       { path: "package.json", content: JSON.stringify({ dependencies: { react: "^18.2.0", "react-dom": "^18.2.0" } }) },
-      { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title></head><body><div id='root'></div></body></html>" },
-      { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; import './index.css'; createRoot(document.getElementById('root')!).render(<App />);" },
+      { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title><link rel='stylesheet' href='/src/index.css'></head><body><div id='root'></div></body></html>" },
+      { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; createRoot(document.getElementById('root')!).render(<App />);" },
       { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
