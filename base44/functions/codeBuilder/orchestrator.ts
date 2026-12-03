@@ -113,8 +113,8 @@ export async function planTask(base44: any, project: any, userId: string, messag
     const architecturePaths = new Set(selectArchitectureFiles(tree, 12).map((file: any) => file.path));
     const workspaceContext = localFiles
       .filter((file: any) => architecturePaths.has(file.path))
-      .map((file: any) => "--- " + file.path + " ---\\n" + file.content.slice(0, 6000))
-      .join("\\n\\n")
+      .map((file: any) => "--- " + file.path + " ---\n" + file.content.slice(0, 6000))
+      .join("\n\n")
       .slice(0, 30000);
     let planningProject = project;
     if (opts.ghToken && project.repo_full_name) {
@@ -842,8 +842,8 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
     let corrected = false;
     if (!validation.valid) {
       try {
-        const repairPrompt = prompt + '\\n\\nThe first generated version failed this structural validation for ' + target.path + ': ' + validation.message +
-          '\\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.';
+        const repairPrompt = prompt + '\n\nThe first generated version failed this structural validation for ' + target.path + ': ' + validation.message +
+          '\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.';
         const retry: any = await generateFile(repairPrompt, 5000);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || '')));
