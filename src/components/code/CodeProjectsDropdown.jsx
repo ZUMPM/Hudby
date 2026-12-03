@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useId } from "react";
+import { getProjectMode, getProjectStatus } from "@/lib/codeProjectWorkspace";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, ChevronDown, Folder, Plus, Rocket, Loader2, AlertCircle, Github, MoreHorizontal, Pencil, Trash2, Check, X } from "lucide-react";
 
@@ -13,19 +14,33 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
   const [workingId, setWorkingId] = useState(null);
   const [actionError, setActionError] = useState("");
   const ref = useRef(null);
+  const buttonRef = useRef(null);
   const editRef = useRef(null);
+  const panelId = useId();
 
   useEffect(() => {
-    const handler = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) {
+    const pointerHandler = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) {
         setOpen(false);
         setMenuId(null);
         setDeleteConfirmId(null);
       }
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
+    const keyHandler = (event) => {
+      if (event.key === "Escape" && open) {
+        setOpen(false);
+        setMenuId(null);
+        setDeleteConfirmId(null);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", pointerHandler);
+    document.addEventListener("keydown", keyHandler);
+    return () => {
+      document.removeEventListener("pointerdown", pointerHandler);
+      document.removeEventListener("keydown", keyHandler);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (editingId) editRef.current?.focus();
@@ -43,19 +58,26 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
     );
   }, [projects, search]);
 
-  const statusColor = (status) => {
-    if (status === "deployed") return "rgb(var(--hudby-success-rgb))";
-    if (status === "error") return "rgb(var(--hudby-danger-rgb))";
+  const statusColor = (tone) => {
+    if (tone === "success") return "rgb(var(--hudby-success-rgb))";
+    if (tone === "danger") return "rgb(var(--hudby-danger-rgb))";
+    if (tone === "accent") return "rgb(var(--hudby-accent-rgb))";
     return "rgb(var(--hudby-muted-rgb))";
   };
 
-  const statusLabel = (status) => {
-    if (mode === "code") return "Saved";
-    if (status === "deployed") return "Live";
-    if (status === "error") return "Error";
-    if (status === "generating" || status === "deploying") return "Building";
-    if (status === "planning" || status === "repo_created") return "Planning";
-    return status || "Idle";
+  const projectModeFor = (project) => mode === "all" ? getProjectMode(project) : mode;
+
+  const formatUpdatedAt = (value) => {
+    const timestamp = Date.parse(value || "");
+    if (!timestamp) return "Recently updated";
+    const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+    if (minutes < 1) return "Just updated";
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   };
 
   const beginRename = (project) => {
@@ -75,7 +97,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
     setWorkingId(project.id);
     setActionError("");
     try {
-      await onRename?.(project, title, mode);
+      await onRename?.(project, title, projectModeFor(project));
       setEditingId(null);
     } catch (error) {
       setActionError(error?.message || "Could not rename this project.");
@@ -88,7 +110,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
     setWorkingId(project.id);
     setActionError("");
     try {
-      await onDelete?.(project, mode);
+      await onDelete?.(project, projectModeFor(project));
       setDeleteConfirmId(null);
       setMenuId(null);
     } catch (error) {
@@ -99,10 +121,13 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
   };
 
   return (
-    <div className="relative" ref={ref} onMouseEnter={() => setOpen(true)} onMouseLeave={() => { setOpen(false); setMenuId(null); setDeleteConfirmId(null); }}>
+    <div className="relative" ref={ref}>
       <button
+        ref={buttonRef}
         type="button"
+        onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
+        aria-controls={panelId}
         className="hudby-surface-2 hudby-border flex min-h-9 items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold hudby-text shadow-sm transition-colors"
       >
         <Folder size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
@@ -119,6 +144,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.15 }}
+            id={panelId}
             className="hudby-overlay-surface hudby-surface hudby-border absolute left-0 top-full z-50 mt-2 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border shadow-2xl"
             style={{ boxShadow: "0 12px 40px rgba(0,0,0,0.3)" }}
           >
@@ -148,15 +174,18 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                   const isEditing = editingId === p.id;
                   const isDeleting = deleteConfirmId === p.id;
                   const isWorking = workingId === p.id;
+                  const projectStatus = getProjectStatus(p);
                   return (
                     <div key={p.id} className="relative mb-1">
                       <div className={`group flex items-center gap-2 rounded-lg border px-2 py-2 text-left transition-all duration-150 ${isActive ? "border-[rgba(var(--hudby-accent-rgb),0.32)] bg-[rgba(var(--hudby-accent-rgb),0.13)] shadow-[inset_0_0_0_1px_rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent bg-transparent hover:bg-[rgba(var(--hudby-accent-rgb),0.07)]"}`}>
                         <button type="button" onClick={() => { if (!isEditing && !isDeleting) { onSelect(p); setOpen(false); } }} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--hudby-accent-rgb),0.5)]">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgba(var(--hudby-accent-rgb),0.1)" }}>
-                            {p.repo_full_name ? <Github size={15} className="hudby-text" /> : p.status === "deployed" ? (
+                            {projectStatus.label === "Live" ? (
                               <Rocket size={14} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-                            ) : p.status === "error" ? (
+                            ) : projectStatus.tone === "danger" ? (
                               <AlertCircle size={14} style={{ color: "rgb(var(--hudby-danger-rgb))" }} />
+                            ) : p.repo_full_name ? (
+                              <Github size={15} className="hudby-text" />
                             ) : (
                               <Folder size={14} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
                             )}
@@ -167,7 +196,8 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                             ) : (
                               <>
                                 <div className="hudby-text-bright truncate text-[12.5px] font-medium">{p.title || "Untitled"}</div>
-                                <div className="hudby-muted truncate text-[10.5px]">{mode === "code" ? (p.repo_full_name || "Code project") : p.repo_full_name || `${p.framework || "Static"} · no repository`}</div>
+                                <div className="hudby-muted truncate text-[10.5px]">{p.repo_full_name || (p.deployment_url ? (p.deployment_url.split("://").slice(1).join("://") || p.deployment_url) : p.hosting_provider && p.hosting_provider !== "local" ? `${p.hosting_provider} hosting` : `${p.framework || "Local"} workspace`)}</div>
+                                <div className="hudby-muted truncate text-[9.5px]">{formatUpdatedAt(p.updated_date || p.created_date)}</div>
                               </>
                             )}
                           </div>
@@ -179,7 +209,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                           </div>
                         ) : (
                           <>
-                            <span className="shrink-0 text-[10px] font-semibold" style={{ color: statusColor(p.status) }}>{statusLabel(p.status)}</span>
+                            <span className="shrink-0 text-[10px] font-semibold" style={{ color: statusColor(projectStatus.tone) }}>{projectStatus.label}</span>
                             <button type="button" onClick={(e) => { e.stopPropagation(); setMenuId(menuId === p.id ? null : p.id); setDeleteConfirmId(null); setActionError(""); }} aria-label={`Manage ${p.title || "project"}`} title="Project options" className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-all hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--hudby-accent-rgb),0.5)] ${menuId === p.id ? "bg-white/[0.12] opacity-100" : "opacity-55 group-hover:opacity-100"}`}><MoreHorizontal size={15} /></button>
                           </>
                         )}

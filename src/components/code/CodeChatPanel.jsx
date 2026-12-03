@@ -14,13 +14,26 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
+import CodeModeChat from "./CodeModeChat";
+import { isLocalWorkspaceProject } from "@/lib/codeProjectWorkspace";
+
+function canRetryCodeError(message, project) {
+  const text = String(message || "");
+  const isBuildFailure = /(?:build failed|build error|deployment failed|skipped the build)/i.test(text);
+  const isResumableLocalFailure =
+    isLocalWorkspaceProject(project) &&
+    Boolean(project?.current_task_id) &&
+    /(?:AI service is busy|AI provider 502|OpenRouter returned no usable completion|Sandbox command unavailable|failed to start command|chdir \/vercel\/sandbox)/i.test(text);
+  return isBuildFailure || isResumableLocalFailure;
+}
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, costTier = "low", onCostTierChange,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
   botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
-  builderMode = "build", onBuilderModeChange,
+  builderMode = "build", onBuilderModeChange, codeMode = false,
+  activeConnectors, onToggleConnector,
 }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
@@ -35,7 +48,7 @@ export default function CodeChatPanel({
 
   const githubConnected = !!connections?.github;
   const hostingConnected = !!connections?.[selectedHosting];
-  const canBuild = githubConnected && hostingConnected;
+  const canBuild = !activeProject || isLocalWorkspaceProject(activeProject) || (githubConnected && hostingConnected);
   const isPlan = builderMode === "plan";
   const canSubmit = isPlan || canBuild;
 
@@ -62,6 +75,34 @@ export default function CodeChatPanel({
     setInput(prompt);
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
+
+  // Keep the established Code-mode generation flow behind the shared chat surface.
+  // Both project types now mount CodeChatPanel; this adapter preserves the existing
+  // connector, retry, prompt, and model-routing behaviour without a mode switcher.
+  if (codeMode) {
+    return (
+      <CodeModeChat
+        messages={messages}
+        input={input}
+        setInput={setInput}
+        onSubmit={onSubmit}
+        onStop={onStop}
+        onRetry={onRetry}
+        busy={busy}
+        activeConnectors={activeConnectors}
+        onToggleConnector={onToggleConnector}
+        botContext={botContext}
+        onSelectBot={onSelectBot}
+        onClearBot={onClearBot}
+        onEnabledUrlsChange={onEnabledUrlsChange}
+        onSourceContextChange={onSourceContextChange}
+        sourceSelection={sourceSelection}
+        onSourceSelectionChange={onSourceSelectionChange}
+        costTier={costTier}
+        onCostTierChange={onCostTierChange}
+      />
+    );
+  }
 
   return (
     <div className="hudby-code-chat-panel hudby-border flex h-full flex-col border-r">
@@ -91,7 +132,7 @@ export default function CodeChatPanel({
           <div className="space-y-3">
             <AnimatePresence>
               {messages.map((m, i) => (
-                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && /(?:build failed|build error|deployment failed|skipped the build)/i.test(m.text || "") ? onRetry : m.role === "progress" ? onContinue : undefined) : undefined} />
+                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && canRetryCodeError(m.text, activeProject) ? onRetry : m.role === "progress" ? onContinue : undefined) : undefined} />
               ))}
             </AnimatePresence>
             {!busy && activeProject && onContinue && messages[messages.length - 1]?.role === "progress" && messages[messages.length - 1]?.type === "resume" && (
@@ -126,7 +167,7 @@ export default function CodeChatPanel({
                 <MessageSquare size={12} /> Plan
               </button>
             </div>
-            <span className="hudby-muted text-[10px]">{isPlan ? "Chat only · no file changes" : "Build · save · publish"}</span>
+            <span className="hudby-muted text-[10px]">{isPlan ? "Chat only · no file changes" : "Build · run · publish when ready"}</span>
           </div>
 
           <div className="relative z-10 flex items-start gap-2 px-3 pt-1 pb-1">

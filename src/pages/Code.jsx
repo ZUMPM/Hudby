@@ -1,31 +1,30 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { MessageSquare, Eye } from "lucide-react";
+import { MessageSquare, Eye, Code2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
-import CodeModeSwitcher from "@/components/code/CodeModeSwitcher";
-import CodeModeChat from "@/components/code/CodeModeChat";
 import CodePlayground from "@/components/code/CodePlayground";
+import CodeRuntimePanel from "@/components/code/CodeRuntimePanel";
 import CodeLanguagePicker from "@/components/code/CodeLanguagePicker";
 import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
 import CodeGitHubPushButton from "@/components/code/CodeGitHubPushButton";
+import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
 import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
-import CodePermissionPopup from "@/components/code/CodePermissionPopup";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
-import HostingSwitcher from "@/components/code/HostingSwitcher";
 import { useT } from "@/lib/i18n";
+import { getProjectMode, isLocalWorkspaceProject, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
+import { loadCodeProjectFiles, saveCodeProjectFiles } from "@/lib/codeProjectFiles";
 import "./Code.css";
 
 export default function Code() {
   const t = useT();
   const location = useLocation();
   const [connections, setConnections] = useState(null);
-  const [projects, setProjects] = useState([]);
+  const [allProjects, setAllProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [activeProject, setActiveProject] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -36,15 +35,9 @@ export default function Code() {
   const [mobileTab, setMobileTab] = useState("chat");
   const [selectedHosting, setSelectedHosting] = useState("cloudflare");
   const [permissionRequest, setPermissionRequest] = useState(null);
-  const [mode, setMode] = useState(() => window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
-  const [codeProjects, setCodeProjects] = useState([]);
-  const [loadingCodeProjects, setLoadingCodeProjects] = useState(true);
-  const [activeCodeProject, setActiveCodeProject] = useState(null);
   const [codeFiles, setCodeFiles] = useState([]);
-  const [codeMessages, setCodeMessages] = useState([]);
-  const [codeInput, setCodeInput] = useState("");
-  const [codeBusy, setCodeBusy] = useState(false);
   const [codeView, setCodeView] = useState("code");
+  const [codeWorkspaceTab, setCodeWorkspaceTab] = useState("editor");
   const [codeLanguage, setCodeLanguage] = useState("auto");
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
@@ -69,10 +62,109 @@ export default function Code() {
   };
   const stopRef = useRef(false);
   const runRef = useRef(0);
+  const codeRunRef = useRef(0);
+  const projectSelectionRef = useRef(0);
   const messagesRef = useRef([]);
   const permissionResolver = useRef(null);
   const pendingImportedBuildRef = useRef(false);
   const importedBuildStartingRef = useRef(false);
+  const projectLoadPromiseRef = useRef(null);
+
+  // One canonical active project and conversation. Legacy Code projects keep
+  // their mode metadata so their existing editor/repository adapter can remain
+  // compatible while the unified runtime is introduced.
+  const mode = getProjectMode(activeProject);
+  const activeCodeProject = mode === "code" ? activeProject : null;
+  const setActiveCodeProject = useCallback((next) => {
+    setActiveProject((current) => {
+      if (typeof next === "function") {
+        if (getProjectMode(current) !== "code") return current;
+        return next(current);
+      }
+      return next;
+    });
+  }, []);
+  const codeMessages = messages;
+  const setCodeMessages = useCallback((next) => {
+    setMessages((current) => {
+      const updated = typeof next === "function" ? next(current) : next;
+      messagesRef.current = updated;
+      return updated;
+    });
+  }, []);
+  const codeInput = input;
+  const setCodeInput = setInput;
+  const codeBusy = busy;
+  const setCodeBusy = setBusy;
+  const flushCodeFiles = useCallback(async () => {
+    const project = activeCodeProject;
+    if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
+    try {
+      await saveCodeProjectFiles(base44.entities, project, codeFiles);
+      const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+      setActiveCodeProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+    } catch (error) {
+      setCodeMessages((current) => [...current, {
+        role: "error",
+        text: error?.message || "Unable to save this file. Your editor contents are still open; try saving again.",
+        timestamp: new Date().toISOString(),
+      }]);
+    }
+  }, [activeCodeProject, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
+
+  const saveCodeFilesBeforeRuntime = useCallback(async () => {
+    const project = activeCodeProject;
+    if (busy) throw new Error("Wait for the current generation to finish before starting the preview.");
+    if (!project?.id || !isLocalWorkspaceProject(project)) throw new Error("A local code workspace is required to start this preview.");
+    await saveCodeProjectFiles(base44.entities, project, codeFiles);
+    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+  }, [activeCodeProject, busy, codeFiles]);
+
+  const flushBuilderFiles = useCallback(async () => {
+    const project = activeProject;
+    if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
+    try {
+      await saveCodeProjectFiles(base44.entities, project, codeFiles);
+      const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+      setActiveProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+    } catch (error) {
+      setMessages((current) => [...current, {
+        role: "error",
+        text: error?.message || "Unable to save this local project file.",
+        timestamp: new Date().toISOString(),
+      }]);
+    }
+  }, [activeProject, busy, codeFiles]);
+
+  const saveBuilderFilesBeforeRuntime = useCallback(async () => {
+    const project = activeProject;
+    if (busy) throw new Error("Wait for the current build to finish before starting the preview.");
+    if (!project?.id || !isLocalWorkspaceProject(project)) throw new Error("A local Builder workspace is required to start this preview.");
+    await saveCodeProjectFiles(base44.entities, project, codeFiles);
+    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+  }, [activeProject, busy, codeFiles]);
+
+  // Both legacy views are projections of one canonical, account-scoped
+  // collection. Their update adapters preserve existing callbacks while
+  // migration of the active workspace and agent is completed.
+  const projects = useMemo(
+    () => allProjects.filter((project) => getProjectMode(project) !== "code"),
+    [allProjects]
+  );
+  const codeProjects = useMemo(
+    () => allProjects.filter((project) => getProjectMode(project) === "code"),
+    [allProjects]
+  );
+  const loadingCodeProjects = loadingProjects;
+  const setProjects = useCallback(
+    (update) => setAllProjects((current) => updateProjectCollection(current, "builder", update)),
+    []
+  );
+  const setCodeProjects = useCallback(
+    (update) => setAllProjects((current) => updateProjectCollection(current, "code", update)),
+    []
+  );
+  const unifiedProjects = useMemo(() => sortCodeProjects(allProjects), [allProjects]);
 
   // Called by the orchestration flow when a connector permission is needed.
   // Shows the popup and returns a Promise that resolves when the user decides.
@@ -90,27 +182,19 @@ export default function Code() {
   };
 
   useEffect(() => {
-    const current = mode === "code" ? activeCodeProject : activeProject;
+    const current = activeProject;
     if (!current?.id) return;
     const timer = setTimeout(() => {
       base44.entities.CodeProject.update(current.id, { source_settings: sourceSelection })
         .catch(() => {});
     }, 300);
     return () => clearTimeout(timer);
-  }, [sourceSelection, mode, activeCodeProject?.id, activeProject?.id]);
-
-  // Keep the two switcher modes addressable without changing their underlying systems.
-  useEffect(() => {
-    const syncModeFromHash = () => setMode(window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
-    window.addEventListener("hashchange", syncModeFromHash);
-    return () => window.removeEventListener("hashchange", syncModeFromHash);
-  }, []);
+  }, [sourceSelection, activeProject?.id]);
 
 // Load connections and projects on mount
   useEffect(() => {
     loadConnections();
-    loadProjects();
-    loadCodeProjects();
+    loadUnifiedProjects();
   }, []);
 
   // Persist edits made directly in the lightweight Code workspace.
@@ -118,11 +202,12 @@ export default function Code() {
     const projectId = activeCodeProject?.id;
     if (mode !== "code" || !projectId || activeCodeProject?.repo_full_name || !codeFiles.length) return;
     const timer = setTimeout(() => {
-      base44.entities.CodeProject.update(projectId, { code_files: codeFiles })
+      saveCodeProjectFiles(base44.entities, activeCodeProject, codeFiles)
+        .then(() => base44.entities.CodeProject.update(projectId, { code_files: codeFiles }))
         .catch((error) => console.warn("[codeMode] Code files could not be saved:", error?.message || error));
     }, 450);
     return () => clearTimeout(timer);
-  }, [codeFiles, mode, activeCodeProject?.id, activeCodeProject?.repo_full_name]);
+  }, [codeFiles, mode, activeCodeProject, setCodeMessages]);
 
   // Persist builder conversation checkpoints while work is running, not only when the
   // browser request finishes. The cleanup prevents a previous project's messages from
@@ -169,23 +254,37 @@ export default function Code() {
     } catch {}
   };
 
-  const loadProjects = async () => {
+  // One authenticated backend query now feeds both legacy workspace adapters.
+  // The mode field is retained only to open old projects in their compatible
+  // editor until the shared agent/runtime migration is complete.
+  const loadUnifiedProjects = async () => {
+    if (projectLoadPromiseRef.current) return projectLoadPromiseRef.current;
     setLoadingProjects(true);
+    const pending = (async () => {
+      try {
+        const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "all" });
+        const all = sortCodeProjects(res.data?.projects || []);
+        setAllProjects(all);
+        return all;
+      } catch {
+        setAllProjects([]);
+        return [];
+      } finally {
+        setLoadingProjects(false);
+      }
+    })();
+    projectLoadPromiseRef.current = pending;
     try {
-      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "builder" });
-      setProjects(res.data?.projects || []);
-    } catch { setProjects([]); }
-    finally { setLoadingProjects(false); }
+      return await pending;
+    } finally {
+      if (projectLoadPromiseRef.current === pending) projectLoadPromiseRef.current = null;
+    }
   };
 
-  const loadCodeProjects = async () => {
-    setLoadingCodeProjects(true);
-    try {
-      const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "code" });
-      setCodeProjects(res.data?.projects || []);
-    } catch { setCodeProjects([]); }
-    finally { setLoadingCodeProjects(false); }
-  };
+  // Compatibility aliases keep existing save/publish callbacks on the same
+  // canonical project loader while the remaining mode-specific views are migrated.
+  const loadProjects = loadUnifiedProjects;
+  const loadCodeProjects = loadUnifiedProjects;
 
   const renameProject = async (project, title, projectMode) => {
     if (!project?.id || !title?.trim()) throw new Error("Enter a project name.");
@@ -201,60 +300,127 @@ export default function Code() {
 
   const deleteProject = async (project, projectMode) => {
     if (!project?.id) throw new Error("Project not found.");
+    projectSelectionRef.current++;
     await base44.entities.CodeProject.delete(project.id);
     if (projectMode === "code") {
       setCodeProjects((current) => current.filter((item) => item.id !== project.id));
-      if (activeCodeProject?.id === project.id) newCodeProject();
+      if (activeCodeProject?.id === project.id) void newProject({ skipSave: true });
     } else {
       setProjects((current) => current.filter((item) => item.id !== project.id));
-      if (activeProject?.id === project.id) newProject();
+      if (activeProject?.id === project.id) void newProject({ skipSave: true });
     }
   };
 
 
   const selectCodeProject = async (proj) => {
-    if (activeCodeProject?.id === proj.id) return;
+    if (activeProject?.id === proj.id) return;
+    const selectionId = ++projectSelectionRef.current;
+    const previousProject = activeProject;
+    if (previousProject?.id && isLocalWorkspaceProject(previousProject)) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        if (projectSelectionRef.current === selectionId) {
+          setCodeMessages((current) => [...current, {
+            role: "error",
+            text: error?.message || "Unable to save the current workspace before switching projects.",
+            timestamp: new Date().toISOString(),
+          }]);
+        }
+        return;
+      }
+    }
+    if (projectSelectionRef.current !== selectionId) return;
+    runRef.current++;
+    codeRunRef.current++;
+    setBusy(false);
+    stopRef.current = false;
+    setCodeFiles([]);
+    setActiveFile(null);
+    setInput("");
+    setSourceContext("");
+    setReferenceUrls([]);
+    setBuilderConnectors(new Set());
+    setSupabaseRequested(false);
     try {
+      const refreshedConnections = await loadConnections();
+      if (projectSelectionRef.current !== selectionId) return;
       const full = await base44.entities.CodeProject.get(proj.id);
+      if (projectSelectionRef.current !== selectionId) return;
       setActiveCodeProject(full);
+      const availableConnectorIds = new Set((refreshedConnections?.connected_connectors || []).map((item) => item.id));
+      const selectedConnectors = (Array.isArray(full.active_connectors) ? full.active_connectors : [])
+        .filter((id) => availableConnectorIds.has(id));
+      setActiveConnectors(new Set(selectedConnectors));
       setCodeLanguage(full.source_settings?.__code_language || "auto");
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
-      const files = Array.isArray(full.code_files) ? full.code_files : [];
+      const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
+      if (projectSelectionRef.current !== selectionId) return;
       setCodeFiles(files);
       setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
       setActiveFile(files[0]?.path || null);
       setCodeView("code");
-    } catch {
+      setCodeWorkspaceTab("editor");
+    } catch (error) {
+      if (projectSelectionRef.current !== selectionId) return;
       setActiveCodeProject(proj);
+      setActiveConnectors(new Set());
       setCodeFiles([]);
-      setCodeMessages([]);
+      setCodeMessages((current) => [...current, {
+        role: "error",
+        text: error?.message || "Unable to load this workspace's saved files.",
+        timestamp: new Date().toISOString(),
+      }]);
     }
-    setMobileTab("chat");
-  };
-
-  const newCodeProject = () => {
-    setActiveCodeProject(null);
-    setCodeLanguage("auto");
-    setRepoRefreshKey(0);
-    setSourceSelection({});
-    setSourceContext(""); setReferenceUrls([]);
-    setCodeFiles([]);
-    setCodeMessages([]);
-    setActiveFile(null);
-    setCodeInput("");
-    setCodeView("code");
+    setPreviewUrl(null);
+    setDeployStatus(null);
     setMobileTab("chat");
   };
 
   const selectProject = async (proj) => {
     if (activeProject?.id === proj.id) return;
+    const selectionId = ++projectSelectionRef.current;
+    const previousProject = activeProject;
+    if (previousProject?.id && isLocalWorkspaceProject(previousProject)) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        if (projectSelectionRef.current === selectionId) {
+          setCodeMessages((current) => [...current, {
+            role: "error",
+            text: error?.message || "Unable to save the current workspace before switching projects.",
+            timestamp: new Date().toISOString(),
+          }]);
+        }
+        return;
+      }
+    }
+    if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
-    setBusy(false); stopRef.current = false;
+    codeRunRef.current++;
+    setBusy(false);
+    stopRef.current = false;
+    setCodeFiles([]);
+    setActiveFile(null);
+    setInput("");
+    setSourceContext("");
+    setReferenceUrls([]);
+    setActiveConnectors(new Set());
     const refreshedConnections = await loadConnections();
+    if (projectSelectionRef.current !== selectionId) return;
     try {
       const full = await base44.entities.CodeProject.get(proj.id);
+      if (projectSelectionRef.current !== selectionId) return;
       setActiveProject(full);
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
+      const localFiles = isLocalWorkspaceProject(full)
+        ? await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : [])
+        : [];
+      if (projectSelectionRef.current !== selectionId) return;
+      setCodeFiles(localFiles);
+      setActiveFile(localFiles[0]?.path || null);
       const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const selectedSupabase = !!(supabaseId && (full.active_connectors || []).includes(supabaseId));
       setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
@@ -264,6 +430,7 @@ export default function Code() {
       setDeployStatus(full.deploy_status || null);
       setSelectedHosting("cloudflare");
     } catch {
+      if (projectSelectionRef.current !== selectionId) return;
       setActiveProject(proj);
       setSourceSelection(proj.source_settings && typeof proj.source_settings === "object" ? proj.source_settings : {});
       const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
@@ -276,25 +443,27 @@ export default function Code() {
     setMobileTab("chat");
   };
 
+  const selectUnifiedProject = async (project) => {
+    if (!project?.id) return;
+    const nextMode = getProjectMode(project);
+    const nextHash = nextMode === "builder" ? "#VIBE" : "";
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+    if (nextMode === "code") await selectCodeProject(project);
+    else await selectProject(project);
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const requestedId = params.get("project");
-    const requestedMode = params.get("mode") || (window.location.hash.toUpperCase() === "#VIBE" ? "builder" : "code");
-    if (!requestedId) return;
-    if (requestedMode === "builder") {
-      if (loadingProjects) return;
-      const project = projects.find((item) => item.id === requestedId);
-      if (project && activeProject?.id !== requestedId) selectProject(project);
-    } else {
-      if (loadingCodeProjects) return;
-      const project = codeProjects.find((item) => item.id === requestedId);
-      if (project && activeCodeProject?.id !== requestedId) selectCodeProject(project);
-    }
-  }, [location.search, projects, codeProjects, loadingProjects, loadingCodeProjects, activeProject?.id, activeCodeProject?.id]);
+    if (!requestedId || loadingProjects || loadingCodeProjects) return;
+    const project = unifiedProjects.find((item) => item.id === requestedId);
+    if (!project) return;
+    if (activeProject?.id !== requestedId) void selectUnifiedProject(project);
+  }, [location.search, unifiedProjects, loadingProjects, loadingCodeProjects, activeProject?.id]);
 
   const importCodeProject = async (codeProject) => {
     if (!codeProject?.repo_full_name) return;
-    const existing = projects.find((project) => project.repo_full_name === codeProject.repo_full_name);
+    const existing = projects.find((project) => isSameProjectIdentity(project, codeProject));
     if (existing) {
       await selectProject(existing);
       pendingImportedBuildRef.current = true;
@@ -384,12 +553,38 @@ export default function Code() {
     if (pendingImportedBuildRef.current && next?.[selectedHosting]) void startImportedCodeBuild(selectedHosting, next);
   };
 
-  const newProject = () => {
+  const newProject = async ({ skipSave = false } = {}) => {
+    const previousProject = activeProject;
+    if (!skipSave && previousProject?.id && isLocalWorkspaceProject(previousProject)) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        setCodeMessages((current) => [...current, {
+          role: "error",
+          text: error?.message || "Unable to save the current workspace before creating another.",
+          timestamp: new Date().toISOString(),
+        }]);
+        return false;
+      }
+    }
     pendingImportedBuildRef.current = false;
     importedBuildStartingRef.current = false;
+    projectSelectionRef.current++;
     runRef.current++;
+    codeRunRef.current++;
     setBusy(false);
     setActiveProject(null);
+    setCodeFiles([]);
+    setCodeLanguage("auto");
+    setActiveConnectors(new Set());
+    setBuilderConnectors(new Set());
+    setSupabaseRequested(false);
+    setRepoRefreshKey(0);
+    setActiveFile(null);
+    setCodeView("code");
+    setCodeWorkspaceTab("editor");
+    setCodeMessages([]);
     setSourceSelection({});
     setSourceContext("");
     setReferenceUrls([]);
@@ -399,6 +594,41 @@ export default function Code() {
     setDeployStatus(null);
     setInput("");
     setMobileTab("chat");
+    return true;
+  };
+
+  const newLocalWorkspace = async () => {
+    const prepared = await newProject();
+    if (!prepared) return;
+    const selectionId = projectSelectionRef.current;
+    try {
+      const created = await base44.entities.CodeProject.create({
+        title: "Untitled project",
+        description: "A new HUDBY project workspace.",
+        mode: "builder",
+        hosting_provider: "local",
+        status: "idle",
+        code_files: [],
+        messages: [],
+        source_settings: { __code_language: "auto" },
+      });
+      setAllProjects((current) => sortCodeProjects([created, ...current.filter((item) => item.id !== created.id)]));
+      if (projectSelectionRef.current === selectionId) {
+        setActiveProject(created);
+        setCodeFiles([]);
+        setCodeMessages([]);
+        setCodeWorkspaceTab("editor");
+        setCodeView("code");
+      }
+    } catch (error) {
+      if (projectSelectionRef.current === selectionId) {
+        setCodeMessages((current) => [...current, {
+          role: "error",
+          text: error?.message || "Unable to create a local workspace.",
+          timestamp: new Date().toISOString(),
+        }]);
+      }
+    }
   };
 
   const addMessage = useCallback((role, text, type, file_path) => {
@@ -449,6 +679,19 @@ export default function Code() {
     // If the AI just answered without code changes
     if (result?.noChanges) {
       addMessage("assistant", result.reply);
+      return;
+    }
+
+    if (result?.local && result.completed) {
+      const updated = await base44.entities.CodeProject.get(projectId);
+      const files = await loadCodeProjectFiles(base44.entities, updated, Array.isArray(updated.code_files) ? updated.code_files : []);
+      if (!isCurrent()) return;
+      setActiveProject(updated);
+      setCodeFiles(files);
+      setActiveFile(files[0]?.path || null);
+      setCodeWorkspaceTab("preview");
+      setMobileTab("preview");
+      addMessage("assistant", "Your project is saved in your private HUDBY workspace. Open Preview & Terminal to run it here; GitHub and hosting are optional.");
       return;
     }
 
@@ -619,13 +862,16 @@ export default function Code() {
   const handleSend = async () => {
     const prompt = input.trim();
     if (!prompt || busy) return;
-    if (!connections?.github) {
-      addMessage("error", "Connect your GitHub account first — Code creates the repository there.", "needs_github");
+    // New builds and existing local workspaces run entirely inside HUDBY.
+    // Only legacy repository-backed projects require their connected GitHub/hosting integrations.
+    const requiresConnectedIntegrations = Boolean(activeProject && !isLocalWorkspaceProject(activeProject));
+    if (requiresConnectedIntegrations && !connections?.github) {
+      addMessage("error", "Reconnect GitHub to continue editing this repository-backed project.", "needs_github");
       return;
     }
     const hostingConn = connections?.[selectedHosting];
-    if (!hostingConn) {
-      addMessage("error", `Connect Cloudflare Pages first — Code creates and links your project there.`, "needs_hosting");
+    if (requiresConnectedIntegrations && !hostingConn) {
+      addMessage("error", `Connect the selected hosting provider to continue this repository-backed project.`, "needs_hosting");
       return;
     }
 
@@ -656,15 +902,16 @@ export default function Code() {
         addMessage("assistant", plan.summary || `I'll build ${plan.project_name}.`);
         const created = await base44.entities.CodeProject.create({
           title: plan.project_name || "Untitled",
-          source_settings: sourceSelection,
+          source_settings: { ...sourceSelection, __execution_mode: "local" },
           description: prompt,
           status: "planning",
+          mode: "builder",
           framework: plan.framework || "",
           build_command: plan.build_command || "",
           output_dir: plan.output_dir || "",
           repo_name: plan.repo_name,
           branch: "main",
-          hosting_provider: selectedHosting,
+          hosting_provider: "local",
           plan,
           connector_documentation: connector_documentation || '',
           active_connectors: initialConnectorIds,
@@ -675,8 +922,6 @@ export default function Code() {
           }])),
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
-          github_connection_id: connections.github.id,
-          hosting_connection_id: connections[selectedHosting].id,
         });
         projectId = created.id;
         setActiveProject(created);
@@ -699,7 +944,7 @@ export default function Code() {
         }
       }
 
-      if (!isNew && activeProject && activeProject.hosting_provider !== selectedHosting) {
+      if (!isNew && !isLocalWorkspaceProject(activeProject) && activeProject.hosting_provider !== selectedHosting) {
         await codeBuilder("switch_hosting", { project_id: projectId, provider: selectedHosting });
         const updatedProject = await base44.entities.CodeProject.get(projectId);
         setActiveProject(updatedProject);
@@ -721,7 +966,7 @@ export default function Code() {
     const isCurrent = startRun();
     const projectId = activeProject.id;
     try {
-      if (activeProject.hosting_provider !== "cloudflare") {
+      if (!isLocalWorkspaceProject(activeProject) && activeProject.hosting_provider !== "cloudflare") {
         if (!connections?.cloudflare) throw new Error("This project used legacy Netlify hosting. Connect Cloudflare Pages to migrate it before continuing.");
         await codeBuilder("switch_hosting", { project_id: projectId, provider: "cloudflare" });
         const updatedProject = await base44.entities.CodeProject.get(projectId);
@@ -824,11 +1069,26 @@ export default function Code() {
   // retry: re-runs the last prompt in place of the error instead of adding it again.
   const sendCode = async (prompt, retry = false) => {
     if (!prompt || codeBusy) return;
-    const maxFiles = Math.max(0, Number(sourceSelection.__code_max_files ?? activeCodeProject?.source_settings?.__code_max_files ?? 0) || 0);
-    const limitedPrompt = maxFiles > 0 ? `${prompt}\n\nFILE OUTPUT LIMIT: Return no more than ${maxFiles} changed or newly created files. Prioritize the most important files and do not exceed this limit.` : prompt;
-    const fullPrompt = referenceUrls.length
-      ? `${limitedPrompt}\n\nReference links (selected by the user — use as context): ${referenceUrls.join(", ")}`
+
+    const runId = ++codeRunRef.current;
+    const projectAtStart = activeCodeProject;
+    const filesAtStart = codeFiles;
+    const sourceSettingsAtStart = sourceSelection;
+    const languageAtStart = codeLanguage;
+    const referencesAtStart = [...referenceUrls];
+    const sourceContextAtStart = sourceContext;
+    const connectorsAtStart = [...activeConnectors];
+    const botIdAtStart = botContext?.id;
+    const costTierAtStart = costTier;
+    const maxFiles = Math.max(0, Number(sourceSettingsAtStart.__code_max_files ?? projectAtStart?.source_settings?.__code_max_files ?? 0) || 0);
+    const limitedPrompt = maxFiles > 0
+      ? `${prompt}\n\nFILE OUTPUT LIMIT: Return no more than ${maxFiles} changed or newly created files. Prioritize the most important files and do not exceed this limit.`
+      : prompt;
+    const fullPrompt = referencesAtStart.length
+      ? `${limitedPrompt}\n\nReference links (selected by the user — use as context): ${referencesAtStart.join(", ")}`
       : limitedPrompt;
+    const isCurrentRun = () => codeRunRef.current === runId;
+
     setCodeBusy(true);
     let baseMessages;
     if (retry) {
@@ -836,61 +1096,119 @@ export default function Code() {
     } else {
       setCodeInput("");
       baseMessages = [...codeMessages, { role: "user", text: prompt, timestamp: new Date().toISOString() }];
-      setCodeMessages(baseMessages);
     }
+    setCodeMessages(baseMessages);
+
     try {
+      // Save the user's request before invoking the model. A refresh or provider
+      // timeout must not erase the request from an existing project.
+      if (projectAtStart?.id) {
+        const preflightPatch = { messages: baseMessages.slice(-80) };
+        if (!projectAtStart.repo_full_name) {
+          await saveCodeProjectFiles(base44.entities, projectAtStart, filesAtStart);
+          preflightPatch.code_files = filesAtStart;
+        }
+        const savedProject = await base44.entities.CodeProject.update(projectAtStart.id, preflightPatch);
+        setActiveCodeProject((current) => current?.id === projectAtStart.id
+          ? { ...current, ...savedProject, ...preflightPatch }
+          : current);
+      }
+      if (!isCurrentRun()) return;
+
       const res = await codeBuilder("code_chat", {
         prompt: fullPrompt,
-        project_id: activeCodeProject?.id,
-        language: codeLanguage,
-        frozen_paths: Array.isArray(sourceSelection.__frozen_paths) ? sourceSelection.__frozen_paths : Array.isArray(activeCodeProject?.source_settings?.__frozen_paths) ? activeCodeProject.source_settings.__frozen_paths : [],
-        source_context: sourceContext,
-        files: codeFiles.map((f) => ({ path: f.path, content: f.content })),
+        project_id: projectAtStart?.id,
+        language: languageAtStart,
+        frozen_paths: Array.isArray(sourceSettingsAtStart.__frozen_paths)
+          ? sourceSettingsAtStart.__frozen_paths
+          : Array.isArray(projectAtStart?.source_settings?.__frozen_paths)
+            ? projectAtStart.source_settings.__frozen_paths
+            : [],
+        source_context: sourceContextAtStart,
+        files: filesAtStart.map((file) => ({ path: file.path, content: file.content })),
         model,
-        cost_tier: costTier,
-        active_connectors: [...activeConnectors],
-        bot_id: botContext?.id,
+        cost_tier: costTierAtStart,
+        active_connectors: connectorsAtStart,
+        bot_id: botIdAtStart,
       });
+      if (!isCurrentRun()) return;
+
       const newFiles = res.files || [];
-      const map = new Map(codeFiles.map((f) => [f.path, f]));
-      newFiles.forEach((f) => map.set(f.path, f));
-      const merged = [...map.values()];
-      setCodeFiles(merged);
-      if (!activeFile && merged.length) setActiveFile(merged[0].path);
-      setCodeView("code");
-      const assistantMsg = { role: "assistant", text: res.reply || "Done.", timestamp: new Date().toISOString() };
+      const fileMap = new Map(filesAtStart.map((file) => [file.path, file]));
+      newFiles.forEach((file) => fileMap.set(file.path, file));
+      const merged = [...fileMap.values()];
+      const assistantMsg = {
+        role: "assistant",
+        text: res.reply || "Done.",
+        timestamp: new Date().toISOString(),
+      };
       const updatedMessages = [...baseMessages, assistantMsg];
-      setCodeMessages(updatedMessages);
-      // Persist to the user's account (separate from builder projects)
-      try {
-        if (activeCodeProject) {
-          const nextSettings = { ...(activeCodeProject.source_settings || {}), ...sourceSelection, __code_language: codeLanguage };
-          const patch = { messages: updatedMessages.slice(-80), source_settings: nextSettings };
-          if (!activeCodeProject.repo_full_name) patch.code_files = merged;
-          if (activeCodeProject.repo_full_name && res.commit_sha) {
-            patch.last_commit_sha = res.commit_sha;
-            setRepoRefreshKey((value) => value + 1);
-          }
-          const updated = await base44.entities.CodeProject.update(activeCodeProject.id, patch);
-          setActiveCodeProject((current) => current?.id === activeCodeProject.id ? { ...current, ...updated, ...patch } : current);
-        } else {
-          const title = (prompt || baseMessages.find((m) => m.role === "user")?.text || "Code project").slice(0, 40);
-          const created = await base44.entities.CodeProject.create({
-            title,
-            mode: "code",
-            status: "idle",
-            code_files: merged,
-            messages: updatedMessages.slice(-80),
-            source_settings: { ...sourceSelection, __code_language: codeLanguage },
-          });
-          setActiveCodeProject(created);
+
+      // Persist the result to the project that started this request even if the
+      // user has since selected another project. Only update visible editor/chat
+      // state when this is still the active request.
+      if (projectAtStart?.id) {
+        const nextSettings = {
+          ...(projectAtStart.source_settings || {}),
+          ...sourceSettingsAtStart,
+          __code_language: languageAtStart,
+        };
+        const patch = {
+          messages: updatedMessages.slice(-80),
+          source_settings: nextSettings,
+        };
+        if (!projectAtStart.repo_full_name) {
+          await saveCodeProjectFiles(base44.entities, projectAtStart, merged);
+          patch.code_files = merged;
         }
-        loadCodeProjects();
-      } catch {}
-    } catch (e) {
-      setCodeMessages((prev) => [...prev, { role: "error", text: e?.message || "Something went wrong.", code: e?.code, timestamp: new Date().toISOString() }]);
+        if (projectAtStart.repo_full_name && res.commit_sha) patch.last_commit_sha = res.commit_sha;
+
+        const updated = await base44.entities.CodeProject.update(projectAtStart.id, patch);
+        setActiveCodeProject((current) => current?.id === projectAtStart.id
+          ? { ...current, ...updated, ...patch }
+          : current);
+      } else {
+        const title = (prompt || baseMessages.find((message) => message.role === "user")?.text || "Code project").slice(0, 40);
+        const created = await base44.entities.CodeProject.create({
+          title,
+          mode: "code",
+          status: "idle",
+          code_files: merged,
+          messages: updatedMessages.slice(-80),
+          source_settings: { ...sourceSettingsAtStart, __code_language: languageAtStart },
+        });
+        await saveCodeProjectFiles(base44.entities, created, merged);
+        if (isCurrentRun()) setActiveCodeProject(created);
+      }
+
+      if (isCurrentRun()) {
+        setCodeFiles(merged);
+        if (!activeFile && merged.length) setActiveFile(merged[0].path);
+        setCodeView("code");
+        setCodeMessages(updatedMessages);
+        if (projectAtStart?.repo_full_name && res.commit_sha) {
+          setRepoRefreshKey((value) => value + 1);
+        }
+      }
+      void loadCodeProjects();
+    } catch (error) {
+      const errorMessage = {
+        role: "error",
+        text: error?.message || "Something went wrong.",
+        code: error?.code,
+        timestamp: new Date().toISOString(),
+      };
+      const failedMessages = [...baseMessages, errorMessage];
+      if (isCurrentRun()) {
+        if (projectAtStart?.id) {
+          await base44.entities.CodeProject.update(projectAtStart.id, {
+            messages: failedMessages.slice(-80),
+          }).catch(() => {});
+        }
+        setCodeMessages(failedMessages);
+      }
     } finally {
-      setCodeBusy(false);
+      if (isCurrentRun()) setCodeBusy(false);
     }
   };
 
@@ -900,11 +1218,39 @@ export default function Code() {
     if (last) sendCode(last.text, true);
   };
 
+  const reloadActiveCodeWorkspace = async () => {
+    const projectId = activeCodeProject?.id;
+    if (!projectId) return;
+    const selectionId = projectSelectionRef.current;
+    const full = await base44.entities.CodeProject.get(projectId);
+    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
+    if (projectSelectionRef.current !== selectionId) return;
+    setActiveCodeProject({ ...full, code_files: files });
+    setCodeFiles(files);
+    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
+    return files;
+  };
+
+  const reloadActiveBuilderWorkspace = async () => {
+    const projectId = activeProject?.id;
+    if (!projectId || !isLocalWorkspaceProject(activeProject)) return [];
+    const selectionId = projectSelectionRef.current;
+    const full = await base44.entities.CodeProject.get(projectId);
+    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
+    if (projectSelectionRef.current !== selectionId) return [];
+    setActiveProject({ ...full, code_files: files });
+    setCodeFiles(files);
+    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
+    return files;
+  };
+
   const handleEditFile = (path, content) => {
+    if (codeBusy) return;
     setCodeFiles((prev) => prev.map((f) => (f.path === path ? { ...f, content } : f)));
   };
 
   const handleCreateCodeFile = (path) => {
+    if (codeBusy) return false;
     const cleanPath = String(path || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!cleanPath || cleanPath.split("/").some((part) => !part || part === "." || part === "..") || codeFiles.some((file) => file.path === cleanPath)) return false;
     const next = [...codeFiles, { path: cleanPath, content: "" }];
@@ -1025,15 +1371,20 @@ export default function Code() {
 
   return (
     <div className="hudby-code-page flex h-full min-h-0 flex-col overflow-hidden">
-      {/* Top bar — mode switcher, Supabase backend, project controls */}
+      {/* Unified project toolbar and connected-service controls */}
       <div className="hudby-code-toolbar hudby-border flex min-h-[52px] items-center gap-2 border-b px-3 py-2 sm:px-4">
-        {mode === "builder" ? (
-          <CodeProjectsDropdown projects={projects} activeProject={activeProject} onSelect={selectProject} onNew={newProject} loading={loadingProjects} mode="builder" onRename={renameProject} onDelete={deleteProject} />
-        ) : (
-          <CodeProjectsDropdown projects={codeProjects} activeProject={activeCodeProject} onSelect={selectCodeProject} onNew={newCodeProject} loading={loadingCodeProjects} mode="code" onRename={renameProject} onDelete={deleteProject} />
-        )}
+        <CodeProjectsDropdown
+          projects={unifiedProjects}
+          activeProject={activeProject}
+          onSelect={selectUnifiedProject}
+          onNew={newLocalWorkspace}
+          loading={loadingProjects || loadingCodeProjects}
+          mode="all"
+          onRename={renameProject}
+          onDelete={deleteProject}
+        />
         <div className="hidden h-6 w-px shrink-0 bg-white/10 sm:block" />
-        <CodeModeSwitcher mode={mode} onChange={(nextMode) => { setMode(nextMode); window.history.replaceState(null, "", window.location.pathname + window.location.search + (nextMode === "builder" ? "#VIBE" : "")); setSourceSelection(nextMode === "code" ? (activeCodeProject?.source_settings || {}) : (activeProject?.source_settings || {})); setSourceContext(""); setReferenceUrls([]); }} />
+        <div className="hudby-muted hidden text-xs sm:block">Workspace</div>
         <div className="flex-1" />
         {mode === "builder" && activeProject && (
           <CodeProjectToolbar
@@ -1042,6 +1393,21 @@ export default function Code() {
             onRevert={handleRevert}
             onRefresh={refreshBuilderProject}
             busy={busy}
+            githubControl={isLocalWorkspaceProject(activeProject) ? (
+              connections?.github ? (
+                <CodeGitHubPushButton
+                  project={activeProject}
+                  files={codeFiles}
+                  disabled={busy}
+                  onPushed={(updated) => {
+                    setActiveProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
+                    loadProjects();
+                  }}
+                />
+              ) : (
+                <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Connect GitHub (optional)" />
+              )
+            ) : null}
             supabaseControl={
               <CodeSupabaseButton
                 project={activeProject}
@@ -1084,9 +1450,8 @@ export default function Code() {
         )}
       </div>
 
-      {mode === "builder" && (
-        <>
-      {/* Mobile tab switcher */}
+      {/* One responsive workspace shell for every project. Project type selects
+          the internal execution/editor adapter, never a separate page or mode UI. */}
       <div className="hudby-border flex border-b md:hidden">
         <button
           onClick={() => setMobileTab("chat")}
@@ -1100,58 +1465,27 @@ export default function Code() {
           className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
           style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
         >
-          <Eye size={15} /> {t("code.preview")}
+          <Eye size={15} /> {mode === "code" ? t("code.code") : t("code.preview")}
         </button>
       </div>
 
-      {/* Main workspace */}
       <div className="hudby-code-workspace flex min-h-0 flex-1">
-        {/* Chat panel — desktop */}
-        <div className="hudby-code-chat-column hidden w-[380px] shrink-0 md:block lg:w-[400px]">
+        <div className={`hudby-code-chat-column hudby-code-chat-mobile min-w-0 w-full shrink-0 ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] lg:w-[400px]`}>
           <CodeChatPanel
+            codeMode={mode === "code"}
+            activeConnectors={activeConnectors}
+            onToggleConnector={toggleConnector}
             messages={messages}
             input={input}
             setInput={setInput}
-            onSubmit={builderMode === "plan" ? handlePlanSend : handleSend}
+            onSubmit={mode === "code" ? handleCodeSend : builderMode === "plan" ? handlePlanSend : handleSend}
             builderMode={builderMode}
             onBuilderModeChange={setBuilderMode}
-            onStop={stop}
-            busy={busy}
-            costTier={costTier}
-            onCostTierChange={setCostTier}
-            botContext={botContext}
-            onSelectBot={selectBot}
-            onClearBot={clearBot}
-            onEnabledUrlsChange={setReferenceUrls}
-            onSourceContextChange={setSourceContext}
-                sourceSelection={sourceSelection}
-                onSourceSelectionChange={setSourceSelection}
-            projects={projects}
-            activeProject={activeProject}
-            onSelectProject={selectProject}
-            onNewProject={newProject}
-            loadingProjects={loadingProjects}
-            connections={connections}
-            selectedHosting={selectedHosting}
-            permissionRequest={permissionRequest}
-            onApprovePermission={() => resolvePermission('approve')}
-            onDenyPermission={() => resolvePermission('deny')}
-            onAlwaysAllowPermission={() => resolvePermission('always_allow')}
-            onContinue={handleContinue}
-            onRetry={handleContinueWithLogs}
-          />
-        </div>
-
-        {/* Chat panel — mobile */}
-        <div className={`hudby-code-chat-column hudby-code-chat-mobile min-w-0 flex-1 ${mobileTab === "chat" ? "block" : "hidden"} md:hidden`}>
-          <CodeChatPanel
-            messages={messages}
-            input={input}
-            setInput={setInput}
-            onSubmit={builderMode === "plan" ? handlePlanSend : handleSend}
-            builderMode={builderMode}
-            onBuilderModeChange={setBuilderMode}
-            onStop={stop}
+            // Code chat runs as a single server-side Edge Function request and has no
+            // cancellation endpoint. Do not fake a stop by clearing busy state; that
+            // would permit overlapping paid generations against the same project.
+            onStop={mode === "code" ? undefined : stop}
+            onRetry={mode === "code" ? retryCode : isLocalWorkspaceProject(activeProject) ? handleContinue : handleContinueWithLogs}
             busy={busy}
             costTier={costTier}
             onCostTierChange={setCostTier}
@@ -1165,7 +1499,7 @@ export default function Code() {
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
-            onNewProject={newProject}
+            onNewProject={newLocalWorkspace}
             loadingProjects={loadingProjects}
             connections={connections}
             selectedHosting={selectedHosting}
@@ -1174,122 +1508,113 @@ export default function Code() {
             onDenyPermission={() => resolvePermission("deny")}
             onAlwaysAllowPermission={() => resolvePermission("always_allow")}
             onContinue={handleContinue}
-            onRetry={handleContinueWithLogs}
           />
         </div>
 
-        {/* Preview panel */}
         <div className={`hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden ${mobileTab === "preview" ? "block" : "hidden"} md:block`}>
-          <CodePreviewPanel
-            project={activeProject}
-            busy={busy}
-            deployStatus={deployStatus}
-            previewUrl={previewUrl}
-            onRefresh={refreshBuilderProject}
-            connections={connections}
-            selectedHosting={selectedHosting}
-            onSelectHosting={handleSelectHosting}
-            onConnected={handleBuilderConnected}
-            onRevert={handleRevert}
-            onContinueWithLogs={handleContinueWithLogs}
-            codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}
-            codeProjectsLoading={loadingCodeProjects}
-            onSelectCodeProject={importCodeProject}
-            maxFiles={Number(activeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-            frozenPaths={activeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-            onMaxFilesChange={handleBuilderMaxFilesChange}
-            onToggleFreeze={toggleBuilderFrozenPath}
-            onToggleFreezeAll={handleBuilderToggleFreezeAll}
-            onOnlyThisFile={handleBuilderOnlyThisFile}
-          />
+          {mode === "code" ? (
+            activeCodeProject?.repo_full_name ? (
+              <div className="h-full min-h-0">
+                <CodeRepoWorkspacePanel
+                  key={activeCodeProject.id + ":" + repoRefreshKey}
+                  project={activeCodeProject}
+                  busy={codeBusy}
+                  deployState={activeCodeProject.deploy_status ? { status: activeCodeProject.deploy_status, error: activeCodeProject.error_message } : null}
+
+                  onContinueWithLogs={undefined}
+                  freezeControls
+                  frozenPaths={activeCodeProject.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                  maxFiles={Number(activeCodeProject.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                  onMaxFilesChange={handleCodeMaxFilesChange}
+                  onToggleFreeze={toggleFrozenPath}
+                  onToggleFreezeAll={handleToggleFreezeAll}
+                  onOnlyThisFile={handleOnlyThisFile}
+                  onSaveCommitted={() => setRepoRefreshKey((value) => value + 1)}
+                />
+              </div>
+            ) : (
+              <div className="flex h-full min-h-0 flex-col">
+                <div className="hudby-border flex items-center justify-between gap-2 border-b px-3 py-2">
+                  <div className="flex items-center gap-1 rounded-lg p-0.5" style={{ background: "rgba(var(--hudby-border-rgb),.18)" }}>
+                    <button type="button" onClick={() => setCodeWorkspaceTab("editor")} className={"rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors " + (codeWorkspaceTab === "editor" ? "bg-white/[.09] text-white" : "hudby-muted hover:hudby-text")}>
+                      <Code2 size={12} className="mr-1.5 inline" /> Editor
+                    </button>
+                    <button type="button" onClick={() => setCodeWorkspaceTab("runtime")} className={"rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors " + (codeWorkspaceTab === "runtime" ? "bg-white/[.09] text-white" : "hudby-muted hover:hudby-text")}>
+                      <Eye size={12} className="mr-1.5 inline" /> Preview & Terminal
+                    </button>
+                  </div>
+                  <span className="hudby-muted text-[10px] tabular-nums">{codeFiles.length} {codeFiles.length === 1 ? "file" : "files"}</span>
+                </div>
+                <div className="min-h-0 flex-1">
+                  {codeWorkspaceTab === "runtime" ? (
+                    <CodeRuntimePanel
+                      key={activeCodeProject?.id || "new-code-runtime"}
+                      project={activeCodeProject}
+                      files={codeFiles}
+                      busy={codeBusy}
+                      onSave={saveCodeFilesBeforeRuntime}
+                      onWorkspaceReload={reloadActiveCodeWorkspace}
+                    />
+                  ) : (
+                    <CodePlayground
+                      files={codeFiles}
+                      view={codeView}
+                      setView={setCodeView}
+                      activeFile={activeFile}
+                      setActiveFile={setActiveFile}
+                      onEditFile={handleEditFile}
+                      onCreateFile={handleCreateCodeFile}
+                      language={codeLanguage}
+                      readOnly={codeBusy}
+                      onSave={flushCodeFiles}
+                      maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                      frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                      onMaxFilesChange={handleCodeMaxFilesChange}
+                      onToggleFreeze={toggleFrozenPath}
+                      onToggleFreezeAll={handleToggleFreezeAll}
+                      onOnlyThisFile={handleOnlyThisFile}
+                    />
+                  )}
+                </div>
+              </div>
+            )
+          ) : (
+            <CodePreviewPanel
+              project={activeProject}
+              busy={busy}
+              deployStatus={deployStatus}
+              previewUrl={previewUrl}
+              onRefresh={refreshBuilderProject}
+              connections={connections}
+              selectedHosting={selectedHosting}
+              onSelectHosting={handleSelectHosting}
+              onConnected={handleBuilderConnected}
+              onRevert={handleRevert}
+              onContinueWithLogs={handleContinueWithLogs}
+              codeProjects={codeProjects.filter((project) => Boolean(project.repo_full_name))}
+              codeProjectsLoading={loadingCodeProjects}
+              onSelectCodeProject={importCodeProject}
+              maxFiles={Number(activeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+              frozenPaths={activeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+              onMaxFilesChange={handleBuilderMaxFilesChange}
+              onToggleFreeze={toggleBuilderFrozenPath}
+              onToggleFreezeAll={handleBuilderToggleFreezeAll}
+              onOnlyThisFile={handleBuilderOnlyThisFile}
+              localFiles={codeFiles}
+              localActiveFile={activeFile}
+              setLocalActiveFile={setActiveFile}
+              localCodeView={codeView}
+              setLocalCodeView={setCodeView}
+              localLanguage={codeLanguage}
+              onLocalEditFile={handleEditFile}
+              onLocalCreateFile={handleCreateCodeFile}
+              onLocalSave={flushBuilderFiles}
+              onLocalRuntimeSave={saveBuilderFilesBeforeRuntime}
+              onLocalWorkspaceReload={reloadActiveBuilderWorkspace}
+            />
+          )}
         </div>
       </div>
-        </>
-      )}
-
-      {/* Code mode — pure code generation, no deploy */}
-      {mode === "code" && (
-        <>
-          <div className="hudby-border flex border-b md:hidden">
-            <button
-              onClick={() => setMobileTab("chat")}
-              className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "chat" ? "hudby-text-bright" : "hudby-muted"}`}
-              style={mobileTab === "chat" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
-            >
-              <MessageSquare size={15} /> {t("code.chat")}
-            </button>
-            <button
-              onClick={() => setMobileTab("preview")}
-              className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-[13px] font-medium transition-colors ${mobileTab === "preview" ? "hudby-text-bright" : "hudby-muted"}`}
-              style={mobileTab === "preview" ? { borderBottom: "2px solid rgb(var(--hudby-accent-rgb))" } : undefined}
-            >
-              <Eye size={15} /> {t("code.code")}
-            </button>
-          </div>
-          <div className="hudby-code-workspace hudby-code-workspace--editor flex min-h-0 flex-1">
-            <div className={`hudby-code-chat-column hudby-code-chat-mobile w-full ${mobileTab === "chat" ? "block" : "hidden"} md:block md:w-[380px] md:shrink-0 lg:w-[400px]`}>
-              <CodeModeChat
-                messages={codeMessages}
-                input={codeInput}
-                setInput={setCodeInput}
-                onSubmit={handleCodeSend}
-                onStop={() => setCodeBusy(false)}
-                onRetry={retryCode}
-                busy={codeBusy}
-                costTier={costTier}
-                onCostTierChange={setCostTier}
-                activeConnectors={activeConnectors}
-                onToggleConnector={toggleConnector}
-                botContext={botContext}
-                onSelectBot={selectBot}
-                onClearBot={clearBot}
-                onEnabledUrlsChange={setReferenceUrls}
-            onSourceContextChange={setSourceContext}
-            sourceSelection={sourceSelection}
-            onSourceSelectionChange={setSourceSelection}
-              />
-            </div>
-            <div className={"hudby-code-preview-column min-h-0 min-w-0 flex-1 overflow-hidden " + (mobileTab === "preview" ? "block" : "hidden") + " md:block"}>
-                            {activeCodeProject?.repo_full_name ? (
-                <div className="h-full min-h-0">
-                  <CodeRepoWorkspacePanel
-                    key={activeCodeProject.id + ":" + repoRefreshKey}
-                    project={activeCodeProject}
-                    busy={codeBusy}
-                    freezeControls
-                    frozenPaths={activeCodeProject.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-                    maxFiles={Number(activeCodeProject.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-                    onMaxFilesChange={handleCodeMaxFilesChange}
-                    onToggleFreeze={toggleFrozenPath}
-                    onToggleFreezeAll={handleToggleFreezeAll}
-                    onOnlyThisFile={handleOnlyThisFile}
-                    onSaveCommitted={() => setRepoRefreshKey((value) => value + 1)}
-                  />
-                </div>
-              ) : (
-                <div className="h-full min-h-0">
-                  <CodePlayground
-                    files={codeFiles}
-                    view={codeView}
-                    setView={setCodeView}
-                    activeFile={activeFile}
-                    setActiveFile={setActiveFile}
-                    onEditFile={handleEditFile}
-                    onCreateFile={handleCreateCodeFile}
-                    language={codeLanguage}
-                    maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-                    frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-                    onMaxFilesChange={handleCodeMaxFilesChange}
-                    onToggleFreeze={toggleFrozenPath}
-                    onToggleFreezeAll={handleToggleFreezeAll}
-                    onOnlyThisFile={handleOnlyThisFile}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }

@@ -16,6 +16,47 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
   const allDone = githubConnected && hostingConnected && (Boolean(project?.repo_full_name) || setupChoice === "new");
   const t = useT();
 
+  if (!project) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+          className="w-full max-w-lg text-center"
+        >
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)" }}>
+            <Zap size={25} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
+          </div>
+          <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Build directly inside HUDBY</h2>
+          <p className="hudby-muted mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed">
+            Describe the app you want in chat. HUDBY creates a private workspace, writes and saves your files, and lets you run a live preview and terminal here. You do not need GitHub, Cloudflare, or another hosting account.
+          </p>
+          <div className="hudby-border mx-auto mt-5 grid max-w-md gap-2 rounded-xl border p-3 text-left">
+            {[
+              "Your project files stay in your HUDBY account",
+              "Run and preview your app inside the workspace",
+              "Connect GitHub or hosting later only if you choose",
+            ].map((item) => (
+              <div key={item} className="flex items-center gap-2 text-[12px] hudby-text">
+                <Check size={14} className="shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
+                {item}
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 flex items-center justify-center gap-2">
+            {githubConnected ? (
+              <span className="hudby-muted inline-flex items-center gap-2 text-[11px]"><Github size={13} /> GitHub connected (optional)</span>
+            ) : (
+              <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub (optional)" />
+            )}
+          </div>
+          <p className="hudby-muted mt-4 text-[11px]">Start by describing what you want to build in the chat.</p>
+        </motion.div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col items-center justify-center px-8">
       <motion.div

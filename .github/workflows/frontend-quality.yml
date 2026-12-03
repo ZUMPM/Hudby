@@ -41,6 +41,12 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Test persistent Code workspace and runtime helpers
+        run: npm run test:code-workspace
+
+      - name: Type-check the Vercel Sandbox runtime API
+        run: npm run typecheck:runtime
+
       - name: Test Video Studio backend helpers
         run: deno test supabase/functions/videoStudio/helpers.test.ts
 
@@ -122,6 +128,8 @@ jobs:
           print("\n".join(output))
           with Path("validation-summary.txt").open("a") as summary:
               summary.write("\n".join(output) + "\n")
+          if any(branch - main for _, branch, main in sections):
+              raise SystemExit("New ESLint or TypeScript diagnostics were introduced. Review baseline-diff.txt.")
           PY
 
       - name: Audit installed dependencies

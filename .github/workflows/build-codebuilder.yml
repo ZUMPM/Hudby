@@ -451,8 +451,8 @@ jobs:
 
       - name: Format and lint App Builder knowledge modules
         run: |
-          deno lint base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/shared/mfa.ts base44/shared/accountDeletion.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
-          deno fmt --check base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/mfa.ts base44/shared/accountDeletion.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
+          deno lint base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/localAgentTools.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/openRouterContext.ts base44/shared/openRouterContext.test.ts base44/shared/usageBilling.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/shared/mfa.ts base44/shared/accountDeletion.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
+          deno fmt --check base44/shared/appOrigin.ts base44/shared/appOrigin.test.ts base44/shared/whopBilling.ts base44/shared/whopBilling.test.ts base44/functions/codeBuilder/cloudflare.test.ts base44/functions/codeBuilder/generatedFileValidation.test.ts supabase/functions/projectIntegrationRuntime/index.ts supabase/functions/projectIntegrationRuntime/runtime.ts supabase/functions/projectIntegrationRuntime/runtime.test.ts supabase/functions/projectIntegrationRuntime/mcpClient.ts base44/functions/codeBuilder/orchestrator.test.ts base44/functions/codeBuilder/localAgentTools.ts base44/functions/codeBuilder/generatedFileValidation.ts base44/functions/codeBuilder/projectIntegrationProvisioning.ts base44/functions/codeBuilder/projectIntegrationProvisioning.test.ts base44/shared/deepseekTools.test.ts base44/shared/connectorToolRuntime.ts base44/functions/codeBuilder/webKnowledge.ts base44/functions/codeBuilder/webKnowledge.test.ts base44/shared/connectorPermissions.ts base44/shared/connectorPermissions.test.ts base44/shared/connectorDocs.ts base44/shared/connectorDocs.test.ts base44/shared/connectorToolRanking.ts base44/shared/connectorToolRanking.test.ts base44/functions/codeBuilder/projectIntegrationContext.ts base44/functions/codeBuilder/projectIntegrationContext.test.ts base44/shared/mfa.ts base44/shared/accountDeletion.ts base44/shared/accountDeletion.test.ts base44/shared/mfa.test.ts base44/shared/whopSignature.ts base44/shared/whopSignature.test.ts
 
       - name: Upload generated Supabase bundle outputs
         if: always()
@@ -481,7 +481,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Sync generated admin bundles to the same-repository PR branch
+      - name: Sync generated Supabase function bundles to the same-repository PR branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -490,13 +490,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add supabase/functions/adminAction/index.ts supabase/functions/adjustCredits/index.ts
+          git add supabase/functions package-lock.json
           if git diff --cached --quiet; then
             echo "Generated admin Edge Function bundles are already current."
             exit 0
           fi
           git diff --cached --check
-          git commit -m "build(supabase): sync generated admin bundles"
+          git commit -m "build(supabase): sync generated function bundles"
           AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="$AUTH_HEADER" push origin "HEAD:$GH_HEAD_REF"
           for workflow in build-codebuilder.yml frontend-quality.yml security-audit.yml; do

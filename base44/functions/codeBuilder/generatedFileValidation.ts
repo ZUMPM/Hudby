@@ -1,6 +1,7 @@
 /**
- * Remove only known model/transport terminators accidentally appended after a complete
- * generated file. Markers anywhere else are rejected by validateGeneratedFile.
+ * Remove only known model/transport terminators accidentally appended after
+ * a complete generated file. Markers anywhere else are rejected by
+ * validateGeneratedFile.
  */
 export function stripGeneratedTransportArtifacts(content: string): string {
   let source = String(content || "").replace(/^\uFEFF/, "").trimEnd();
@@ -189,11 +190,26 @@ function localImportCandidates(importer: string, specifier: string): string[] {
     base = normalizeLocalPath(specifier.slice(1));
   } else return [];
   if (/[.]([a-z0-9]{1,8})$/i.test(base)) return [base];
+  const importerExtension = importer.split(".").pop()?.toLowerCase() || "";
+  const isTypeScriptImporter = ["ts", "tsx", "mts", "cts"].includes(
+    importerExtension,
+  );
+  const isComponentImport =
+    /(^|\/)(?:pages|components|views|screens)\//i.test(base) ||
+    /(^|\/)[A-Z][^/]*$/.test(base);
+  // Queue missing dependencies with extensions that match the importing
+  // project's language and the imported module's likely role. In TSX projects,
+  // Page/component modules should be TSX while lower-case utilities should
+  // be TS.
+  const sourceExtensions = isTypeScriptImporter
+    ? isComponentImport
+      ? [".tsx", ".ts", ".jsx", ".js"]
+      : [".ts", ".tsx", ".js", ".jsx"]
+    : isComponentImport
+    ? [".jsx", ".js", ".tsx", ".ts"]
+    : [".js", ".jsx", ".ts", ".tsx"];
   const extensions = [
-    ".js",
-    ".jsx",
-    ".ts",
-    ".tsx",
+    ...sourceExtensions,
     ".mjs",
     ".cjs",
     ".json",
@@ -210,7 +226,10 @@ function localImportCandidates(importer: string, specifier: string): string[] {
   );
 }
 
-/** Check generated source imports against existing and newly generated project files. */
+/**
+ * Check generated source imports against existing and newly generated project
+ * files.
+ */
 export function validateLocalImports(
   files: { path: string; content: string }[],
   availablePaths: Iterable<string>,
@@ -304,6 +323,55 @@ export function validateLocalImports(
     valid: false,
     message: "Missing local project imports: " + summary,
     missing,
+  };
+}
+
+/**
+ * Reconcile pending import-repair targets created by older resolver versions.
+ * Only unresolved imports can rename a pending target; existing/generated files
+ * and explicit delete operations are left untouched.
+ */
+export type PendingImportTarget = {
+  path: string;
+  action?: string;
+  [key: string]: unknown;
+};
+
+export function normalizePendingImportTargets(
+  targets: PendingImportTarget[],
+  missingImports: LocalImportIssue[],
+): {
+  targets: PendingImportTarget[];
+  changed: boolean;
+  replacements: Map<string, string>;
+} {
+  const replacementByBase = new Map<string, string>();
+  for (const issue of missingImports || []) {
+    const resolvedPath = issue.resolvedPath;
+    const base = resolvedPath.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
+    if (base && !replacementByBase.has(base)) {
+      replacementByBase.set(base, resolvedPath);
+    }
+  }
+
+  const replacements = new Map<string, string>();
+  const normalizedTargets = (targets || []).map((target) => {
+    const path = typeof target?.path === "string" ? target.path.trim() : "";
+    if (!path) {
+      throw new Error("A pending import target is missing a file path.");
+    }
+    if (target.action === "delete") return { ...target, path };
+    const base = path.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
+    const replacement = replacementByBase.get(base);
+    if (!replacement || replacement === path) return target;
+    replacements.set(path, replacement);
+    return { ...target, path: replacement };
+  });
+
+  return {
+    targets: normalizedTargets,
+    changed: replacements.size > 0,
+    replacements,
   };
 }
 

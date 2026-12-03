@@ -55,6 +55,23 @@
         "summary": {
           "type": "string"
         },
+        "__agent_state": {
+          "type": "object",
+          "description": "Private, resumable local Code agent tool-call transcript. Removed from all client task responses.",
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": { "type": "object" }
+            },
+            "pending_tool_call": {
+              "type": "object"
+            },
+            "target_path": {
+              "type": "string",
+              "description": "Current file target for a paused local agent tool loop."
+            }
+          }
+        },
         "acceptance_criteria": {
           "type": "array",
           "items": {
@@ -156,6 +173,7 @@
             "enum": [
               "pending",
               "generated",
+              "saved",
               "pushed",
               "error"
             ]

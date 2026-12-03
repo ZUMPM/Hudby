@@ -21,6 +21,7 @@ const entityMap = {
   OAuthApp: { table: "oauth_apps", schema: "public" },
   ApiRequest: { table: "api_requests", schema: "public" },
   CodeProject: { table: "code_projects", schema: "public" },
+  CodeProjectFile: { table: "code_project_files", schema: "public" },
   LinkProject: { table: "link_projects", schema: "public" },
   Transaction: { table: "transactions", schema: "public" },
   UsageRecord: { table: "usage_records", schema: "public" },

@@ -3,8 +3,9 @@
 // sanitization, credential, and tool-building logic lives in one place.
 
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
-import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
+import { extractUsage, addUsage, hasBillableUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
+import { PARETO_CODE_MODEL } from './modelMapping.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
 import { fetchConnectorDocsPage } from '../functions/codeBuilder/webKnowledge.ts';
@@ -326,8 +327,8 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
-): Promise<{ content: string; usage: TokenUsage; tool_results: any[] }> {
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; executeTool?: (name: string, argumentsJson: string) => Promise<string>; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
+): Promise<{ content: string; usage: TokenUsage; tool_results: any[]; pending_tool_call?: { id: string; name: string; arguments: string }; messages?: any[] }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
     ({ dsTools, toolMap } = opts.tools);
@@ -344,7 +345,7 @@ export async function deepSeekWithTools(
   let assembledContent = '';
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const defaultBudgetMs = opts.source === 'code' ? 75000 : 100000;
+  const defaultBudgetMs = opts.source === 'code' ? 95000 : 100000;
   const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let depth = 0; depth < 16; depth++) {
@@ -352,7 +353,61 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier });
+    const requestOptions: Parameters<typeof chatCompletion>[1] = {
+      model,
+      tools: toolsOn ? dsTools : [],
+      maxTokens,
+      reasoning: opts.source === 'code' && model === PARETO_CODE_MODEL
+        ? { enabled: false }
+        : undefined,
+      json: opts.json,
+      budgetMs: remainingBudgetMs,
+      base44,
+      userId,
+      sessionId: opts.sessionId,
+      source: opts.source || 'chat',
+      costTier: opts.costTier,
+    };
+    let effectiveRequestOptions = requestOptions;
+    let r = await chatCompletion(msgs, effectiveRequestOptions);
+
+    // Some Pareto candidates require reasoning. A 400 rejection with no usage
+    // is pre-generation, so retry once with low effort and a fresh reservation.
+    const reasoningDisabledRejected = !r.ok &&
+      opts.source === 'code' &&
+      model === PARETO_CODE_MODEL &&
+      r.status === 400 &&
+      !hasBillableUsage((r as any).usage) &&
+      /(reasoning|thinking).*(mandatory|required|cannot be disabled|must be enabled)|(mandatory|required|cannot be disabled|must be enabled).*(reasoning|thinking)/i.test(String(r.error || ''));
+    if (reasoningDisabledRejected) {
+      const reasoningRetryBudgetMs = generationDeadline - Date.now();
+      if (reasoningRetryBudgetMs >= 15000) {
+        console.warn('[codeBuilder] Pareto candidate requires reasoning; retrying with low effort', {
+          reasoningRetryBudgetMs,
+          sessionId: opts.sessionId || null,
+        });
+        effectiveRequestOptions = {
+          ...requestOptions,
+          reasoning: { effort: 'low' },
+          budgetMs: reasoningRetryBudgetMs,
+        };
+        r = await chatCompletion(msgs, effectiveRequestOptions);
+      }
+    }
+
+    // A zero-usage response is safe to retry only after deepseekRequest has
+    // successfully released that request's reservation. Never replay a response
+    // that reported billable provider usage.
+    if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
+      const retryBudgetMs = generationDeadline - Date.now();
+      if (retryBudgetMs >= 15000) {
+        console.warn('[codeBuilder] retrying tool-agent generation after confirmed zero-usage provider response', {
+          retryBudgetMs,
+          sessionId: opts.sessionId || null,
+        });
+        r = await chatCompletion(msgs, { ...effectiveRequestOptions, budgetMs: retryBudgetMs });
+      }
+    }
     if (!r.ok) {
       const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 300);
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'Hudby Free could not complete this request. Please try again shortly.');
@@ -392,7 +447,7 @@ export async function deepSeekWithTools(
     // for permission.
     const pendingCall = toolCalls.find((tc: any) => {
       const info = toolMap[tc.function?.name];
-      if (!info || info.kind === "documentation" || info.permission_mode === "approve_all") return false;
+      if (!info || info.kind === "documentation" || info.kind === "local_code" || info.kind === "external_code" || info.permission_mode === "approve_all") return false;
       let args: any = {};
       try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
       return !(opts.approved_tool_calls || []).some((grant: any) =>
@@ -420,6 +475,34 @@ export async function deepSeekWithTools(
       throw permissionError;
     }
 
+    const externalCalls = toolCalls.filter((tc: any) => toolMap[tc.function?.name]?.kind === "external_code");
+    if (externalCalls.length) {
+      if (toolCalls.length !== 1) {
+        msgs.push(choice.message);
+        for (const tc of toolCalls) {
+          msgs.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: "Error: Request one tool at a time. Complete any required file inspection or edits, then call hudby_run_command by itself.",
+          });
+        }
+        continue;
+      }
+      const externalCall = externalCalls[0];
+      msgs.push(choice.message);
+      return {
+        content: assembledContent || "",
+        usage: total,
+        tool_results: toolResults,
+        pending_tool_call: {
+          id: String(externalCall.id || ""),
+          name: String(externalCall.function?.name || ""),
+          arguments: String(externalCall.function?.arguments || "{}"),
+        },
+        messages: msgs.slice(1),
+      };
+    }
+
     msgs.push(choice.message);
     for (const tc of toolCalls) {
       const info = toolMap[tc.function?.name];
@@ -434,6 +517,16 @@ export async function deepSeekWithTools(
         } catch {
           content = "Error: Invalid documentation request. Provide a selected provider_id and an official documentation path or URL.";
         }
+      } else if (info?.kind === "local_code" && opts.executeTool) {
+        content = await opts.executeTool(tc.function.name, tc.function.arguments || "{}");
+        let args: any = {};
+        try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
+        toolResults.push({
+          kind: "local_code",
+          tool_name: tc.function.name,
+          arguments: args,
+          result: String(content || "").slice(0, 20000),
+        });
       } else if (info) {
         content = await runConnectorTool(base44, info, tc.function.arguments);
         let args: any = {};

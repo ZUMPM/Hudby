@@ -1,4 +1,5 @@
 import { base44 } from "@/api/base44Client";
+import { runCodeAgentCommand } from "@/lib/codeRuntimeClient";
 
 // Calls the Code builder backend and turns failures into readable errors.
 export async function codeBuilder(action, payload = {}) {
@@ -68,6 +69,14 @@ export function sanitizeBuildLogs(value, maxLength = 9000) {
     .replace(/((?:api[_-]?key|secret|token|password|authorization|client[_-]?secret|access[_-]?key)\s*[:=]\s*)["']?[^\s"',;]+/gi, "$1[REDACTED]")
     .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
     .slice(-limit);
+}
+
+function isLocalWorkspaceProject(project) {
+  return Boolean(project && (
+    !project.repo_full_name ||
+    project.hosting_provider === "local" ||
+    project.source_settings?.__execution_mode === "local"
+  ));
 }
 
 function mergeConnectorIds(...values) {
@@ -181,6 +190,168 @@ export async function deployExistingRepository({ projectId, log = () => {}, stop
 // Build flow: GitHub repo → hosting linked to the repo → plan → checkpoint files individually → one final commit.
 // That single commit has no [skip netlify], so the hosting provider deploys straight from it — no separate publish commit.
 // `resume: true` continues from the next unwritten file if a build was interrupted.
+async function orchestrateLocalWorkspace({
+  project,
+  projectId,
+  message,
+  isNew,
+  resume,
+  model,
+  costTier,
+  log,
+  stopped,
+  onProject,
+  activeConnectors,
+  botId,
+  requestId,
+  onPermissionRequest,
+}) {
+  const refresh = async () => {
+    const updated = await base44.entities.CodeProject.get(projectId);
+    onProject(updated);
+    return updated;
+  };
+  let task = null;
+
+  if (resume && project.current_task_id) {
+    const result = await codeBuilder("get_task", { task_id: project.current_task_id });
+    if (result.task?.plan?.impacted_files?.length) {
+      task = result.task;
+      if (task.status === "completed") {
+        log("progress", "Your local workspace build is already complete. You can continue editing or ask for another change.", "workspace");
+        return { local: true, completed: true };
+      }
+      log("progress", "Resuming the saved local workspace task...", "resume");
+    }
+  }
+
+  if (!task) {
+    const useSavedInitialPlan = isNew || (
+      resume &&
+      !project.current_task_id &&
+      Array.isArray(project.plan?.files) &&
+      project.plan.files.length > 0 &&
+      Array.isArray(project.files) &&
+      project.files.length > 0 &&
+      project.files.every((file) => file.status === "pending")
+    );
+    const taskRequestId = requestId || projectId + "-" + Date.now();
+    const result = await retryWithBackoff(() => codeBuilderWithPermission("start_task", {
+      project_id: projectId,
+      request_id: taskRequestId,
+      message: message || project.description,
+      use_plan: useSavedInitialPlan,
+      active_connectors: mergeConnectorIds(activeConnectors, project.active_connectors),
+      bot_id: botId,
+      model,
+      cost_tier: costTier,
+    }, onPermissionRequest));
+    if (!result.task_id) return { local: true, noChanges: true, reply: result.plan?.reply || "Got it." };
+    task = (await codeBuilder("get_task", { task_id: result.task_id })).task;
+    if (!task?.plan?.impacted_files?.length) return { local: true, noChanges: true };
+    const fileList = task.plan.impacted_files
+      .map((file) => (file.action === "create" ? "+" : file.action === "delete" ? "-" : "~") + file.path)
+      .join(", ");
+    log("progress", (result.plan?.summary || "The local workspace plan is ready.") + " Files: " + fileList, "plan");
+  }
+
+  if (stopped()) return null;
+  const connectors = mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors);
+  const targets = task.plan.impacted_files || [];
+  const alreadySaved = new Set((task.changes || [])
+    .filter((change) => change.status === "saved")
+    .map((change) => change.path));
+  const remainingTargets = targets.filter((target) =>
+    target.action === "delete" || !alreadySaved.has(target.path)
+  );
+  if (remainingTargets.length) {
+    log("progress", "Generating and checkpointing files directly in your HUDBY workspace...", "file");
+  }
+
+  let remaining = remainingTargets.length;
+  while (remaining > 0) {
+    if (stopped()) return null;
+    let result;
+    try {
+      result = await retryWithBackoff(() => codeBuilderWithPermission("implement_local_all", {
+        project_id: projectId,
+        task_id: task.id,
+        model,
+        cost_tier: costTier,
+        active_connectors: connectors,
+        bot_id: botId,
+        file_limit: 1,
+      }, onPermissionRequest));
+    } catch (error) {
+      const canContinue = ["builder_continue", "output_limit"].includes(error?.code) ||
+        /Earlier file checkpoints are safe|Previous completed files are saved|click Continue to retry/i.test(String(error?.message || ""));
+      if (!canContinue) throw error;
+      log("progress", "Your completed file checkpoints are safe. Click Continue to resume the unfinished local build.", "resume");
+      return null;
+    }
+    const agentToolLabels = {
+      hudby_inspect_project: "Agent inspected project architecture",
+      hudby_list_project_files: "Agent indexed workspace files",
+      hudby_read_project_file: "Agent read existing source",
+      hudby_search_project_files: "Agent searched existing source",
+      hudby_write_project_file: "Agent saved a file checkpoint",
+      hudby_validate_project_file: "Agent validated the generated file",
+      hudby_validate_workspace: "Agent validated workspace dependencies and imports",
+    };
+    (result.tool_activity || []).forEach((tool) => {
+      const label = agentToolLabels[tool.tool_name] || "Agent used " + tool.tool_name;
+      log("progress", (tool.ok ? "✓ " : "⚠ ") + label, "agent");
+    });
+    (result.files || []).forEach((path) => log("progress", "✓ " + path, "file", path));
+    if (result.pending_tool) {
+      let toolArgs = {};
+      try { toolArgs = JSON.parse(result.pending_tool.arguments || "{}"); } catch {}
+      const command = String(toolArgs.command || "").trim();
+      let commandResult;
+      try {
+        log("progress", "Running " + command + " in the isolated HUDBY sandbox...", "agent");
+        commandResult = await runCodeAgentCommand(projectId, command);
+        if (typeof commandResult.stdout === "string") commandResult.stdout = sanitizeBuildLogs(commandResult.stdout, 6000);
+        if (typeof commandResult.stderr === "string") commandResult.stderr = sanitizeBuildLogs(commandResult.stderr, 6000);
+        log(
+          "progress",
+          commandResult.exitCode === 0
+            ? "✓ Sandbox command passed (exit code 0)"
+            : "⚠ Sandbox command returned exit code " + String(commandResult.exitCode ?? "unknown") + "; the agent will inspect the output",
+          "agent",
+        );
+      } catch (commandError) {
+        commandResult = {
+          error: sanitizeBuildLogs(commandError?.message || "The isolated command could not be executed.", 3000),
+          status: Number(commandError?.status || 0),
+        };
+        log("progress", "⚠ Sandbox command unavailable: " + commandResult.error, "agent");
+      }
+      const recorded = await retryWithBackoff(() => codeBuilder("agent_tool_result", {
+        project_id: projectId,
+        task_id: task.id,
+        tool_call_id: result.pending_tool.id,
+        result: commandResult,
+      }));
+      if (!recorded?.ok) throw new Error("HUDBY could not checkpoint the sandbox command result. The task is preserved; click Continue to retry.");
+      if (stopped()) return null;
+      continue;
+    }
+    remaining = Number(result.remaining || 0);
+    if (remaining > 0) log("progress", "Saved task checkpoint. " + remaining + " file(s) remaining...", "file");
+    if (stopped()) return null;
+  }
+
+  const refreshedTask = await codeBuilder("get_task", { task_id: task.id });
+  if (refreshedTask.task?.status !== "completed") {
+    throw new Error("The local workspace task did not reach its completed state. Your saved checkpoints are preserved; click Continue to resume.");
+  }
+  project = await refresh();
+  log("progress", "✓ All project files are saved in your private HUDBY workspace. No GitHub or hosting connection was needed.", "workspace");
+  log("progress", "Open Preview & Terminal to run the app inside HUDBY. You can connect GitHub or hosting later if you choose.", "workspace");
+  return { local: true, completed: true, project };
+}
+
 export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, costTier = "low", log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
@@ -189,12 +360,27 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
   };
   let project = await refresh();
 
-  if (!project.repo_full_name) {
-    log("progress", "Creating a private GitHub repository...", "repo");
-    const r = await retryWithBackoff(() => codeBuilder("create_repo", { project_id: projectId }));
-    log("progress", `✓ Repository ready: ${r.repo_full_name}`, "repo");
-    project = await refresh();
+  if (isLocalWorkspaceProject(project)) {
+    log("progress", "Building directly in your private HUDBY workspace. GitHub and hosting are optional.", "workspace");
+    return await orchestrateLocalWorkspace({
+      project,
+      projectId,
+      message,
+      isNew,
+      resume,
+      model,
+      costTier,
+      log,
+      stopped,
+      onProject,
+      activeConnectors,
+      botId,
+      requestId,
+      onPermissionRequest,
+    });
   }
+
+  log("progress", "Using the connected GitHub repository...", "repo");
   if (stopped()) return null;
 
   if (!project.netlify_linked || !project.site_id) {

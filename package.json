@@ -9,7 +9,9 @@
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p ./jsconfig.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:code-workspace": "node --test src/lib/codeProjectWorkspace.test.js src/lib/codeProjectFiles.test.js api/code-runtime-utils.test.js",
+    "typecheck:runtime": "tsc -p ./tsconfig.runtime.json"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^17.0.0",
@@ -77,7 +79,8 @@
     "tailwind-merge": "^3.0.2",
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.171.0",
-    "vaul": "^1.1.2"
+    "vaul": "^1.1.2",
+    "@vercel/sandbox": "4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
@@ -104,6 +107,9 @@
     "brace-expansion": "1.1.21",
     "browserslist": "4.28.7",
     "postcss-selector-parser": "6.1.5",
-    "source-map-js": "1.2.2"
+    "source-map-js": "1.2.2",
+    "cross-spawn": "7.1.0",
+    "@vercel/oidc": "4.0.8",
+    "@vercel/cli-config": "0.4.0"
   }
 }

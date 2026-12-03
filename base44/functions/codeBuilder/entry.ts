@@ -4,7 +4,7 @@ import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
-import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
+import { planTask, implementFile, implementAllFiles, implementLocalAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
@@ -268,7 +268,9 @@ export default async function(req) {
     };
     const loadTask = async () => {
       if (!body.task_id) return null;
-      const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
+      const filter: Record<string, string> = { id: String(body.task_id), user_id: user.id };
+      if (body.project_id) filter.project_id = String(body.project_id);
+      const page = await base44.asServiceRole.entities.CodeTask.filter(filter, { limit: 1 });
       return page.items?.[0] || null;
     };
     const updateProject = (id: string, data: any) => base44.entities.CodeProject.update(id, data);
@@ -723,7 +725,12 @@ export default async function(req) {
         const modelKey = PARETO_CODE_MODEL;
         const costTier = normalizeParetoCodingTier(body.cost_tier);
         const planFiles = body.use_plan ? project.plan?.files : null;
-        const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
+        const isLocalWorkspace = !project.repo_full_name ||
+          project.hosting_provider === 'local' ||
+          project.source_settings?.__execution_mode === 'local';
+        const ghToken = !isLocalWorkspace && project.repo_full_name
+          ? (planFiles?.length ? null : (await githubAuth(base44, user.id)).token)
+          : null;
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -761,7 +768,72 @@ export default async function(req) {
         // Source checkpoints can be large. They are server-only resume data; the client
         // needs the plan/status/changes, not the full generated source or design context.
         const { generated_files, design_references, connector_documentation, ...clientTask } = task;
+        if (clientTask.plan && typeof clientTask.plan === "object") {
+          const { __agent_state, ...clientPlan } = clientTask.plan;
+          clientTask.plan = clientPlan;
+        }
         return Response.json({ task: clientTask });
+      }
+
+      // Persists the result of an isolated runtime command requested by the local Code agent.
+      case 'agent_tool_result': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        const isLocalWorkspace = !project.repo_full_name ||
+          project.hosting_provider === 'local' ||
+          project.source_settings?.__execution_mode === 'local';
+        if (!isLocalWorkspace) return fail('Agent runtime tools are only available for local workspaces.', 409);
+        const task = await loadTask();
+        if (!task) return fail('Task not found', 404);
+        if (String(task.project_id || '') !== String(project.id)) {
+          return fail('Task does not belong to this project.', 403, 'project_access_denied');
+        }
+        const agentState = task.plan?.__agent_state;
+        const pending = agentState?.pending_tool_call;
+        const toolCallId = String(body.tool_call_id || '');
+        if (!toolCallId) return fail('A valid agent tool call ID is required.', 400);
+        if (!pending) {
+          const alreadyRecorded = Array.isArray(agentState?.messages) &&
+            agentState.messages.some((message: any) => message?.role === 'tool' && message?.tool_call_id === toolCallId);
+          if (alreadyRecorded) return Response.json({ ok: true, duplicate: true });
+        }
+        if (!pending || pending.name !== 'hudby_run_command' || pending.id !== toolCallId) {
+          return fail('That agent command is no longer pending. Refresh the task and continue.', 409, 'agent_tool_state_conflict');
+        }
+        const messagesBefore = Array.isArray(agentState.messages) ? agentState.messages : [];
+        if (messagesBefore.length >= 80) {
+          return fail('The agent reached its safe conversation-history limit. Start a new Code task to continue.', 409, 'agent_history_limit');
+        }
+        const result = body.result && typeof body.result === 'object'
+          ? body.result
+          : { error: String(body.result || 'The runtime returned no command result.') };
+        const toolContent = JSON.stringify(result).slice(0, 12000);
+        const messages = Array.isArray(agentState.messages) ? [...agentState.messages] : [];
+        messages.push({ role: 'tool', tool_call_id: pending.id, content: toolContent });
+        const nextAgentState = { ...agentState, messages, pending_tool_call: null };
+        const nextPlan = { ...(task.plan || {}), __agent_state: nextAgentState };
+        const checks = Array.isArray(task.checks) ? [...task.checks] : [];
+        const commandArgs = (() => {
+          try { return JSON.parse(pending.arguments || '{}'); } catch { return {}; }
+        })();
+        const command = String(commandArgs.command || 'workspace command').slice(0, 120);
+        const exitCode = Number(result.exitCode);
+        const commandOutput = [result.stdout, result.stderr, result.error]
+          .filter((value) => typeof value === 'string' && value.trim())
+          .join('\n')
+          .slice(-6000);
+        checks.push({
+          name: 'Agent command: ' + command,
+          status: result.error || !Number.isFinite(exitCode) || exitCode !== 0 ? 'fail' : 'pass',
+          output: commandOutput || (Number.isFinite(exitCode) ? 'Exit code ' + exitCode : 'No command output was returned.'),
+        });
+        await base44.asServiceRole.entities.CodeTask.update(task.id, {
+          plan: nextPlan,
+          generated_files: result.sync ? [] : (task.generated_files || []),
+          checks: checks.slice(-50),
+          status: 'implementing',
+        });
+        return Response.json({ ok: true });
       }
 
       // Writes and commits ONE file of the task — the pipeline calls this per file.
@@ -819,6 +891,47 @@ export default async function(req) {
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build — ${project.title}`);
+        return Response.json(result);
+      }
+
+      // Generates and checkpoints local workspace files without requiring GitHub.
+      case 'implement_local_all': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        const isLocalWorkspace = !project.repo_full_name ||
+          project.hosting_provider === 'local' ||
+          project.source_settings?.__execution_mode === 'local';
+        if (!isLocalWorkspace) return fail('This project is connected to GitHub; use implement_all.', 409);
+        const task = await loadTask();
+        if (!task) return fail('Task not found', 404);
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const supabaseConnections = await userConnections(base44, user.id, 'supabase');
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        const result = await implementLocalAllFiles(
+          base44,
+          task,
+          project,
+          modelKey,
+          activeIds,
+          botSuffix,
+          Number(body.file_limit) || 1,
+          Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+          costTier,
+        );
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, 'Local workspace build — ' + project.title);
         return Response.json(result);
       }
 
@@ -970,7 +1083,12 @@ export default async function(req) {
           throw e;
         }
         const project = body.project_id ? await loadProject() : null;
-        if (body.project_id && (!project || project.mode !== 'code')) return fail('Code workspace not found.', 404);
+        // Legacy local Code projects remain supported. The unified workspace can
+        // also use this focused edit path for repository-backed Builder projects;
+        // ownership still comes from the authenticated CodeProject RLS read above.
+        // Keep repo-less Builder projects on the durable Builder orchestration path.
+        const supportsFocusedCodeEdit = project?.mode === 'code' || Boolean(project?.repo_full_name);
+        if (body.project_id && (!project || !supportsFocusedCodeEdit)) return fail('Workspace not found.', 404);
         const files = Array.isArray(body.files) ? body.files : [];
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const language = String(body.language || project?.source_settings?.__code_language || 'auto').slice(0, 80);
@@ -1220,14 +1338,36 @@ export default async function(req) {
       }
 
       case 'list_projects': {
-        const query = body.mode === 'code' ? { mode: 'code' } : { mode: { $ne: 'code' } };
+        // "all" is the canonical workspace listing. Existing callers that omit
+        // mode retain the legacy Builder-only behaviour until the UI migration
+        // is complete; "code" remains available for older clients.
+        const requestedMode = body.mode === 'all' ? 'all' : body.mode === 'code' ? 'code' : 'builder';
+        const query = requestedMode === 'all'
+          ? {}
+          : requestedMode === 'code'
+            ? { mode: 'code' }
+            : { mode: { $ne: 'code' } };
         const requestedLimit = Number(body.limit);
         const limit = Number.isFinite(requestedLimit) ? Math.min(200, Math.max(1, requestedLimit)) : 200;
         const page = await base44.entities.CodeProject.filter(
           query,
-          { sort: '-updated_date', limit, fields: ['id', 'title', 'description', 'status', 'repo_name', 'repo_full_name', 'deployment_url', 'framework', 'hosting_provider', 'mode', 'updated_date'] }
+          {
+            sort: '-updated_date',
+            limit,
+            fields: [
+              'id', 'title', 'description', 'status', 'repo_name', 'repo_full_name',
+              'repo_url', 'branch', 'deployment_url', 'framework', 'hosting_provider',
+              'site_id', 'netlify_linked', 'deploy_status', 'last_commit_sha',
+              'current_task_id', 'created_by_id', 'mode', 'updated_date', 'created_date',
+            ],
+          }
         );
-        const projects = (page.items || []).filter((project) => project.mode === (body.mode === 'code' ? 'code' : project.mode) && project.id);
+        const projects = (page.items || []).filter((project) =>
+          project.id && (
+            requestedMode === 'all' ||
+            (requestedMode === 'code' ? project.mode === 'code' : project.mode !== 'code')
+          )
+        );
         return Response.json({ projects });
       }
 

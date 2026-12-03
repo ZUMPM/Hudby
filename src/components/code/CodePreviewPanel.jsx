@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ExternalLink, RefreshCw, AlertCircle, Globe, Rocket, Code2,
@@ -9,10 +9,11 @@ import CodeOnboarding from "./CodeOnboarding";
 import DomainButton from "./CodeIntegrationsBar";
 import { codeBuilder } from "@/lib/codePipeline";
 import { useT } from "@/lib/i18n";
+import CodeRepoWorkspacePanel from "./CodeRepoWorkspacePanel";
+import CodePlayground from "./CodePlayground";
+import CodeRuntimePanel from "./CodeRuntimePanel";
 
-const CodeWorkspacePanel = lazy(() => import("./CodeWorkspacePanel"));
-
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile, localFiles = [], localActiveFile, setLocalActiveFile, localCodeView, setLocalCodeView, localLanguage = "auto", onLocalEditFile, onLocalCreateFile, onLocalSave, onLocalRuntimeSave, onLocalWorkspaceReload }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -97,6 +98,58 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
     if (onRefresh) onRefresh();
   };
 
+  // Repo-less Builder projects run in HUDBY's isolated workspace; GitHub and hosting stay optional.
+  if (project && (
+    !project.repo_full_name ||
+    project.hosting_provider === "local" ||
+    project.source_settings?.__execution_mode === "local"
+  )) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="hudby-border flex items-center justify-between gap-3 border-b px-4 py-2">
+          <WorkspaceTabs activeTab={workspaceTab} onChange={setWorkspaceTab} project={project} localWorkspace />
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="hudby-muted truncate text-[11px]">Private HUDBY workspace · {localFiles.length} {localFiles.length === 1 ? "file" : "files"}</span>
+            {busy && <span className="hudby-accent shrink-0 text-[10px]">Building…</span>}
+          </div>
+        </div>
+        <div className="relative min-h-0 flex-1">
+          <div className={workspaceTab === "preview" ? "h-full w-full" : "hidden h-full w-full"}>
+            <CodeRuntimePanel
+              key={project.id}
+              project={project}
+              files={localFiles}
+              busy={busy}
+              onSave={onLocalRuntimeSave || onLocalSave}
+              onWorkspaceReload={onLocalWorkspaceReload}
+            />
+          </div>
+          <div className={workspaceTab === "files" ? "h-full w-full" : "hidden h-full w-full"}>
+            <CodePlayground
+              files={localFiles}
+              view={localCodeView}
+              setView={setLocalCodeView}
+              activeFile={localActiveFile}
+              setActiveFile={setLocalActiveFile}
+              onEditFile={onLocalEditFile}
+              onCreateFile={onLocalCreateFile}
+              language={localLanguage}
+              readOnly={busy}
+              onSave={onLocalSave}
+              maxFiles={maxFiles}
+              frozenPaths={frozenPaths}
+              onMaxFilesChange={onMaxFilesChange}
+              onToggleFreeze={onToggleFreeze}
+              onToggleFreezeAll={onToggleFreezeAll}
+              onOnlyThisFile={onOnlyThisFile}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // No project — show local-first onboarding. Existing repository projects keep their hosting setup flow.
   // No project — show onboarding or ready state
   if (!project || status === "idle") {
     return <CodeOnboarding connections={connections} onConnected={onConnected || onRefresh} selectedHosting={selectedHosting} onSelectHosting={onSelectHosting} project={project} codeProjects={codeProjects} codeProjectsLoading={codeProjectsLoading} onSelectCodeProject={onSelectCodeProject} />;
@@ -114,8 +167,8 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
           </div>
         </div>
         <div className="min-h-0 flex-1">
-          <Suspense fallback={<div className="hudby-muted flex h-full items-center justify-center gap-2 text-[12px]"><Loader2 size={15} className="animate-spin" /> Loading code workspace...</div>}>
-            <CodeWorkspacePanel
+          <CodeRepoWorkspacePanel
+              freezeControls
               project={project}
               busy={busy}
               deployState={editorDeployState}
@@ -127,8 +180,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               onToggleFreeze={onToggleFreeze}
               onToggleFreezeAll={onToggleFreezeAll}
               onOnlyThisFile={onOnlyThisFile}
-            />
-          </Suspense>
+          />
         </div>
       </div>
     );
@@ -363,8 +415,8 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
 }
 
 // Error state with deploy logs viewer and AI-assisted continue.
-function WorkspaceTabs({ activeTab, onChange, project }) {
-  if (!project?.repo_full_name) return null;
+function WorkspaceTabs({ activeTab, onChange, project, localWorkspace = false }) {
+  if (!project?.repo_full_name && !localWorkspace) return null;
   const base = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium transition-colors";
   const active = "bg-[rgba(var(--hudby-accent-rgb),0.14)] text-[rgb(var(--hudby-accent-rgb))]";
   const inactive = "hudby-muted hover:hudby-text hover:bg-white/[0.05]";
