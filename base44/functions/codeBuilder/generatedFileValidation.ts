@@ -1,6 +1,7 @@
 /**
- * Remove only known model/transport terminators accidentally appended after a complete
- * generated file. Markers anywhere else are rejected by validateGeneratedFile.
+ * Remove only known model/transport terminators accidentally appended after
+ * a complete generated file. Markers anywhere else are rejected by
+ * validateGeneratedFile.
  */
 export function stripGeneratedTransportArtifacts(content: string): string {
   let source = String(content || "").replace(/^\uFEFF/, "").trimEnd();
@@ -198,7 +199,8 @@ function localImportCandidates(importer: string, specifier: string): string[] {
     /(^|\/)[A-Z][^/]*$/.test(base);
   // Queue missing dependencies with extensions that match the importing
   // project's language and the imported module's likely role. In TSX projects,
-  // page/component modules should be TSX while lower-case utilities should be TS.
+  // Page/component modules should be TSX while lower-case utilities should
+  // be TS.
   const sourceExtensions = isTypeScriptImporter
     ? isComponentImport
       ? [".tsx", ".ts", ".jsx", ".js"]
@@ -224,7 +226,10 @@ function localImportCandidates(importer: string, specifier: string): string[] {
   );
 }
 
-/** Check generated source imports against existing and newly generated project files. */
+/**
+ * Check generated source imports against existing and newly generated project
+ * files.
+ */
 export function validateLocalImports(
   files: { path: string; content: string }[],
   availablePaths: Iterable<string>,
