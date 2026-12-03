@@ -9319,7 +9319,8 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
         const result = await callDeepSeek(directPrompt, {
           model,
-          maxTokens: 6e3,
+          maxTokens: 12e3,
+          continueOnLength: true,
           maxContinuations: 1,
           budgetMs: 65e3,
           base44,
@@ -9395,8 +9396,9 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
       const repairPrompt = prompt + "\\n\\nThe complete file failed HUDBY structural validation: " + fileValidation.message + "\\n\\nPrevious source:\\n" + content + "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 6e3,
-        maxContinuations: 0,
+        maxTokens: 12e3,
+        continueOnLength: true,
+        maxContinuations: 1,
         budgetMs: 65e3,
         base44,
         userId: task.user_id,
