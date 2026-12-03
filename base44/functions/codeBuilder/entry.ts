@@ -786,8 +786,18 @@ export default async function(req) {
         const agentState = task.plan?.__agent_state;
         const pending = agentState?.pending_tool_call;
         const toolCallId = String(body.tool_call_id || '');
-        if (!pending || pending.name !== 'hudby_run_command' || !toolCallId || pending.id !== toolCallId) {
+        if (!toolCallId) return fail('A valid agent tool call ID is required.', 400);
+        if (!pending) {
+          const alreadyRecorded = Array.isArray(agentState?.messages) &&
+            agentState.messages.some((message: any) => message?.role === 'tool' && message?.tool_call_id === toolCallId);
+          if (alreadyRecorded) return Response.json({ ok: true, duplicate: true });
+        }
+        if (!pending || pending.name !== 'hudby_run_command' || pending.id !== toolCallId) {
           return fail('That agent command is no longer pending. Refresh the task and continue.', 409, 'agent_tool_state_conflict');
+        }
+        const messagesBefore = Array.isArray(agentState.messages) ? agentState.messages : [];
+        if (messagesBefore.length >= 80) {
+          return fail('The agent reached its safe conversation-history limit. Start a new Code task to continue.', 409, 'agent_history_limit');
         }
         const result = body.result && typeof body.result === 'object'
           ? body.result

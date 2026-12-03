@@ -510,6 +510,15 @@ export async function implementLocalAllFiles(
     let packageFiles = [...localFiles, ...generatedByPath.values()];
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
+      const existingPendingTool = task.plan?.__agent_state?.pending_tool_call;
+      if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
+        return {
+          files: [],
+          remaining: 1,
+          pending_tool: existingPendingTool,
+          tool_activity: [],
+        };
+      }
       const savedAgentMessages = Array.isArray(task.plan?.__agent_state?.messages)
         ? task.plan.__agent_state.messages
         : null;
