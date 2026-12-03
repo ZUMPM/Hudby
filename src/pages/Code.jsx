@@ -111,6 +111,14 @@ export default function Code() {
     }
   }, [activeCodeProject, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
 
+  const saveCodeFilesBeforeRuntime = useCallback(async () => {
+    const project = activeCodeProject;
+    if (busy) throw new Error("Wait for the current generation to finish before starting the preview.");
+    if (!project?.id || project.repo_full_name) throw new Error("A local code workspace is required to start this preview.");
+    await saveCodeProjectFiles(base44.entities, project, codeFiles);
+    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+  }, [activeCodeProject, busy, codeFiles]);
+
   // Both legacy views are projections of one canonical, account-scoped
   // collection. Their update adapters preserve existing callbacks while
   // migration of the active workspace and agent is completed.
@@ -1468,7 +1476,7 @@ export default function Code() {
                       project={activeCodeProject}
                       files={codeFiles}
                       busy={codeBusy}
-                      onSave={flushCodeFiles}
+                      onSave={saveCodeFilesBeforeRuntime}
                       onWorkspaceReload={reloadActiveCodeWorkspace}
                     />
                   ) : (
