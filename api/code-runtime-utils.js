@@ -132,6 +132,17 @@ export function getSandboxWorkspaceBootstrap(workspaceDir = "/vercel/sandbox") {
   };
 }
 
+export async function ensureSandboxWorkspace(sandbox, workspaceDir = "/vercel/sandbox") {
+  if (!sandbox || typeof sandbox.runCommand !== "function") {
+    throw new Error("The isolated workspace runtime is unavailable.");
+  }
+  const result = await sandbox.runCommand(getSandboxWorkspaceBootstrap(workspaceDir));
+  if (result?.exitCode !== 0) {
+    throw new Error("Unable to create the isolated workspace directory.");
+  }
+  return result;
+}
+
 export function getRuntimeStatusState({ installStatus, runtimeStatus, healthy, probeError }) {
   if (probeError || installStatus === "failed" || runtimeStatus === "failed") return "error";
   if (healthy) return "running";
