@@ -57,7 +57,7 @@ function buildPreviewSetup(project, files) {
     if (/\.css$/i.test(path)) {
       content = content
         .replace(/^\s*@tailwind\s+(?:base|components|utilities)\s*;?\s*$/gm, "")
-        .replace(/^\s*@import\s+["'][^"']+["'];?\s*$/gm, "");
+        .replace(/^\s*@import\s+["']tailwindcss(?:\/[^"']*)?["'];?\s*$/gm, "");
     }
     previewFiles[normalizePreviewPath(path)] = { code: content };
   }
@@ -140,7 +140,7 @@ const setup=${payload};
 try {
   const React=await import("react");
   const {createRoot}=await import("react-dom/client");
-  const {Sandpack}=await import("@codesandbox/sandpack-react");
+  const {SandpackProvider,SandpackLayout,SandpackPreview}=await import("@codesandbox/sandpack-react");
   const options={
     layout:"preview",
     showEditor:false,
@@ -155,13 +155,17 @@ try {
     externalResources:setup.externalResources
   };
   const root=createRoot(document.getElementById("root"));
-  root.render(React.createElement(Sandpack,{
+  root.render(React.createElement(SandpackProvider,{
     template:setup.template,
     files:setup.files,
     customSetup:setup.customSetup,
     options,
     theme:"dark"
-  }));
+  },React.createElement(SandpackLayout,null,React.createElement(SandpackPreview,{
+    showNavigator:true,
+    showRefreshButton:true,
+    showOpenInCodeSandbox:false
+  }))));
   parent.postMessage({type:"hudby-preview-status",status:"running",fileCount:setup.sourceCount},"*");
 } catch(error) {
   const message=String(error?.message||error||"Preview failed").slice(0,1200);
