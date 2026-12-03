@@ -477,6 +477,9 @@ function backoff(attempt, base = 1500, cap = 2e4) {
   const exp = Math.min(cap, base * 2 ** attempt);
   return Math.round(exp + Math.random() * exp * 0.3);
 }
+function isGitHubApiError(error) {
+  return error instanceof Error && ("status" in error || "code" in error || "isRateLimit" in error);
+}
 var GitHubRateLimitError = class extends Error {
   retryAfter;
   code;
@@ -577,8 +580,9 @@ async function hasNoCommits(token, fullName) {
   try {
     await gh(token, "GET", `/repos/${fullName}/commits?per_page=1`);
     return false;
-  } catch (e) {
-    return e.status === 409;
+  } catch (error) {
+    if (isGitHubApiError(error) && error.status === 409) return true;
+    throw error;
   }
 }
 function sanitizeRepoName(name) {
@@ -633,9 +637,10 @@ async function commitFiles(token, fullName, branch, files, message) {
     try {
       ref = await gh(token, "GET", `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`);
       break;
-    } catch (e) {
-      if (e.isRateLimit) throw e;
-      if (i === 4 || e.status !== 404 && e.status !== 409) throw e;
+    } catch (error) {
+      if (isGitHubApiError(error) && error.isRateLimit) throw error;
+      const status = isGitHubApiError(error) ? error.status : void 0;
+      if (i === 4 || status !== 404 && status !== 409) throw error;
       await sleep(backoff(i));
     }
   }
@@ -7851,6 +7856,123 @@ function parseJsonContent(text) {
   }
 }
 
+// src/lib/codeProjectFiles.js
+var MAX_CODE_FILE_BYTES = 2 * 1024 * 1024;
+var RESERVED_DIRECTORY = /(^|\/)(?:\.git|node_modules|dist|build|\.next|\.hudby|\.vercel|\.cache|\.turbo)(\/|$)/i;
+var CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+var PRIVATE_KEY_FILE = /(^|\/)(?:id_rsa|id_ed25519|[^/]+\.(?:pem|key))$/i;
+var ENV_FILE = /(^|\/)\.env(?:$|\.)/i;
+var PRIVATE_CONFIG_FILE = /(^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|\.pypirc|\.netrc|auth\.json|credentials\.json|\.dockerconfigjson)$/i;
+var saveQueues = /* @__PURE__ */ new Map();
+function isMissingCodeProjectFilesTable(error) {
+  const code = String(error?.code || error?.status || "");
+  const message = String(error?.message || error?.details || "");
+  return code === "42P01" || code === "PGRST205" || /(?:relation|table).{0,100}code_project_files.{0,80}(?:does not exist|not found)/i.test(message) || /could not find the table.{0,100}code_project_files/i.test(message);
+}
+function normalizeCodeProjectFiles(files) {
+  if (!Array.isArray(files)) throw new Error("Workspace files must be an array.");
+  const seen = /* @__PURE__ */ new Set();
+  return files.map((file) => {
+    const path = String(file?.path || "").trim();
+    const content = String(file?.content ?? "");
+    const segments = path.split("/");
+    const bytes = new TextEncoder().encode(content).byteLength;
+    if (!path || path.length > 512 || path.startsWith("/") || path.includes("\\") || CONTROL_CHARACTERS.test(path) || segments.some((segment) => !segment || segment === "." || segment === "..") || RESERVED_DIRECTORY.test(path) || ENV_FILE.test(path) && !/(^|\/)\.env\.example$/i.test(path) || PRIVATE_KEY_FILE.test(path) || PRIVATE_CONFIG_FILE.test(path)) {
+      throw new Error(`The workspace path "${path || "(empty)"}" is not allowed.`);
+    }
+    if (bytes > MAX_CODE_FILE_BYTES) {
+      throw new Error(`"${path}" exceeds the 2 MB workspace file limit.`);
+    }
+    if (seen.has(path)) throw new Error(`The workspace contains the duplicate path "${path}".`);
+    seen.add(path);
+    return { path, content };
+  });
+}
+async function getProjectRows(entities, projectId) {
+  const result = await entities.CodeProjectFile.filter(
+    { project_id: projectId },
+    { limit: 1e3 }
+  );
+  if (Array.isArray(result)) return result;
+  return Array.isArray(result?.items) ? result.items : [];
+}
+async function persistCodeProjectFiles(entities, project, files) {
+  if (!entities?.CodeProjectFile || typeof entities.CodeProjectFile.filter !== "function") {
+    return { stored: false, legacyOnly: true };
+  }
+  const projectId = String(project?.id || "");
+  const ownerId = String(project?.created_by_id || project?.user_id || "");
+  if (!projectId || !ownerId) throw new Error("The project owner could not be verified before saving workspace files.");
+  const normalized = normalizeCodeProjectFiles(files);
+  const nextPaths = new Set(normalized.map((file) => file.path));
+  const existing = await getProjectRows(entities, projectId);
+  const existingByPath = new Map(existing.map((row) => [row.path, row]));
+  for (const file of normalized) {
+    const row = existingByPath.get(file.path);
+    if (!row) {
+      await entities.CodeProjectFile.create({
+        project_id: projectId,
+        user_id: ownerId,
+        created_by_id: ownerId,
+        path: file.path,
+        content: file.content,
+        revision: 1
+      });
+      continue;
+    }
+    if (String(row.content ?? "") !== file.content) {
+      const revision = Math.max(1, Number(row.revision) || 1) + 1;
+      await entities.CodeProjectFile.update(row.id, {
+        content: file.content,
+        revision,
+        updated_date: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
+  }
+  for (const row of existing) {
+    if (!nextPaths.has(row.path)) await entities.CodeProjectFile.delete(row.id);
+  }
+  return { stored: true, count: normalized.length };
+}
+async function saveCodeProjectFiles(entities, project, files) {
+  const projectId = String(project?.id || "");
+  if (!projectId) throw new Error("A saved project is required before workspace files can be stored.");
+  const previous = saveQueues.get(projectId) || Promise.resolve();
+  const operation = previous.catch(() => void 0).then(async () => {
+    try {
+      return await persistCodeProjectFiles(entities, project, files);
+    } catch (error) {
+      if (isMissingCodeProjectFilesTable(error)) return { stored: false, legacyOnly: true };
+      throw error;
+    }
+  });
+  saveQueues.set(projectId, operation);
+  try {
+    return await operation;
+  } finally {
+    if (saveQueues.get(projectId) === operation) saveQueues.delete(projectId);
+  }
+}
+async function loadCodeProjectFiles(entities, project, legacyFiles = []) {
+  const projectId = String(project?.id || "");
+  const fallback = normalizeCodeProjectFiles(Array.isArray(legacyFiles) ? legacyFiles : []);
+  if (!projectId || !entities?.CodeProjectFile || typeof entities.CodeProjectFile.filter !== "function") {
+    return fallback;
+  }
+  let rows;
+  try {
+    rows = await getProjectRows(entities, projectId);
+  } catch (error) {
+    if (isMissingCodeProjectFilesTable(error)) return fallback;
+    throw error;
+  }
+  if (rows.length) {
+    return normalizeCodeProjectFiles(rows.map((row) => ({ path: row.path, content: row.content }))).sort((left, right) => left.path.localeCompare(right.path));
+  }
+  if (fallback.length) await saveCodeProjectFiles(entities, project, fallback);
+  return fallback;
+}
+
 // base44/functions/codeBuilder/generatedFileValidation.ts
 function stripGeneratedTransportArtifacts(content) {
   let source = String(content || "").replace(/^\uFEFF/, "").trimEnd();
@@ -8403,13 +8525,17 @@ async function planTask(base44, project, userId, message, opts) {
       impacted_files: normalizeFiles(opts.planFiles.map((f) => ({ ...f, action: "create" })))
     };
   } else {
-    const localFiles = !project.repo_full_name ? await readLocalWorkspaceFiles(base44, project, userId) : [];
-    const tree = opts.ghToken && project.repo_full_name ? await getFileTree(opts.ghToken, project.repo_full_name, project.branch || "main") : localFiles.map((file) => ({ path: file.path }));
+    const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
+    const localFiles = isLocalWorkspace ? await readLocalWorkspaceFiles(base44, project, userId) : [];
+    const tree = !isLocalWorkspace && opts.ghToken && project.repo_full_name ? await getFileTree(opts.ghToken, project.repo_full_name, project.branch || "main") : localFiles.map((file) => ({
+      path: file.path,
+      size: new TextEncoder().encode(file.content).byteLength
+    }));
     const paths = tree.map((f) => f.path).filter((p) => !SKIP_PATHS.test(p)).slice(0, 500);
     const architecturePaths = new Set(selectArchitectureFiles(tree, 12).map((file) => file.path));
     const workspaceContext = localFiles.filter((file) => architecturePaths.has(file.path)).map((file) => "--- " + file.path + " ---\n" + file.content.slice(0, 6e3)).join("\n\n").slice(0, 3e4);
     let planningProject = project;
-    if (opts.ghToken && project.repo_full_name) {
+    if (!isLocalWorkspace && opts.ghToken && project.repo_full_name) {
       const indexed = await refreshProjectIntelligence(base44, project, userId, opts.ghToken, project.branch || "main", tree, opts.model, opts.costTier);
       planningProject = { ...project, architecture: indexed.architecture, last_inspected_commit: indexed.headSha };
       if (indexed.usage) usage = addUsage(usage, indexed.usage);
@@ -8547,12 +8673,14 @@ function validateLocalWorkspacePath(path) {
   return value;
 }
 async function readLocalWorkspaceFiles(base44, project, userId) {
-  const page = await base44.entities.CodeProjectFile.filter(
-    { project_id: project.id, user_id: userId },
-    { limit: 1e3 }
+  if (String(project.created_by_id || project.user_id || "") !== String(userId)) {
+    throw new Error("Workspace ownership could not be verified before reading files.");
+  }
+  const files = await loadCodeProjectFiles(
+    base44.entities,
+    project,
+    Array.isArray(project.code_files) ? project.code_files : []
   );
-  const rows = Array.isArray(page) ? page : page.items || [];
-  const files = rows.length ? rows.map((row) => ({ path: row.path, content: String(row.content ?? "") })) : Array.isArray(project.code_files) ? project.code_files : [];
   if (files.length > LOCAL_FILE_LIMIT) throw new Error("The local workspace exceeds the 250-file limit.");
   let totalBytes = 0;
   const seen = /* @__PURE__ */ new Set();
@@ -8584,36 +8712,9 @@ async function persistLocalWorkspaceFiles(base44, project, userId, files) {
     if (totalBytes > LOCAL_WORKSPACE_BYTES) throw new Error("The local workspace exceeds the 20 MB source limit.");
     return { path, content };
   }).sort((left, right) => left.path.localeCompare(right.path));
-  const page = await base44.entities.CodeProjectFile.filter(
-    { project_id: project.id, user_id: userId },
-    { limit: 1e3 }
-  );
-  const rows = Array.isArray(page) ? page : page.items || [];
-  const existing = new Map(rows.map((row) => [row.path, row]));
-  const nextPaths = new Set(normalized.map((file) => file.path));
-  for (const file of normalized) {
-    const row = existing.get(file.path);
-    if (!row) {
-      await base44.entities.CodeProjectFile.create({
-        project_id: project.id,
-        user_id: userId,
-        created_by_id: userId,
-        path: file.path,
-        content: file.content,
-        revision: 1
-      });
-    } else if (String(row.content ?? "") !== file.content) {
-      await base44.entities.CodeProjectFile.update(row.id, {
-        content: file.content,
-        revision: Math.max(1, Number(row.revision) || 1) + 1,
-        updated_date: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    }
-  }
-  for (const row of rows) {
-    if (!nextPaths.has(row.path)) await base44.entities.CodeProjectFile.delete(row.id);
-  }
-  return normalized;
+  const safeFiles = normalizeCodeProjectFiles(normalized);
+  await saveCodeProjectFiles(base44.entities, project, safeFiles);
+  return safeFiles;
 }
 function localPackageType(files) {
   const packageFile = files.find((file) => file.path === "package.json");
@@ -8625,7 +8726,8 @@ function localPackageType(files) {
   }
 }
 async function implementLocalAllFiles(base44, task, project, model, activeConnectors, botSuffix, fileLimit = 1, approvedToolCalls, costTier) {
-  if (project.repo_full_name) throw new Error("This task belongs to a GitHub-backed project.");
+  const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
+  if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
   const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
   const localByPath = new Map(localFiles.map((file) => [file.path, file]));
   const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
@@ -8655,7 +8757,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
   }
   let designSourcePending = Boolean(designSources);
   for (const target of batch) {
-    const current = localByPath.get(target.path) || null;
+    const current = localByPath.get(target.path)?.content ?? null;
     const written = [...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project,
@@ -8788,7 +8890,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
   if (remaining > 0) {
     return { files: batch.map((target) => target.path), remaining, done: false, usage };
   }
-  const deletedPaths = new Set(targets.filter((target) => target.action === "delete").map((target) => target.path));
+  const deletedPaths = new Set(targets.filter((target) => target.action === "delete").map((target) => String(target.path)));
   const availablePaths = new Set([
     ...localFiles.map((file) => file.path),
     ...generatedByPath.keys()
@@ -10442,7 +10544,8 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const modelKey = PARETO_CODE_MODEL;
         const costTier = normalizeParetoCodingTier(body.cost_tier);
         const planFiles = body.use_plan ? project.plan?.files : null;
-        const ghToken = project.repo_full_name ? planFiles?.length ? null : (await githubAuth(base44, user.id)).token : null;
+        const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
+        const ghToken = !isLocalWorkspace && project.repo_full_name ? planFiles?.length ? null : (await githubAuth(base44, user.id)).token : null;
         const supabaseConnections = await userConnections(base44, user.id, "supabase");
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -10543,7 +10646,8 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
       case "implement_local_all": {
         const project = await loadProject();
         if (!project) return fail("Project not found", 404);
-        if (project.repo_full_name) return fail("This project is connected to GitHub; use implement_all.", 409);
+        const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
+        if (!isLocalWorkspace) return fail("This project is connected to GitHub; use implement_all.", 409);
         const task = await loadTask();
         if (!task) return fail("Task not found", 404);
         const wallet = await getWallet(base44, user.id);
