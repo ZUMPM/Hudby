@@ -15,6 +15,14 @@ export function isMissingCodeProjectFilesTable(error) {
     /could not find the table.{0,100}code_project_files/i.test(message);
 }
 
+// Merge a single validated AI checkpoint into the durable workspace snapshot.
+// Generated paths replace prior contents; untouched user files are preserved.
+export function mergeCodeProjectCheckpointFiles(existingFiles, checkpointFiles) {
+  const merged = new Map(normalizeCodeProjectFiles(Array.isArray(existingFiles) ? existingFiles : []).map((file) => [file.path, file]));
+  for (const file of normalizeCodeProjectFiles(Array.isArray(checkpointFiles) ? checkpointFiles : [])) merged.set(file.path, file);
+  return [...merged.values()].sort((left, right) => left.path.localeCompare(right.path));
+}
+
 export function normalizeCodeProjectFiles(files) {
   if (!Array.isArray(files)) throw new Error("Workspace files must be an array.");
   const seen = new Set();

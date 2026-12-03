@@ -6,7 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { addUsage, type TokenUsage } from '../../shared/billing.ts';
-import { loadCodeProjectFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
+import { loadCodeProjectFiles, mergeCodeProjectCheckpointFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
 import {
   stripGeneratedTransportArtifacts,
   validateGeneratedFile,
@@ -345,7 +345,13 @@ async function persistLocalWorkspaceFiles(base44: any, project: any, userId: str
     return { path, content };
   }).sort((left: LocalWorkspaceFile, right: LocalWorkspaceFile) => left.path.localeCompare(right.path));
   const safeFiles = normalizeCodeProjectFiles(normalized);
-  await saveCodeProjectFiles(base44.entities, project, safeFiles);
+  const persistence = await saveCodeProjectFiles(base44.entities, project, safeFiles);
+  // The normalized file table is canonical. During schema rollout, preserve a
+  // durable JSONB fallback on the owned project row rather than silently claiming
+  // a checkpoint was saved when the table is unavailable.
+  if (persistence?.legacyOnly || persistence?.stored === false) {
+    await base44.entities.CodeProject.update(project.id, { code_files: safeFiles });
+  }
   return safeFiles;
 }
 
@@ -455,10 +461,21 @@ export async function implementLocalAllFiles(
     }
   }
   let designSourcePending = Boolean(designSources);
+  // A new local project has no repository architecture to inspect and no
+  // connector tools to orchestrate. Generate one complete file directly in
+  // one paid model call, then use HUDBY's normal validation/checkpoint path.
+  // Existing projects and connector-backed builds keep the tool-agent workflow.
+  const useDirectLocalFileGeneration = isLocalWorkspace &&
+    (task.plan?.__generation_mode === "direct_local" || task.plan?.task_type === "build" || localFiles.length === 0) &&
+    !activeConnectors?.length && !String(task.connector_documentation || "").trim();
+  if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
+    task.plan = { ...(task.plan || {}), __generation_mode: "direct_local" };
+    await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: task.plan });
+  }
 
   for (const target of batch) {
     const current = localByPath.get(target.path)?.content ?? null;
-    const written = [...generatedByPath.values()].slice(-3);
+    const written = [...generatedByPath.values()].slice(useDirectLocalFileGeneration ? -2 : -3);
     const prompt = implementFilePrompt({
       project,
       target,
@@ -487,6 +504,11 @@ export async function implementLocalAllFiles(
           summary: target.summary || "",
         });
         try {
+          // Persist every successful file write into the canonical workspace now,
+          // not only into this task's temporary checkpoint array. If the next AI
+          // call times out, the Files panel and browser preview still see it.
+          const durableSnapshot = mergeCodeProjectCheckpointFiles(localFiles, [...generatedByPath.values()]);
+          await persistLocalWorkspaceFiles(base44, project, task.user_id, durableSnapshot);
           await base44.asServiceRole.entities.CodeTask.update(task.id, {
             generated_files: [...generatedByPath.values()],
             changes: [...changesByPath.values()],
@@ -568,101 +590,67 @@ export async function implementLocalAllFiles(
     let packageFiles = [...localFiles, ...generatedByPath.values()];
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
-      const existingPendingTool = task.plan?.__agent_state?.pending_tool_call;
-      const savedAgentMessages = Array.isArray(task.plan?.__agent_state?.messages)
-        ? task.plan.__agent_state.messages
-        : null;
-      let agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
-      if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
-        agentMessages = [
-          ...agentMessages,
-          {
-            role: "tool",
-            tool_call_id: existingPendingTool.id,
-            content: "Remote shell execution has been removed from HUDBY local workspaces. Use hudby_validate_project_file and hudby_validate_workspace; the project preview runs in the browser.",
-          },
-        ];
-      }
-      const result = await runAgent(agentMessages, 12000);
-      fileUsage = result.usage;
-      toolActivity = (result.tool_results || [])
-        .filter((item: any) => item.kind === "local_code")
-        .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
-      if (result.pending_tool_call) {
-        throw new Error("The local workspace agent cannot execute remote shell commands. Use its file-writing and workspace-validation tools instead.");
-      }
-
-      const cleanPlan = { ...(task.plan || {}) };
-      delete cleanPlan.__agent_state;
-      task.plan = cleanPlan;
-      await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: cleanPlan });
-      content = stripFences(stripGeneratedTransportArtifacts(
-        generatedByPath.get(target.path)?.content || "",
-      ));
-      if (!content.trim()) {
-        throw continuationError(
-          "The coding model did not use HUDBY's workspace tools to write " + target.path +
-          ". Choose a tool-capable coding route or click Continue to retry.",
-        );
-      }
-
-      packageFiles = [...localFiles, ...generatedByPath.values()];
-      let validation = validateGeneratedFile(
-        target.path,
-        content,
-        localPackageType(packageFiles),
-      );
-      if (!validation.valid) {
-        const previousContent = content;
-        const repairPrompt = toolPrompt +
-          "\n\nThe first saved version failed HUDBY's structural validation: " +
-          validation.message +
-          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it. Do not request remote shell execution during this repair; only write and validate the assigned file.";
-        const retry = await runAgent(
-          [{ role: "user", content: repairPrompt }],
-          6000,
-        );
-        fileUsage = addUsage(fileUsage, retry.usage);
-        toolActivity.push(...(retry.tool_results || [])
+      if (useDirectLocalFileGeneration) {
+        const directPrompt = prompt +
+          "\n\nLOCAL FILE OUTPUT CONTRACT:\n" +
+          "- Generate ONLY the assigned file using the planned path and supplied project context.\n" +
+          "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
+          "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
+          "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
+        const result = await callDeepSeek(directPrompt, {
+          model,
+          maxTokens: 12000,
+          maxContinuations: 0,
+          budgetMs: 95000,
+          base44,
+          userId: task.user_id,
+          sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
+          source: "code",
+          costTier,
+        });
+        fileUsage = result.usage;
+        content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
+        if (!content.trim()) {
+          throw continuationError("The coding model returned no source for " + target.path + ". Click Continue to retry this file.");
+        }
+      } else {
+        const existingPendingTool = task.plan?.__agent_state?.pending_tool_call;
+        const savedAgentMessages = Array.isArray(task.plan?.__agent_state?.messages)
+          ? task.plan.__agent_state.messages
+          : null;
+        let agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
+        if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
+          agentMessages = [
+            ...agentMessages,
+            {
+              role: "tool",
+              tool_call_id: existingPendingTool.id,
+              content: "Remote shell execution has been removed from HUDBY local workspaces. Use hudby_validate_project_file and hudby_validate_workspace; the project preview runs in the browser.",
+            },
+          ];
+        }
+        const result = await runAgent(agentMessages, 12000);
+        fileUsage = result.usage;
+        toolActivity = (result.tool_results || [])
           .filter((item: any) => item.kind === "local_code")
-          .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") })));
-        const retryContent = stripFences(stripGeneratedTransportArtifacts(
+          .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
+        if (result.pending_tool_call) {
+          throw new Error("The local workspace agent cannot execute remote shell commands. Use its file-writing and workspace-validation tools instead.");
+        }
+
+        const cleanPlan = { ...(task.plan || {}) };
+        delete cleanPlan.__agent_state;
+        task.plan = cleanPlan;
+        await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: cleanPlan });
+        content = stripFences(stripGeneratedTransportArtifacts(
           generatedByPath.get(target.path)?.content || "",
         ));
-        packageFiles = [...localFiles, ...generatedByPath.values()];
-        validation = validateGeneratedFile(
-          target.path,
-          retryContent,
-          localPackageType(packageFiles),
-        );
-        if (!retryContent.trim() || retryContent === previousContent || !validation.valid) {
-          generatedByPath.delete(target.path);
-          const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
-          changesByPath.set(target.path, {
-            ...(changesByPath.get(target.path) || {}),
-            path: target.path,
-            action: target.action,
-            status: "error",
-            summary: validation.message || "The generated file did not pass validation.",
-          });
-          checks.push({
-            name: "Generated file structure: " + target.path,
-            status: "fail",
-            output: validation.message || "The generated file did not pass validation.",
-          });
-          await base44.asServiceRole.entities.CodeTask.update(task.id, {
-            generated_files: [...generatedByPath.values()],
-            changes: [...changesByPath.values()],
-            checks,
-            status: "implementing",
-          });
+        if (!content.trim()) {
           throw continuationError(
-            "Generated " + target.path + " failed structural validation: " +
-            (validation.message || "The repair did not produce a corrected file.") +
-            " Click Continue to retry this file.",
+            "The coding model did not use HUDBY's workspace tools to write " + target.path +
+            ". Choose a tool-capable coding route or click Continue to retry.",
           );
         }
-        content = retryContent;
       }
     } catch (error: any) {
       if (error?.code === "builder_continue") throw error;
@@ -675,12 +663,46 @@ export async function implementLocalAllFiles(
       throw error;
     }
 
+    let fileValidation = validateGeneratedFile(target.path, content, localPackageType(packageFiles));
+    if (!fileValidation.valid && useDirectLocalFileGeneration) {
+      const repairPrompt = prompt +
+        "\\n\\nThe complete file failed HUDBY structural validation: " + fileValidation.message +
+        "\\n\\nPrevious source:\\n" + content +
+        "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
+      const retry = await callDeepSeek(repairPrompt, {
+        model,
+        maxTokens: 6000,
+        maxContinuations: 0,
+        budgetMs: 95000,
+        base44,
+        userId: task.user_id,
+        sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
+        source: "code",
+        costTier,
+      });
+      fileUsage = addUsage(fileUsage, retry.usage);
+      const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retry.result || "")));
+      const retryValidation = validateGeneratedFile(target.path, retryContent, localPackageType(packageFiles));
+      if (retryContent.trim() && retryValidation.valid) {
+        content = retryContent;
+        fileValidation = retryValidation;
+      }
+    }
     checks.push({
       name: "Generated file structure: " + target.path,
-      status: "pass",
-      output: validateGeneratedFile(target.path, content, localPackageType(packageFiles)).message,
+      status: fileValidation.valid ? "pass" : "fail",
+      output: fileValidation.message,
     });
+    if (!fileValidation.valid) {
+      throw continuationError("Generated " + target.path + " failed structural validation: " + fileValidation.message + " Earlier files are safely saved; click Continue to retry.");
+    }
     generatedByPath.set(target.path, { path: target.path, content });
+    if (useDirectLocalFileGeneration) {
+      // The direct path has no agent write-tool checkpoint. Persist each validated
+      // file to the canonical owned workspace before the next file is requested.
+      const durableSnapshot = mergeCodeProjectCheckpointFiles(localFiles, [...generatedByPath.values()]);
+      await persistLocalWorkspaceFiles(base44, project, task.user_id, durableSnapshot);
+    }
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     usage = addUsage(usage, fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 });
     const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));

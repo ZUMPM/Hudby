@@ -585,7 +585,7 @@ export async function deepseekRequest(payload, opts = {}) {
   if (base44 && userId) {
     try {
       const queueWaitMs = Math.min(60000, Math.max(0, budgetMs - 5000));
-      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs });
+      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs, userQueueWaitMs: source === 'code' ? 15000 : 0 });
     } catch (error) {
       return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }

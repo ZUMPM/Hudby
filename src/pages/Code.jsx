@@ -61,6 +61,9 @@ export default function Code() {
     });
   };
   const stopRef = useRef(false);
+  // Synchronous single-flight guard: React's busy state updates after render,
+  // so rapid Enter/button retries can otherwise launch duplicate paid AI runs.
+  const runActiveRef = useRef(false);
   const runRef = useRef(0);
   const codeRunRef = useRef(0);
   const projectSelectionRef = useRef(0);
@@ -322,6 +325,7 @@ export default function Code() {
     if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
     codeRunRef.current++;
+    runActiveRef.current = false;
     setBusy(false);
     stopRef.current = false;
     setCodeFiles([]);
@@ -388,6 +392,7 @@ export default function Code() {
     if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
     codeRunRef.current++;
+    runActiveRef.current = false;
     setBusy(false);
     stopRef.current = false;
     setCodeFiles([]);
@@ -497,6 +502,11 @@ export default function Code() {
     setSelectedHosting(providerId);
     const projectId = activeProject.id;
     const isCurrent = startRun();
+    if (!isCurrent) {
+      importedBuildStartingRef.current = false;
+      pendingImportedBuildRef.current = true;
+      return;
+    }
     const providerName = "Cloudflare Pages";
     try {
       // Reset through the backend so a previous provider's site identity cannot be
@@ -561,6 +571,7 @@ export default function Code() {
     projectSelectionRef.current++;
     runRef.current++;
     codeRunRef.current++;
+    runActiveRef.current = false;
     setBusy(false);
     setActiveProject(null);
     setCodeFiles([]);
@@ -639,6 +650,8 @@ export default function Code() {
 
   // ─── Run helpers ───
   const startRun = () => {
+    if (runActiveRef.current) return null;
+    runActiveRef.current = true;
     const runId = ++runRef.current;
     setBusy(true);
     stopRef.current = false;
@@ -697,12 +710,15 @@ export default function Code() {
   const handleFailure = async (err, projectId, isCurrent) => {
     if (!isCurrent()) return;
     const message = String(err?.message || "Something went wrong.");
-    const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout"].includes(err?.code) ||
-      /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated/i.test(message);
+    const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout", "user_concurrency", "openrouter_free_queue_timeout", "ai_busy"].includes(err?.code) ||
+      Number(err?.status) === 429 ||
+      /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated|maximum number of AI requests running|another AI request is still running|processing earlier requests/i.test(message);
     if (resumable) {
-      const detail = /output limit|response was too long|got cut off|timed? out|truncated|execution limit|worker_resource_limit|\b546\b/i.test(message)
-        ? "The current generation reached a response or time limit."
-        : "The current file needs another pass.";
+      const detail = /maximum number of AI requests running|another AI request is still running|processing earlier requests|user_concurrency|openrouter_free_queue_timeout|ai_busy/i.test(message)
+        ? "The AI request was temporarily queued or blocked by concurrency protection."
+        : /output limit|response was too long|got cut off|timed? out|truncated|execution limit|worker_resource_limit|\b546\b/i.test(message)
+          ? "The current generation reached a response or time limit."
+          : "The current file needs another pass.";
       addMessage("progress", `${detail} Completed files are saved. I'll continue from the next unfinished step, finish the site, and publish it. Click Continue when you're ready.`, "resume");
       if (projectId) {
         const updated = await base44.entities.CodeProject.update(projectId, {
@@ -727,8 +743,29 @@ export default function Code() {
   const finishRun = async (projectId, isCurrent) => {
     if (isCurrent()) {
       if (projectId) await persistMessages(projectId);
-      setBusy(false);
-      stopRef.current = false;
+      // Refresh the canonical workspace even after a failed/interrupted build.
+      // File writes are now persisted per checkpoint, so partial progress should
+      // immediately appear in the editor and be available to the browser preview.
+      if (projectId) {
+        try {
+          const refreshed = await base44.entities.CodeProject.get(projectId);
+          if (isCurrent() && isLocalWorkspaceProject(refreshed)) {
+            const files = await loadCodeProjectFiles(base44.entities, refreshed, Array.isArray(refreshed.code_files) ? refreshed.code_files : []);
+            if (isCurrent()) {
+              setActiveProject(refreshed);
+              setCodeFiles(files);
+              setActiveFile((current) => current && files.some((file) => file.path === current) ? current : files[0]?.path || null);
+            }
+          }
+        } catch (error) {
+          console.warn("[Code] Could not refresh partial local workspace checkpoints:", error?.message || error);
+        }
+      }
+      if (isCurrent()) {
+        runActiveRef.current = false;
+        setBusy(false);
+        stopRef.current = false;
+      }
     }
     loadProjects();
   };
@@ -835,6 +872,7 @@ export default function Code() {
     if (!prompt || busy) return;
     const previousHistory = messagesRef.current.filter((message) => message.role === "user" || message.role === "assistant").slice(-12);
     const isCurrent = startRun();
+    if (!isCurrent) return;
     setInput("");
     addMessage("user", prompt);
     try {
@@ -870,6 +908,7 @@ export default function Code() {
     const fullPrompt = [promptWithPlan, referenceUrls.length ? "Reference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : "", sourceContext ? "Selected source material (use as primary context when relevant):\n\n" + sourceContext : ""].filter(Boolean).join("\n\n");
 
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const requestId = globalThis.crypto?.randomUUID?.() || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setInput("");
     addMessage("user", prompt);
@@ -952,6 +991,7 @@ export default function Code() {
   const handleContinue = async () => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const projectId = activeProject.id;
     try {
       if (!isLocalWorkspaceProject(activeProject) && activeProject.hosting_provider !== "cloudflare") {
@@ -974,6 +1014,7 @@ export default function Code() {
   const handleContinueWithLogs = async (logs) => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const projectId = activeProject.id;
     try {
       if (isLocalWorkspaceProject(activeProject)) {
@@ -1024,6 +1065,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
   const handleRevert = async (commitSha, commitMessage) => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const projectId = activeProject.id;
     const providerName = "Cloudflare Pages";
     try {
