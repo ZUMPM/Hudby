@@ -6447,9 +6447,6 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          // Cap hidden reasoning so it cannot consume the entire output budget.
-          // OpenRouter supports reasoning.max_tokens for Anthropic models and maps
-          // it to an effort level for models that expose effort rather than a budget.
           if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 2048 };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format) {
@@ -9219,8 +9216,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
   }
   for (const target of batch) {
     const current = localByPath.get(target.path)?.content ?? null;
-    const relatedExistingFiles = useDirectLocalFileGeneration && generatedByPath.size === 0 ? localFiles.filter((file) => file.path !== target.path && /^(?:src\/(?:App|main)\.[jt]sx?|src\/components\/|src\/styles\.)/i.test(file.path)).sort((a, b) => {
-      const rank = (path2) => /\/App\.[jt]sx?$/i.test(path2) ? 0 : /\/components\//i.test(path2) ? 1 : /\/main\.[jt]sx?$/i.test(path2) ? 2 : 3;
+    const relatedExistingFiles = useDirectLocalFileGeneration && generatedByPath.size === 0 ? localFiles.filter(
+      (file) => file.path !== target.path && /^(?:src\/(?:App|main)\.[jt]sx?|src\/components\/|src\/styles\.)/i.test(file.path)
+    ).sort((a, b) => {
+      const rank = (path) => /\/App\.[jt]sx?$/i.test(path) ? 0 : /\/components\//i.test(path) ? 1 : /\/main\.[jt]sx?$/i.test(path) ? 2 : 3;
       return rank(a.path) - rank(b.path);
     }).slice(0, 3).map((file) => ({ path: file.path, content: String(file.content || "").slice(0, 6e3) })) : [];
     const written = [...relatedExistingFiles, ...generatedByPath.values()].slice(-3);
