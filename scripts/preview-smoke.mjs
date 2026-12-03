@@ -153,22 +153,13 @@ try {
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           const moduleSource = String(data.js || "");
-          const renderCall = 'createRoot(document.getElementById("root")).render(';
-          const renderStart = moduleSource.lastIndexOf(renderCall);
-          const moduleEnd = moduleSource.trimEnd().length;
-          if (renderStart < 0 || !moduleSource.trimEnd().endsWith(");")) throw new Error("Generated React entry did not match the expected root render call.");
-          const renderExpression = moduleSource.slice(renderStart + renderCall.length, moduleEnd - 2);
-          const importSource = moduleSource.slice(0, renderStart) +
-            "globalThis.__HUDBY_RENDER__ = () => { parent.postMessage({ type: 'hudby-runtime-smoke-result', phase: 'react-create-root-start', ok: false }, '*'); const root = createRoot(document.getElementById('root')); parent.postMessage({ type: 'hudby-runtime-smoke-result', phase: 'react-create-root-complete', ok: false }, '*'); root.render(" +
-            renderExpression +
-            "); parent.postMessage({ type: 'hudby-runtime-smoke-result', phase: 'react-root-render-complete', ok: false }, '*'); };";
-          const moduleUrl = URL.createObjectURL(new Blob([importSource], { type: "text/javascript" }));
+          const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
+          delete globalThis.__HUDBY_PREVIEW_MOUNT__;
           parent.postMessage({
             type: "hudby-runtime-smoke-result",
             phase: "module-source",
             diagnostics: {
               source: moduleSource,
-              importSource,
               length: moduleSource.length,
               importLines: moduleSource.split("\\n").filter((line) => /\\bimport\\b/.test(line)),
             },
@@ -176,21 +167,26 @@ try {
           let moduleStartupTimeout;
           try {
             await Promise.race([
-              import(moduleUrl),
+              (async () => {
+                await import(moduleUrl);
+                parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
+                const mount = globalThis.__HUDBY_PREVIEW_MOUNT__;
+                if (typeof mount !== "function") throw new Error("The browser compiler did not provide a preview mount function.");
+                parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
+                await mount();
+                parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
+              })(),
               new Promise((_, reject) => {
                 moduleStartupTimeout = window.setTimeout(() => reject(
-                  new Error("Generated workspace module did not finish executing within 30 seconds. Check package imports and browser console errors.")
+                  new Error("Generated workspace module or React mount did not finish within 30 seconds.")
                 ), 30000);
               }),
             ]);
           } finally {
             window.clearTimeout(moduleStartupTimeout);
+            delete globalThis.__HUDBY_PREVIEW_MOUNT__;
             URL.revokeObjectURL(moduleUrl);
           }
-          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
-          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
-          globalThis.__HUDBY_RENDER__();
-          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
           await new Promise((resolve, reject) => {
             const timeout = window.setTimeout(() => {
               observer.disconnect();
