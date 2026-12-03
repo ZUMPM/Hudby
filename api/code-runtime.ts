@@ -468,12 +468,31 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
   };
 }
 
-async function runWorkspaceCommand(sandbox, command) {
+function validateAgentCommand(command) {
+  const value = String(command || "").trim();
+  if (!value || value.length > MAX_COMMAND_LENGTH || /[\\r\\n;&|<>\x60$]/.test(value)) {
+    throw new HttpError("Agent commands must be a single safe command without shell chaining or redirection.", 400);
+  }
+  const [binary, subcommand] = value.split(/\\s+/, 2);
+  const allowed = new Set(["npm", "npx", "pnpm", "yarn", "bun", "git", "ls", "find", "cat", "grep", "rg", "pwd", "node", "deno"]);
+  if (!allowed.has(binary)) {
+    throw new HttpError("That command is not available to the Code agent. Use package scripts or supported project inspection commands.", 400);
+  }
+  if (binary === "git" && !["status", "diff", "log", "show", "rev-parse"].includes(subcommand)) {
+    throw new HttpError("The Code agent can inspect Git state but cannot modify or publish repository history.", 400);
+  }
+  if (binary === "node" && value.split(/\\s+/).some((part) => part === "-e" || part === "--eval" || part === "-p" || part === "--print")) {
+    throw new HttpError("Inline Node evaluation is not available to the Code agent.", 400);
+  }
+  return value;
+}
+
+async function runWorkspaceCommand(sandbox, command, timeoutMs = MAX_COMMAND_TIMEOUT_MS) {
   const result = await sandbox.runCommand({
     cmd: "bash",
     args: ["-lc", command],
     cwd: SANDBOX_CWD,
-    timeoutMs: MAX_COMMAND_TIMEOUT_MS,
+    timeoutMs,
   });
   return {
     exitCode: result.exitCode,
@@ -501,12 +520,19 @@ export default async function handler(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const action = String(body.action || "");
     const projectId = String(body.projectId || "");
-    const command = action === "command" ? String(body.command || "").trim() : "";
+    const command = action === "command" || action === "agent_command"
+      ? String(body.command || "").trim()
+      : "";
     if (!projectId || projectId.length > 128) return response(res, 400, { error: "A valid projectId is required." });
     if (action === "command" && (!command || command.length > MAX_COMMAND_LENGTH)) {
       return response(res, 400, { error: "Enter a terminal command under 2,000 characters." });
     }
-    if (!["start", "status", "logs", "sync", "command", "stop"].includes(action)) {
+    if (action === "agent_command") {
+      try { validateAgentCommand(command); } catch (error) {
+        return response(res, Number(error?.statusCode) || 400, { error: safeError(error) });
+      }
+    }
+    if (!["start", "status", "logs", "sync", "command", "agent_command", "stop"].includes(action)) {
       return response(res, 400, { error: "Unsupported runtime action." });
     }
 
@@ -610,17 +636,21 @@ export default async function handler(req, res) {
     const ownerTag = getSandboxOwnerTag(user.id);
     const sandbox = await getSandbox(sandboxName, ownerTag, project.source_settings || {});
     await maybeExtendSandboxTimeout(sandbox);
-    if (action === "start" || action === "sync" || action === "command") {
+    if (action === "start" || action === "sync" || action === "command" || action === "agent_command") {
       await prepareSandbox(sandbox, files, getWorkspaceHash(files));
     }
 
-    if (action === "command") {
+    if (action === "command" || action === "agent_command") {
       const status = await getRuntimeStatus(sandbox);
       if (status.status !== "running") {
         await updateSession(supabase, project.id, status.status, status.installStatus, status.previewUrl, status.lastError);
         return response(res, 409, { error: "The development runtime is not ready yet.", status: status.status, logs: status.logs });
       }
-      const commandResult = await runWorkspaceCommand(sandbox, command);
+      const commandResult = await runWorkspaceCommand(
+        sandbox,
+        command,
+        action === "agent_command" ? 35000 : MAX_COMMAND_TIMEOUT_MS,
+      );
       const syncResult = await syncSandboxFilesToSupabase(sandbox, supabase, user, project);
       const nextStatus = await getRuntimeStatus(sandbox);
       await updateSession(supabase, project.id, nextStatus.status, nextStatus.installStatus, nextStatus.previewUrl, nextStatus.lastError);
