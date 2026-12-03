@@ -72,7 +72,7 @@ try {
   }
 
   const assetNames = await fs.readdir("dist/assets");
-  const runtimeAsset = assetNames.find((name) => /^browserCodeRuntime-.*\\.js$/i.test(name));
+  const runtimeAsset = assetNames.find((name) => /^browserCodeRuntime-.*\.js$/i.test(name));
   if (!runtimeAsset) throw new Error("The private browser compiler chunk was not emitted in the production build.");
   const runtimeUrl = new URL(`/assets/${runtimeAsset}`, baseUrl).toString();
   const runtimeSmoke = await page.evaluate(async (moduleUrl) => {
