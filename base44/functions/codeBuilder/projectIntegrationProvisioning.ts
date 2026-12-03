@@ -199,7 +199,8 @@ export function parsePublishableKey(payload: any): string {
     }
   };
   visit(payload);
-  return candidates.find((key) => key.startsWith("sb_publishable_")) || candidates[0] || "";
+  return candidates.find((key) => key.startsWith("sb_publishable_")) ||
+    candidates[0] || "";
 }
 
 function safeString(value: unknown, max = 1200): string {
@@ -502,7 +503,9 @@ export async function provisionProjectIntegration(
   // Keep these read tools out of the model's tool list so keys never enter its context.
   for (let i = dsTools.length - 1; i >= 0; i--) {
     const name = dsTools[i]?.function?.name;
-    const normalized = normalizeProvisionToolName(toolMap[name]?.tool_name || name);
+    const normalized = normalizeProvisionToolName(
+      toolMap[name]?.tool_name || name,
+    );
     if (
       ["get_project_url", "get_publishable_keys"].includes(normalized)
     ) {
@@ -662,8 +665,12 @@ export async function provisionProjectIntegration(
       };
     }
     try {
-      const urlPayload = await runProvisionTool("get_project_url", { project_id: resourceId });
-      const keyPayload = await runProvisionTool("get_publishable_keys", { project_id: resourceId });
+      const urlPayload = await runProvisionTool("get_project_url", {
+        project_id: resourceId,
+      });
+      const keyPayload = await runProvisionTool("get_publishable_keys", {
+        project_id: resourceId,
+      });
       resourceProjectUrl = parseProjectApiUrl(urlPayload);
       resourcePublishableKey = parsePublishableKey(keyPayload);
     } catch {
@@ -671,7 +678,8 @@ export async function provisionProjectIntegration(
         status: "failed",
         resource_id: resourceId,
         resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
-        message: "Supabase created the development project, but Hudby could not retrieve its public browser connection settings. Retry setup; the existing project will be reused.",
+        message:
+          "Supabase created the development project, but Hudby could not retrieve its public browser connection settings. Retry setup; the existing project will be reused.",
         usage: result.usage,
         tool_results: toolResults,
       };
@@ -681,7 +689,8 @@ export async function provisionProjectIntegration(
         status: "failed",
         resource_id: resourceId,
         resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
-        message: "Supabase created the development project, but its API URL or enabled publishable key could not be verified. Retry setup; the existing project will be reused.",
+        message:
+          "Supabase created the development project, but its API URL or enabled publishable key could not be verified. Retry setup; the existing project will be reused.",
         usage: result.usage,
         tool_results: toolResults,
       };
