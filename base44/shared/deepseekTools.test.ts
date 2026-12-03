@@ -12,8 +12,7 @@ Deno.test("empty connector tool catalogs are refreshed when no check timestamp e
       "An unchecked empty MCP tool catalog must be rediscovered.",
     );
   }
-  },
-);
+});
 
 Deno.test("recently checked empty catalogs are not rediscovered on every file", () => {
   if (shouldRefreshConnectorTools([], new Date().toISOString())) {
@@ -59,29 +58,38 @@ Deno.test("connector tool budget leaves room for the official docs tool", () => 
 Deno.test(
   "code generation fails over only after confirmed zero usage",
   () => {
-  if (getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !== "openrouter/auto") {
-    throw new Error(
-      "Pareto Code must have one cost-tier-aware OpenRouter Auto fallback.",
-    );
-  }
-  if (getZeroUsageCodeFallbackModel("openrouter/auto") !== PARETO_CODE_MODEL) {
-    throw new Error(
-      "OpenRouter Auto must have one Pareto Code fallback.",
-    );
-  }
-  if (getZeroUsageCodeFallbackModel("openrouter/auto-code") !== "openrouter/auto") {
-    throw new Error(
-      "OpenRouter Auto Code must have one OpenRouter Auto fallback.",
-    );
-  }
-  if (getZeroUsageCodeFallbackModel("anthropic/claude-example") !== "openrouter/auto") {
-    throw new Error(
-      "A specific model must have one OpenRouter Auto fallback.",
-    );
-  }
-  if (getZeroUsageCodeFallbackModel("openrouter/free") !== null) {
-    throw new Error(
-      "A user-selected free model must never silently fall back to a paid route.",
-    );
-  }
-});
+    if (
+      getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !== "openrouter/auto"
+    ) {
+      throw new Error(
+        "Pareto Code must have one cost-tier-aware OpenRouter Auto fallback.",
+      );
+    }
+    if (
+      getZeroUsageCodeFallbackModel("openrouter/auto") !== PARETO_CODE_MODEL
+    ) {
+      throw new Error(
+        "OpenRouter Auto must have one Pareto Code fallback.",
+      );
+    }
+    if (
+      getZeroUsageCodeFallbackModel("openrouter/auto-code") !== "openrouter/auto"
+    ) {
+      throw new Error(
+        "OpenRouter Auto Code must have one OpenRouter Auto fallback.",
+      );
+    }
+    if (
+      getZeroUsageCodeFallbackModel("anthropic/claude-example") !== "openrouter/auto"
+    ) {
+      throw new Error(
+        "A specific model must have one OpenRouter Auto fallback.",
+      );
+    }
+    if (getZeroUsageCodeFallbackModel("openrouter/free") !== null) {
+      throw new Error(
+        "A user-selected free model must never silently fall back to a paid route.",
+      );
+    }
+  },
+);
