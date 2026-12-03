@@ -357,6 +357,26 @@ run_as_authenticated(
     ("project-mfa", "hudby-" + "f" * 24),
     expect_allowed=False,
 )
+
+# Runtime session RPCs reject cross-account updates and invalid caller-supplied state.
+expect_sqlstate(
+    active_claims,
+    "SELECT project_id FROM public.update_code_project_runtime_session(%s, %s, %s, %s, %s)",
+    ("project-mfa", "stopped", None, None, None),
+    "42501",
+)
+expect_sqlstate(
+    active_claims,
+    "SELECT project_id FROM public.update_code_project_runtime_session(%s, %s, %s, %s, %s)",
+    ("project-active", "unknown", None, None, None),
+    "23514",
+)
+expect_sqlstate(
+    active_claims,
+    "SELECT project_id FROM public.claim_code_project_runtime_session(%s, %s)",
+    ("project-active", "not-a-hudby-sandbox"),
+    "22023",
+)
 with psycopg2.connect(**CONNECT) as conn:
     with conn.cursor() as cur:
         cur.execute("SELECT has_table_privilege('authenticated', 'public.code_project_runtime_sessions', 'SELECT')")
