@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Monitor, RefreshCw } from "lucide-react";
 
 const PREVIEW_DOCUMENT = `<!doctype html>
@@ -107,22 +107,6 @@ body{min-height:100%;overflow:auto}
 </body>
 </html>`;
 
-function getWorkspaceSignature(project, files) {
-  const values = [
-    project?.id || "",
-    project?.framework || "",
-    JSON.stringify(project?.integration_config || {}),
-    ...(Array.isArray(files) ? files.map((file) => String(file.path || "") + "\u0000" + String(file.content || "")) : []),
-  ];
-  let hash = 2166136261;
-  const source = values.join("\u0001");
-  for (let index = 0; index < source.length; index++) {
-    hash ^= source.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16);
-}
-
 export default function CodeRuntimePanel({ project, files = [], busy = false, onFixPreview }) {
   const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
@@ -130,7 +114,6 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const [refreshKey, setRefreshKey] = useState(0);
   const [buildState, setBuildState] = useState({ status: "idle", result: null, error: "" });
   const [runtimeError, setRuntimeError] = useState("");
-  const signature = useMemo(() => getWorkspaceSignature(project, files), [project, files]);
 
   useEffect(() => {
     if (busy) return undefined;
@@ -147,7 +130,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       });
     });
     return () => { cancelled = true; };
-  }, [signature, busy, refreshKey, project, files]);
+  }, [busy, refreshKey, project, files]);
 
   useEffect(() => {
     const handleMessage = (event) => {
@@ -186,7 +169,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
             {status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : busy ? "AI editing workspace…" : "Building preview"}
           </span>
           <span className="hudby-muted hidden text-[10px] sm:inline">
-            {status === "running" ? `Built in ${buildState.result?.buildMs ?? 0} ms · source stays in this browser` : "Private workspace · no hosted sandbox"}
+            {status === "running" ? `Built in ${buildState.result?.buildMs ?? 0} ms · compiled in browser` : "Private workspace · no hosted sandbox"}
           </span>
         </div>
         {busy && <span className="hudby-accent text-[10px]">AI editing…</span>}
@@ -224,9 +207,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         {buildState.status === "error" ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
             <div>
-            <Monitor size={24} className="mx-auto mb-3 opacity-50" />
-            <p>Fix the build error and the preview will restart automatically.</p>
-          </div>
+              <Monitor size={24} className="mx-auto mb-3 opacity-50" />
+              <p>Fix the build error and the preview will restart automatically.</p>
+            </div>
           </div>
         ) : (
           <iframe
