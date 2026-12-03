@@ -59,7 +59,7 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   const scripts = buildRuntimeScripts();
   const shellSyntax = spawnSync("bash", ["-n"], { input: scripts.start, encoding: "utf8" });
   assert.equal(shellSyntax.status, 0, shellSyntax.stderr);
-  const serverSyntax = spawnSync(process.execPath, ["--check"], { input: scripts.staticServer, encoding: "utf8" });
+  const serverSyntax = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: scripts.staticServer, encoding: "utf8" });
   assert.equal(serverSyntax.status, 0, serverSyntax.stderr);
   assert.match(scripts.start, /npm ci --no-audit --no-fund/);
   assert.match(scripts.start, /npm install --no-audit --no-fund/);
