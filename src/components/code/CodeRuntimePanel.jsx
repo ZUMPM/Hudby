@@ -100,7 +100,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     // Keep an actively viewed preview warm; Vercel sandbox leases are finite.
     const timer = setTimeout(() => { void refreshStatus(true); }, 4 * 60 * 1000);
     return () => clearTimeout(timer);
-  }, [refreshStatus, status]);
+  }, [pollCount, refreshStatus, status]);
 
   const startRuntime = async () => {
     if (!project?.id || !files.length || action || busy) return;

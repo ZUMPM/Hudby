@@ -1174,10 +1174,11 @@ export default function Code() {
   const reloadActiveCodeWorkspace = async () => {
     const projectId = activeCodeProject?.id;
     if (!projectId) return;
+    const selectionId = projectSelectionRef.current;
     const full = await base44.entities.CodeProject.get(projectId);
     const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
-    if (activeProject?.id !== projectId) return;
-    setActiveProject(full);
+    if (projectSelectionRef.current !== selectionId) return;
+    setActiveCodeProject({ ...full, code_files: files });
     setCodeFiles(files);
     setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
   };
