@@ -9315,8 +9315,8 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
         const result = await callDeepSeek(directPrompt, {
           model,
-          maxTokens: 12e3,
-          maxContinuations: 0,
+          maxTokens: 6e3,
+          maxContinuations: 1,
           budgetMs: 65e3,
           base44,
           userId: task.user_id,
