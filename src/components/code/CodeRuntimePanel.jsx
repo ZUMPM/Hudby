@@ -177,18 +177,27 @@ body{min-height:100%;overflow:auto}
         activeModuleUrl = URL.createObjectURL(new Blob([String(data.js)], {
           type: "text/javascript",
         }));
+        delete globalThis.__HUDBY_PREVIEW_MOUNT__;
         try {
           await Promise.race([
-            import(activeModuleUrl),
+            (async () => {
+              await import(activeModuleUrl);
+              const mount = globalThis.__HUDBY_PREVIEW_MOUNT__;
+              if (typeof mount !== "function") {
+                throw new Error("The browser compiler did not provide a preview mount function.");
+              }
+              await mount();
+            })(),
             new Promise((_, reject) => {
               startupTimer = window.setTimeout(() => reject(new Error(
-                "Preview module loading timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network."
+                "Preview startup timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network."
               )), 30000);
             }),
           ]);
         } finally {
           if (startupTimer) window.clearTimeout(startupTimer);
           startupTimer = null;
+          delete globalThis.__HUDBY_PREVIEW_MOUNT__;
           if (activeModuleUrl) URL.revokeObjectURL(activeModuleUrl);
           activeModuleUrl = null;
         }
