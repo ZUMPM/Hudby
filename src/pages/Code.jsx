@@ -539,6 +539,53 @@ export default function Code() {
     setMobileTab("chat");
   };
 
+  const newLocalWorkspace = async () => {
+    const previousProject = activeProject;
+    if (getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        setCodeMessages((current) => [...current, {
+          role: "error",
+          text: error?.message || "Unable to save the current workspace before creating another.",
+          timestamp: new Date().toISOString(),
+        }]);
+        return;
+      }
+    }
+
+    newProject();
+    const selectionId = projectSelectionRef.current;
+    try {
+      const created = await base44.entities.CodeProject.create({
+        title: "Untitled local workspace",
+        description: "A local HUDBY code workspace.",
+        mode: "code",
+        status: "idle",
+        code_files: [],
+        messages: [],
+        source_settings: { __code_language: "auto" },
+      });
+      setAllProjects((current) => sortCodeProjects([created, ...current.filter((item) => item.id !== created.id)]));
+      if (projectSelectionRef.current === selectionId) {
+        setActiveProject(created);
+        setCodeFiles([]);
+        setCodeMessages([]);
+        setCodeWorkspaceTab("editor");
+        setCodeView("code");
+      }
+    } catch (error) {
+      if (projectSelectionRef.current === selectionId) {
+        setCodeMessages((current) => [...current, {
+          role: "error",
+          text: error?.message || "Unable to create a local workspace.",
+          timestamp: new Date().toISOString(),
+        }]);
+      }
+    }
+  };
+
   const addMessage = useCallback((role, text, type, file_path) => {
     const msg = { role, text, type, file_path, timestamp: new Date().toISOString() };
     messagesRef.current = [...messagesRef.current, msg];
@@ -1256,6 +1303,7 @@ export default function Code() {
           activeProject={activeProject}
           onSelect={selectUnifiedProject}
           onNew={newProject}
+          onNewLocal={newLocalWorkspace}
           loading={loadingProjects || loadingCodeProjects}
           mode="all"
           onRename={renameProject}
