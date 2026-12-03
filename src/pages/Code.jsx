@@ -869,13 +869,16 @@ export default function Code() {
   const handleSend = async () => {
     const prompt = input.trim();
     if (!prompt || busy) return;
-    if (!connections?.github) {
-      addMessage("error", "Connect your GitHub account first — Code creates the repository there.", "needs_github");
+    // New builds and existing local workspaces run entirely inside HUDBY.
+    // Only legacy repository-backed projects require their connected GitHub/hosting integrations.
+    const requiresConnectedIntegrations = Boolean(activeProject && !isLocalWorkspaceProject(activeProject));
+    if (requiresConnectedIntegrations && !connections?.github) {
+      addMessage("error", "Reconnect GitHub to continue editing this repository-backed project.", "needs_github");
       return;
     }
     const hostingConn = connections?.[selectedHosting];
-    if (!hostingConn) {
-      addMessage("error", `Connect Cloudflare Pages first — Code creates and links your project there.`, "needs_hosting");
+    if (requiresConnectedIntegrations && !hostingConn) {
+      addMessage("error", `Connect the selected hosting provider to continue this repository-backed project.`, "needs_hosting");
       return;
     }
 
