@@ -6142,6 +6142,9 @@ function getZeroUsageCodeFallbackModel(model) {
 function normalizeParetoCodingTier(value) {
   return value === "low" || value === "medium" || value === "high" ? value : "high";
 }
+function resolveParetoCodingTier(value, explicitlySelected) {
+  return explicitlySelected ? normalizeParetoCodingTier(value) : "high";
+}
 function getParetoCodingScore(tier) {
   switch (normalizeParetoCodingTier(tier)) {
     case "high":
@@ -10940,7 +10943,7 @@ async function entry_default(req) {
         const project = await loadProject();
         if (body.project_id && !project) return fail("Project not found", 404);
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const history = (Array.isArray(body.history) ? body.history : []).filter((item) => item && (item.role === "user" || item.role === "assistant")).slice(-12).map((item) => `${item.role}: ${String(item.text || "").slice(0, 1400)}`).join("\n");
         let repositoryContext = "";
@@ -11002,7 +11005,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const supabaseConnections = await userConnections(base44, user.id, "supabase");
         const supabaseId = supabaseConnections[0]?.id;
@@ -11203,7 +11206,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
             throw e;
           }
           const modelKey = PARETO_CODE_MODEL;
-          const costTier = normalizeParetoCodingTier(body.cost_tier);
+          const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
           const pendingConfig = {
             ...current,
             provider_id: providerId,
@@ -11298,7 +11301,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const planFiles = body.use_plan ? project.plan?.files : null;
         const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
         const ghToken = !isLocalWorkspace && project.repo_full_name ? planFiles?.length ? null : (await githubAuth(base44, user.id)).token : null;
@@ -11360,7 +11363,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, "supabase");
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -11389,7 +11392,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, "supabase");
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -11419,7 +11422,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           throw e;
         }
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const supabaseConnections = await userConnections(base44, user.id, "supabase");
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -11575,7 +11578,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
       case "code_chat": {
         if (!body.prompt) return fail("Type a message first");
         const modelKey = PARETO_CODE_MODEL;
-        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
         const wallet = await getWallet(base44, user.id);
         if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
         try {
