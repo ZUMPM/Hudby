@@ -505,7 +505,6 @@ export async function implementLocalAllFiles(
       );
 
     let content = "";
-    let toolActivity: Array<{ tool_name: string; ok: boolean }> = [];
     let packageFiles = [...localFiles, ...generatedByPath.values()];
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
@@ -826,6 +825,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const batch = pending.slice(0, limit);
   const allPaths = [...new Set([...(project.files || []).map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
   const generatedNow: string[] = [];
+  let toolActivity: Array<{ tool_name: string; ok: boolean }> = [];
   const taskChecks = Array.isArray(task.checks) ? [...task.checks] : [];
   for (const failure of restoredValidationFailures) {
     taskChecks.push({
