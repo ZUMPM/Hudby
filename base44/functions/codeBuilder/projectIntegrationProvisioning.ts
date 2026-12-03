@@ -117,6 +117,67 @@ export function parseConfirmationId(payload: any): string {
   return safeString(found?.confirm_cost_id || found?.confirmation_id, 500);
 }
 
+export function isSafeSupabaseApiUrl(value: unknown): boolean {
+  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(
+    safeString(value, 500),
+  );
+}
+
+export function isSafePublishableKey(value: unknown): boolean {
+  const key = safeString(value, 500);
+  if (/^sb_publishable_[A-Za-z0-9_-]{12,}$/i.test(key)) return true;
+  if (!key.startsWith("eyJ") || key.split(".").length !== 3) return false;
+  try {
+    const encoded = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    return payload?.role === "anon";
+  } catch {
+    return false;
+  }
+}
+
+export function parseProjectApiUrl(payload: any): string {
+  const found = findNestedValue(payload, (value) => {
+    const candidate = typeof value === "string"
+      ? value
+      : value && typeof value === "object"
+      ? value.project_url || value.api_url || value.url
+      : "";
+    return isSafeSupabaseApiUrl(candidate);
+  });
+  const candidate = typeof found === "string"
+    ? found
+    : found?.project_url || found?.api_url || found?.url || "";
+  return isSafeSupabaseApiUrl(candidate) ? safeString(candidate, 500).replace(/\/$/, "") : "";
+}
+
+export function parsePublishableKey(payload: any): string {
+  const candidates: string[] = [];
+  const visit = (value: any, depth = 0) => {
+    if (depth > 7 || value == null) return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1);
+      return;
+    }
+    if (typeof value === "string") {
+      if (isSafePublishableKey(value)) candidates.push(value);
+      return;
+    }
+    if (typeof value !== "object" || value.disabled === true) return;
+    for (const field of ["api_key", "publishable_key", "publishableKey", "anon_key", "anonKey", "key", "value"]) {
+      const candidate = value[field];
+      if (typeof candidate === "string" && isSafePublishableKey(candidate)) candidates.push(candidate);
+    }
+    for (const [field, nested] of Object.entries(value)) {
+      if (!["api_key", "publishable_key", "publishableKey", "anon_key", "anonKey", "key", "value"].includes(field)) {
+        visit(nested, depth + 1);
+      }
+    }
+  };
+  visit(payload);
+  return candidates.find((key) => key.startsWith("sb_publishable_")) || candidates[0] || "";
+}
+
 function safeString(value: unknown, max = 1200): string {
   return String(value ?? "").trim().slice(0, max);
 }
@@ -476,6 +537,8 @@ export async function provisionProjectIntegration(
     ? result.tool_results
     : [];
 
+  let resourceProjectUrl = "";
+  let resourcePublishableKey = "";
   if (status === "ready") {
     if (!reference || containsSecretLikeValue(reference)) {
       return {
@@ -509,6 +572,31 @@ export async function provisionProjectIntegration(
         tool_results: toolResults,
       };
     }
+      try {
+      const urlPayload = await runProvisionTool("get_project_url", { project_id: resourceId });
+      const keyPayload = await runProvisionTool("get_publishable_keys", { project_id: resourceId });
+      resourceProjectUrl = parseProjectApiUrl(urlPayload);
+      resourcePublishableKey = parsePublishableKey(keyPayload);
+    } catch {
+      return {
+        status: "failed",
+        resource_id: resourceId,
+        resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
+        message: "Supabase created the development project, but Hudby could not retrieve its public browser connection settings. Retry setup; the existing project will be reused.",
+        usage: result.usage,
+        tool_results: toolResults,
+      };
+    }
+    if (!resourceProjectUrl || !resourcePublishableKey) {
+      return {
+        status: "failed",
+        resource_id: resourceId,
+        resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
+        message: "Supabase created the development project, but its API URL or enabled publishable key could not be verified. Retry setup; the existing project will be reused.",
+        usage: result.usage,
+        tool_results: toolResults,
+      };
+    }
   }
 
   const messageParts = [safeMessage(data?.message)];
@@ -527,6 +615,8 @@ export async function provisionProjectIntegration(
     resource_name: safeString(data?.resource_name || projectName, 120),
     resource_id: resourceId,
     resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
+    resource_project_url: resourceProjectUrl,
+    resource_publishable_key: resourcePublishableKey,
     message: messageParts.join(" "),
     required_input: requiredInput,
     estimated_cost: estimatedCost,
