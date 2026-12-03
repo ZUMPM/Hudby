@@ -5,7 +5,10 @@
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, hasBillableUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE, getAIProviderSettings } from './deepseekRequest.ts';
-import { PARETO_CODE_MODEL } from './modelMapping.ts';
+import {
+  getZeroUsageCodeFallbackModel,
+  PARETO_CODE_MODEL,
+} from './modelMapping.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
 import { fetchConnectorDocsPage } from '../functions/codeBuilder/webKnowledge.ts';
@@ -309,14 +312,6 @@ export async function resolveMentionedConnectors(base44: any, userId: string, me
       });
     })
     .map((c: any) => c.id);
-}
-
-export function getZeroUsageCodeFallbackModel(model: string): string | null {
-  const selected = String(model || "").trim();
-  if (selected === "openrouter/free") return null;
-  if (selected === PARETO_CODE_MODEL) return "openrouter/auto";
-  if (selected === "openrouter/auto") return PARETO_CODE_MODEL;
-  return "openrouter/auto";
 }
 
 // ─── DeepSeek call with a tool-execution loop ───
