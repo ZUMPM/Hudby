@@ -531,7 +531,7 @@ export async function implementLocalAllFiles(
       "- Use hudby_write_project_file with the COMPLETE final file content. Do not return source code in plain text.\n" +
       "- After writing, call hudby_validate_project_file. Correct any validation errors before finishing.\n" +
       "- Use hudby_validate_workspace when the change affects imports, dependencies, or project configuration.\n" +
-      "- When the project has build, test, lint, or typecheck scripts, use hudby_run_command with one safe command at a time, inspect the real output, and repair failures before finishing.\n" +
+      "- Do not request a remote shell or external runtime. Validate every generated file and the workspace import/dependency graph with HUDBY's validation tools. The live browser preview is the execution environment; use its compile/runtime feedback when the user asks for a repair.\n" +
       "- Keep all existing functionality, conventions, design tokens, authentication, billing, integrations, and account boundaries intact. Do not invent APIs, secrets, database schemas, or placeholder functionality.\n" +
       "- When the file is safely written and validated, provide a short concise completion note.";
 
@@ -540,18 +540,8 @@ export async function implementLocalAllFiles(
       maxTokens: number,
       allowExternalTools = true,
     ) => {
-      const localDefinitions = allowExternalTools
-        ? localTools.dsTools
-        : localTools.dsTools.filter(
-          (tool) => tool.function.name !== "hudby_run_command",
-        );
-      const localToolMap = allowExternalTools
-        ? localTools.toolMap
-        : Object.fromEntries(
-          Object.entries(localTools.toolMap).filter(
-            ([name]) => name !== "hudby_run_command",
-          ),
-        );
+      const localDefinitions = localTools.dsTools;
+      const localToolMap = localTools.toolMap;
       return await deepSeekWithTools(
         base44,
         task.user_id,
@@ -580,18 +570,20 @@ export async function implementLocalAllFiles(
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
       const existingPendingTool = task.plan?.__agent_state?.pending_tool_call;
-      if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
-        return {
-          files: [],
-          remaining: 1,
-          pending_tool: existingPendingTool,
-          tool_activity: [],
-        };
-      }
       const savedAgentMessages = Array.isArray(task.plan?.__agent_state?.messages)
         ? task.plan.__agent_state.messages
         : null;
-      const agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
+      let agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
+      if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
+        agentMessages = [
+          ...agentMessages,
+          {
+            role: "tool",
+            tool_call_id: existingPendingTool.id,
+            content: "Remote shell execution has been removed from HUDBY local workspaces. Use hudby_validate_project_file and hudby_validate_workspace; the project preview runs in the browser.",
+          },
+        ];
+      }
       const result = await runAgent(agentMessages, 12000);
       fileUsage = result.usage;
       toolActivity = (result.tool_results || [])
