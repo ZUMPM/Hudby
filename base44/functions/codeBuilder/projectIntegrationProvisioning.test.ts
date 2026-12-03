@@ -57,6 +57,17 @@ Deno.test("Supabase provisioning exposes only project creation and safe account 
   }
 });
 
+Deno.test("Existing Supabase preview sync is limited to read-only project settings", () => {
+  for (const name of ["get_project_url", "get_publishable_keys"]) {
+    if (!isProvisioningToolAllowed(name, undefined, "existing")) {
+      throw new Error("Existing preview sync must allow the safe read tool: " + name);
+    }
+  }
+  if (isProvisioningToolAllowed("create_project", undefined, "existing")) {
+    throw new Error("Existing preview sync must never create another project.");
+  }
+});
+
 Deno.test("Provisioning rejects unrelated provider resources and business objects", () => {
   for (
     const name of [
