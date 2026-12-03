@@ -98,7 +98,6 @@ export default function Code() {
   const setCodeBusy = setBusy;
   const flushCodeFiles = useCallback(async () => {
     const project = activeCodeProject;
-    if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
     if (!project?.id || !isLocalWorkspaceProject(project) || busy) return false;
     try {
       await saveCodeProjectFiles(base44.entities, project, codeFiles);
@@ -117,17 +116,19 @@ export default function Code() {
 
   const flushBuilderFiles = useCallback(async () => {
     const project = activeProject;
-    if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
+    if (!project?.id || !isLocalWorkspaceProject(project) || busy) return false;
     try {
       await saveCodeProjectFiles(base44.entities, project, codeFiles);
       const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
       setActiveProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+      return true;
     } catch (error) {
       setMessages((current) => [...current, {
         role: "error",
         text: error?.message || "Unable to save this local project file.",
         timestamp: new Date().toISOString(),
       }]);
+      return false;
     }
   }, [activeProject, busy, codeFiles]);
 
