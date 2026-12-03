@@ -120,9 +120,15 @@ try {
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
-          const blob = new Blob([data.js], { type: "text/javascript" });
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
-          await import(URL.createObjectURL(blob));
+          await new Promise((resolve, reject) => {
+            const moduleScript = document.createElement("script");
+            moduleScript.type = "module";
+            moduleScript.textContent = String(data.js || "");
+            moduleScript.onload = resolve;
+            moduleScript.onerror = () => reject(new Error("Generated preview module failed to load."));
+            document.body.appendChild(moduleScript);
+          });
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
