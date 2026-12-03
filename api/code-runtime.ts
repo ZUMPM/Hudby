@@ -11,7 +11,7 @@ import {
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
   getWorkspaceManifest,
-  getSandboxWorkspaceBootstrap,
+  ensureSandboxWorkspace,
   getRuntimeStatusState,
   validateAgentCommand,
 } from "./code-runtime-utils.js";
@@ -232,10 +232,7 @@ function getWorkspaceHash(files) {
 async function prepareSandbox(sandbox, files, workspaceHash) {
   // A newly-created Vercel Sandbox does not guarantee that /vercel/sandbox
   // exists. Start from the image root, create the workspace, then use it as cwd.
-  const bootstrap = await sandbox.runCommand(getSandboxWorkspaceBootstrap(SANDBOX_CWD));
-  if (bootstrap.exitCode !== 0) {
-    throw new Error("Unable to create the isolated workspace directory.");
-  }
+  await ensureSandboxWorkspace(sandbox, SANDBOX_CWD);
 
   const manifestPath = SANDBOX_CWD + "/.hudby/manifest.json";
   let previousPaths = [];
@@ -310,23 +307,37 @@ async function maybeExtendSandboxTimeout(sandbox) {
 }
 
 async function getRuntimeStatus(sandbox) {
+  let probeError = null;
+  // Status/log polling can run before a project has been started. In that case
+  // the image may not contain /vercel/sandbox yet, so bootstrap from "/" before
+  // launching any process that uses SANDBOX_CWD.
+  const manifest = await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/manifest.json");
+  if (!manifest) {
+    try {
+      await ensureSandboxWorkspace(sandbox, SANDBOX_CWD);
+    } catch (error) {
+      probeError = error;
+    }
+  }
+
   const installStatus = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/install.status")).trim() || "pending";
   const runtimeStatus = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/runtime.status")).trim();
   let healthy = false;
-  let probeError = null;
 
-  try {
-    const probe = await sandbox.runCommand({
-      cmd: "node",
-      args: ["-e", "fetch('http://127.0.0.1:3000').then(()=>process.exit(0)).catch(()=>process.exit(1))"],
-      cwd: SANDBOX_CWD,
-      timeoutMs: 5000,
-    });
-    healthy = probe.exitCode === 0;
-  } catch (error) {
-    // A missing cwd or failed Sandbox process launch is not an unhealthy app
-    // that may recover by polling; surface it so the user can restart the runtime.
-    probeError = error;
+  if (!probeError) {
+    try {
+      const probe = await sandbox.runCommand({
+        cmd: "node",
+        args: ["-e", "fetch('http://127.0.0.1:3000').then(()=>process.exit(0)).catch(()=>process.exit(1))"],
+        cwd: SANDBOX_CWD,
+        timeoutMs: 5000,
+      });
+      healthy = probe.exitCode === 0;
+    } catch (error) {
+      // A missing cwd or failed Sandbox process launch is not an unhealthy app
+      // that may recover by polling; surface it so the user can restart the runtime.
+      probeError = error;
+    }
   }
 
   let status = getRuntimeStatusState({ installStatus, runtimeStatus, healthy, probeError });
