@@ -112,14 +112,6 @@ export default function Code() {
     }
   }, [activeCodeProject, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
 
-  const saveCodeFilesBeforeRuntime = useCallback(async () => {
-    const project = activeCodeProject;
-    if (busy) throw new Error("Wait for the current generation to finish before starting the preview.");
-    if (!project?.id || !isLocalWorkspaceProject(project)) throw new Error("A local code workspace is required to start this preview.");
-    await saveCodeProjectFiles(base44.entities, project, codeFiles);
-    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
-  }, [activeCodeProject, busy, codeFiles]);
-
   const flushBuilderFiles = useCallback(async () => {
     const project = activeProject;
     if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
@@ -134,14 +126,6 @@ export default function Code() {
         timestamp: new Date().toISOString(),
       }]);
     }
-  }, [activeProject, busy, codeFiles]);
-
-  const saveBuilderFilesBeforeRuntime = useCallback(async () => {
-    const project = activeProject;
-    if (busy) throw new Error("Wait for the current build to finish before starting the preview.");
-    if (!project?.id || !isLocalWorkspaceProject(project)) throw new Error("A local Builder workspace is required to start this preview.");
-    await saveCodeProjectFiles(base44.entities, project, codeFiles);
-    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
   }, [activeProject, busy, codeFiles]);
 
   // Both legacy views are projections of one canonical, account-scoped
@@ -1234,32 +1218,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
     if (last) sendCode(last.text, true);
   };
 
-  const reloadActiveCodeWorkspace = async () => {
-    const projectId = activeCodeProject?.id;
-    if (!projectId) return;
-    const selectionId = projectSelectionRef.current;
-    const full = await base44.entities.CodeProject.get(projectId);
-    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
-    if (projectSelectionRef.current !== selectionId) return;
-    setActiveCodeProject({ ...full, code_files: files });
-    setCodeFiles(files);
-    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
-    return files;
-  };
-
-  const reloadActiveBuilderWorkspace = async () => {
-    const projectId = activeProject?.id;
-    if (!projectId || !isLocalWorkspaceProject(activeProject)) return [];
-    const selectionId = projectSelectionRef.current;
-    const full = await base44.entities.CodeProject.get(projectId);
-    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
-    if (projectSelectionRef.current !== selectionId) return [];
-    setActiveProject({ ...full, code_files: files });
-    setCodeFiles(files);
-    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
-    return files;
-  };
-
   const handleEditFile = (path, content) => {
     if (codeBusy) return;
     setCodeFiles((prev) => prev.map((f) => (f.path === path ? { ...f, content } : f)));
@@ -1621,8 +1579,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
               onLocalEditFile={handleEditFile}
               onLocalCreateFile={handleCreateCodeFile}
               onLocalSave={flushBuilderFiles}
-              onLocalRuntimeSave={saveBuilderFilesBeforeRuntime}
-              onLocalWorkspaceReload={reloadActiveBuilderWorkspace}
             />
           )}
         </div>
