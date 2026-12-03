@@ -567,7 +567,7 @@ export async function implementLocalAllFiles(
     return { files: batch.map((target: any) => target.path), remaining, done: false, usage };
   }
 
-  const deletedPaths = new Set(targets.filter((target: any) => target.action === "delete").map((target: any) => target.path));
+  const deletedPaths = new Set<string>(targets.filter((target: any) => target.action === "delete").map((target: any): string => String(target.path)));
   const availablePaths = new Set([
     ...localFiles.map((file: any) => file.path),
     ...generatedByPath.keys(),

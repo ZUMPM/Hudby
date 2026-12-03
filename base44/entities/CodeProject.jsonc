@@ -118,6 +118,7 @@
             "enum": [
               "pending",
               "generated",
+              "saved",
               "pushed",
               "error"
             ]
