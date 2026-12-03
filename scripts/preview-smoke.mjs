@@ -131,7 +131,7 @@ try {
             };
             window.addEventListener(readyEvent, handleReady, { once: true });
             moduleScript.textContent = String(data.js || "") +
-              "\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
+              "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
             moduleScript.onerror = () => {
               window.removeEventListener(readyEvent, handleReady);
               reject(new Error("Generated preview module failed to load."));
