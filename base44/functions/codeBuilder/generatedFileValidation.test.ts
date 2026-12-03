@@ -7,8 +7,8 @@ Deno.test("missing Airtable imports are caught before deployment", () => {
   const result = validateLocalImports(
     [{
       path: "src/config/airtable.js",
-      content: \`import { getFormSchema } from './airtableFormSchema.js';
-export const AIRTABLE = {};\`,
+      content: `import { getFormSchema } from './airtableFormSchema.js';
+export const AIRTABLE = {};`,
     }],
     ["src/config/airtable.js"],
   );
@@ -27,8 +27,8 @@ Deno.test("same-task dependencies resolve", () => {
     [
       {
         path: "src/config/airtable.js",
-        content: \`import { getFormSchema } from './airtableFormSchema.js';
-export const AIRTABLE = {};\`,
+        content: `import { getFormSchema } from './airtableFormSchema.js';
+export const AIRTABLE = {};`,
       },
       {
         path: "src/config/airtableFormSchema.js",
