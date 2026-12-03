@@ -103,7 +103,7 @@ try {
 
     const iframe = document.createElement("iframe");
     iframe.setAttribute("sandbox", "allow-scripts");
-    iframe.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px";
+    iframe.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px;opacity:0;pointer-events:none;z-index:-1";
     iframe.srcdoc = `<!doctype html><html><head></head><body><div id="root"></div><script>
       window.addEventListener("error", (event) => parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "iframe-global-error", ok: false, error: String(event.message || event.error?.message || "Unknown iframe script error") }, "*"));
       window.addEventListener("unhandledrejection", (event) => parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "iframe-unhandled-rejection", ok: false, error: String(event.reason?.message || event.reason || "Unhandled iframe promise rejection") }, "*"));
@@ -191,7 +191,25 @@ try {
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
           globalThis.__HUDBY_RENDER__();
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
-          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          await new Promise((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+              observer.disconnect();
+              reject(new Error("React root did not commit the expected preview content within 10 seconds."));
+            }, 10000);
+            const observer = new MutationObserver(() => {
+              if (document.body.innerText.includes("HUDBY browser runtime works")) {
+                window.clearTimeout(timeout);
+                observer.disconnect();
+                resolve();
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            if (document.body.innerText.includes("HUDBY browser runtime works")) {
+              window.clearTimeout(timeout);
+              observer.disconnect();
+              resolve();
+            }
+          });
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
           parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error) }, "*");
