@@ -229,7 +229,7 @@ returns public.code_project_runtime_sessions
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_user_id text := (select auth.uid())::text;
   v_project_owner text;
@@ -309,7 +309,7 @@ returns public.code_project_runtime_sessions
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_user_id text := (select auth.uid())::text;
   v_session public.code_project_runtime_sessions;
