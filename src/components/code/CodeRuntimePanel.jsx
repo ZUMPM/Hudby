@@ -66,6 +66,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       setError("");
     } catch (requestError) {
       if (!quiet) setError(requestError?.message || "Unable to check the preview runtime.");
+      else setPollCount((count) => Math.min(count + 1, 48));
     } finally {
       if (!quiet) setStatusLoading(false);
     }
@@ -90,8 +91,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   }, [project?.id, request, applyResult]);
 
   useEffect(() => {
-    if (!["provisioning", "installing"].includes(status) || pollCount >= 24) return undefined;
-    const timer = setTimeout(() => { void refreshStatus(true); }, 3500);
+    if (!["provisioning", "installing"].includes(status) || pollCount >= 48) return undefined;
+    const delay = pollCount < 6 ? 3500 : 10000;
+    const timer = setTimeout(() => { void refreshStatus(true); }, delay);
     return () => clearTimeout(timer);
   }, [pollCount, refreshStatus, status]);
 
@@ -107,6 +109,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setAction("start");
     setError("");
     setLastError("");
+    setPollCount(0);
     setActiveTab("preview");
     try {
       await onSave?.();
