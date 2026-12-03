@@ -613,14 +613,15 @@ export async function implementLocalAllFiles(
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
           "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
           "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        // Keep the total output ceiling comparable to the former 12k-token
-        // single response, but split it into two smaller provider responses.
-        // The old maxContinuations: 0 setting made every finish_reason=length
-        // a hard task failure, even though the provider had only truncated the
-        // current file (the exact failure seen in recent private build logs).
+        // Leave enough output capacity for both reasoning and source code.
+        // OpenRouter can spend the entire max_tokens budget on reasoning and
+        // return finish_reason=length with empty content when this is too small.
+        // If the source itself reaches the limit, explicitly enable one
+        // continuation; maxContinuations alone does not enable continuation.
         const result = await callDeepSeek(directPrompt, {
           model,
-          maxTokens: 6000,
+          maxTokens: 12000,
+          continueOnLength: true,
           maxContinuations: 1,
           budgetMs: 65000,
           base44,
@@ -712,8 +713,9 @@ export async function implementLocalAllFiles(
         "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 6000,
-        maxContinuations: 0,
+        maxTokens: 12000,
+        continueOnLength: true,
+        maxContinuations: 1,
         budgetMs: 65000,
         base44,
         userId: task.user_id,

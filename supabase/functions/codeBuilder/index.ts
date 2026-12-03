@@ -6447,7 +6447,10 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "low" };
+          // Cap hidden reasoning so it cannot consume the entire output budget.
+          // OpenRouter supports reasoning.max_tokens for Anthropic models and maps
+          // it to an effort level for models that expose effort rather than a budget.
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 2048 };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -7810,13 +7813,13 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (reasoningDisabledRejected) {
       const reasoningRetryBudgetMs = generationDeadline - Date.now();
       if (reasoningRetryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with low effort", {
+        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with a bounded reasoning budget", {
           reasoningRetryBudgetMs,
           sessionId: opts.sessionId || null
         });
         effectiveRequestOptions = {
           ...requestOptions,
-          reasoning: { effort: "low" },
+          reasoning: { max_tokens: 2048 },
           budgetMs: reasoningRetryBudgetMs
         };
         r = await chatCompletion(msgs, effectiveRequestOptions);
@@ -9319,7 +9322,8 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
         const result = await callDeepSeek(directPrompt, {
           model,
-          maxTokens: 6e3,
+          maxTokens: 12e3,
+          continueOnLength: true,
           maxContinuations: 1,
           budgetMs: 65e3,
           base44,
@@ -9395,8 +9399,9 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
       const repairPrompt = prompt + "\\n\\nThe complete file failed HUDBY structural validation: " + fileValidation.message + "\\n\\nPrevious source:\\n" + content + "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 6e3,
-        maxContinuations: 0,
+        maxTokens: 12e3,
+        continueOnLength: true,
+        maxContinuations: 1,
         budgetMs: 65e3,
         base44,
         userId: task.user_id,
