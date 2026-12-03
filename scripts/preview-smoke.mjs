@@ -158,7 +158,10 @@ try {
           const moduleEnd = moduleSource.trimEnd().length;
           if (renderStart < 0 || !moduleSource.trimEnd().endsWith(");")) throw new Error("Generated React entry did not match the expected root render call.");
           const renderExpression = moduleSource.slice(renderStart + renderCall.length, moduleEnd - 2);
-          const importSource = moduleSource.slice(0, renderStart) + "globalThis.__HUDBY_RENDER__ = () => " + renderCall + renderExpression + ");";
+          const importSource = moduleSource.slice(0, renderStart) +
+            "globalThis.__HUDBY_RENDER__ = () => { parent.postMessage({ type: 'hudby-runtime-smoke-result', phase: 'react-create-root-start', ok: false }, '*'); const root = createRoot(document.getElementById('root')); parent.postMessage({ type: 'hudby-runtime-smoke-result', phase: 'react-create-root-complete', ok: false }, '*'); root.render(" +
+            renderExpression +
+            "); parent.postMessage({ type: 'hudby-runtime-smoke-result', phase: 'react-root-render-complete', ok: false }, '*'); };";
           const moduleUrl = URL.createObjectURL(new Blob([importSource], { type: "text/javascript" }));
           parent.postMessage({
             type: "hudby-runtime-smoke-result",
@@ -186,18 +189,6 @@ try {
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
-          globalThis.__HUDBY_RENDER__ = (() => {
-            const originalRender = globalThis.__HUDBY_RENDER__;
-            globalThis.__HUDBY_RENDER__ = () => {
-              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-create-root-start", ok: false }, "*");
-              const root = createRoot(document.getElementById("root"));
-              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-create-root-complete", ok: false }, "*");
-              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-root-render-start", ok: false }, "*");
-              root.render(/* @__PURE__ */ jsx2(App, {}));
-              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-root-render-complete", ok: false }, "*");
-            };
-            return globalThis.__HUDBY_RENDER__;
-          })();
           globalThis.__HUDBY_RENDER__();
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
