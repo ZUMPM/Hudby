@@ -187,15 +187,19 @@ try {
 
     const completed = new Promise((resolve, reject) => {
       let lastPhase = "iframe-created";
+      let lastDiagnostics = null;
       const timeout = setTimeout(() => {
         window.removeEventListener("message", handleMessage);
-        reject(new Error("Browser preview iframe timed out during " + lastPhase + "."));
+        reject(new Error("Browser preview iframe timed out during " + lastPhase + (lastDiagnostics ? "; diagnostics: " + JSON.stringify(lastDiagnostics).slice(0, 5000) : "") + "."));
       }, 45000);
       const handleMessage = (event) => {
         if (event.source !== iframe.contentWindow || event.data?.type !== "hudby-runtime-smoke-result") return;
         lastPhase = event.data.phase || (event.data.ok ? "rendered" : "runtime-error");
         if (Array.isArray(event.data.preflight)) lastPhase += ": " + JSON.stringify(event.data.preflight).slice(0, 700);
-        if (event.data.diagnostics) lastPhase += ": " + JSON.stringify(event.data.diagnostics).slice(0, 4200);
+        if (event.data.diagnostics) {
+          lastDiagnostics = event.data.diagnostics;
+          lastPhase += ": " + JSON.stringify(event.data.diagnostics).slice(0, 4200);
+        }
         if (event.data.ok || event.data.error) {
           clearTimeout(timeout);
           window.removeEventListener("message", handleMessage);
