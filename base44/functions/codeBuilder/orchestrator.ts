@@ -505,6 +505,7 @@ export async function implementLocalAllFiles(
       );
 
     let content = "";
+    let toolActivity: Array<{ tool_name: string; ok: boolean }> = [];
     let packageFiles = [...localFiles, ...generatedByPath.values()];
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
@@ -513,6 +514,9 @@ export async function implementLocalAllFiles(
         generatedByPath.get(target.path)?.content || "",
       ));
       fileUsage = result.usage;
+      toolActivity = (result.tool_results || [])
+        .filter((item: any) => item.kind === "local_code")
+        .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
       if (!content.trim()) {
         throw continuationError(
           "The coding model did not use HUDBY's workspace tools to write " + target.path +
@@ -534,6 +538,9 @@ export async function implementLocalAllFiles(
           "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it.";
         const retry = await runAgent(repairPrompt, 6000);
         fileUsage = addUsage(fileUsage, retry.usage);
+        toolActivity.push(...(retry.tool_results || [])
+          .filter((item: any) => item.kind === "local_code")
+          .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") })));
         const retryContent = stripFences(stripGeneratedTransportArtifacts(
           generatedByPath.get(target.path)?.content || "",
         ));
@@ -610,7 +617,7 @@ export async function implementLocalAllFiles(
 
   const remaining = contentTargets.filter((target: any) => !generatedByPath.has(target.path)).length;
   if (remaining > 0) {
-    return { files: batch.map((target: any) => target.path), remaining, done: false, usage };
+    return { files: batch.map((target: any) => target.path), remaining, done: false, usage, tool_activity: toolActivity };
   }
 
   const deletedPaths = new Set<string>(targets.filter((target: any) => target.action === "delete").map((target: any): string => String(target.path)));
@@ -759,6 +766,7 @@ export async function implementLocalAllFiles(
     usage,
     committed: true,
     local: true,
+    tool_activity: toolActivity,
   };
 }
 

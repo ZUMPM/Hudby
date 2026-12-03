@@ -288,6 +288,19 @@ async function orchestrateLocalWorkspace({
       log("progress", "Your completed file checkpoints are safe. Click Continue to resume the unfinished local build.", "resume");
       return null;
     }
+    const agentToolLabels = {
+      hudby_inspect_project: "Agent inspected project architecture",
+      hudby_list_project_files: "Agent indexed workspace files",
+      hudby_read_project_file: "Agent read existing source",
+      hudby_search_project_files: "Agent searched existing source",
+      hudby_write_project_file: "Agent saved a file checkpoint",
+      hudby_validate_project_file: "Agent validated the generated file",
+      hudby_validate_workspace: "Agent validated workspace dependencies and imports",
+    };
+    (result.tool_activity || []).forEach((tool) => {
+      const label = agentToolLabels[tool.tool_name] || "Agent used " + tool.tool_name;
+      log("progress", (tool.ok ? "✓ " : "⚠ ") + label, "agent");
+    });
     (result.files || []).forEach((path) => log("progress", "✓ " + path, "file", path));
     remaining = Number(result.remaining || 0);
     if (remaining > 0) log("progress", "Saved task checkpoint. " + remaining + " file(s) remaining...", "file");
