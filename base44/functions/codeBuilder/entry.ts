@@ -723,7 +723,10 @@ export default async function(req) {
         const modelKey = PARETO_CODE_MODEL;
         const costTier = normalizeParetoCodingTier(body.cost_tier);
         const planFiles = body.use_plan ? project.plan?.files : null;
-        const ghToken = project.repo_full_name
+        const isLocalWorkspace = !project.repo_full_name ||
+          project.hosting_provider === 'local' ||
+          project.source_settings?.__execution_mode === 'local';
+        const ghToken = !isLocalWorkspace && project.repo_full_name
           ? (planFiles?.length ? null : (await githubAuth(base44, user.id)).token)
           : null;
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
@@ -828,7 +831,10 @@ export default async function(req) {
       case 'implement_local_all': {
         const project = await loadProject();
         if (!project) return fail('Project not found', 404);
-        if (project.repo_full_name) return fail('This project is connected to GitHub; use implement_all.', 409);
+        const isLocalWorkspace = !project.repo_full_name ||
+          project.hosting_provider === 'local' ||
+          project.source_settings?.__execution_mode === 'local';
+        if (!isLocalWorkspace) return fail('This project is connected to GitHub; use implement_all.', 409);
         const task = await loadTask();
         if (!task) return fail('Task not found', 404);
         const wallet = await getWallet(base44, user.id);

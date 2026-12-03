@@ -103,10 +103,13 @@ export async function planTask(base44: any, project: any, userId: string, messag
       impacted_files: normalizeFiles(opts.planFiles.map((f: any) => ({ ...f, action: 'create' }))),
     };
   } else {
-    const localFiles = !project.repo_full_name
+    const isLocalWorkspace = !project.repo_full_name ||
+      project.hosting_provider === "local" ||
+      project.source_settings?.__execution_mode === "local";
+    const localFiles = isLocalWorkspace
       ? await readLocalWorkspaceFiles(base44, project, userId)
       : [];
-    const tree = opts.ghToken && project.repo_full_name
+    const tree = !isLocalWorkspace && opts.ghToken && project.repo_full_name
       ? await getFileTree(opts.ghToken, project.repo_full_name, project.branch || 'main')
       : localFiles.map((file: any) => ({ path: file.path }));
     const paths = tree.map((f) => f.path).filter((p) => !SKIP_PATHS.test(p)).slice(0, 500);
@@ -117,7 +120,7 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .join("\n\n")
       .slice(0, 30000);
     let planningProject = project;
-    if (opts.ghToken && project.repo_full_name) {
+    if (!isLocalWorkspace && opts.ghToken && project.repo_full_name) {
       const indexed = await refreshProjectIntelligence(base44, project, userId, opts.ghToken, project.branch || 'main', tree, opts.model, opts.costTier);
       planningProject = { ...project, architecture: indexed.architecture, last_inspected_commit: indexed.headSha };
       if (indexed.usage) usage = addUsage(usage, indexed.usage);
@@ -386,7 +389,10 @@ export async function implementLocalAllFiles(
   approvedToolCalls?: any[],
   costTier?: string,
 ) {
-  if (project.repo_full_name) throw new Error("This task belongs to a GitHub-backed project.");
+  const isLocalWorkspace = !project.repo_full_name ||
+    project.hosting_provider === "local" ||
+    project.source_settings?.__execution_mode === "local";
+  if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
   const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
   const localByPath = new Map(localFiles.map((file: any) => [file.path, file]));
   const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
