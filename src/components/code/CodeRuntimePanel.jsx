@@ -107,7 +107,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   }, [pollCount, refreshStatus, status]);
 
   useEffect(() => {
-    if (status !== "running" || busy || action) return undefined;
+    if (status !== "running" || busy || action || !files.length) return undefined;
     if (
       workspaceSignature === lastSyncedSignatureRef.current ||
       workspaceSignature === lastAttemptedSignatureRef.current
@@ -203,6 +203,10 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
           const refreshedSignature = getWorkspaceSignature(refreshedFiles);
           lastSyncedSignatureRef.current = refreshedSignature;
           lastAttemptedSignatureRef.current = refreshedSignature;
+          if (!refreshedFiles.length) {
+            const stopped = await request("stop");
+            applyResult(stopped);
+          }
         }
       }
     } catch (requestError) {
