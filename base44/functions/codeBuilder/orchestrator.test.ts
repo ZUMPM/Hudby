@@ -74,9 +74,14 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
     },
   });
 
-  if (tools.toolMap.hudby_run_command?.kind !== "external_code") {
+  if ("hudby_run_command" in tools.toolMap) {
     throw new Error(
-      "Sandbox commands must be routed through the authenticated runtime client.",
+      "The local workspace agent must not expose remote shell execution.",
+    );
+  }
+  if (!tools.toolMap.hudby_validate_project_file) {
+    throw new Error(
+      "The local workspace agent must expose file validation instead of a remote runtime.",
     );
   }
 
