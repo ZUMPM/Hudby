@@ -205,12 +205,18 @@ function isBrowserPublishableKey(value) {
 }
 
 export function getSupabasePublicEnvironment(project) {
-  const config = Object.values(project?.integration_config || {}).find((item) =>
-    item?.provider_id === "supabase" &&
-    item?.resource_status === "ready" &&
-    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.resource_project_url || "")) &&
-    isBrowserPublishableKey(item?.resource_publishable_key)
-  );
+  const integrationConfig = project?.integration_config || {};
+  const activeConnectorIds = Array.isArray(project?.active_connectors)
+    ? project.active_connectors
+    : [];
+  const config = activeConnectorIds
+    .map((id) => integrationConfig[id])
+    .find((item) =>
+      item?.provider_id === "supabase" &&
+      item?.resource_status === "ready" &&
+      /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.resource_project_url || "")) &&
+      isBrowserPublishableKey(item?.resource_publishable_key)
+    );
   if (!config) return {};
   const url = String(config.resource_project_url).trim();
   const key = String(config.resource_publishable_key).trim();
