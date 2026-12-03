@@ -9,8 +9,10 @@ import {
   updateProjectCollection,
 } from "./codeProjectWorkspace.js";
 
-test("legacy mode is compatibility metadata and unknown modes default to builder", () => {
-  assert.equal(getProjectMode({ mode: "code" }), "code");
+test("legacy projects retain their stored metadata but use the unified builder workspace", () => {
+  const legacy = { mode: "code" };
+  assert.equal(getProjectMode(legacy), "builder");
+  assert.equal(legacy.mode, "code");
   assert.equal(getProjectMode({ mode: "builder" }), "builder");
   assert.equal(getProjectMode({}), "builder");
   assert.equal(getProjectMode({ mode: "future-mode" }), "builder");
