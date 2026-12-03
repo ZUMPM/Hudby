@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   isMissingCodeProjectFilesTable,
   loadCodeProjectFiles,
+  mergeCodeProjectCheckpointFiles,
   normalizeCodeProjectFiles,
   saveCodeProjectFiles,
 } from "./codeProjectFiles.js";
@@ -31,6 +32,22 @@ function createEntities(initialRows = []) {
 }
 
 const project = { id: "project-a", created_by_id: "user-a" };
+
+test("merges a new AI checkpoint without dropping existing workspace files", () => {
+  assert.deepEqual(mergeCodeProjectCheckpointFiles(
+    [
+      { path: "src/App.tsx", content: "old app" },
+      { path: "src/main.tsx", content: "entry" },
+      { path: "README.md", content: "keep me" },
+    ],
+    [{ path: "src/App.tsx", content: "new app" }, { path: "src/components/Kpi.tsx", content: "new component" }],
+  ), [
+    { path: "README.md", content: "keep me" },
+    { path: "src/App.tsx", content: "new app" },
+    { path: "src/components/Kpi.tsx", content: "new component" },
+    { path: "src/main.tsx", content: "entry" },
+  ]);
+});
 
 test("normalizes files and rejects traversal, reserved paths, secrets and oversized content", () => {
   assert.deepEqual(normalizeCodeProjectFiles([{ path: "src/App.tsx", content: "export default 1;" }]), [
