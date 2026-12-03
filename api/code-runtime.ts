@@ -322,7 +322,7 @@ async function getRuntimeStatus(sandbox) {
   else if (runtimeStatus === "running") status = "error";
 
   let previewUrl = null;
-  if (healthy) {
+  if (healthy && status === "running") {
     try {
       previewUrl = sandbox.domain(3000);
     } catch {
