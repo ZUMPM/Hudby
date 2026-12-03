@@ -327,12 +327,12 @@ async function orchestrateLocalWorkspace({
         };
         log("progress", "⚠ Sandbox command unavailable: " + commandResult.error, "agent");
       }
-      const recorded = await codeBuilder("agent_tool_result", {
+      const recorded = await retryWithBackoff(() => codeBuilder("agent_tool_result", {
         project_id: projectId,
         task_id: task.id,
         tool_call_id: result.pending_tool.id,
         result: commandResult,
-      });
+      }));
       if (!recorded?.ok) throw new Error("HUDBY could not checkpoint the sandbox command result. The task is preserved; click Continue to retry.");
       if (stopped()) return null;
       continue;
