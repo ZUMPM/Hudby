@@ -120,7 +120,28 @@ try {
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
-          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
+          const packageUrls = [
+            data.importMap?.imports?.react,
+            data.importMap?.imports?.["react/jsx-runtime"],
+            data.importMap?.imports?.["react-dom/client"],
+          ].filter(Boolean);
+          const packagePreflight = await Promise.all(packageUrls.map(async (url) => {
+            const controller = new AbortController();
+            const timeout = window.setTimeout(() => controller.abort(), 12000);
+            try {
+              const response = await fetch(url, { signal: controller.signal });
+              const source = await response.text();
+              return { url, ok: response.ok, status: response.status, bytes: source.length };
+            } catch (error) {
+              return { url, ok: false, error: String(error?.message || error) };
+            } finally {
+              window.clearTimeout(timeout);
+            }
+          }));
+          if (packagePreflight.some((item) => !item.ok)) {
+            throw new Error("React preview package CDN preflight failed: " + JSON.stringify(packagePreflight));
+          }
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", preflight: packagePreflight, ok: false }, "*");
           await new Promise((resolve, reject) => {
             const moduleScript = document.createElement("script");
             moduleScript.type = "module";
@@ -155,6 +176,7 @@ try {
       const handleMessage = (event) => {
         if (event.source !== iframe.contentWindow || event.data?.type !== "hudby-runtime-smoke-result") return;
         lastPhase = event.data.phase || (event.data.ok ? "rendered" : "runtime-error");
+        if (Array.isArray(event.data.preflight)) lastPhase += ": " + JSON.stringify(event.data.preflight).slice(0, 700);
         if (event.data.ok || event.data.error) {
           clearTimeout(timeout);
           window.removeEventListener("message", handleMessage);
