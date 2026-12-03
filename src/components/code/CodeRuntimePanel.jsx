@@ -19,6 +19,7 @@ body{min-height:100%;overflow:auto}
 <script id="hudby-preview-bootstrap">
 (() => {
   let activeModuleScript = null;
+  let reactVendorUrl = null;
   let startupTimer = null;
   const report = (status, detail) => parent.postMessage({
     type: "hudby-browser-preview-status",
@@ -59,6 +60,23 @@ body{min-height:100%;overflow:auto}
       if (bootstrap) document.body.appendChild(bootstrap);
 
       globalThis.__HUDBY_ENV__ = data.env || {};
+      if (data.reactVendor && !reactVendorUrl) {
+        reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], {
+          type: "text/javascript",
+        }));
+      }
+      if (reactVendorUrl && data.importMap?.imports) {
+        for (const specifier of Object.keys(data.importMap.imports)) {
+          if (
+            specifier === "react" ||
+            specifier.startsWith("react/") ||
+            specifier === "react-dom" ||
+            specifier.startsWith("react-dom/")
+          ) {
+            data.importMap.imports[specifier] = reactVendorUrl;
+          }
+        }
+      }
       if (data.importMap) {
         const map = document.createElement("script");
         map.type = "importmap";

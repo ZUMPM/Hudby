@@ -419,6 +419,25 @@ async function getEsbuild() {
   return await esbuildPromise;
 }
 
+let previewReactVendorPromise = null;
+
+async function loadPreviewReactVendor() {
+  if (!previewReactVendorPromise) {
+    const vendorUrl = new URL(
+      `${import.meta.env.BASE_URL}preview-react-vendor.js`,
+      window.location.origin,
+    );
+    previewReactVendorPromise = fetch(vendorUrl, {
+      credentials: "same-origin",
+      cache: "force-cache",
+    }).then(async (response) => {
+      if (!response.ok) return "";
+      return await response.text();
+    }).catch(() => "");
+  }
+  return await previewReactVendorPromise;
+}
+
 export async function buildBrowserPreview(project, sourceFiles) {
   const files = normalizeFiles(sourceFiles);
   const manifest = parseManifest(files);
@@ -535,11 +554,13 @@ root.render(React.createElement(App));`,
   const jsFile = result.outputFiles.find((file) => file.path.endsWith(".js"));
   const cssFile = result.outputFiles.find((file) => file.path.endsWith(".css"));
   if (!jsFile) throw new Error("The browser compiler did not produce a JavaScript entry bundle.");
+  const reactVendor = isReact ? await loadPreviewReactVendor() : "";
   return {
     html,
     js: jsFile.text,
     css: cssFile?.text || "",
     importMap,
+    reactVendor,
     externalScripts,
     tailwind,
     env: publicEnv,

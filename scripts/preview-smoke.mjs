@@ -85,7 +85,7 @@ try {
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
     const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
-    if (!reactBuild.js || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
+    if (!reactBuild.js || !reactBuild.reactVendor || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
       throw new Error("Browser compiler did not emit the expected JavaScript, React import map and CSS.");
     }
     const staticBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
@@ -104,6 +104,7 @@ try {
       window.addEventListener("message", async (event) => {
         if (event.source !== parent || event.data?.type !== "hudby-runtime-smoke") return;
         const data = event.data;
+        let reactVendorUrl = null;
         try {
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "received", ok: false }, "*");
           const parsed = new DOMParser().parseFromString(String(data.html || ""), "text/html");
@@ -120,28 +121,17 @@ try {
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
-          const packageUrls = [
-            data.importMap?.imports?.react,
-            data.importMap?.imports?.["react/jsx-runtime"],
-            data.importMap?.imports?.["react-dom/client"],
-          ].filter(Boolean);
-          const packagePreflight = await Promise.all(packageUrls.map(async (url) => {
-            const controller = new AbortController();
-            const timeout = window.setTimeout(() => controller.abort(), 12000);
-            try {
-              const response = await fetch(url, { signal: controller.signal });
-              const source = await response.text();
-              return { url, ok: response.ok, status: response.status, bytes: source.length };
-            } catch (error) {
-              return { url, ok: false, error: String(error?.message || error) };
-            } finally {
-              window.clearTimeout(timeout);
-            }
-          }));
-          if (packagePreflight.some((item) => !item.ok)) {
-            throw new Error("React preview package CDN preflight failed: " + JSON.stringify(packagePreflight));
+          if (data.reactVendor) {
+            reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], { type: "text/javascript" }));
           }
-          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", preflight: packagePreflight, ok: false }, "*");
+          if (reactVendorUrl && data.importMap?.imports) {
+            for (const specifier of Object.keys(data.importMap.imports)) {
+              if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) {
+                data.importMap.imports[specifier] = reactVendorUrl;
+              }
+            }
+          }
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           await new Promise((resolve, reject) => {
             const moduleScript = document.createElement("script");
             moduleScript.type = "module";
@@ -191,6 +181,7 @@ try {
       js: reactBuild.js,
       css: reactBuild.css,
       importMap: reactBuild.importMap,
+      reactVendor: reactBuild.reactVendor,
       env: reactBuild.env,
     }, "*"), { once: true });
     document.body.appendChild(iframe);
