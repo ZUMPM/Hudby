@@ -227,7 +227,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12000, continueOnLength: true, maxContinuations: 1, budgetMs: 75000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
+      { model, maxTokens: 12000, continueOnLength: true, maxContinuations: 2, budgetMs: 95000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
     );
     raw = res.result;
     usage = res.usage;
@@ -529,8 +529,8 @@ export async function implementLocalAllFiles(
           model,
           maxTokens,
           continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 75000,
+          maxContinuations: 2,
+          budgetMs: 95000,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -979,10 +979,10 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
         const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 1, budgetMs: 75000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 2, budgetMs: 95000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 1, budgetMs: 75000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 2, budgetMs: 95000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
     };
     let raw: any;
     let fileUsage: TokenUsage;
