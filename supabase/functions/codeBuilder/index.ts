@@ -5259,7 +5259,9 @@ var appRules = (p) => {
   const typescript = /typescript/i.test(String(p.framework || ""));
   return `${p.framework}. Builds with "${p.build_command}" into "${p.output_dir}". package.json lists every dependency with pinned versions and sets "type": "module". Use simple, maintainable CSS by default; only add Tailwind/PostCSS/autoprefixer when the user explicitly requests Tailwind or the existing workspace already uses it. ${typescript ? "Use TypeScript 5 for application code (.ts/.tsx), strict compiler settings, vite.config.ts and a working tsconfig.json path alias for @/*." : "Preserve the existing JavaScript or TypeScript language and current config extensions."} vite.config.${typescript ? "ts" : "js"}, tailwind.config.${typescript ? "ts" : "js"} and postcss.config.js MUST use valid ESM syntax (import/export default); never use module.exports or require in a .js config when package.json has "type": "module". If a config must be CommonJS, use the .cjs extension and CommonJS syntax. Vite config uses the React plugin and resolves @ to ./src. ${typescript ? "Do not scaffold shadcn/ui, components.json, a generic components/ui library, extra tsconfig files, or alias boilerplate unless the user requests it or existing project code depends on it. Add only the files and dependencies the requested app actually needs." : "Keep the existing component and import conventions."} All imports use configured aliases or valid relative paths.`;
 };
-var LOCAL_WORKSPACE_RULES = `- This is a private, browser-only HUDBY workspace. No shell, server process, remote runtime, hosting or deployment is available or required for preview.
+var LOCAL_WORKSPACE_RULES = `- Import completeness is mandatory: every relative or @/ import you write must resolve to a file included in this task or already present in the workspace. Never import a stylesheet, component, utility, image, or data module that you did not create or verify exists. For a new React/Vite app, include src/styles.css (or the exact stylesheet imported by src/main.tsx) in the planned/generated files and style the actual visible components.
+- A finished App.tsx must render the requested UI with meaningful visible headings, body copy, sections, controls and/or data on first load. Do not return a root div, background-only shell, empty component, placeholder skeleton, or content hidden behind animation/observer state. Ensure the initial viewport is populated and lower sections exist in the DOM.
+- This is a private, browser-only HUDBY workspace. No shell, server process, remote runtime, hosting or deployment is available or required for preview.
 - Keep builds lean and scoped to the user's request. Inspect existing files first, reuse the current app and dependencies, and write only the minimum necessary files. Never scaffold a framework showcase, speculative features, generic component library, duplicate config, or sample content the user didn't request.
 - New React/Vite projects use the smallest conventional browser-compatible scaffold: package.json, index.html, vite.config.ts, tsconfig.json, src/main.tsx, src/App.tsx and only needed CSS/components. Prefer plain CSS; add Tailwind, shadcn, charts or extra packages only if requested or clearly necessary. Avoid tsconfig.node, components.json, src/lib/utils.ts and other optional boilerplate by default.
 - Keep React entry points standard and browser-safe. No Node built-ins, shell-dependent APIs, server-only imports, custom runtime plugins, or remote build assumptions. Preserve existing working routes, features, styles and files when enhancing.
@@ -9025,13 +9027,13 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 95e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 65e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 95e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
+      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 65e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
     );
     raw = res.result;
     usage = res.usage;
@@ -9297,7 +9299,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           maxTokens,
           continueOnLength: true,
           maxContinuations: 1,
-          budgetMs: 95e3,
+          budgetMs: 65e3,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -9315,7 +9317,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           model,
           maxTokens: 12e3,
           maxContinuations: 0,
-          budgetMs: 95e3,
+          budgetMs: 65e3,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
@@ -9376,7 +9378,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         model,
         maxTokens: 6e3,
         maxContinuations: 0,
-        budgetMs: 95e3,
+        budgetMs: 65e3,
         base44,
         userId: task.user_id,
         sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
@@ -9701,10 +9703,10 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 95e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 65e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 95e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 65e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
     };
     let raw;
     let fileUsage;
