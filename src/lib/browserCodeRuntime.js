@@ -205,17 +205,31 @@ function getSupabasePublicEnvironment(project) {
   };
 }
 
+function relativeWorkspacePath(fromFile, targetPath) {
+  const from = dirname(fromFile).split("/").filter(Boolean);
+  const to = cleanPath(targetPath).split("/").filter(Boolean);
+  let common = 0;
+  while (common < from.length && common < to.length && from[common] === to[common]) common++;
+  const parts = [
+    ...Array(from.length - common).fill(".."),
+    ...to.slice(common),
+  ];
+  const relative = parts.join("/") || ".";
+  return relative.startsWith(".") ? relative : "./" + relative;
+}
+
 function prepareReactHtml(files) {
   const htmlFile = files.get("index.html")?.content ||
     "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>HUDBY Preview</title></head><body><div id='root'></div></body></html>";
   const document = new DOMParser().parseFromString(htmlFile, "text/html");
+  const linkedStyles = [];
   document.querySelectorAll("script").forEach((script) => script.remove());
   for (const link of [...document.querySelectorAll("link[rel='stylesheet']")]) {
     const href = link.getAttribute("href") || "";
     if (!/^(?:https?:|data:|\/\/)/i.test(href)) {
-      if (!resolveHtmlFile("index.html", href, files)) {
-        throw new Error("The React entry HTML references a missing stylesheet: " + href);
-      }
+      const path = resolveHtmlFile("index.html", href, files);
+      if (!path) throw new Error("The React entry HTML references a missing stylesheet: " + href);
+      linkedStyles.push(path);
       link.remove();
     }
   }
@@ -224,7 +238,7 @@ function prepareReactHtml(files) {
     root.id = "root";
     document.body.append(root);
   }
-  return document.documentElement.outerHTML;
+  return { html: document.documentElement.outerHTML, linkedStyles };
 }
 
 function resolveHtmlFile(fromPath, href, files) {
@@ -407,7 +421,23 @@ const root = createRoot(document.getElementById("root"));
 root.render(React.createElement(App));`,
       });
     }
-    html = prepareReactHtml(files);
+    const preparedHtml = prepareReactHtml(files);
+    html = preparedHtml.html;
+    if (preparedHtml.linkedStyles.length) {
+      const stylesPath = "src/__hudby_preview_styles__.css";
+      files.set(stylesPath, {
+        path: stylesPath,
+        content: preparedHtml.linkedStyles
+          .map((path) => `@import ${JSON.stringify(relativeWorkspacePath(stylesPath, path))};`)
+          .join("\\n"),
+      });
+      const originalEntry = entryPoint;
+      entryPoint = "src/__hudby_preview_entry__.tsx";
+      files.set(entryPoint, {
+        path: entryPoint,
+        content: `import "./__hudby_preview_styles__.css";\\nimport "./${originalEntry.slice(4)}";`,
+      });
+    }
   } else {
     const prepared = prepareStaticHtml(files);
     html = prepared.html;
