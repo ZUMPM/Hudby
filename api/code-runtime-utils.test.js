@@ -58,6 +58,9 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   const scripts = buildRuntimeScripts();
   assert.match(scripts.start, /npm ci --no-audit --no-fund/);
   assert.match(scripts.start, /npm install --no-audit --no-fund/);
+  assert.match(scripts.start, /for attempt in \$\(seq 1 60\)/);
+  assert.match(scripts.start, /echo running > \.hudby\/runtime\.status/);
+  assert.match(scripts.start, /Preview server did not become healthy within 60 seconds/);
   assert.match(scripts.start, /--host 0\.0\.0\.0 --port 3000/);
   assert.match(scripts.start, /--hostname 0\.0\.0\.0 --port 3000/);
   assert.match(scripts.staticServer, /realpath/);

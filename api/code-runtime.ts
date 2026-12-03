@@ -319,7 +319,7 @@ async function getRuntimeStatus(sandbox) {
   let status = "provisioning";
   if (healthy) status = "running";
   else if (installStatus === "installing") status = "installing";
-  else if (installStatus === "failed" || runtimeStatus === "failed") status = "error";
+  else if (installStatus === "failed" || runtimeStatus === "failed" || runtimeStatus === "running") status = "error";
 
   let previewUrl = null;
   if (healthy) {
