@@ -121,7 +121,7 @@ export function getWorkspaceManifest(files) {
 
 export function buildRuntimeScripts({ workspaceDir = "/vercel/sandbox" } = {}) {
   const runtimeWorkspaceDir = String(workspaceDir);
-  if (!runtimeWorkspaceDir.startsWith("/") || /[\\r\\n\\0]/.test(runtimeWorkspaceDir)) {
+  if (!runtimeWorkspaceDir.startsWith("/") || /[\r\n\0]/.test(runtimeWorkspaceDir)) {
     throw new Error("The runtime workspace directory must be an absolute, single-line path.");
   }
   const shellQuotedWorkspaceDir = "'" + runtimeWorkspaceDir.replace(/'/g, "'\\''") + "'";
