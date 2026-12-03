@@ -7,6 +7,7 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 import {
   buildRuntimeScripts,
+  validateAgentCommand,
   getRuntimeAllowedDomains,
   getSandboxName,
   isMfaStepUpRequired,
@@ -100,6 +101,24 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.staticServer, /\.hudby/);
   assert.match(scripts.staticServer, /\.env/);
   assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);
+});
+
+test("agent runtime commands are restricted to safe single commands", () => {
+  assert.equal(validateAgentCommand("npm run build"), "npm run build");
+  assert.equal(validateAgentCommand("npx tsc --noEmit"), "npx tsc --noEmit");
+  assert.equal(validateAgentCommand("git diff --stat"), "git diff --stat");
+  for (const command of [
+    "",
+    "npm run build && npm test",
+    "npm run build; rm -rf .",
+    "npm run build > build.log",
+    "curl https://example.com",
+    "git push origin main",
+    "node -e process.exit(0)",
+    "npm run build\\nrm -rf .",
+  ]) {
+    assert.throws(() => validateAgentCommand(command), /safe command|not available|cannot modify|Inline Node/);
+  }
 });
 
 test("runtime requires MFA step-up only when the session has a higher next assurance level", () => {
