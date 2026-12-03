@@ -392,6 +392,7 @@ export default function Code() {
     if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
     codeRunRef.current++;
+    runActiveRef.current = false;
     setBusy(false);
     stopRef.current = false;
     setCodeFiles([]);
@@ -570,6 +571,7 @@ export default function Code() {
     projectSelectionRef.current++;
     runRef.current++;
     codeRunRef.current++;
+    runActiveRef.current = false;
     setBusy(false);
     setActiveProject(null);
     setCodeFiles([]);
