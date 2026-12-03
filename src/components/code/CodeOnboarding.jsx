@@ -30,26 +30,19 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
           </div>
           <h2 className="hudby-text-bright text-[22px] font-semibold tracking-tight">Build directly inside HUDBY</h2>
           <p className="hudby-muted mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed">
-            Describe the app you want in chat. HUDBY creates a private workspace, writes and saves your files, and lets you run a live preview and terminal here. You do not need GitHub, Cloudflare, or another hosting account.
+            Describe the app you want in chat. HUDBY creates a private workspace, writes and saves your files, and compiles a live preview inside your browser. You do not need a GitHub, Supabase, or hosting account to start.
           </p>
           <div className="hudby-border mx-auto mt-5 grid max-w-md gap-2 rounded-xl border p-3 text-left">
             {[
-              "Your project files stay in your HUDBY account",
-              "Run and preview your app inside the workspace",
-              "Connect GitHub or hosting later only if you choose",
+              "Your source files stay in your private HUDBY workspace",
+              "The preview compiles inside your browser",
+              "Connect Supabase, push to GitHub, or connect Vercel only when you choose",
             ].map((item) => (
               <div key={item} className="flex items-center gap-2 text-[12px] hudby-text">
                 <Check size={14} className="shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
                 {item}
               </div>
             ))}
-          </div>
-          <div className="mt-5 flex items-center justify-center gap-2">
-            {githubConnected ? (
-              <span className="hudby-muted inline-flex items-center gap-2 text-[11px]"><Github size={13} /> GitHub connected (optional)</span>
-            ) : (
-              <CodeConnectButton providerId="github" connected={false} onConnected={onConnected} label="Connect GitHub (optional)" />
-            )}
           </div>
           <p className="hudby-muted mt-4 text-[11px]">Start by describing what you want to build in the chat.</p>
         </motion.div>
