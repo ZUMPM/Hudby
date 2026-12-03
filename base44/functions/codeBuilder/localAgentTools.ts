@@ -185,7 +185,7 @@ export function createLocalAgentTools(context: AgentContext) {
       }
 
       if (name === "hudby_write_project_file") {
-        const path = context.validatePath(args.path);
+        const path = context.validatePath(String(args.path || ""));
         if (path !== context.target.path) {
           return "Error: This generation step is scoped to " + context.target.path + ". Do not modify unrelated files.";
         }
@@ -210,7 +210,7 @@ export function createLocalAgentTools(context: AgentContext) {
       }
 
       if (name === "hudby_validate_project_file") {
-        const path = context.validatePath(args.path);
+        const path = context.validatePath(String(args.path || ""));
         const file = context.generatedByPath.get(path);
         if (!file) return "Error: Write the assigned file before validating it.";
         const structure = validateGeneratedFile(path, file.content);

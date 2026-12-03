@@ -538,7 +538,7 @@ export async function implementLocalAllFiles(
         if (!command || command.length > 2000) {
           throw new Error("The agent requested an invalid workspace command.");
         }
-        const deletedBeforeCommand = new Set(
+        const deletedBeforeCommand = new Set<string>(
           targets.filter((item: any) => item.action === "delete").map((item: any) => String(item.path)),
         );
         const commandFiles = new Map<string, LocalWorkspaceFile>(
