@@ -6,6 +6,7 @@ import {
   buildRuntimeScripts,
   getRuntimeAllowedDomains,
   getSandboxName,
+  isMfaStepUpRequired,
   mergePreservedWorkspaceFiles,
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
@@ -84,6 +85,13 @@ async function authenticate(req) {
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data?.user?.id) {
     throw new HttpError("Your session is invalid or has expired.", 401);
+  }
+  const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(token);
+  if (assuranceError) {
+    throw new HttpError("Unable to verify your multi-factor authentication status.", 401);
+  }
+  if (isMfaStepUpRequired(assurance)) {
+    throw new HttpError("Complete multi-factor authentication before accessing this workspace.", 403);
   }
   return { supabase, user: data.user };
 }

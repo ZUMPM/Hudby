@@ -1,3 +1,7 @@
+export function isMfaStepUpRequired(assurance) {
+  return assurance?.nextLevel === "aal2" && assurance?.currentLevel !== "aal2";
+}
+
 import { createHash } from "node:crypto";
 import { normalizeCodeProjectFiles } from "../src/lib/codeProjectFiles.js";
 

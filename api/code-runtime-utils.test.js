@@ -9,6 +9,7 @@ import {
   buildRuntimeScripts,
   getRuntimeAllowedDomains,
   getSandboxName,
+  isMfaStepUpRequired,
   mergePreservedWorkspaceFiles,
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
@@ -99,6 +100,13 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.staticServer, /\.hudby/);
   assert.match(scripts.staticServer, /\.env/);
   assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);
+});
+
+test("runtime requires MFA step-up only when the session has a higher next assurance level", () => {
+  assert.equal(isMfaStepUpRequired({ currentLevel: "aal1", nextLevel: "aal2" }), true);
+  assert.equal(isMfaStepUpRequired({ currentLevel: "aal2", nextLevel: "aal2" }), false);
+  assert.equal(isMfaStepUpRequired({ currentLevel: "aal1", nextLevel: "aal1" }), false);
+  assert.equal(isMfaStepUpRequired(null), false);
 });
 
 test("runtime workspace preparation is performed once by the request handler", () => {
