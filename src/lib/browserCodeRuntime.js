@@ -70,7 +70,7 @@ export function resolveWorkspaceImport(importer, specifier, files) {
 
 export function getPackageName(specifier) {
   const value = String(specifier || "");
-  if (!value || value.startsWith(".") || value.startsWith("/") || value.startsWith("#") ||
+  if (!value || value.startsWith(".") || value.startsWith("/") || value.startsWith("@/") || value.startsWith("#") ||
       value.startsWith("node:") || /^(?:https?:|data:|blob:)/i.test(value)) return null;
   const parts = value.split("/");
   return value.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
