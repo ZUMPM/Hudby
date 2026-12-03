@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { MessageSquare, Eye } from "lucide-react";
+import { MessageSquare, Eye, Code2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
@@ -355,7 +355,7 @@ export default function Code() {
       setActiveConnectors(new Set(selectedConnectors));
       setCodeLanguage(full.source_settings?.__code_language || "auto");
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
-      const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
+      const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
       if (projectSelectionRef.current !== selectionId) return;
       setCodeFiles(files);
       setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
@@ -416,7 +416,7 @@ export default function Code() {
       setActiveProject(full);
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
       const localFiles = isLocalWorkspaceProject(full)
-        ? await loadCodeProjectFiles(base44.entities, full, full.code_files)
+        ? await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : [])
         : [];
       if (projectSelectionRef.current !== selectionId) return;
       setCodeFiles(localFiles);
@@ -683,7 +683,7 @@ export default function Code() {
 
     if (result?.local && result.completed) {
       const updated = await base44.entities.CodeProject.get(projectId);
-      const files = await loadCodeProjectFiles(base44.entities, updated, updated.code_files);
+      const files = await loadCodeProjectFiles(base44.entities, updated, Array.isArray(updated.code_files) ? updated.code_files : []);
       if (!isCurrent()) return;
       setActiveProject(updated);
       setCodeFiles(files);
@@ -1222,7 +1222,7 @@ export default function Code() {
     if (!projectId) return;
     const selectionId = projectSelectionRef.current;
     const full = await base44.entities.CodeProject.get(projectId);
-    const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
+    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
     if (projectSelectionRef.current !== selectionId) return;
     setActiveCodeProject({ ...full, code_files: files });
     setCodeFiles(files);
@@ -1235,7 +1235,7 @@ export default function Code() {
     if (!projectId || !isLocalWorkspaceProject(activeProject)) return [];
     const selectionId = projectSelectionRef.current;
     const full = await base44.entities.CodeProject.get(projectId);
-    const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
+    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
     if (projectSelectionRef.current !== selectionId) return [];
     setActiveProject({ ...full, code_files: files });
     setCodeFiles(files);
