@@ -1,9 +1,12 @@
 const JS_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs"];
 const RESOLVE_EXTENSIONS = [...JS_EXTENSIONS, ".json", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"];
 const NODE_BUILTINS = new Set([
-  "assert", "buffer", "child_process", "crypto", "events", "fs", "http",
-  "https", "module", "net", "os", "path", "process", "stream", "timers",
-  "tls", "url", "util", "worker_threads", "zlib",
+  "assert", "async_hooks", "buffer", "child_process", "cluster", "console",
+  "constants", "crypto", "dgram", "diagnostics_channel", "dns", "domain",
+  "events", "fs", "http", "https", "inspector", "module", "net", "os",
+  "path", "perf_hooks", "process", "punycode", "querystring", "readline",
+  "repl", "stream", "string_decoder", "sys", "timers", "tls", "trace_events",
+  "tty", "url", "util", "v8", "vm", "worker_threads", "zlib",
 ]);
 
 const MIME_TYPES = {
@@ -17,7 +20,7 @@ const MIME_TYPES = {
 };
 
 function cleanPath(path) {
-  return String(path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
+  return String(path || "").replace(/\\/g, "/").split("/").reduce((parts, segment) => { if (!segment || segment === ".") return parts; if (segment === "..") { parts.pop(); return parts; } parts.push(segment); return parts; }, []).join("/");
 }
 
 function dirname(path) {
