@@ -268,7 +268,9 @@ export default async function(req) {
     };
     const loadTask = async () => {
       if (!body.task_id) return null;
-      const page = await base44.asServiceRole.entities.CodeTask.filter({ id: body.task_id, user_id: user.id }, { limit: 1 });
+      const filter: Record<string, string> = { id: String(body.task_id), user_id: user.id };
+      if (body.project_id) filter.project_id = String(body.project_id);
+      const page = await base44.asServiceRole.entities.CodeTask.filter(filter, { limit: 1 });
       return page.items?.[0] || null;
     };
     const updateProject = (id: string, data: any) => base44.entities.CodeProject.update(id, data);
