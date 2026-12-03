@@ -155,7 +155,7 @@ body{min-height:100%;overflow:auto}
 </body>
 </html>`;
 
-export default function CodeRuntimePanel({ project, files = [], busy = false, onFixPreview }) {
+export default function CodeRuntimePanel({ project, files = [], busy = false, onFixPreview, onSave }) {
   const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [iframeLoadVersion, setIframeLoadVersion] = useState(0);
@@ -166,18 +166,26 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   useEffect(() => {
     if (busy) return undefined;
     let cancelled = false;
-    setBuildState({ status: "building", result: null, error: "" });
-    setRuntimeError("");
-    import("@/lib/browserCodeRuntime").then(({ buildBrowserPreview }) => buildBrowserPreview(project, files)).then((result) => {
-      if (!cancelled) setBuildState({ status: "ready", result, error: "" });
-    }).catch((error) => {
-      if (!cancelled) setBuildState({
-        status: "error",
-        result: null,
-        error: String(error?.message || error || "The browser build failed.").slice(0, 5000),
-      });
-    });
-    return () => { cancelled = true; };
+    const timer = window.setTimeout(() => {
+      setBuildState({ status: "building", result: null, error: "" });
+      setRuntimeError("");
+      import("@/lib/browserCodeRuntime")
+        .then(({ buildBrowserPreview }) => buildBrowserPreview(project, files))
+        .then((result) => {
+          if (!cancelled) setBuildState({ status: "ready", result, error: "" });
+        })
+        .catch((error) => {
+          if (!cancelled) setBuildState({
+            status: "error",
+            result: null,
+            error: String(error?.message || error || "The browser build failed.").slice(0, 5000),
+          });
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [busy, refreshKey, project, files]);
 
   useEffect(() => {
@@ -206,6 +214,22 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     : buildState.status === "ready"
       ? "running"
       : "building";
+
+  const handleRefresh = async () => {
+    if (typeof onSave === "function") {
+      const saved = await onSave();
+      if (saved === false) {
+        setBuildState({
+          status: "error",
+          result: null,
+          error: "The workspace could not be saved. Fix the save error before rebuilding the preview.",
+        });
+        return;
+      }
+    }
+    setIframeLoaded(false);
+    setRefreshKey((value) => value + 1);
+  };
   const error = buildState.error || runtimeError;
 
   return (
@@ -223,7 +247,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         {busy && <span className="hudby-accent text-[10px]">AI editing…</span>}
         <button
           type="button"
-          onClick={() => { setIframeLoaded(false); setRefreshKey((value) => value + 1); }}
+          onClick={handleRefresh}
           title="Rebuild preview"
           className="hudby-muted rounded-lg p-1.5 hover:bg-white/[.06]"
         >
