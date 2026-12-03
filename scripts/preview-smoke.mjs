@@ -71,6 +71,76 @@ try {
     }
   }
 
+  const assetNames = await fs.readdir("dist/assets");
+  const runtimeAsset = assetNames.find((name) => /^browserCodeRuntime-.*\\.js$/i.test(name));
+  if (!runtimeAsset) throw new Error("The private browser compiler chunk was not emitted in the production build.");
+  const runtimeUrl = new URL(`/assets/${runtimeAsset}`, baseUrl).toString();
+  const runtimeSmoke = await page.evaluate(async (moduleUrl) => {
+    const runtime = await import(moduleUrl);
+    const files = [
+      { path: "package.json", content: JSON.stringify({ dependencies: { react: "^18.2.0", "react-dom": "^18.2.0" } }) },
+      { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title></head><body><div id='root'></div></body></html>" },
+      { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; import './index.css'; createRoot(document.getElementById('root')!).render(<App />);" },
+      { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
+      { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
+    ];
+    const built = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
+    if (!built.js || !built.importMap?.imports?.react || !built.css.includes("margin")) {
+      throw new Error("Browser compiler did not emit the expected JavaScript, React import map and CSS.");
+    }
+
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("sandbox", "allow-scripts");
+    iframe.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px";
+    iframe.srcdoc = `<!doctype html><html><head></head><body><div id="root"></div><script>
+      window.addEventListener("message", async (event) => {
+        if (event.source !== parent || event.data?.type !== "hudby-runtime-smoke") return;
+        const data = event.data;
+        try {
+          globalThis.__HUDBY_ENV__ = data.env || {};
+          const map = document.createElement("script");
+          map.type = "importmap";
+          map.textContent = JSON.stringify(data.importMap);
+          document.head.appendChild(map);
+          const style = document.createElement("style");
+          style.textContent = data.css || "";
+          document.head.appendChild(style);
+          const blob = new Blob([data.js], { type: "text/javascript" });
+          await import(URL.createObjectURL(blob));
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: true, text: document.body.innerText }, "*");
+        } catch (error) {
+          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error) }, "*");
+        }
+      });
+    <\/script></body></html>`;
+
+    const completed = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Browser preview iframe did not complete within 45 seconds.")), 45000);
+      const handleMessage = (event) => {
+        if (event.source !== iframe.contentWindow || event.data?.type !== "hudby-runtime-smoke-result") return;
+        clearTimeout(timeout);
+        window.removeEventListener("message", handleMessage);
+        resolve(event.data);
+      };
+      window.addEventListener("message", handleMessage);
+    });
+    iframe.addEventListener("load", () => iframe.contentWindow.postMessage({
+      type: "hudby-runtime-smoke",
+      js: built.js,
+      css: built.css,
+      importMap: built.importMap,
+      env: built.env,
+    }, "*"), { once: true });
+    document.body.appendChild(iframe);
+    const outcome = await completed;
+    iframe.remove();
+    if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
+      throw new Error(outcome.error || "Browser preview did not render the generated React project.");
+    }
+    return { text: outcome.text, buildMs: built.buildMs, fileCount: built.fileCount, entryPoint: built.entryPoint };
+  }, runtimeUrl);
+
   if (runtimeErrors.length) {
     throw new Error("Browser runtime errors: " + runtimeErrors.join(" | "));
   }
@@ -79,10 +149,11 @@ try {
     preview: baseUrl,
     routes: report,
     protectedRoutes,
+    runtimeSmoke,
     runtimeErrors,
   }, null, 2));
 
-  console.log(JSON.stringify({ routes: report, protectedRoutes, runtimeErrors }, null, 2));
+  console.log(JSON.stringify({ routes: report, protectedRoutes, runtimeSmoke, runtimeErrors }, null, 2));
 } finally {
   await browser.close();
 }
