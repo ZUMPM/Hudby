@@ -186,6 +186,18 @@ try {
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
+          globalThis.__HUDBY_RENDER__ = (() => {
+            const originalRender = globalThis.__HUDBY_RENDER__;
+            globalThis.__HUDBY_RENDER__ = () => {
+              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-create-root-start", ok: false }, "*");
+              const root = createRoot(document.getElementById("root"));
+              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-create-root-complete", ok: false }, "*");
+              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-root-render-start", ok: false }, "*");
+              root.render(/* @__PURE__ */ jsx2(App, {}));
+              parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-root-render-complete", ok: false }, "*");
+            };
+            return globalThis.__HUDBY_RENDER__;
+          })();
           globalThis.__HUDBY_RENDER__();
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
