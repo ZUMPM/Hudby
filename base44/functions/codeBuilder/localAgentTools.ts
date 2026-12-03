@@ -244,7 +244,6 @@ export function createLocalAgentTools(context: AgentContext) {
         }).slice(0, 10000);
       }
 
-
       if (name === "hudby_validate_workspace") {
         const files = getFiles();
         const generated = [...context.generatedByPath.values()];
