@@ -400,7 +400,10 @@ export async function implementLocalAllFiles(
   }
 
   const contentTargets = targets.filter((target: any) => target.action !== "delete");
-  const pending = contentTargets.filter((target: any) => !generatedByPath.has(target.path));
+  const resumeTargetPath = String(task.plan?.__agent_state?.target_path || "");
+  const pending = contentTargets.filter(
+    (target: any) => !generatedByPath.has(target.path) || target.path === resumeTargetPath,
+  );
   // Keep one model generation per Edge Function request to stay within its execution budget.
   void fileLimit;
   const batch = pending.slice(0, 1);
@@ -579,6 +582,7 @@ export async function implementLocalAllFiles(
           __agent_state: {
             messages: Array.isArray(result.messages) ? result.messages : agentMessages,
             pending_tool_call: result.pending_tool_call,
+            target_path: target.path,
           },
         };
         await base44.asServiceRole.entities.CodeTask.update(task.id, {
