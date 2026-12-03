@@ -99,16 +99,19 @@ export default function Code() {
   const flushCodeFiles = useCallback(async () => {
     const project = activeCodeProject;
     if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
+    if (!project?.id || !isLocalWorkspaceProject(project) || busy) return false;
     try {
       await saveCodeProjectFiles(base44.entities, project, codeFiles);
       const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
       setActiveCodeProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+      return true;
     } catch (error) {
       setCodeMessages((current) => [...current, {
         role: "error",
         text: error?.message || "Unable to save this file. Your editor contents are still open; try saving again.",
         timestamp: new Date().toISOString(),
       }]);
+      return false;
     }
   }, [activeCodeProject, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
 
@@ -1524,6 +1527,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
                       project={activeCodeProject}
                       files={codeFiles}
                       busy={codeBusy}
+                      onSave={flushCodeFiles}
                     />
                   ) : (
                     <CodePlayground
