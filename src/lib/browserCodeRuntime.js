@@ -57,7 +57,9 @@ export function resolveWorkspaceImport(importer, specifier, files) {
     target = joinPath("src", request.slice(2));
   } else if (request.startsWith("/")) {
     const rootPath = cleanPath(request);
-    if (rootPath.startsWith("src/") || rootPath.startsWith("assets/")) target = rootPath;
+    const exactRootFile = findWorkspaceFile(rootPath, files);
+    if (exactRootFile) return exactRootFile;
+    if (rootPath.startsWith("src/")) target = rootPath;
     else target = joinPath("public", rootPath);
   } else if (request.startsWith("./") || request.startsWith("../")) {
     target = joinPath(dirname(importer), request);
