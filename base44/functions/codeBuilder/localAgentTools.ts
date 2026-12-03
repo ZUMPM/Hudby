@@ -80,6 +80,16 @@ const TOOL_DEFINITIONS = [
     description: "Run HUDBY's workspace safety checks: generated file structure, local import graph, and npm package availability.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
   },
+  {
+    name: "hudby_run_command",
+    description: "Run one project build, test, lint, typecheck, or inspection command in the isolated HUDBY Vercel Sandbox. Use a single command such as npm run build or npm test; never use shell chaining, redirection, network utilities, destructive commands, or commands that access secrets. Review the output and fix failures before finishing.",
+    parameters: {
+      type: "object",
+      properties: { command: { type: "string", minLength: 1, maxLength: 2000 } },
+      required: ["command"],
+      additionalProperties: false,
+    },
+  },
 ].map((tool) => ({
   type: "function",
   function: {
@@ -93,7 +103,7 @@ export function createLocalAgentTools(context: AgentContext) {
   const toolMap = Object.fromEntries(
     TOOL_DEFINITIONS.map((tool) => [
       tool.function.name,
-      { kind: "local_code", name: tool.function.name },
+      { kind: tool.function.name === "hudby_run_command" ? "external_code" : "local_code", name: tool.function.name },
     ]),
   );
 
@@ -204,6 +214,10 @@ export function createLocalAgentTools(context: AgentContext) {
           structure,
           imports: imports.valid ? { valid: true } : imports,
         }).slice(0, 10000);
+      }
+
+      if (name === "hudby_run_command") {
+        return "Error: This tool must be executed by HUDBY's authenticated isolated runtime client.";
       }
 
       if (name === "hudby_validate_workspace") {
