@@ -1405,10 +1405,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
         {mode === "builder" && activeProject && (
           <CodeProjectToolbar
             project={activeProject}
-            connections={connections}
-            onRevert={handleRevert}
-            onRefresh={refreshBuilderProject}
-            busy={busy}
             githubControl={isLocalWorkspaceProject(activeProject) ? (
               connections?.github ? (
                 <CodeGitHubPushButton
@@ -1446,6 +1442,8 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
             integrationConfig={{}}
             enabled={supabaseRequested}
             onEnable={() => setSupabaseRequested(true)}
+            onSetup={saveBuilderIntegration}
+            onSaveProduction={saveSupabaseProductionConfig}
             onConnected={handleSupabaseConnected}
             disabled={busy}
           />
@@ -1568,8 +1566,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
                       project={activeCodeProject}
                       files={codeFiles}
                       busy={codeBusy}
-                      onSave={saveCodeFilesBeforeRuntime}
-                      onWorkspaceReload={reloadActiveCodeWorkspace}
                     />
                   ) : (
                     <CodePlayground
