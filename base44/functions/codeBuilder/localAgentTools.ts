@@ -26,23 +26,29 @@ type AgentContext = {
 const TOOL_DEFINITIONS = [
   {
     name: "hudby_inspect_project",
-    description: "Inspect the actual project framework, build settings, architecture summary, and saved project decisions.",
+    description:
+      "Inspect the actual project framework, build settings, architecture summary, and saved project decisions.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "hudby_list_project_files",
-    description: "List the real files in the current project workspace, including generated checkpoints.",
+    description:
+      "List the real files in the current project workspace, including generated checkpoints.",
     parameters: {
       type: "object",
       properties: {
-        prefix: { type: "string", description: "Optional path prefix to narrow the listing." },
+        prefix: {
+          type: "string",
+          description: "Optional path prefix to narrow the listing.",
+        },
       },
       additionalProperties: false,
     },
   },
   {
     name: "hudby_read_project_file",
-    description: "Read an existing project file or a file generated earlier in this task. Use this before editing unfamiliar code.",
+    description:
+      "Read an existing project file or a file generated earlier in this task. Use this before editing unfamiliar code.",
     parameters: {
       type: "object",
       properties: { path: { type: "string" } },
@@ -52,7 +58,8 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "hudby_search_project_files",
-    description: "Search project source using a literal, case-insensitive text query. Returns matching file paths and line excerpts.",
+    description:
+      "Search project source using a literal, case-insensitive text query. Returns matching file paths and line excerpts.",
     parameters: {
       type: "object",
       properties: { query: { type: "string", minLength: 1, maxLength: 160 } },
@@ -62,7 +69,8 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "hudby_write_project_file",
-    description: "Write the complete contents of the single file currently assigned to you. The file is validated and checkpointed immediately. Do not return source code as plain text instead of using this tool.",
+    description:
+      "Write the complete contents of the single file currently assigned to you. The file is validated and checkpointed immediately. Do not return source code as plain text instead of using this tool.",
     parameters: {
       type: "object",
       properties: {
@@ -76,7 +84,8 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "hudby_validate_project_file",
-    description: "Validate the current generated file's structure and local imports against the actual workspace.",
+    description:
+      "Validate the current generated file's structure and local imports against the actual workspace.",
     parameters: {
       type: "object",
       properties: { path: { type: "string" } },
@@ -86,15 +95,19 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "hudby_validate_workspace",
-    description: "Run HUDBY's workspace safety checks: generated file structure, local import graph, and npm package availability.",
+    description:
+      "Run HUDBY's workspace safety checks: generated file structure, local import graph, and npm package availability.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "hudby_run_command",
-    description: "Run one project build, test, lint, typecheck, or inspection command in the isolated HUDBY Vercel Sandbox. Use a single command such as npm run build or npm test; never use shell chaining, redirection, network utilities, destructive commands, or commands that access secrets. Review the output and fix failures before finishing.",
+    description:
+      "Run one project build, test, lint, typecheck, or inspection command in the isolated HUDBY Vercel Sandbox. Use a single command such as npm run build or npm test; never use shell chaining, redirection, network utilities, destructive commands, or commands that access secrets. Review the output and fix failures before finishing.",
     parameters: {
       type: "object",
-      properties: { command: { type: "string", minLength: 1, maxLength: 2000 } },
+      properties: {
+        command: { type: "string", minLength: 1, maxLength: 2000 },
+      },
       required: ["command"],
       additionalProperties: false,
     },
@@ -112,7 +125,12 @@ export function createLocalAgentTools(context: AgentContext) {
   const toolMap = Object.fromEntries(
     TOOL_DEFINITIONS.map((tool) => [
       tool.function.name,
-      { kind: tool.function.name === "hudby_run_command" ? "external_code" : "local_code", name: tool.function.name },
+      {
+        kind: tool.function.name === "hudby_run_command"
+          ? "external_code"
+          : "local_code",
+        name: tool.function.name,
+      },
     ]),
   );
 
@@ -121,10 +139,15 @@ export function createLocalAgentTools(context: AgentContext) {
       context.localFiles.map((file) => [file.path, file]),
     );
     for (const [path, file] of context.generatedByPath) merged.set(path, file);
-    return [...merged.values()].sort((left, right) => left.path.localeCompare(right.path));
+    return [...merged.values()].sort((left, right) =>
+      left.path.localeCompare(right.path)
+    );
   };
 
-  const executeTool = async (name: string, rawArguments: string): Promise<string> => {
+  const executeTool = async (
+    name: string,
+    rawArguments: string,
+  ): Promise<string> => {
     let args: Record<string, unknown>;
     try {
       args = JSON.parse(rawArguments || "{}");
@@ -160,14 +183,19 @@ export function createLocalAgentTools(context: AgentContext) {
       if (name === "hudby_read_project_file") {
         const path = context.validatePath(String(args.path || ""));
         const file = getFiles().find((item) => item.path === path);
-        if (!file) return "Error: File not found in this project workspace: " + path;
+        if (!file) {
+          return "Error: File not found in this project workspace: " + path;
+        }
         return file.content.slice(0, 24000);
       }
 
       if (name === "hudby_search_project_files") {
         const query = String(args.query || "").trim().toLowerCase();
-        if (!query || query.length > 160) return "Error: Provide a search query between 1 and 160 characters.";
-        const matches: Array<{ path: string; line: number; excerpt: string }> = [];
+        if (!query || query.length > 160) {
+          return "Error: Provide a search query between 1 and 160 characters.";
+        }
+        const matches: Array<{ path: string; line: number; excerpt: string }> =
+          [];
         for (const file of getFiles()) {
           const lines = file.content.split(/\r?\n/);
           for (let index = 0; index < lines.length; index++) {
@@ -181,18 +209,22 @@ export function createLocalAgentTools(context: AgentContext) {
           }
           if (matches.length >= 30) break;
         }
-        return JSON.stringify({ matches, truncated: matches.length >= 30 }).slice(0, 12000);
+        return JSON.stringify({ matches, truncated: matches.length >= 30 })
+          .slice(0, 12000);
       }
 
       if (name === "hudby_write_project_file") {
         const path = context.validatePath(String(args.path || ""));
         if (path !== context.target.path) {
-          return "Error: This generation step is scoped to " + context.target.path + ". Do not modify unrelated files.";
+          return "Error: This generation step is scoped to " +
+            context.target.path + ". Do not modify unrelated files.";
         }
         if (typeof args.content !== "string" || !args.content.trim()) {
           return "Error: Provide the complete, non-empty source file content.";
         }
-        if (new TextEncoder().encode(args.content).byteLength > 2 * 1024 * 1024) {
+        if (
+          new TextEncoder().encode(args.content).byteLength > 2 * 1024 * 1024
+        ) {
           return "Error: The generated file exceeds HUDBY's 2 MB per-file limit.";
         }
         const validation = validateGeneratedFile(path, args.content);
@@ -212,7 +244,9 @@ export function createLocalAgentTools(context: AgentContext) {
       if (name === "hudby_validate_project_file") {
         const path = context.validatePath(String(args.path || ""));
         const file = context.generatedByPath.get(path);
-        if (!file) return "Error: Write the assigned file before validating it.";
+        if (!file) {
+          return "Error: Write the assigned file before validating it.";
+        }
         const structure = validateGeneratedFile(path, file.content);
         const imports = validateLocalImports(
           [file],
@@ -233,13 +267,23 @@ export function createLocalAgentTools(context: AgentContext) {
         const files = getFiles();
         const generated = [...context.generatedByPath.values()];
         const invalid = generated
-          .map((file) => ({ path: file.path, ...validateGeneratedFile(file.path, file.content) }))
+          .map((file) => ({
+            path: file.path,
+            ...validateGeneratedFile(file.path, file.content),
+          }))
           .filter((result) => !result.valid);
-        const imports = validateLocalImports(generated, files.map((file) => file.path));
+        const imports = validateLocalImports(
+          generated,
+          files.map((file) => file.path),
+        );
         const packageFile = files.find((file) => file.path === "package.json");
         const packages = packageFile
           ? await validateNpmPackageManifest(packageFile.content)
-          : { valid: true, message: "No package.json is present; package validation is not applicable." };
+          : {
+            valid: true,
+            message:
+              "No package.json is present; package validation is not applicable.",
+          };
         return JSON.stringify({
           valid: invalid.length === 0 && imports.valid && packages.valid,
           invalid_files: invalid,
@@ -250,7 +294,8 @@ export function createLocalAgentTools(context: AgentContext) {
 
       return "Error: Unknown HUDBY project tool.";
     } catch (error) {
-      return "Error: " + String(error instanceof Error ? error.message : error).slice(0, 1000);
+      return "Error: " +
+        String(error instanceof Error ? error.message : error).slice(0, 1000);
     }
   };
 

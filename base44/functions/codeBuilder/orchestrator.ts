@@ -499,15 +499,31 @@ export async function implementLocalAllFiles(
       "- Keep all existing functionality, conventions, design tokens, authentication, billing, integrations, and account boundaries intact. Do not invent APIs, secrets, database schemas, or placeholder functionality.\n" +
       "- When the file is safely written and validated, provide a short concise completion note.";
 
-    const runAgent = async (messages: any[], maxTokens: number) =>
-      await deepSeekWithTools(
+    const runAgent = async (
+      messages: any[],
+      maxTokens: number,
+      allowExternalTools = true,
+    ) => {
+      const localDefinitions = allowExternalTools
+        ? localTools.dsTools
+        : localTools.dsTools.filter(
+          (tool) => tool.function.name !== "hudby_run_command",
+        );
+      const localToolMap = allowExternalTools
+        ? localTools.toolMap
+        : Object.fromEntries(
+          Object.entries(localTools.toolMap).filter(
+            ([name]) => name !== "hudby_run_command",
+          ),
+        );
+      return await deepSeekWithTools(
         base44,
         task.user_id,
         messages,
         {
           tools: {
-            dsTools: [...localTools.dsTools, ...connectorTools.dsTools],
-            toolMap: { ...localTools.toolMap, ...connectorTools.toolMap },
+            dsTools: [...localDefinitions, ...connectorTools.dsTools],
+            toolMap: { ...localToolMap, ...connectorTools.toolMap },
           },
           executeTool: localTools.executeTool,
           model,
@@ -521,6 +537,7 @@ export async function implementLocalAllFiles(
           costTier,
         },
       );
+    };
 
     let content = "";
     let packageFiles = [...localFiles, ...generatedByPath.values()];
@@ -624,8 +641,12 @@ export async function implementLocalAllFiles(
         const repairPrompt = toolPrompt +
           "\n\nThe first saved version failed HUDBY's structural validation: " +
           validation.message +
-          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it.";
-        const retry = await runAgent([{ role: "user", content: repairPrompt }], 6000);
+          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it. Do not run commands during this repair; only correct and validate the assigned file.";
+        const retry = await runAgent(
+          [{ role: "user", content: repairPrompt }],
+          6000,
+          false,
+        );
         fileUsage = addUsage(fileUsage, retry.usage);
         toolActivity.push(...(retry.tool_results || [])
           .filter((item: any) => item.kind === "local_code")

@@ -60,7 +60,10 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
       plan: { project_memory: { decisions: ["Preserve existing routes"] } },
     },
     localFiles: [
-      { path: "src/App.tsx", content: "export default function App() { return <main />; }" },
+      {
+        path: "src/App.tsx",
+        content: "export default function App() { return <main />; }",
+      },
       { path: "src/lib/api.ts", content: "export const api = {};" },
     ],
     generatedByPath,
@@ -72,7 +75,9 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
   });
 
   if (tools.toolMap.hudby_run_command?.kind !== "external_code") {
-    throw new Error("Sandbox commands must be routed through the authenticated runtime client.");
+    throw new Error(
+      "Sandbox commands must be routed through the authenticated runtime client.",
+    );
   }
 
   const listing = await tools.executeTool("hudby_list_project_files", "{}");
@@ -96,16 +101,25 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
     throw new Error("The agent should find literal source matches.");
   }
 
-  const content = "export default function App() { return <main>Updated</main>; }";
+  const content =
+    "export default function App() { return <main>Updated</main>; }";
   const written = await tools.executeTool(
     "hudby_write_project_file",
-    JSON.stringify({ path: "src/App.tsx", content, summary: "Update the app shell" }),
+    JSON.stringify({
+      path: "src/App.tsx",
+      content,
+      summary: "Update the app shell",
+    }),
   );
   if (!written.includes('"saved":true') || writes.length !== 1) {
-    throw new Error("The assigned file should be checkpointed through the write callback.");
+    throw new Error(
+      "The assigned file should be checkpointed through the write callback.",
+    );
   }
   if (generatedByPath.get("src/App.tsx")?.content !== content) {
-    throw new Error("The written checkpoint should be available to subsequent tools.");
+    throw new Error(
+      "The written checkpoint should be available to subsequent tools.",
+    );
   }
 
   const rejected = await tools.executeTool(
@@ -121,7 +135,9 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
     JSON.stringify({ path: "src/App.tsx" }),
   );
   if (!validation.includes('"valid":true')) {
-    throw new Error("The agent should validate its generated file and local imports.");
+    throw new Error(
+      "The agent should validate its generated file and local imports.",
+    );
   }
 });
 
