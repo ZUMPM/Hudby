@@ -501,7 +501,11 @@ export default function Code() {
     setSelectedHosting(providerId);
     const projectId = activeProject.id;
     const isCurrent = startRun();
-    if (!isCurrent) return;
+    if (!isCurrent) {
+      importedBuildStartingRef.current = false;
+      pendingImportedBuildRef.current = true;
+      return;
+    }
     const providerName = "Cloudflare Pages";
     try {
       // Reset through the backend so a previous provider's site identity cannot be
