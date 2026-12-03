@@ -118,7 +118,7 @@ export default function CodeSupabaseButton({
     return (
       <div ref={popupRef} className="flex items-center gap-2">
         <Favicon domain="supabase.com" size={15} />
-        <CodeConnectButton providerId="supabase" connected={false} onConnected={onConnected} label="Integrate Supabase" />
+        <CodeConnectButton providerId="supabase" connected={false} onConnected={onConnected} label="Connect Supabase" />
       </div>
     );
   }
