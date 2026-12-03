@@ -4,7 +4,7 @@
 
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
 import { extractUsage, addUsage, hasBillableUsage, type TokenUsage } from './billing.ts';
-import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
+import { chatCompletion, AI_BUSY_MESSAGE, getAIProviderSettings } from './deepseekRequest.ts';
 import { PARETO_CODE_MODEL } from './modelMapping.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
@@ -311,6 +311,14 @@ export async function resolveMentionedConnectors(base44: any, userId: string, me
     .map((c: any) => c.id);
 }
 
+export function getZeroUsageCodeFallbackModel(model: string): string | null {
+  const selected = String(model || "").trim();
+  if (selected === "openrouter/free") return null;
+  if (selected === PARETO_CODE_MODEL) return "openrouter/auto";
+  if (selected === "openrouter/auto") return PARETO_CODE_MODEL;
+  return "openrouter/auto";
+}
+
 // ─── DeepSeek call with a tool-execution loop ───
 // Auto-executes approve_all tools. Tools in "ask" mode are denied with a message
 // (there is no approval UI in the builder). If the tools payload is rejected by
@@ -398,14 +406,40 @@ export async function deepSeekWithTools(
     // A zero-usage response is safe to retry only after deepseekRequest has
     // successfully released that request's reservation. Never replay a response
     // that reported billable provider usage.
-    if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
+    if (!r.ok && opts.source === 'code' && r.retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15000) {
-        console.warn('[codeBuilder] retrying tool-agent generation after confirmed zero-usage provider response', {
-          retryBudgetMs,
-          sessionId: opts.sessionId || null,
-        });
-        r = await chatCompletion(msgs, { ...effectiveRequestOptions, budgetMs: retryBudgetMs });
+        const legacyModels = [
+          "hudby-flash",
+          "hudby-pro",
+          "deepseek-flash",
+          "deepseek-v4-pro",
+        ];
+        const selectedModel = legacyModels.includes(model)
+          ? (await getAIProviderSettings(base44)).openrouterDefaultModel
+          : model;
+        const fallbackModel = getZeroUsageCodeFallbackModel(selectedModel);
+        if (fallbackModel && fallbackModel !== selectedModel) {
+          console.warn('[codeBuilder] confirmed zero-usage response; trying one backup coding route', {
+            primaryModel: selectedModel,
+            fallbackModel,
+            retryBudgetMs,
+            sessionId: opts.sessionId || null,
+          });
+          r = await chatCompletion(msgs, {
+            ...effectiveRequestOptions,
+            model: fallbackModel,
+            reasoning: fallbackModel === PARETO_CODE_MODEL
+              ? { effort: 'low' }
+              : undefined,
+            budgetMs: retryBudgetMs,
+          });
+        } else {
+          console.warn('[codeBuilder] confirmed zero-usage response; no paid fallback route is allowed for the selected free model', {
+            selectedModel,
+            sessionId: opts.sessionId || null,
+          });
+        }
       }
     }
     if (!r.ok) {
