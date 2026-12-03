@@ -55,6 +55,19 @@
         "summary": {
           "type": "string"
         },
+        "__agent_state": {
+          "type": "object",
+          "description": "Private, resumable local Code agent tool-call transcript. Removed from all client task responses.",
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": { "type": "object" }
+            },
+            "pending_tool_call": {
+              "type": "object"
+            }
+          }
+        },
         "acceptance_criteria": {
           "type": "array",
           "items": {
