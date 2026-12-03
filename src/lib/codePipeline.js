@@ -70,6 +70,14 @@ export function sanitizeBuildLogs(value, maxLength = 9000) {
     .slice(-limit);
 }
 
+function isLocalWorkspaceProject(project) {
+  return Boolean(project && (
+    !project.repo_full_name ||
+    project.hosting_provider === "local" ||
+    project.source_settings?.__execution_mode === "local"
+  ));
+}
+
 function mergeConnectorIds(...values) {
   const ids = [];
   for (const value of values) {
@@ -304,7 +312,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
   };
   let project = await refresh();
 
-  if (!project.repo_full_name) {
+  if (isLocalWorkspaceProject(project)) {
     log("progress", "Building directly in your private HUDBY workspace. GitHub and hosting are optional.", "workspace");
     return await orchestrateLocalWorkspace({
       project,
@@ -324,16 +332,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
     });
   }
 
-  if (project.repo_full_name) {
-    log("progress", "Using the connected GitHub repository...", "repo");
-  }
-
-  if (!project.repo_full_name) {
-    log("progress", "Creating a private GitHub repository...", "repo");
-    const r = await retryWithBackoff(() => codeBuilder("create_repo", { project_id: projectId }));
-    log("progress", `✓ Repository ready: ${r.repo_full_name}`, "repo");
-    project = await refresh();
-  }
+  log("progress", "Using the connected GitHub repository...", "repo");
   if (stopped()) return null;
 
   if (!project.netlify_linked || !project.site_id) {
