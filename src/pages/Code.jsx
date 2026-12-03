@@ -6,6 +6,7 @@ import CodeChatPanel from "@/components/code/CodeChatPanel";
 import CodePreviewPanel from "@/components/code/CodePreviewPanel";
 import CodeProjectsDropdown from "@/components/code/CodeProjectsDropdown";
 import CodePlayground from "@/components/code/CodePlayground";
+import CodeRuntimePanel from "@/components/code/CodeRuntimePanel";
 import CodeLanguagePicker from "@/components/code/CodeLanguagePicker";
 import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
 import CodeGitHubPushButton from "@/components/code/CodeGitHubPushButton";
@@ -35,6 +36,7 @@ export default function Code() {
   const [permissionRequest, setPermissionRequest] = useState(null);
   const [codeFiles, setCodeFiles] = useState([]);
   const [codeView, setCodeView] = useState("code");
+  const [codeWorkspaceTab, setCodeWorkspaceTab] = useState("editor");
   const [codeLanguage, setCodeLanguage] = useState("auto");
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
@@ -326,6 +328,7 @@ export default function Code() {
       setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
       setActiveFile(files[0]?.path || null);
       setCodeView("code");
+      setCodeWorkspaceTab("editor");
     } catch {
       if (projectSelectionRef.current !== selectionId) return;
       setActiveCodeProject(proj);
@@ -523,6 +526,7 @@ export default function Code() {
     setRepoRefreshKey(0);
     setActiveFile(null);
     setCodeView("code");
+    setCodeWorkspaceTab("editor");
     setCodeMessages([]);
     setSourceSelection({});
     setSourceContext("");
@@ -1107,6 +1111,17 @@ export default function Code() {
     if (last) sendCode(last.text, true);
   };
 
+  const reloadActiveCodeWorkspace = async () => {
+    const projectId = activeCodeProject?.id;
+    if (!projectId) return;
+    const full = await base44.entities.CodeProject.get(projectId);
+    const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
+    if (activeProject?.id !== projectId) return;
+    setActiveProject(full);
+    setCodeFiles(files);
+    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
+  };
+
   const handleEditFile = (path, content) => {
     if (codeBusy) return;
     setCodeFiles((prev) => prev.map((f) => (f.path === path ? { ...f, content } : f)));
@@ -1381,25 +1396,49 @@ export default function Code() {
                 />
               </div>
             ) : (
-              <div className="h-full min-h-0">
-                <CodePlayground
-                  files={codeFiles}
-                  view={codeView}
-                  setView={setCodeView}
-                  activeFile={activeFile}
-                  setActiveFile={setActiveFile}
-                  onEditFile={handleEditFile}
-                  onCreateFile={handleCreateCodeFile}
-                  language={codeLanguage}
-                  readOnly={codeBusy}
-                  onSave={flushCodeFiles}
-                  maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
-                  frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
-                  onMaxFilesChange={handleCodeMaxFilesChange}
-                  onToggleFreeze={toggleFrozenPath}
-                  onToggleFreezeAll={handleToggleFreezeAll}
-                  onOnlyThisFile={handleOnlyThisFile}
-                />
+              <div className="flex h-full min-h-0 flex-col">
+                <div className="hudby-border flex items-center justify-between gap-2 border-b px-3 py-2">
+                  <div className="flex items-center gap-1 rounded-lg p-0.5" style={{ background: "rgba(var(--hudby-border-rgb),.18)" }}>
+                    <button type="button" onClick={() => setCodeWorkspaceTab("editor")} className={"rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors " + (codeWorkspaceTab === "editor" ? "bg-white/[.09] text-white" : "hudby-muted hover:hudby-text")}>
+                      <Code2 size={12} className="mr-1.5 inline" /> Editor
+                    </button>
+                    <button type="button" onClick={() => setCodeWorkspaceTab("runtime")} className={"rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors " + (codeWorkspaceTab === "runtime" ? "bg-white/[.09] text-white" : "hudby-muted hover:hudby-text")}>
+                      <Eye size={12} className="mr-1.5 inline" /> Preview & Terminal
+                    </button>
+                  </div>
+                  <span className="hudby-muted text-[10px] tabular-nums">{codeFiles.length} {codeFiles.length === 1 ? "file" : "files"}</span>
+                </div>
+                <div className="min-h-0 flex-1">
+                  {codeWorkspaceTab === "runtime" ? (
+                    <CodeRuntimePanel
+                      key={activeCodeProject?.id || "new-code-runtime"}
+                      project={activeCodeProject}
+                      files={codeFiles}
+                      busy={codeBusy}
+                      onSave={flushCodeFiles}
+                      onWorkspaceReload={reloadActiveCodeWorkspace}
+                    />
+                  ) : (
+                    <CodePlayground
+                      files={codeFiles}
+                      view={codeView}
+                      setView={setCodeView}
+                      activeFile={activeFile}
+                      setActiveFile={setActiveFile}
+                      onEditFile={handleEditFile}
+                      onCreateFile={handleCreateCodeFile}
+                      language={codeLanguage}
+                      readOnly={codeBusy}
+                      onSave={flushCodeFiles}
+                      maxFiles={Number(activeCodeProject?.source_settings?.__code_max_files ?? sourceSelection.__code_max_files ?? 0)}
+                      frozenPaths={activeCodeProject?.source_settings?.__frozen_paths || sourceSelection.__frozen_paths || []}
+                      onMaxFilesChange={handleCodeMaxFilesChange}
+                      onToggleFreeze={toggleFrozenPath}
+                      onToggleFreezeAll={handleToggleFreezeAll}
+                      onOnlyThisFile={handleOnlyThisFile}
+                    />
+                  )}
+                </div>
               </div>
             )
           ) : (

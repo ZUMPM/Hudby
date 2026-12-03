@@ -507,10 +507,53 @@ export default async function handler(req, res) {
       return response(res, 200, { status: stopped.status, previewUrl: null });
     }
 
+    let existingSession = null;
     if (action !== "start") {
-      const session = await readSession(supabase, project.id, user.id);
-      if (!session) return response(res, 404, { error: "This project does not have a runtime session yet." });
+      existingSession = await readSession(supabase, project.id, user.id);
+      if (!existingSession) {
+        if (action === "status" || action === "logs") {
+          return response(res, 200, { status: "stopped", installStatus: null, previewUrl: null, logs: { install: "", dev: "" } });
+        }
+        return response(res, 404, { error: "This project does not have a runtime session yet." });
+      }
       sessionKnown = true;
+    }
+
+    // Read-only status/log requests must not claim a new lease, stop another
+    // project runtime, or reset the current session to "provisioning".
+    if (action === "status" || action === "logs") {
+      let existingSandbox;
+      try {
+        existingSandbox = await Sandbox.get({ name: sandboxName, resume: false });
+      } catch (error) {
+        if (!isMissingSandbox(error)) throw error;
+      }
+      if (!existingSandbox || existingSandbox.status === "stopped" || existingSandbox.status === "failed") {
+        const stopped = await updateSession(supabase, project.id, "stopped", null, null, null);
+        return response(res, 200, {
+          status: stopped.status,
+          installStatus: stopped.install_status,
+          previewUrl: null,
+          logs: { install: "", dev: "" },
+        });
+      }
+      await maybeExtendSandboxTimeout(existingSandbox);
+      const currentStatus = await getRuntimeStatus(existingSandbox);
+      const updatedSession = await updateSession(
+        supabase,
+        project.id,
+        currentStatus.status,
+        currentStatus.installStatus,
+        currentStatus.previewUrl,
+        currentStatus.lastError,
+      );
+      return response(res, 200, {
+        status: updatedSession.status,
+        installStatus: updatedSession.install_status,
+        previewUrl: updatedSession.preview_url,
+        lastError: updatedSession.last_error,
+        logs: action === "logs" ? currentStatus.logs : undefined,
+      });
     }
 
     const files = await loadWorkspaceFiles(supabase, user, project);
