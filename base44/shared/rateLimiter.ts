@@ -91,7 +91,7 @@ export async function checkRpm(base44: any, userId: string): Promise<void> {
 // uses an app-wide semaphore; paid OpenRouter traffic relies on provider routing/failover.
 const FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>, options: { queueWaitMs?: number } = {}): Promise<any> {
+export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>, options: { queueWaitMs?: number; userQueueWaitMs?: number } = {}): Promise<any> {
   const uc = `uc:${userId}`;
   const isFreeModel = String(model || '') === 'openrouter/free';
   const globalScope = 'global:openrouter';
