@@ -597,10 +597,15 @@ export async function implementLocalAllFiles(
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
           "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
           "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
+        // Keep the total output ceiling comparable to the former 12k-token
+        // single response, but split it into two smaller provider responses.
+        // The old maxContinuations: 0 setting made every finish_reason=length
+        // a hard task failure, even though the provider had only truncated the
+        // current file (the exact failure seen in recent private build logs).
         const result = await callDeepSeek(directPrompt, {
           model,
-          maxTokens: 12000,
-          maxContinuations: 0,
+          maxTokens: 6000,
+          maxContinuations: 1,
           budgetMs: 65000,
           base44,
           userId: task.user_id,
