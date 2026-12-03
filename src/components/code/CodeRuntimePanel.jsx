@@ -127,6 +127,7 @@ function getWorkspaceSignature(project, files) {
 export default function CodeRuntimePanel({ project, files = [], busy = false }) {
   const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [iframeLoadVersion, setIframeLoadVersion] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
   const [buildState, setBuildState] = useState({ status: "idle", result: null, error: "" });
   const [runtimeError, setRuntimeError] = useState("");
@@ -168,7 +169,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false }) 
       type: "hudby-browser-preview",
       ...buildState.result,
     }, "*");
-  }, [iframeLoaded, buildState]);
+  }, [iframeLoaded, iframeLoadVersion, buildState]);
 
   const status = buildState.status === "error" || runtimeError
     ? "error"
@@ -221,7 +222,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false }) 
             ref={iframeRef}
             title="HUDBY private browser preview"
             srcDoc={PREVIEW_DOCUMENT}
-            onLoad={() => setIframeLoaded(true)}
+            onLoad={() => { setIframeLoaded(true); setIframeLoadVersion((value) => value + 1); }}
             sandbox="allow-scripts allow-forms allow-popups allow-modals"
             referrerPolicy="no-referrer"
             className="h-full w-full border-0 bg-white"
