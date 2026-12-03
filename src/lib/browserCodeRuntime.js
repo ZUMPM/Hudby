@@ -17,7 +17,7 @@ const MIME_TYPES = {
 };
 
 function cleanPath(path) {
-  return String(path || "").replace(/\/g, "/").replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
+  return String(path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
 }
 
 function dirname(path) {
