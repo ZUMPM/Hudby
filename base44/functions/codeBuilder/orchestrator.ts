@@ -475,7 +475,23 @@ export async function implementLocalAllFiles(
 
   for (const target of batch) {
     const current = localByPath.get(target.path)?.content ?? null;
-    const written = [...generatedByPath.values()].slice(useDirectLocalFileGeneration ? -2 : -3);
+    const relatedExistingFiles = useDirectLocalFileGeneration && generatedByPath.size === 0
+      ? localFiles
+        .filter((file: any) =>
+          file.path !== target.path &&
+          /^(?:src\/(?:App|main)\.[jt]sx?|src\/components\/|src\/styles\.)/i.test(file.path)
+        )
+        .sort((a: any, b: any) => {
+          const rank = (path: string) =>
+            /\/App\.[jt]sx?$/i.test(path) ? 0 :
+            /\/components\//i.test(path) ? 1 :
+            /\/main\.[jt]sx?$/i.test(path) ? 2 : 3;
+          return rank(a.path) - rank(b.path);
+        })
+        .slice(0, 3)
+        .map((file: any) => ({ path: file.path, content: String(file.content || "").slice(0, 6000) }))
+      : [];
+    const written = [...relatedExistingFiles, ...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project,
       target,
@@ -651,6 +667,26 @@ export async function implementLocalAllFiles(
           generatedByPath.get(target.path)?.content || "",
         ));
         if (!content.trim()) {
+          // Some OpenRouter routes return prose or stop after inspection instead
+          // of calling the required workspace write tool. Persist a one-time
+          // fallback mode so the next Continue request writes this file directly
+          // and still uses the normal validation + durable checkpoint path.
+          if (!activeConnectors?.length && !String(task.connector_documentation || "").trim()) {
+            const fallbackPlan = { ...(task.plan || {}), __generation_mode: "direct_local" };
+            task.plan = fallbackPlan;
+            await base44.asServiceRole.entities.CodeTask.update(task.id, {
+              plan: fallbackPlan,
+              status: "implementing",
+            });
+            await base44.entities.CodeProject.update(project.id, {
+              status: "generating",
+              error_message: "",
+            });
+            throw continuationError(
+              "The workspace agent did not write " + target.path +
+              ". HUDBY switched this task to direct file generation; click Continue to resume safely.",
+            );
+          }
           throw continuationError(
             "The coding model did not use HUDBY's workspace tools to write " + target.path +
             ". Choose a tool-capable coding route or click Continue to retry.",
