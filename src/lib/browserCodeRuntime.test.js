@@ -4,6 +4,7 @@ import {
   createImportMap,
   getPackageName,
   rewriteReactCoreImports,
+  deferBrowserModuleExecution,
   getSupabasePublicEnvironment,
   resolveWorkspaceImport,
 } from "./browserCodeRuntime.js";
@@ -159,4 +160,22 @@ test("rewrites React core imports to the local isolated vendor module", () => {
   assert.match(output, /const \{ jsx: _jsx, jsxs: _jsxs \} = globalThis\.__HUDBY_REACT_VENDOR__/);
   assert.match(output, /const \{ createRoot \} = globalThis\.__HUDBY_REACT_VENDOR__/);
   assert.match(output, /const ReactDOM = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOM/);
+});
+
+test("defers browser entry execution until after static module imports resolve", () => {
+  const source = [
+    'import { motion } from "framer-motion";',
+    'import "some-side-effect-package";',
+    'const { createRoot } = globalThis.__HUDBY_REACT_VENDOR__;',
+    'createRoot(document.getElementById("root")).render(motion.div);',
+    'export { motion };',
+  ].join("\n");
+  const output = deferBrowserModuleExecution(source);
+
+  assert.ok(output.startsWith('import { motion } from "framer-motion";'));
+  assert.ok(output.includes('import "some-side-effect-package";'));
+  assert.ok(output.includes("globalThis.__HUDBY_PREVIEW_MOUNT__ = async () => {"));
+  assert.ok(output.includes('createRoot(document.getElementById("root")).render(motion.div);'));
+  assert.equal(output.includes("export { motion };"), false);
+  assert.ok(output.indexOf("import { motion }") < output.indexOf("__HUDBY_PREVIEW_MOUNT__"));
 });
