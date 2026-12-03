@@ -18,7 +18,7 @@ body{min-height:100%;overflow:auto}
 <div id="hudby-preview-loading">Waiting for the local browser build…</div>
 <script id="hudby-preview-bootstrap">
 (() => {
-  let activeUrl = null;
+  let activeModuleScript = null;
   let startupTimer = null;
   const report = (status, detail) => parent.postMessage({
     type: "hudby-browser-preview-status",
@@ -47,8 +47,8 @@ body{min-height:100%;overflow:auto}
     if (event.source !== parent || event.data?.type !== "hudby-browser-preview") return;
     const data = event.data;
     try {
-      if (activeUrl) URL.revokeObjectURL(activeUrl);
-      activeUrl = null;
+      activeModuleScript?.remove();
+      activeModuleScript = null;
 
       const parsed = new DOMParser().parseFromString(String(data.html || ""), "text/html");
       const bootstrap = document.getElementById("hudby-preview-bootstrap");
@@ -142,13 +142,19 @@ body{min-height:100%;overflow:auto}
 
       document.getElementById("hudby-preview-loading")?.remove();
       if (data.js) {
-        const blob = new Blob([data.js], { type: "text/javascript" });
-        activeUrl = URL.createObjectURL(blob);
         report("loading", "Loading app modules in the isolated preview.");
         startupTimer = window.setTimeout(() => {
           report("error", "Preview module loading timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network.");
         }, 30000);
-        await import(activeUrl);
+        await new Promise((resolve, reject) => {
+          const moduleScript = document.createElement("script");
+          moduleScript.type = "module";
+          moduleScript.textContent = String(data.js);
+          moduleScript.onload = resolve;
+          moduleScript.onerror = () => reject(new Error("The generated preview module or one of its package imports failed to load."));
+          activeModuleScript = moduleScript;
+          document.body.appendChild(moduleScript);
+        });
         window.clearTimeout(startupTimer);
         startupTimer = null;
       }
