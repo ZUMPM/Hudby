@@ -204,7 +204,7 @@ function isBrowserPublishableKey(value) {
   }
 }
 
-function getSupabasePublicEnvironment(project) {
+export function getSupabasePublicEnvironment(project) {
   const config = Object.values(project?.integration_config || {}).find((item) =>
     item?.provider_id === "supabase" &&
     item?.resource_status === "ready" &&
