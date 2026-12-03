@@ -691,7 +691,7 @@ export default function Code() {
       setActiveFile(files[0]?.path || null);
       setCodeWorkspaceTab("preview");
       setMobileTab("preview");
-      addMessage("assistant", "Your project is saved in your private HUDBY workspace. Open Preview & Terminal to run it here; GitHub and hosting are optional.");
+      addMessage("assistant", "Your project is saved in your private HUDBY workspace. Open Preview to run it in your browser; GitHub and hosting are optional.");
       return;
     }
 
@@ -1556,7 +1556,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
                       <Code2 size={12} className="mr-1.5 inline" /> Editor
                     </button>
                     <button type="button" onClick={() => setCodeWorkspaceTab("runtime")} className={"rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors " + (codeWorkspaceTab === "runtime" ? "bg-white/[.09] text-white" : "hudby-muted hover:hudby-text")}>
-                      <Eye size={12} className="mr-1.5 inline" /> Preview & Terminal
+                      <Eye size={12} className="mr-1.5 inline" /> Preview
                     </button>
                   </div>
                   <span className="hudby-muted text-[10px] tabular-nums">{codeFiles.length} {codeFiles.length === 1 ? "file" : "files"}</span>
