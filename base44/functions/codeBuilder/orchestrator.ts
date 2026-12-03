@@ -280,7 +280,7 @@ function validateLocalWorkspacePath(path: string): string {
 async function readLocalWorkspaceFiles(base44: any, project: any, userId: string) {
   const page = await base44.entities.CodeProjectFile.filter(
     { project_id: project.id, user_id: userId },
-    { limit: LOCAL_FILE_LIMIT },
+    { limit: 1000 },
   );
   const rows = Array.isArray(page) ? page : (page.items || []);
   const files = rows.length
@@ -320,7 +320,7 @@ async function persistLocalWorkspaceFiles(base44: any, project: any, userId: str
   }).sort((left, right) => left.path.localeCompare(right.path));
   const page = await base44.entities.CodeProjectFile.filter(
     { project_id: project.id, user_id: userId },
-    { limit: LOCAL_FILE_LIMIT },
+    { limit: 1000 },
   );
   const rows = Array.isArray(page) ? page : (page.items || []);
   const existing = new Map(rows.map((row: any) => [row.path, row]));

@@ -4,7 +4,7 @@ import { refreshAccessToken } from '../../shared/mcpClient.ts';
 import { createRepo, ensureInitialized, getRepo, gh, commitFiles, addDeployKey, addWebhook, emptyCommit, listCommits, revertToCommit } from './github.ts';
 import { checkCloudflareToken, getAccountId, createPagesProject, createPagesDeployment, listPagesDeployments, getDeploymentLogs } from './cloudflare.ts';
 import { planPrompt, codeModePrompt, isStaticProject } from './prompts.ts';
-import { planTask, implementFile, implementAllFiles } from './orchestrator.ts';
+import { planTask, implementFile, implementAllFiles, implementLocalAllFiles } from './orchestrator.ts';
 import { getFileTree, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, resolveMentionedConnectors } from '../../shared/deepseekTools.ts';
@@ -723,7 +723,9 @@ export default async function(req) {
         const modelKey = PARETO_CODE_MODEL;
         const costTier = normalizeParetoCodingTier(body.cost_tier);
         const planFiles = body.use_plan ? project.plan?.files : null;
-        const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
+        const ghToken = project.repo_full_name
+          ? (planFiles?.length ? null : (await githubAuth(base44, user.id)).token)
+          : null;
         const supabaseConnections = await userConnections(base44, user.id, 'supabase');
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -819,6 +821,44 @@ export default async function(req) {
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build — ${project.title}`);
+        return Response.json(result);
+      }
+
+      // Generates and checkpoints local workspace files without requiring GitHub.
+      case 'implement_local_all': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        if (project.repo_full_name) return fail('This project is connected to GitHub; use implement_all.', 409);
+        const task = await loadTask();
+        if (!task) return fail('Task not found', 404);
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try { await checkRpm(base44, user.id); } catch (e: any) {
+          if (e.code === 'rate_limit') return fail(e.message, 429, 'rate_limit');
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const supabaseConnections = await userConnections(base44, user.id, 'supabase');
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === 'ready' && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ''));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        const result = await implementLocalAllFiles(
+          base44,
+          task,
+          project,
+          modelKey,
+          activeIds,
+          botSuffix,
+          Number(body.file_limit) || 1,
+          Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+          costTier,
+        );
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, 'Local workspace build — ' + project.title);
         return Response.json(result);
       }
 
