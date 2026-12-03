@@ -210,10 +210,15 @@ function prepareReactHtml(files) {
     "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>HUDBY Preview</title></head><body><div id='root'></div></body></html>";
   const document = new DOMParser().parseFromString(htmlFile, "text/html");
   document.querySelectorAll("script").forEach((script) => script.remove());
-  document.querySelectorAll("link[rel='stylesheet']").forEach((link) => {
+  for (const link of [...document.querySelectorAll("link[rel='stylesheet']")]) {
     const href = link.getAttribute("href") || "";
-    if (!/^(?:https?:|data:|\/\/)/i.test(href)) link.remove();
-  });
+    if (!/^(?:https?:|data:|\/\/)/i.test(href)) {
+      if (!resolveHtmlFile("index.html", href, files)) {
+        throw new Error("The React entry HTML references a missing stylesheet: " + href);
+      }
+      link.remove();
+    }
+  }
   if (!document.getElementById("root")) {
     const root = document.createElement("div");
     root.id = "root";
@@ -247,7 +252,7 @@ function prepareStaticHtml(files) {
     if (path) {
       styles.push(`@import "./${path}";`);
       link.remove();
-    } else if (link.getAttribute("href") && !/^(?:https?:|data:|\\/\\/)/i.test(link.getAttribute("href"))) {
+    } else if (link.getAttribute("href") && !/^(?:https?:|data:|\/\/)/i.test(link.getAttribute("href"))) {
       throw new Error(`The static entry HTML references a missing stylesheet: ${link.getAttribute("href")}`);
     }
   }
@@ -259,7 +264,7 @@ function prepareStaticHtml(files) {
       if (path) {
         scripts.push(files.get(path).content);
         script.remove();
-      } else if (/^(?:https?:|\/\/)/i.test(src)) {
+      } else if (/^(?:https?:|data:|blob:|\/\/)/i.test(src)) {
         externalScripts.push({
           src,
           type: script.getAttribute("type") || "text/javascript",
