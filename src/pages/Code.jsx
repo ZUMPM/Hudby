@@ -1405,7 +1405,7 @@ export default function Code() {
                   }}
                 />
               ) : (
-                <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Connect GitHub (optional)" />
+                <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Push to GitHub" />
               )
             ) : null}
             supabaseControl={
