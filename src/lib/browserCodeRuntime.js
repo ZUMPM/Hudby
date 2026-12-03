@@ -113,7 +113,7 @@ function packageImportUrl(specifier, manifest) {
   return `https://esm.sh/${packageName}@${version}${subpath}?bundle&target=es2022&external=react,react-dom`;
 }
 
-function collectPackageImports(files, manifest) {
+export function createImportMap(files, manifest) {
   const imports = new Set();
   const patterns = [
     /\bfrom\s*["']([^"']+)["']/g,
@@ -398,7 +398,7 @@ root.render(React.createElement(App));`,
     BASE_URL: "/",
     ...getSupabasePublicEnvironment(project),
   };
-  const importMap = collectPackageImports(files, manifest);
+  const importMap = createImportMap(files, manifest);
   const startedAt = performance.now();
   let result;
   try {
