@@ -332,7 +332,7 @@ export function validateLocalImports(
  * and explicit delete operations are left untouched.
  */
 export type PendingImportTarget = {
-  path?: string;
+  path: string;
   action?: string;
   [key: string]: unknown;
 };
@@ -356,8 +356,11 @@ export function normalizePendingImportTargets(
 
   const replacements = new Map<string, string>();
   const normalizedTargets = (targets || []).map((target) => {
-    const path = typeof target.path === "string" ? target.path : "";
-    if (!path || target.action === "delete") return target;
+    const path = typeof target?.path === "string" ? target.path.trim() : "";
+    if (!path) {
+      throw new Error("A pending import target is missing a file path.");
+    }
+    if (target.action === "delete") return { ...target, path };
     const base = path.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
     const replacement = replacementByBase.get(base);
     if (!replacement || replacement === path) return target;
