@@ -115,7 +115,7 @@ test("agent runtime commands are restricted to safe single commands", () => {
     "curl https://example.com",
     "git push origin main",
     "node -e process.exit(0)",
-    "npm run build\\nrm -rf .",
+    "npm run build\nrm -rf .",
   ]) {
     assert.throws(() => validateAgentCommand(command), /safe command|not available|cannot modify|Inline Node/);
   }
