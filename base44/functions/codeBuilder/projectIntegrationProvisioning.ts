@@ -450,7 +450,9 @@ export async function provisionProjectIntegration(
   for (let i = dsTools.length - 1; i >= 0; i--) {
     const name = dsTools[i]?.function?.name;
     const normalized = normalizeProvisionToolName(toolMap[name]?.tool_name || name);
-    if (["get_project_url", "get_publishable_keys"].includes(normalized)) {
+    if (
+      ["get_project_url", "get_publishable_keys"].includes(normalized)
+    ) {
       dsTools.splice(i, 1);
     }
   }
