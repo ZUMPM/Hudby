@@ -291,7 +291,7 @@ export default function Code() {
     if (activeProject?.id === proj.id) return;
     const selectionId = ++projectSelectionRef.current;
     const previousProject = activeProject;
-    if (getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
+    if (previousProject?.id && !previousProject.repo_full_name) {
       try {
         await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
         await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
@@ -357,7 +357,7 @@ export default function Code() {
     if (activeProject?.id === proj.id) return;
     const selectionId = ++projectSelectionRef.current;
     const previousProject = activeProject;
-    if (getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
+    if (previousProject?.id && !previousProject.repo_full_name) {
       try {
         await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
         await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
@@ -390,6 +390,12 @@ export default function Code() {
       if (projectSelectionRef.current !== selectionId) return;
       setActiveProject(full);
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
+      const localFiles = !full.repo_full_name
+        ? await loadCodeProjectFiles(base44.entities, full, full.code_files)
+        : [];
+      if (projectSelectionRef.current !== selectionId) return;
+      setCodeFiles(localFiles);
+      setActiveFile(localFiles[0]?.path || null);
       const supabaseId = (refreshedConnections?.connected_connectors || []).find((item) => item.provider_id === "supabase")?.id;
       const selectedSupabase = !!(supabaseId && (full.active_connectors || []).includes(supabaseId));
       setBuilderConnectors(new Set(selectedSupabase ? [supabaseId] : []));
@@ -650,6 +656,19 @@ export default function Code() {
       return;
     }
 
+    if (result?.local && result.completed) {
+      const updated = await base44.entities.CodeProject.get(projectId);
+      const files = await loadCodeProjectFiles(base44.entities, updated, updated.code_files);
+      if (!isCurrent()) return;
+      setActiveProject(updated);
+      setCodeFiles(files);
+      setActiveFile(files[0]?.path || null);
+      setCodeWorkspaceTab("preview");
+      setMobileTab("preview");
+      addMessage("assistant", "Your project is saved in your private HUDBY workspace. Open Preview & Terminal to run it here; GitHub and hosting are optional.");
+      return;
+    }
+
     if (typeof result === "string") {
       setPreviewUrl(result);
       setDeployStatus("published");
@@ -857,12 +876,13 @@ export default function Code() {
           source_settings: sourceSelection,
           description: prompt,
           status: "planning",
+          mode: "builder",
           framework: plan.framework || "",
           build_command: plan.build_command || "",
           output_dir: plan.output_dir || "",
           repo_name: plan.repo_name,
           branch: "main",
-          hosting_provider: selectedHosting,
+          hosting_provider: "local",
           plan,
           connector_documentation: connector_documentation || '',
           active_connectors: initialConnectorIds,
@@ -873,8 +893,6 @@ export default function Code() {
           }])),
           files: plan.files.map(f => ({ path: f.path, status: "pending" })),
           env_vars: plan.env_vars || [],
-          github_connection_id: connections.github.id,
-          hosting_connection_id: connections[selectedHosting].id,
         });
         projectId = created.id;
         setActiveProject(created);
@@ -897,7 +915,7 @@ export default function Code() {
         }
       }
 
-      if (!isNew && activeProject && activeProject.hosting_provider !== selectedHosting) {
+      if (!isNew && activeProject?.repo_full_name && activeProject.hosting_provider !== selectedHosting) {
         await codeBuilder("switch_hosting", { project_id: projectId, provider: selectedHosting });
         const updatedProject = await base44.entities.CodeProject.get(projectId);
         setActiveProject(updatedProject);
@@ -919,7 +937,7 @@ export default function Code() {
     const isCurrent = startRun();
     const projectId = activeProject.id;
     try {
-      if (activeProject.hosting_provider !== "cloudflare") {
+      if (activeProject.repo_full_name && activeProject.hosting_provider !== "cloudflare") {
         if (!connections?.cloudflare) throw new Error("This project used legacy Netlify hosting. Connect Cloudflare Pages to migrate it before continuing.");
         await codeBuilder("switch_hosting", { project_id: projectId, provider: "cloudflare" });
         const updatedProject = await base44.entities.CodeProject.get(projectId);
@@ -1411,7 +1429,7 @@ export default function Code() {
             // cancellation endpoint. Do not fake a stop by clearing busy state; that
             // would permit overlapping paid generations against the same project.
             onStop={mode === "code" ? undefined : stop}
-            onRetry={mode === "code" ? retryCode : handleContinueWithLogs}
+            onRetry={mode === "code" ? retryCode : activeProject?.repo_full_name ? handleContinueWithLogs : handleContinue}
             busy={busy}
             costTier={costTier}
             onCostTierChange={setCostTier}
