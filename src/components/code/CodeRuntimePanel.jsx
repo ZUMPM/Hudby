@@ -18,7 +18,7 @@ body{min-height:100%;overflow:auto}
 <div id="hudby-preview-loading">Waiting for the local browser build…</div>
 <script id="hudby-preview-bootstrap">
 (() => {
-  let activeModuleScript = null;
+  let activeModuleUrl = null;
   let reactVendorUrl = null;
   let startupTimer = null;
   const report = (status, detail) => parent.postMessage({
@@ -48,8 +48,8 @@ body{min-height:100%;overflow:auto}
     if (event.source !== parent || event.data?.type !== "hudby-browser-preview") return;
     const data = event.data;
     try {
-      activeModuleScript?.remove();
-      activeModuleScript = null;
+      if (activeModuleUrl) URL.revokeObjectURL(activeModuleUrl);
+      activeModuleUrl = null;
 
       const parsed = new DOMParser().parseFromString(String(data.html || ""), "text/html");
       const bootstrap = document.getElementById("hudby-preview-bootstrap");
@@ -177,26 +177,24 @@ body{min-height:100%;overflow:auto}
         startupTimer = window.setTimeout(() => {
           report("error", "Preview module loading timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network.");
         }, 30000);
-        await new Promise((resolve, reject) => {
-          const moduleScript = document.createElement("script");
-          moduleScript.type = "module";
-          const readyEvent = "hudby-preview-module-ready";
-          const handleReady = () => {
-            window.removeEventListener(readyEvent, handleReady);
-            resolve();
-          };
-          window.addEventListener(readyEvent, handleReady, { once: true });
-          moduleScript.textContent = String(data.js) +
-            "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
-          moduleScript.onerror = () => {
-            window.removeEventListener(readyEvent, handleReady);
-            reject(new Error("The generated preview module or one of its package imports failed to load."));
-          };
-          activeModuleScript = moduleScript;
-          document.body.appendChild(moduleScript);
-        });
-        window.clearTimeout(startupTimer);
-        startupTimer = null;
+        activeModuleUrl = URL.createObjectURL(new Blob([String(data.js)], {
+          type: "text/javascript",
+        }));
+        try {
+          await Promise.race([
+            import(activeModuleUrl),
+            new Promise((_, reject) => {
+              startupTimer = window.setTimeout(() => reject(new Error(
+                "Preview module loading timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network."
+              )), 30000);
+            }),
+          ]);
+        } finally {
+          if (startupTimer) window.clearTimeout(startupTimer);
+          startupTimer = null;
+          if (activeModuleUrl) URL.revokeObjectURL(activeModuleUrl);
+          activeModuleUrl = null;
+        }
       }
       report("running", "Browser app started successfully.");
     } catch (error) {
