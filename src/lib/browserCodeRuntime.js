@@ -246,7 +246,7 @@ function prepareReactHtml(files) {
   const document = new DOMParser().parseFromString(htmlFile, "text/html");
   const linkedStyles = [];
   document.querySelectorAll("script").forEach((script) => script.remove());
-  for (const link of [...document.querySelectorAll("link[rel='stylesheet']")]) {
+  for (const link of Array.from(document.querySelectorAll("link[rel='stylesheet']"))) {
     const href = link.getAttribute("href") || "";
     if (!/^(?:https?:|data:|\/\/)/i.test(href)) {
       const path = resolveHtmlFile("index.html", href, files);
@@ -283,7 +283,7 @@ function prepareStaticHtml(files) {
   const scripts = [];
   const externalScripts = [];
 
-  for (const link of [...document.querySelectorAll("link[rel='stylesheet']")]) {
+  for (const link of Array.from(document.querySelectorAll("link[rel='stylesheet']"))) {
     const path = resolveHtmlFile("index.html", link.getAttribute("href"), files);
     if (path) {
       styles.push(`@import "./${path}";`);
@@ -293,7 +293,7 @@ function prepareStaticHtml(files) {
     }
   }
 
-  for (const script of [...document.querySelectorAll("script")]) {
+  for (const script of Array.from(document.querySelectorAll("script"))) {
     const src = script.getAttribute("src");
     if (src) {
       const path = resolveHtmlFile("index.html", src, files);
@@ -317,7 +317,7 @@ function prepareStaticHtml(files) {
     }
   }
 
-  const inlineStyles = [...document.querySelectorAll("style")].map((style) => style.textContent || "");
+  const inlineStyles = Array.from(document.querySelectorAll("style")).map((style) => style.textContent || "");
   const cssContent = [...styles, ...inlineStyles].join("\n");
   const jsContent = scripts.join("\n;\n");
   return {
@@ -399,16 +399,24 @@ function makePlugin(files, manifest) {
   };
 }
 
+/** @type {Promise<any> | null} */
+let esbuildPromise = null;
+
 async function getEsbuild() {
-  const [{ default: wasmURL }, esbuild] = await Promise.all([
-    import("esbuild-wasm/esbuild.wasm?url"),
-    import("esbuild-wasm"),
-  ]);
-  if (!getEsbuild.initialized) {
-    getEsbuild.initialized = esbuild.initialize({ wasmURL });
+  if (!esbuildPromise) {
+    esbuildPromise = (async () => {
+      const [{ default: wasmURL }, esbuild] = await Promise.all([
+        import("esbuild-wasm/esbuild.wasm?url"),
+        import("esbuild-wasm"),
+      ]);
+      await esbuild.initialize({ wasmURL });
+      return esbuild;
+    })().catch((error) => {
+      esbuildPromise = null;
+      throw error;
+    });
   }
-  await getEsbuild.initialized;
-  return esbuild;
+  return await esbuildPromise;
 }
 
 export async function buildBrowserPreview(project, sourceFiles) {
