@@ -336,7 +336,8 @@ export async function provisionProjectIntegration(
     if (!/^[a-z0-9]{10,40}$/i.test(targetProjectId)) {
       return {
         status: "failed",
-        message: "No previously verified Supabase development project is available to sync.",
+        message:
+          "No previously verified Supabase development project is available to sync.",
         usage: null,
         tool_results: [],
       };
@@ -363,7 +364,8 @@ export async function provisionProjectIntegration(
         resource_publishable_key: resourcePublishableKey,
         resource_type: safeString(current.resource_type || "database", 80),
         resource_name: previousResourceName || projectName,
-        message: "Synced the existing Supabase development project's public preview settings. No project was created.",
+        message:
+          "Synced the existing Supabase development project's public preview settings. No project was created.",
         usage: null,
         tool_results: [],
       };
@@ -374,7 +376,8 @@ export async function provisionProjectIntegration(
         resource_url: isSafePublicUrl(previousResourceUrl)
           ? previousResourceUrl
           : "",
-        message: "Could not sync the existing Supabase development project's public preview settings. No project was created; verify the project in your Supabase dashboard and retry.",
+        message:
+          "Could not sync the existing Supabase development project's public preview settings. No project was created; verify the project in your Supabase dashboard and retry.",
         usage: null,
         tool_results: [],
       };
