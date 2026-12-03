@@ -135,7 +135,7 @@ test("generated runtime starts a real npm dev server and reports readiness", asy
   await writeFile(join(workspaceDir, "server.mjs"), [
     "import { createServer } from 'node:http';",
     "createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('hudby-runtime-ready'); }).listen(3000, '0.0.0.0');",
-  ].join("\\n"));
+  ].join("\n"));
 
   const scripts = buildRuntimeScripts({ workspaceDir });
   await mkdir(join(workspaceDir, ".hudby"), { recursive: true });
