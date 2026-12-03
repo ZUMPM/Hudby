@@ -9216,8 +9216,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
   }
   for (const target of batch) {
     const current = localByPath.get(target.path)?.content ?? null;
-    const relatedExistingFiles = useDirectLocalFileGeneration && generatedByPath.size === 0 ? localFiles.filter((file) => file.path !== target.path && /^(?:src\/(?:App|main)\.[jt]sx?|src\/components\/|src\/styles\.)/i.test(file.path)).sort((a, b) => {
-      const rank = (path2) => /\/App\.[jt]sx?$/i.test(path2) ? 0 : /\/components\//i.test(path2) ? 1 : /\/main\.[jt]sx?$/i.test(path2) ? 2 : 3;
+    const relatedExistingFiles = useDirectLocalFileGeneration && generatedByPath.size === 0 ? localFiles.filter(
+      (file) => file.path !== target.path && /^(?:src\/(?:App|main)\.[jt]sx?|src\/components\/|src\/styles\.)/i.test(file.path)
+    ).sort((a, b) => {
+      const rank = (path) => /\/App\.[jt]sx?$/i.test(path) ? 0 : /\/components\//i.test(path) ? 1 : /\/main\.[jt]sx?$/i.test(path) ? 2 : 3;
       return rank(a.path) - rank(b.path);
     }).slice(0, 3).map((file) => ({ path: file.path, content: String(file.content || "").slice(0, 6e3) })) : [];
     const written = [...relatedExistingFiles, ...generatedByPath.values()].slice(-3);
