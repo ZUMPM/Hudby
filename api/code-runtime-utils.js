@@ -119,6 +119,19 @@ export function getWorkspaceManifest(files) {
   return normalized;
 }
 
+export function getSandboxWorkspaceBootstrap(workspaceDir = "/vercel/sandbox") {
+  const directory = String(workspaceDir);
+  if (!directory.startsWith("/") || directory === "/" || /[\\r\\n\\0]/.test(directory)) {
+    throw new Error("The runtime workspace directory must be an absolute, non-root path.");
+  }
+  return {
+    cmd: "mkdir",
+    args: ["-p", directory + "/.hudby"],
+    cwd: "/",
+    timeoutMs: 5000,
+  };
+}
+
 export function buildRuntimeScripts({ workspaceDir = "/vercel/sandbox" } = {}) {
   const runtimeWorkspaceDir = String(workspaceDir);
   if (!runtimeWorkspaceDir.startsWith("/") || /[\r\n\0]/.test(runtimeWorkspaceDir)) {
