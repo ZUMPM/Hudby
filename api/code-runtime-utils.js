@@ -121,7 +121,7 @@ export function getWorkspaceManifest(files) {
 
 export function getSandboxWorkspaceBootstrap(workspaceDir = "/vercel/sandbox") {
   const directory = String(workspaceDir);
-  if (!directory.startsWith("/") || directory === "/" || /[\\r\\n\\0]/.test(directory)) {
+  if (!directory.startsWith("/") || directory === "/" || directory.includes("\r") || directory.includes("\n") || directory.includes("\0")) {
     throw new Error("The runtime workspace directory must be an absolute, non-root path.");
   }
   return {
