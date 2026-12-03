@@ -1,0 +1,446 @@
+const JS_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs"];
+const RESOLVE_EXTENSIONS = [...JS_EXTENSIONS, ".json", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"];
+const NODE_BUILTINS = new Set([
+  "assert", "buffer", "child_process", "crypto", "events", "fs", "http",
+  "https", "module", "net", "os", "path", "process", "stream", "timers",
+  "tls", "url", "util", "worker_threads", "zlib",
+]);
+
+const MIME_TYPES = {
+  ".css": "text/css",
+  ".gif": "image/gif",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webp": "image/webp",
+};
+
+function cleanPath(path) {
+  return String(path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
+}
+
+function dirname(path) {
+  const parts = cleanPath(path).split("/");
+  parts.pop();
+  return parts.join("/");
+}
+
+function joinPath(left, right) {
+  const parts = (String(left || "") + "/" + String(right || "")).split("/");
+  const output = [];
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part === "..") output.pop();
+    else output.push(part);
+  }
+  return output.join("/");
+}
+
+function hasExtension(path) {
+  return /\.[a-z0-9]+$/i.test(path);
+}
+
+function findWorkspaceFile(path, files) {
+  const normalized = cleanPath(path);
+  const candidates = hasExtension(normalized)
+    ? [normalized]
+    : [
+      normalized,
+      ...RESOLVE_EXTENSIONS.map((extension) => normalized + extension),
+      ...RESOLVE_EXTENSIONS.map((extension) => normalized + "/index" + extension),
+    ];
+  return candidates.find((candidate) => files.has(candidate)) || null;
+}
+
+export function resolveWorkspaceImport(importer, specifier, files) {
+  const request = String(specifier || "");
+  if (!request || /^(?:https?:|data:|blob:|#)/i.test(request)) return null;
+
+  let target = "";
+  if (request.startsWith("@/")) {
+    target = joinPath("src", request.slice(2));
+  } else if (request.startsWith("/")) {
+    const rootPath = cleanPath(request);
+    if (rootPath.startsWith("src/") || rootPath.startsWith("assets/")) target = rootPath;
+    else target = joinPath("public", rootPath);
+  } else if (request.startsWith("./") || request.startsWith("../")) {
+    target = joinPath(dirname(importer), request);
+  } else {
+    return null;
+  }
+
+  return findWorkspaceFile(target, files);
+}
+
+export function getPackageName(specifier) {
+  const value = String(specifier || "");
+  if (!value || value.startsWith(".") || value.startsWith("/") || value.startsWith("#") ||
+      value.startsWith("node:") || /^(?:https?:|data:|blob:)/i.test(value)) return null;
+  const parts = value.split("/");
+  return value.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+}
+
+function normalizeVersion(value) {
+  const match = String(value || "").match(/\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/);
+  return match?.[0] || "latest";
+}
+
+function getPackageVersion(packageName, manifest) {
+  const dependencies = {
+    ...(manifest?.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies : {}),
+    ...(manifest?.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies : {}),
+  };
+  return normalizeVersion(dependencies[packageName]);
+}
+
+function packageImportUrl(specifier, manifest) {
+  const packageName = getPackageName(specifier);
+  if (!packageName) return null;
+  const subpath = specifier.slice(packageName.length);
+  const version = getPackageVersion(packageName, manifest);
+  const reactVersion = getPackageVersion("react", manifest);
+  const reactDomVersion = getPackageVersion("react-dom", manifest);
+
+  if (packageName === "react") {
+    const suffix = subpath || "";
+    return `https://esm.sh/react@${reactVersion}${suffix}?target=es2022`;
+  }
+  if (packageName === "react-dom") {
+    const suffix = subpath || "";
+    return `https://esm.sh/react-dom@${reactDomVersion}${suffix}?target=es2022&external=react`;
+  }
+  return `https://esm.sh/${packageName}@${version}${subpath}?bundle&target=es2022&external=react,react-dom`;
+}
+
+function collectPackageImports(files, manifest) {
+  const imports = new Set();
+  const patterns = [
+    /\bfrom\s*["']([^"']+)["']/g,
+    /\bimport\s*["']([^"']+)["']/g,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  for (const file of files.values()) {
+    if (!/\.(?:[cm]?[jt]sx?)$/i.test(file.path)) continue;
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0;
+      let match;
+      while ((match = pattern.exec(file.content))) {
+        const specifier = match[1];
+        if (getPackageName(specifier)) imports.add(specifier);
+      }
+    }
+  }
+
+  const importMap = {
+    imports: {
+      react: packageImportUrl("react", manifest),
+      "react/jsx-runtime": packageImportUrl("react/jsx-runtime", manifest),
+      "react/jsx-dev-runtime": packageImportUrl("react/jsx-dev-runtime", manifest),
+      "react-dom": packageImportUrl("react-dom", manifest),
+      "react-dom/client": packageImportUrl("react-dom/client", manifest),
+    },
+  };
+  for (const specifier of imports) {
+    if (!importMap.imports[specifier]) {
+      const url = packageImportUrl(specifier, manifest);
+      if (url) importMap.imports[specifier] = url;
+    }
+  }
+  return importMap;
+}
+
+function inferLoader(path) {
+  const extension = path.slice(path.lastIndexOf(".")).toLowerCase();
+  if (extension === ".tsx") return "tsx";
+  if (extension === ".ts") return "ts";
+  if (extension === ".jsx") return "jsx";
+  if (extension === ".json") return "json";
+  if (extension === ".css") return "css";
+  if ([".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".woff", ".woff2", ".ttf", ".ico"].includes(extension)) return "dataurl";
+  if (extension === ".txt") return "text";
+  return "js";
+}
+
+function normalizeFiles(sourceFiles) {
+  const files = new Map();
+  for (const item of Array.isArray(sourceFiles) ? sourceFiles : []) {
+    const path = cleanPath(item?.path);
+    if (!path || path.startsWith("../") || /(^|\/)(?:node_modules|\.git|dist|build|\.next|\.vercel|\.hudby)(\/|$)/i.test(path)) continue;
+    if (/(^|\/)\.env(?:\.|$)/i.test(path) && path !== ".env.example") continue;
+    files.set(path, { path, content: String(item?.content ?? "") });
+  }
+  return files;
+}
+
+function parseManifest(files) {
+  try {
+    return JSON.parse(files.get("package.json")?.content || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function getSupabasePublicEnvironment(project) {
+  const config = Object.values(project?.integration_config || {}).find((item) =>
+    item?.provider_id === "supabase" &&
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.production_project_url || "")) &&
+    String(item?.production_publishable_key || "").trim()
+  );
+  if (!config) return {};
+  return {
+    VITE_SUPABASE_URL: String(config.production_project_url).trim(),
+    VITE_SUPABASE_ANON_KEY: String(config.production_publishable_key).trim(),
+    VITE_SUPABASE_PUBLISHABLE_KEY: String(config.production_publishable_key).trim(),
+  };
+}
+
+function prepareReactHtml(files) {
+  const htmlFile = files.get("index.html")?.content ||
+    "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>HUDBY Preview</title></head><body><div id='root'></div></body></html>";
+  const document = new DOMParser().parseFromString(htmlFile, "text/html");
+  document.querySelectorAll("script").forEach((script) => script.remove());
+  document.querySelectorAll("link[rel='stylesheet']").forEach((link) => {
+    const href = link.getAttribute("href") || "";
+    if (!/^(?:https?:|data:|\/\/)/i.test(href)) link.remove();
+  });
+  if (!document.body.children.length) {
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.append(root);
+  }
+  return document.documentElement.outerHTML;
+}
+
+function resolveHtmlFile(fromPath, href, files) {
+  if (!href || /^(?:https?:|data:|blob:|\/\/|#)/i.test(href)) return null;
+  return resolveWorkspaceImport(fromPath, href, files);
+}
+
+function prepareStaticHtml(files) {
+  const htmlFile = files.get("index.html")?.content ||
+    "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head><body><main id='app'></main></body></html>";
+  const document = new DOMParser().parseFromString(htmlFile, "text/html");
+  const styles = [];
+  const scripts = [];
+  const externalScripts = [];
+
+  for (const link of [...document.querySelectorAll("link[rel='stylesheet']")]) {
+    const path = resolveHtmlFile("index.html", link.getAttribute("href"), files);
+    if (path) {
+      styles.push(`@import "./${path}";`);
+      link.remove();
+    }
+  }
+
+  for (const script of [...document.querySelectorAll("script")]) {
+    const src = script.getAttribute("src");
+    if (src) {
+      const path = resolveHtmlFile("index.html", src, files);
+      if (path) {
+        scripts.push(files.get(path).content);
+        script.remove();
+      } else if (/^(?:https?:|\/\/)/i.test(src)) {
+        externalScripts.push({
+          src,
+          type: script.getAttribute("type") || "text/javascript",
+          async: script.hasAttribute("async"),
+          defer: script.hasAttribute("defer"),
+        });
+        script.remove();
+      }
+    } else {
+      if (script.textContent?.trim()) scripts.push(script.textContent);
+      script.remove();
+    }
+  }
+
+  const inlineStyles = [...document.querySelectorAll("style")].map((style) => style.textContent || "");
+  const cssContent = [...styles, ...inlineStyles].join("\n");
+  const jsContent = scripts.join("\n;\n");
+  return {
+    html: document.documentElement.outerHTML,
+    cssContent,
+    jsContent,
+    externalScripts,
+  };
+}
+
+function chooseReactEntry(files) {
+  return [
+    "src/main.tsx", "src/main.jsx", "src/main.ts", "src/main.js",
+    "src/index.tsx", "src/index.jsx", "src/index.ts", "src/index.js",
+  ].find((path) => files.has(path)) || null;
+}
+
+function makePlugin(files) {
+  return {
+    name: "hudby-browser-workspace",
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, (args) => {
+        const request = String(args.path || "");
+        if (/^(?:https?:|data:|blob:)/i.test(request)) return { path: request, external: true };
+        if (request.startsWith("node:") || NODE_BUILTINS.has(request)) {
+          return { errors: [{ text: `The browser preview cannot run Node.js built-in module "${request}". Use browser APIs or a Supabase Edge Function for privileged server work.` }] };
+        }
+
+        let localPath = null;
+        if (args.kind === "entry-point" && request.startsWith("/workspace/")) {
+          localPath = findWorkspaceFile(request.slice("/workspace/".length), files);
+        } else {
+          localPath = resolveWorkspaceImport(args.importer.replace(/^\/workspace\//, ""), request, files);
+        }
+        if (localPath) return { path: "/workspace/" + localPath, namespace: "hudby-workspace" };
+
+        if (request.startsWith(".") || request.startsWith("@/") || request.startsWith("/")) {
+          return { errors: [{ text: `Cannot resolve workspace import "${request}" from ${args.importer || "the entry point"}.` }] };
+        }
+        if (getPackageName(request)) return { path: request, external: true };
+        return undefined;
+      });
+
+      build.onLoad({ filter: /.*/, namespace: "hudby-workspace" }, (args) => {
+        const path = cleanPath(args.path.replace(/^\/workspace\//, ""));
+        const file = files.get(path);
+        if (!file) return { errors: [{ text: `Workspace file not found: ${path}` }] };
+        let contents = file.content;
+        if (/\.(?:[cm]?[jt]sx?)$/i.test(path)) {
+          contents = contents.replace(/\bimport\.meta\.env\b/g, "globalThis.__HUDBY_ENV__");
+        }
+        if (/\.css$/i.test(path)) {
+          contents = contents.replace(/^\s*@tailwind\s+(?:base|components|utilities)\s*;?\s*$/gm, "");
+        }
+        return {
+          contents,
+          loader: inferLoader(path),
+          resolveDir: "/workspace/" + dirname(path),
+        };
+      });
+    },
+  };
+}
+
+async function getEsbuild() {
+  const [{ default: wasmURL }, esbuild] = await Promise.all([
+    import("esbuild-wasm/esbuild.wasm?url"),
+    import("esbuild-wasm"),
+  ]);
+  if (!getEsbuild.initialized) {
+    getEsbuild.initialized = esbuild.initialize({ wasmURL, worker: false });
+  }
+  await getEsbuild.initialized;
+  return esbuild;
+}
+
+export async function buildBrowserPreview(project, sourceFiles) {
+  const files = normalizeFiles(sourceFiles);
+  const manifest = parseManifest(files);
+  const framework = String(project?.framework || "").toLowerCase();
+  const reactEntry = chooseReactEntry(files);
+  const isReact = Boolean(reactEntry) || /react|vite|typescript/.test(framework);
+  let entryPoint = reactEntry;
+  let html;
+  let externalScripts = [];
+  let tailwind = false;
+
+  for (const file of files.values()) {
+    if (/\.css$/i.test(file.path) && /@tailwind\s+(?:base|components|utilities)/.test(file.content)) tailwind = true;
+  }
+  if (manifest.dependencies?.tailwindcss || manifest.devDependencies?.tailwindcss) tailwind = true;
+
+  if (isReact) {
+    if (!entryPoint) {
+      const appPath = ["src/App.tsx", "src/App.jsx", "src/App.ts", "src/App.js", "App.tsx", "App.jsx", "App.ts", "App.js"]
+        .find((path) => files.has(path));
+      if (!appPath) throw new Error("This React workspace needs a src/main.tsx or src/App.tsx entry file before it can be previewed.");
+      entryPoint = "src/__hudby_preview_entry__.tsx";
+      files.set(entryPoint, {
+        path: entryPoint,
+        content: `import React from "react";
+import { createRoot } from "react-dom/client";
+import App from "${appPath.startsWith("src/") ? "./" + appPath.slice(4).replace(/\.(?:tsx?|jsx?)$/i, "") : "../" + appPath.replace(/\.(?:tsx?|jsx?)$/i, "")}";
+import "./index.css";
+const root = createRoot(document.getElementById("root"));
+root.render(React.createElement(App));`,
+      });
+    }
+    html = prepareReactHtml(files);
+  } else {
+    const prepared = prepareStaticHtml(files);
+    html = prepared.html;
+    externalScripts = prepared.externalScripts;
+    entryPoint = "__hudby_preview_entry__.js";
+    files.set("__hudby_preview_styles__.css", {
+      path: "__hudby_preview_styles__.css",
+      content: prepared.cssContent,
+    });
+    files.set(entryPoint, {
+      path: entryPoint,
+      content: `import "./__hudby_preview_styles__.css";\n${prepared.jsContent}`,
+    });
+  }
+
+  const esbuild = await getEsbuild();
+  const publicEnv = {
+    DEV: true,
+    PROD: false,
+    MODE: "development",
+    BASE_URL: "/",
+    ...getSupabasePublicEnvironment(project),
+  };
+  const importMap = collectPackageImports(files, manifest);
+  const startedAt = performance.now();
+  let result;
+  try {
+    result = await esbuild.build({
+      entryPoints: ["/workspace/" + entryPoint],
+      bundle: true,
+      write: false,
+      outdir: "/dist",
+      entryNames: "preview",
+      assetNames: "assets/[name]-[hash]",
+      format: "esm",
+      platform: "browser",
+      target: ["es2020"],
+      jsx: "automatic",
+      define: { "process.env.NODE_ENV": '"development"' },
+      loader: {
+        ".svg": "dataurl",
+        ".png": "dataurl",
+        ".jpg": "dataurl",
+        ".jpeg": "dataurl",
+        ".webp": "dataurl",
+        ".gif": "dataurl",
+        ".avif": "dataurl",
+        ".woff": "dataurl",
+        ".woff2": "dataurl",
+        ".ttf": "dataurl",
+        ".ico": "dataurl",
+      },
+      plugins: [makePlugin(files)],
+      logLevel: "silent",
+    });
+  } catch (error) {
+    const messages = Array.isArray(error?.errors)
+      ? await esbuild.formatMessages(error.errors, { kind: "error", color: false })
+      : [];
+    throw new Error((messages.join("\n") || error?.message || "The browser build failed.").slice(0, 5000));
+  }
+
+  const jsFile = result.outputFiles.find((file) => file.path.endsWith(".js"));
+  const cssFile = result.outputFiles.find((file) => file.path.endsWith(".css"));
+  if (!jsFile) throw new Error("The browser compiler did not produce a JavaScript entry bundle.");
+  return {
+    html,
+    js: jsFile.text,
+    css: cssFile?.text || "",
+    importMap,
+    externalScripts,
+    tailwind,
+    env: publicEnv,
+    fileCount: files.size,
+    buildMs: Math.round(performance.now() - startedAt),
+    entryPoint,
+  };
+}
