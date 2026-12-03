@@ -61,6 +61,9 @@ export default function Code() {
     });
   };
   const stopRef = useRef(false);
+  // Synchronous single-flight guard: React's busy state updates after render,
+  // so rapid Enter/button retries can otherwise launch duplicate paid AI runs.
+  const runActiveRef = useRef(false);
   const runRef = useRef(0);
   const codeRunRef = useRef(0);
   const projectSelectionRef = useRef(0);
@@ -322,6 +325,7 @@ export default function Code() {
     if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
     codeRunRef.current++;
+    runActiveRef.current = false;
     setBusy(false);
     stopRef.current = false;
     setCodeFiles([]);
@@ -497,6 +501,7 @@ export default function Code() {
     setSelectedHosting(providerId);
     const projectId = activeProject.id;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const providerName = "Cloudflare Pages";
     try {
       // Reset through the backend so a previous provider's site identity cannot be
@@ -639,6 +644,8 @@ export default function Code() {
 
   // ─── Run helpers ───
   const startRun = () => {
+    if (runActiveRef.current) return null;
+    runActiveRef.current = true;
     const runId = ++runRef.current;
     setBusy(true);
     stopRef.current = false;
@@ -746,6 +753,7 @@ export default function Code() {
         }
       }
       if (isCurrent()) {
+        runActiveRef.current = false;
         setBusy(false);
         stopRef.current = false;
       }
@@ -855,6 +863,7 @@ export default function Code() {
     if (!prompt || busy) return;
     const previousHistory = messagesRef.current.filter((message) => message.role === "user" || message.role === "assistant").slice(-12);
     const isCurrent = startRun();
+    if (!isCurrent) return;
     setInput("");
     addMessage("user", prompt);
     try {
@@ -890,6 +899,7 @@ export default function Code() {
     const fullPrompt = [promptWithPlan, referenceUrls.length ? "Reference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : "", sourceContext ? "Selected source material (use as primary context when relevant):\n\n" + sourceContext : ""].filter(Boolean).join("\n\n");
 
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const requestId = globalThis.crypto?.randomUUID?.() || `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setInput("");
     addMessage("user", prompt);
@@ -972,6 +982,7 @@ export default function Code() {
   const handleContinue = async () => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const projectId = activeProject.id;
     try {
       if (!isLocalWorkspaceProject(activeProject) && activeProject.hosting_provider !== "cloudflare") {
@@ -994,6 +1005,7 @@ export default function Code() {
   const handleContinueWithLogs = async (logs) => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const projectId = activeProject.id;
     try {
       if (isLocalWorkspaceProject(activeProject)) {
@@ -1044,6 +1056,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
   const handleRevert = async (commitSha, commitMessage) => {
     if (busy || !activeProject) return;
     const isCurrent = startRun();
+    if (!isCurrent) return;
     const projectId = activeProject.id;
     const providerName = "Cloudflare Pages";
     try {
