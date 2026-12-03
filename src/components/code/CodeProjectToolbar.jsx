@@ -5,11 +5,17 @@ import { Triangle } from "lucide-react";
 export default function CodeProjectToolbar({ project, supabaseControl, githubControl }) {
   if (!project) return null;
 
-  const productionSupabase = Object.values(project.integration_config || {}).find((item) =>
-    item?.provider_id === "supabase" &&
-    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.production_project_url || "")) &&
-    Boolean(item?.production_publishable_key)
-  );
+  const integrationConfig = project.integration_config || {};
+  const activeConnectorIds = Array.isArray(project.active_connectors)
+    ? project.active_connectors
+    : [];
+  const productionSupabase = activeConnectorIds
+    .map((id) => integrationConfig[id])
+    .find((item) =>
+      item?.provider_id === "supabase" &&
+      /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.production_project_url || "")) &&
+      Boolean(item?.production_publishable_key)
+    );
   const vercelUrl = project.repo_full_name
     ? (() => {
         const url = new URL("https://vercel.com/new/clone");
