@@ -120,6 +120,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               project={project}
               files={localFiles}
               busy={busy}
+              onFixPreview={onContinueWithLogs}
               onSave={onLocalRuntimeSave || onLocalSave}
               onWorkspaceReload={onLocalWorkspaceReload}
             />
