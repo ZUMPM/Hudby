@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Monitor, RefreshCw } from "lucide-react";
-import { buildBrowserPreview } from "@/lib/browserCodeRuntime";
 
 const PREVIEW_DOCUMENT = `<!doctype html>
 <html lang="en">
@@ -138,7 +137,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     let cancelled = false;
     setBuildState({ status: "building", result: null, error: "" });
     setRuntimeError("");
-    buildBrowserPreview(project, files).then((result) => {
+    import("@/lib/browserCodeRuntime").then(({ buildBrowserPreview }) => buildBrowserPreview(project, files)).then((result) => {
       if (!cancelled) setBuildState({ status: "ready", result, error: "" });
     }).catch((error) => {
       if (!cancelled) setBuildState({
