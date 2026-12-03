@@ -196,7 +196,7 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
                             ) : (
                               <>
                                 <div className="hudby-text-bright truncate text-[12.5px] font-medium">{p.title || "Untitled"}</div>
-                                <div className="hudby-muted truncate text-[10.5px]">{p.repo_full_name || (p.deployment_url ? (p.deployment_url.split("://").slice(1).join("://") || p.deployment_url) : p.hosting_provider ? `${p.hosting_provider} hosting` : `${p.framework || "Local"} workspace`)}</div>
+                                <div className="hudby-muted truncate text-[10.5px]">{p.repo_full_name || (p.deployment_url ? (p.deployment_url.split("://").slice(1).join("://") || p.deployment_url) : p.hosting_provider && p.hosting_provider !== "local" ? `${p.hosting_provider} hosting` : `${p.framework || "Local"} workspace`)}</div>
                                 <div className="hudby-muted truncate text-[9.5px]">{formatUpdatedAt(p.updated_date || p.created_date)}</div>
                               </>
                             )}
