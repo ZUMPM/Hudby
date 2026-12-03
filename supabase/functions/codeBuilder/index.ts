@@ -6463,7 +6463,7 @@ async function deepseekRequest(payload, opts = {}) {
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
               return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: data?.choices?.[0]?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" };
@@ -6613,7 +6613,7 @@ async function callDeepSeek(prompt, opts = {}) {
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
-  const defaultBudgetMs = opts.source === "code" ? 95e3 : 1e5;
+  const defaultBudgetMs = opts.source === "code" ? 75e3 : 1e5;
   const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -7752,18 +7752,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (remainingBudgetMs < 5e3) {
       throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.");
     }
-    const requestOptions = { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier };
-    let r = await chatCompletion(msgs, requestOptions);
-    if (!r.ok && opts.source === "code" && r.retryableZeroUsage === true) {
-      const retryBudgetMs = generationDeadline - Date.now();
-      if (retryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] retrying tool-agent continuation after confirmed zero-usage provider response", {
-          retryBudgetMs,
-          sessionId: opts.sessionId || null,
-        });
-        r = await chatCompletion(msgs, { ...requestOptions, budgetMs: retryBudgetMs });
-      }
-    }
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier });
     if (!r.ok) {
       const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 300);
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || "Hudby Free could not complete this request. Please try again shortly.");
@@ -8908,7 +8897,7 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 2, budgetMs: 95e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 75e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
     raw = res.content;
     usage = res.usage;
   } else {
