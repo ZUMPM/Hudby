@@ -449,7 +449,7 @@ export async function implementLocalAllFiles(
     });
 
     let connectorContext = "";
-    let connectorTools = { dsTools: [] as any[], toolMap: {} as Record<string, any> };
+    let connectorTools = { dsTools: [] as any[], toolMap: {} as Record<string, any>, context: "" };
     if (activeConnectors?.length) {
       connectorTools = await buildConnectorContext(
         base44,
