@@ -155,7 +155,7 @@ body{min-height:100%;overflow:auto}
 </body>
 </html>`;
 
-export default function CodeRuntimePanel({ project, files = [], busy = false, onFixPreview, onSave }) {
+export default function CodeRuntimePanel({ project, files = [], busy = false, onFixPreview = null, onSave }) {
   const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [iframeLoadVersion, setIframeLoadVersion] = useState(0);
