@@ -75,14 +75,16 @@ Deno.test(
       );
     }
     if (
-      getZeroUsageCodeFallbackModel("openrouter/auto-code") !== "openrouter/auto"
+      getZeroUsageCodeFallbackModel("openrouter/auto-code") !==
+        "openrouter/auto"
     ) {
       throw new Error(
         "OpenRouter Auto Code must have one OpenRouter Auto fallback.",
       );
     }
     if (
-      getZeroUsageCodeFallbackModel("anthropic/claude-example") !== "openrouter/auto"
+      getZeroUsageCodeFallbackModel("anthropic/claude-example") !==
+        "openrouter/auto"
     ) {
       throw new Error(
         "A specific model must have one OpenRouter Auto fallback.",
