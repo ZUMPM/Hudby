@@ -3,7 +3,9 @@ import {
   validateLocalImports,
 } from "./generatedFileValidation.ts";
 
-Deno.test("generated import validation catches a missing Airtable helper before deployment", () => {
+Deno.test(
+  "generated import validation catches a missing Airtable helper before deployment",
+  () => {
   const result = validateLocalImports(
     [{
       path: "src/config/airtable.js",
@@ -22,7 +24,9 @@ Deno.test("generated import validation catches a missing Airtable helper before 
   }
 });
 
-Deno.test("generated import validation accepts a dependency created in the same task", () => {
+Deno.test(
+  "generated import validation accepts a dependency created in the same task",
+  () => {
   const result = validateLocalImports(
     [
       {
@@ -40,7 +44,9 @@ Deno.test("generated import validation accepts a dependency created in the same 
   if (!result.valid) throw new Error(result.message);
 });
 
-Deno.test("generated import validation resolves alias imports and index files", () => {
+Deno.test(
+  "generated import validation resolves alias imports and index files",
+  () => {
   const result = validateLocalImports(
     [
       {
@@ -53,7 +59,9 @@ Deno.test("generated import validation resolves alias imports and index files", 
   if (!result.valid) throw new Error(result.message);
 });
 
-Deno.test("missing TypeScript page imports queue TSX files", () => {
+Deno.test(
+  "missing TypeScript page imports queue TSX files",
+  () => {
   const result = validateLocalImports(
     [{
       path: "src/App.tsx",
@@ -68,7 +76,9 @@ Deno.test("missing TypeScript page imports queue TSX files", () => {
   }
 });
 
-Deno.test("missing TypeScript utility imports queue TS files", () => {
+Deno.test(
+  "missing TypeScript utility imports queue TS files",
+  () => {
   const result = validateLocalImports(
     [{
       path: "src/App.tsx",
@@ -83,7 +93,9 @@ Deno.test("missing TypeScript utility imports queue TS files", () => {
   }
 });
 
-Deno.test("legacy pending import targets are upgraded to TypeScript extensions", () => {
+Deno.test(
+  "legacy pending import targets are upgraded to TypeScript extensions",
+  () => {
   const normalized = normalizePendingImportTargets(
     [
       { path: "src/pages/DashboardPage.js", action: "create" },
@@ -115,4 +127,5 @@ Deno.test("legacy pending import targets are upgraded to TypeScript extensions",
   if (normalized.targets[2]?.path !== "src/Legacy.js") {
     throw new Error("Delete targets must not be rewritten.");
   }
-});
+  },
+);
