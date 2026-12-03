@@ -426,7 +426,7 @@ export default async function(req) {
           plan.files = (plan.files || [])
             .map((file: any) => ({ path: cleanPath(file?.path), purpose: String(file?.purpose || '') }))
             .filter((file: any) => file.path)
-            .slice(0, 10);
+            .slice(0, 16);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
         plan.active_connectors = activeIds;
