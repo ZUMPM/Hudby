@@ -1397,6 +1397,17 @@ export default function Code() {
             onRevert={handleRevert}
             onRefresh={refreshBuilderProject}
             busy={busy}
+            githubControl={isLocalWorkspaceProject(activeProject) && connections?.github ? (
+              <CodeGitHubPushButton
+                project={activeProject}
+                files={codeFiles}
+                disabled={busy}
+                onPushed={(updated) => {
+                  setActiveProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
+                  loadProjects();
+                }}
+              />
+            ) : null}
             supabaseControl={
               <CodeSupabaseButton
                 project={activeProject}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, UploadCloud } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { saveCodeProjectFiles } from "@/lib/codeProjectFiles";
 function unwrap(response) {
   const data = response?.data ?? response;
   if (response?.error) throw new Error(response.error.message || String(response.error));
@@ -14,6 +15,7 @@ export default function CodeGitHubPushButton({ project, files = [], disabled = f
     if (!project?.id || busy || disabled) return;
     setBusy(true); setError("");
     try {
+      await saveCodeProjectFiles(base44.entities, project, files);
       await base44.entities.CodeProject.update(project.id, { code_files: files });
       const created = unwrap(await base44.functions.invoke("codeBuilder", { action: "create_repo", project_id: project.id }));
       const current = await base44.entities.CodeProject.get(project.id);
@@ -42,7 +44,7 @@ export default function CodeGitHubPushButton({ project, files = [], disabled = f
   };
   return (
     <div className="relative shrink-0">
-      <button type="button" onClick={push} disabled={disabled || busy || !project?.id} title="Create a new private GitHub repository and push this project's files" className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[11.5px] disabled:opacity-40">
+      <button type="button" onClick={push} disabled={disabled || busy || !project?.id} title="Create or update a private GitHub repository with this project's files" className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[11.5px] disabled:opacity-40">
         {busy ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />}{busy ? "Pushing..." : "Push to GitHub"}
       </button>
       {error && <div role="alert" className="absolute right-0 top-full z-[110] mt-2 w-[280px] rounded-lg border border-red-400/20 bg-[#17131a] p-2.5 text-[10.5px] text-red-200 shadow-xl">{error}</div>}
