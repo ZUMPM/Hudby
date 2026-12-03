@@ -21,6 +21,12 @@ function backoff(attempt: number, base = 1500, cap = 20000) {
   return Math.round(exp + Math.random() * exp * 0.3);
 }
 
+type GitHubApiError = Error & { status?: number; code?: string; isRateLimit?: boolean };
+
+function isGitHubApiError(error: unknown): error is GitHubApiError {
+  return error instanceof Error && ("status" in error || "code" in error || "isRateLimit" in error);
+}
+
 // GitHub's secondary rate limit is separate from primary quota and targets content-creation bursts.
 // It surfaces as HTTP 403 with a "secondary rate limit" message or HTTP 429. We must NOT keep firing
 // writes when it trips — we throw a typed error so callers stop and surface a cooldown to the user.
@@ -133,7 +139,10 @@ export const getRepoHeadSha = async (token: string, fullName: string, branch: st
 
 async function hasNoCommits(token: string, fullName: string) {
   try { await gh(token, 'GET', `/repos/${fullName}/commits?per_page=1`); return false; }
-  catch (e) { return e.status === 409; }
+  catch (error: unknown) {
+    if (isGitHubApiError(error) && error.status === 409) return true;
+    throw error;
+  }
 }
 
 // Sanitizes a user/project name into a valid GitHub repo name (lowercase, hyphens, alnum).
@@ -203,9 +212,10 @@ export async function commitFiles(token: string, fullName: string, branch: strin
   let ref: any;
   for (let i = 0; i < 5; i++) {
     try { ref = await gh(token, 'GET', `/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`); break; }
-    catch (e) {
-      if (e.isRateLimit) throw e;
-      if (i === 4 || (e.status !== 404 && e.status !== 409)) throw e;
+    catch (error: unknown) {
+      if (isGitHubApiError(error) && error.isRateLimit) throw error;
+      const status = isGitHubApiError(error) ? error.status : undefined;
+      if (i === 4 || (status !== 404 && status !== 409)) throw error;
       await sleep(backoff(i));
     }
   }
@@ -261,8 +271,8 @@ export async function emptyCommit(token: string, fullName: string, branch: strin
 export async function addDeployKey(token: string, fullName: string, publicKey: string) {
   try {
     await gh(token, 'POST', `/repos/${fullName}/keys`, { title: 'Netlify Deploy Key', key: publicKey, read_only: true });
-  } catch (e) {
-    if (!/already in use/i.test(e.message)) throw e;
+  } catch (error: unknown) {
+    if (!(error instanceof Error) || !/already in use/i.test(error.message)) throw error;
   }
 }
 
@@ -304,7 +314,7 @@ export async function addWebhook(token: string, fullName: string, url: string) {
       events: ['push', 'pull_request', 'delete'],
       active: true,
     });
-  } catch (e) {
-    if (!/already exists/i.test(e.message)) throw e;
+  } catch (error: unknown) {
+    if (!(error instanceof Error) || !/already exists/i.test(error.message)) throw error;
   }
 }

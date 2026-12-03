@@ -1,5 +1,5 @@
 // Code builder steps: plan a task, then write and commit one file per request.
-import { getFileTree, readFile, readFiles, selectArchitectureFiles } from './repoIntelligence.ts';
+import { getFileTree, readFile, readFiles, selectArchitectureFiles, type FileEntry } from './repoIntelligence.ts';
 import { commitFiles, getRepoHeadSha, findTaskCommit } from './github.ts';
 import { taskPlanPrompt, implementFilePrompt, implementAllPrompt } from './prompts.ts';
 import { fetchDesignSources } from './designLibrary.ts';
@@ -16,6 +16,7 @@ const SKIP_PATHS = /^(node_modules|dist|build|\.next|\.git)\//;
 const ACTIONS = ['create', 'modify', 'delete'];
 
 const integrationSetupContext = buildProjectIntegrationContext;
+type LocalWorkspaceFile = { path: string; content: string };
 
 function projectScopedConnectorRefs(project: any, connectorIds?: string[] | null): Record<string, string> {
   const config = project?.integration_config && typeof project.integration_config === 'object' ? project.integration_config : {};
@@ -109,9 +110,12 @@ export async function planTask(base44: any, project: any, userId: string, messag
     const localFiles = isLocalWorkspace
       ? await readLocalWorkspaceFiles(base44, project, userId)
       : [];
-    const tree = !isLocalWorkspace && opts.ghToken && project.repo_full_name
+    const tree: FileEntry[] = !isLocalWorkspace && opts.ghToken && project.repo_full_name
       ? await getFileTree(opts.ghToken, project.repo_full_name, project.branch || 'main')
-      : localFiles.map((file: any) => ({ path: file.path }));
+      : localFiles.map((file: LocalWorkspaceFile) => ({
+          path: file.path,
+          size: new TextEncoder().encode(file.content).byteLength,
+        }));
     const paths = tree.map((f) => f.path).filter((p) => !SKIP_PATHS.test(p)).slice(0, 500);
     const architecturePaths = new Set(selectArchitectureFiles(tree, 12).map((file: any) => file.path));
     const workspaceContext = localFiles
@@ -297,13 +301,13 @@ async function readLocalWorkspaceFiles(base44: any, project: any, userId: string
     { limit: 1000 },
   );
   const rows = Array.isArray(page) ? page : (page.items || []);
-  const files = rows.length
-    ? rows.map((row: any) => ({ path: row.path, content: String(row.content ?? "") }))
-    : (Array.isArray(project.code_files) ? project.code_files : []);
+  const files: LocalWorkspaceFile[] = rows.length
+    ? rows.map((row: any) => ({ path: String(row.path || ""), content: String(row.content ?? "") }))
+    : (Array.isArray(project.code_files) ? project.code_files as LocalWorkspaceFile[] : []);
   if (files.length > LOCAL_FILE_LIMIT) throw new Error("The local workspace exceeds the 250-file limit.");
   let totalBytes = 0;
   const seen = new Set<string>();
-  const normalized = files.map((file: any) => {
+  const normalized: LocalWorkspaceFile[] = files.map((file: any) => {
     const path = validateLocalWorkspacePath(file?.path);
     if (seen.has(path)) throw new Error("The workspace contains duplicate path " + path + ".");
     seen.add(path);
@@ -314,7 +318,7 @@ async function readLocalWorkspaceFiles(base44: any, project: any, userId: string
     if (totalBytes > LOCAL_WORKSPACE_BYTES) throw new Error("The local workspace exceeds the 20 MB source limit.");
     return { path, content };
   });
-  return normalized.sort((left, right) => left.path.localeCompare(right.path));
+  return normalized.sort((left: LocalWorkspaceFile, right: LocalWorkspaceFile) => left.path.localeCompare(right.path));
 }
 
 async function persistLocalWorkspaceFiles(base44: any, project: any, userId: string, files: any[]) {
@@ -323,7 +327,7 @@ async function persistLocalWorkspaceFiles(base44: any, project: any, userId: str
   }
   if (files.length > LOCAL_FILE_LIMIT) throw new Error("The local workspace exceeds the 250-file limit.");
   let totalBytes = 0;
-  const normalized = files.map((file: any) => {
+  const normalized: LocalWorkspaceFile[] = files.map((file: any) => {
     const path = validateLocalWorkspacePath(file.path);
     const content = String(file.content ?? "");
     const bytes = new TextEncoder().encode(content).byteLength;
@@ -331,7 +335,7 @@ async function persistLocalWorkspaceFiles(base44: any, project: any, userId: str
     totalBytes += bytes;
     if (totalBytes > LOCAL_WORKSPACE_BYTES) throw new Error("The local workspace exceeds the 20 MB source limit.");
     return { path, content };
-  }).sort((left, right) => left.path.localeCompare(right.path));
+  }).sort((left: LocalWorkspaceFile, right: LocalWorkspaceFile) => left.path.localeCompare(right.path));
   const page = await base44.entities.CodeProjectFile.filter(
     { project_id: project.id, user_id: userId },
     { limit: 1000 },
@@ -394,7 +398,7 @@ export async function implementLocalAllFiles(
     project.source_settings?.__execution_mode === "local";
   if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
   const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
-  const localByPath = new Map(localFiles.map((file: any) => [file.path, file]));
+  const localByPath = new Map<string, LocalWorkspaceFile>(localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]));
   const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
   const allowedPaths = new Set(targets.filter((target: any) => target.action !== "delete").map((target: any) => target.path));
   const generatedByPath = new Map<string, { path: string; content: string }>();
@@ -425,7 +429,7 @@ export async function implementLocalAllFiles(
   let designSourcePending = Boolean(designSources);
 
   for (const target of batch) {
-    const current = localByPath.get(target.path) || null;
+    const current = localByPath.get(target.path)?.content ?? null;
     const written = [...generatedByPath.values()].slice(-3);
     const prompt = implementFilePrompt({
       project,
@@ -655,10 +659,10 @@ export async function implementLocalAllFiles(
     }
   }
 
-  const finalFiles = new Map(localFiles.map((file: any) => [file.path, file]));
+  const finalFiles = new Map<string, LocalWorkspaceFile>(localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]));
   for (const path of deletedPaths) finalFiles.delete(path);
   for (const file of generatedByPath.values()) finalFiles.set(file.path, file);
-  const finalManifest = [...finalFiles.values()].sort((left, right) => left.path.localeCompare(right.path));
+  const finalManifest: LocalWorkspaceFile[] = [...finalFiles.values()].sort((left: LocalWorkspaceFile, right: LocalWorkspaceFile) => left.path.localeCompare(right.path));
   const finalPackageType = localPackageType(finalManifest);
   const invalidFinalFile = [...generatedByPath.values()].find((file) => !validateGeneratedFile(file.path, file.content, finalPackageType).valid);
   if (invalidFinalFile) {
