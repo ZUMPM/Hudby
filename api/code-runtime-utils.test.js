@@ -19,6 +19,7 @@ import {
   getStaleWorkspacePaths,
   getWorkspaceManifest,
   getSandboxWorkspaceBootstrap,
+  ensureSandboxWorkspace,
   getRuntimeStatusState,
   normalizeAllowedDomain,
   RUNTIME_DEFAULT_ALLOWED_DOMAINS,
@@ -98,6 +99,31 @@ test("sandbox workspace bootstrap creates its working directory from a guarantee
   });
   assert.throws(() => getSandboxWorkspaceBootstrap("relative/path"), /absolute/);
   assert.throws(() => getSandboxWorkspaceBootstrap("/"), /non-root/);
+});
+
+test("sandbox workspace bootstrap runs from root and fails closed when creation fails", async () => {
+  const calls = [];
+  await ensureSandboxWorkspace({
+    runCommand: async (options) => {
+      calls.push(options);
+      return { exitCode: 0 };
+    },
+  });
+  assert.deepEqual(calls, [getSandboxWorkspaceBootstrap()]);
+  await assert.rejects(
+    ensureSandboxWorkspace({ runCommand: async () => ({ exitCode: 1 }) }),
+    /Unable to create the isolated workspace directory/,
+  );
+});
+
+test("runtime status polling bootstraps a missing workspace before probing its cwd", () => {
+  const runtimeSource = readFileSync(new URL("./code-runtime.ts", import.meta.url), "utf8");
+  const statusSource = runtimeSource.slice(
+    runtimeSource.indexOf("async function getRuntimeStatus"),
+    runtimeSource.indexOf("async function syncSandboxFilesToSupabase"),
+  );
+  assert.ok(statusSource.includes("await ensureSandboxWorkspace(sandbox, SANDBOX_CWD)"));
+  assert.ok(statusSource.indexOf("await ensureSandboxWorkspace(sandbox, SANDBOX_CWD)") < statusSource.indexOf("sandbox.runCommand"));
 });
 
 test("runtime status surfaces sandbox command startup errors instead of polling forever", () => {
