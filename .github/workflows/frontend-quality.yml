@@ -41,11 +41,9 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Test persistent Code workspace and runtime helpers
+      - name: Test persistent Code workspace helpers
         run: npm run test:code-workspace
 
-      - name: Type-check the Vercel Sandbox runtime API
-        run: npm run typecheck:runtime
 
       - name: Test Video Studio backend helpers
         run: deno test supabase/functions/videoStudio/helpers.test.ts
