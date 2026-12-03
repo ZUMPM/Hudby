@@ -316,7 +316,9 @@ function makePlugin(files) {
           contents = contents.replace(/\bimport\.meta\.env\b/g, "globalThis.__HUDBY_ENV__");
         }
         if (/\.css$/i.test(path)) {
-          contents = contents.replace(/^\s*@tailwind\s+(?:base|components|utilities)\s*;?\s*$/gm, "");
+          contents = contents
+            .replace(/^\\s*@tailwind\\s+(?:base|components|utilities)\\s*;?\\s*$/gm, "")
+            .replace(/^\\s*@import\\s+["']tailwindcss(?:\\/[^"']*)?["'];?\\s*$/gm, "");
         }
         return {
           contents,
