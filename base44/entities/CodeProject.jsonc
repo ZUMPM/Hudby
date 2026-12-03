@@ -55,6 +55,7 @@
     "hosting_provider": {
       "type": "string",
       "enum": [
+        "local",
         "netlify",
         "cloudflare",
         "aws_amplify"
