@@ -191,17 +191,32 @@ function parseManifest(files) {
   }
 }
 
+function isBrowserPublishableKey(value) {
+  const key = String(value || "").trim();
+  if (/^sb_publishable_[A-Za-z0-9_-]{12,}$/i.test(key)) return true;
+  if (!key.startsWith("eyJ") || key.split(".").length !== 3) return false;
+  try {
+    const encoded = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    return payload?.role === "anon";
+  } catch {
+    return false;
+  }
+}
+
 function getSupabasePublicEnvironment(project) {
   const config = Object.values(project?.integration_config || {}).find((item) =>
     item?.provider_id === "supabase" &&
-    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.production_project_url || "")) &&
-    String(item?.production_publishable_key || "").trim()
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.resource_project_url || "")) &&
+    isBrowserPublishableKey(item?.resource_publishable_key)
   );
   if (!config) return {};
+  const url = String(config.resource_project_url).trim();
+  const key = String(config.resource_publishable_key).trim();
   return {
-    VITE_SUPABASE_URL: String(config.production_project_url).trim(),
-    VITE_SUPABASE_ANON_KEY: String(config.production_publishable_key).trim(),
-    VITE_SUPABASE_PUBLISHABLE_KEY: String(config.production_publishable_key).trim(),
+    VITE_SUPABASE_URL: url,
+    VITE_SUPABASE_ANON_KEY: key,
+    VITE_SUPABASE_PUBLISHABLE_KEY: key,
   };
 }
 
