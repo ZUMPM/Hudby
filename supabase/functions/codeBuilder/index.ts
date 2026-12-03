@@ -6463,7 +6463,7 @@ async function deepseekRequest(payload, opts = {}) {
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
               return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" };
@@ -6613,7 +6613,7 @@ async function callDeepSeek(prompt, opts = {}) {
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
-  const defaultBudgetMs = opts.source === "code" ? 95e3 : 1e5;
+  const defaultBudgetMs = opts.source === "code" ? 75e3 : 1e5;
   const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -6630,10 +6630,10 @@ async function callDeepSeek(prompt, opts = {}) {
       ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
-    if (!r.ok && opts.source === "code" && r.retryableZeroUsage === true) {
+    if (!r.ok && continuation > 0 && opts.source === "code" && r.retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] retrying generation after confirmed zero-usage provider response", { continuation, retryBudgetMs });
+        console.warn("[codeBuilder] retrying continuation after confirmed zero-usage provider response", { continuation, retryBudgetMs });
         r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
       }
     }
