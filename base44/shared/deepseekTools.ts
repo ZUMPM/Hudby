@@ -391,7 +391,7 @@ export async function deepSeekWithTools(
         });
         effectiveRequestOptions = {
           ...requestOptions,
-          reasoning: { effort: 'low' },
+          reasoning: { max_tokens: 2048 },
           budgetMs: reasoningRetryBudgetMs,
         };
         r = await chatCompletion(msgs, effectiveRequestOptions);
