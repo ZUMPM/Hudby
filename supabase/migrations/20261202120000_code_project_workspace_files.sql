@@ -228,8 +228,8 @@ create or replace function public.claim_code_project_runtime_session(
 returns public.code_project_runtime_sessions
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
-as $$
+set search_path = ''
+as $
 declare
   v_user_id text := (select auth.uid())::text;
   v_project_owner text;
@@ -308,8 +308,8 @@ create or replace function public.update_code_project_runtime_session(
 returns public.code_project_runtime_sessions
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
-as $$
+set search_path = ''
+as $
 declare
   v_user_id text := (select auth.uid())::text;
   v_session public.code_project_runtime_sessions;
