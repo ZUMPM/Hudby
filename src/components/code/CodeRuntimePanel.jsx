@@ -1,319 +1,257 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertCircle, CheckCircle2, ExternalLink, Loader2, Play, RefreshCw,
-  Square, Terminal, Eye,
-} from "lucide-react";
-import { requestCodeRuntime } from "@/lib/codeRuntimeClient";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, Loader2, RefreshCw, Monitor, ExternalLink } from "lucide-react";
 
-const STATUS_LABELS = {
-  stopped: "Not running",
-  provisioning: "Preparing sandbox",
-  installing: "Installing dependencies",
-  running: "Running",
-  error: "Runtime error",
-};
+const SANDPACK_VERSION = "2.20.0";
 
-function getWorkspaceSignature(files) {
-  return JSON.stringify((Array.isArray(files) ? files : [])
-    .map((file) => [String(file?.path || ""), String(file?.content ?? "")])
-    .sort(([left], [right]) => left.localeCompare(right)));
+function normalizePreviewPath(path) {
+  return "/" + String(path || "").replace(/^\/+/, "").replace(/\\/g, "/");
 }
 
-export default function CodeRuntimePanel({ project, files = [], busy = false, onSave, onWorkspaceReload }) {
-  const [status, setStatus] = useState("stopped");
-  const [installStatus, setInstallStatus] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(null);
-  const [lastError, setLastError] = useState("");
-  const [logs, setLogs] = useState({ install: "", dev: "" });
-  const [terminalOutput, setTerminalOutput] = useState("");
-  const [command, setCommand] = useState("");
-  const [activeTab, setActiveTab] = useState("preview");
-  const [action, setAction] = useState("");
-  const [statusLoading, setStatusLoading] = useState(true);
-  const [pollCount, setPollCount] = useState(0);
-  const [error, setError] = useState("");
-  const workspaceSignature = useMemo(() => getWorkspaceSignature(files), [files]);
-  const lastSyncedSignatureRef = useRef("");
-  const lastAttemptedSignatureRef = useRef("");
+function rewritePreviewAliases(content, path) {
+  const directory = path.split("/").slice(0, -1);
+  return String(content || "")
+    .replace(/(["'])@\/([^"']+)\1/g, (_match, quote, target) => {
+      const targetParts = target.split("/");
+      const resolved = [...directory];
+      for (const part of targetParts) {
+        if (!part || part === ".") continue;
+        if (part === "..") resolved.pop();
+        else resolved.push(part);
+      }
+      let common = 0;
+      while (common < directory.length && common < resolved.length && directory[common] === resolved[common]) common++;
+      const relative = [
+        ...Array(directory.length - common).fill(".."),
+        ...resolved.slice(common),
+      ].join("/") || ".";
+      return quote + (relative.startsWith(".") ? relative : "./" + relative) + quote;
+    })
+    .replace(/\bimport\.meta\.env\b/g, "globalThis.__HUDBY_ENV__");
+}
 
-  const request = useCallback(
-    (runtimeAction, extra = {}) => requestCodeRuntime(project.id, runtimeAction, extra),
-    [project?.id],
-  );
+function buildPreviewSetup(project, files) {
+  const source = Array.isArray(files) ? files : [];
+  const byPath = new Map(source.map((file) => [String(file.path || "").replace(/^\/+/, ""), String(file.content ?? "")]));
+  const packageFile = byPath.get("package.json");
+  let manifest = {};
+  try { manifest = packageFile ? JSON.parse(packageFile) : {}; } catch { manifest = {}; }
 
-  const applyResult = useCallback((result) => {
-    if (result.status) setStatus(result.status);
-    if (Object.prototype.hasOwnProperty.call(result, "installStatus")) setInstallStatus(result.installStatus || null);
-    if (Object.prototype.hasOwnProperty.call(result, "previewUrl")) setPreviewUrl(result.previewUrl || null);
-    if (Object.prototype.hasOwnProperty.call(result, "lastError")) setLastError(result.lastError || "");
-    else if (result.status === "running") setLastError("");
-    if (result.logs) setLogs(result.logs);
-    if (result.status) setPollCount((count) => count + 1);
-  }, []);
+  const framework = String(project?.framework || "").toLowerCase();
+  const reactEntry = ["src/main.tsx", "src/main.jsx", "src/main.ts", "src/main.js", "src/index.tsx", "src/index.jsx", "src/index.ts", "src/index.js"]
+    .find((path) => byPath.has(path));
+  const isReact = Boolean(reactEntry) || /react|vite|typescript/.test(framework);
+  const template = isReact ? "react" : "vanilla";
+  const previewFiles = {};
 
-  const refreshStatus = useCallback(async (quiet = false) => {
-    if (!project?.id) return;
-    if (!quiet) setStatusLoading(true);
-    try {
-      const result = await request("status");
-      applyResult(result);
-      setError("");
-    } catch (requestError) {
-      if (!quiet) setError(requestError?.message || "Unable to check the preview runtime.");
-      else setPollCount((count) => Math.min(count + 1, 48));
-    } finally {
-      if (!quiet) setStatusLoading(false);
-    }
-  }, [applyResult, project?.id, request]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setStatus("stopped");
-    setInstallStatus(null);
-    setPreviewUrl(null);
-    setLastError("");
-    setLogs({ install: "", dev: "" });
-    setTerminalOutput("");
-    setError("");
-    setPollCount(0);
-    setStatusLoading(true);
-    request("status")
-      .then((result) => { if (!cancelled) applyResult(result); })
-      .catch((requestError) => { if (!cancelled) setError(requestError?.message || "Unable to check the preview runtime."); })
-      .finally(() => { if (!cancelled) setStatusLoading(false); });
-    return () => { cancelled = true; };
-  }, [project?.id, request, applyResult]);
-
-  useEffect(() => {
-    if (!["provisioning", "installing"].includes(status) || pollCount >= 48) return undefined;
-    const delay = pollCount < 6 ? 3500 : 10000;
-    const timer = setTimeout(() => { void refreshStatus(true); }, delay);
-    return () => clearTimeout(timer);
-  }, [pollCount, refreshStatus, status]);
-
-  useEffect(() => {
-    if (status !== "running" || busy || action || !files.length) return undefined;
+  for (const [path, rawContent] of byPath.entries()) {
     if (
-      workspaceSignature === lastSyncedSignatureRef.current ||
-      workspaceSignature === lastAttemptedSignatureRef.current
-    ) return undefined;
+      path === "package.json" ||
+      /(^|\/)(?:node_modules|\.git|dist|build|\.next|\.vercel|\.hudby)(\/|$)/i.test(path) ||
+      /^(?:vite|webpack|next)\.config\./i.test(path) ||
+      /^(?:tsconfig(?:\.node)?\.json|postcss\.config\.[cm]?js|tailwind\.config\.[cm]?[jt]s|components\.json|eslint\.config\.[cm]?[jt]s)$/.test(path) ||
+      /^\.env(?:\.|$)/i.test(path)
+    ) continue;
 
-    const targetSignature = workspaceSignature;
-    const timer = setTimeout(async () => {
-      lastAttemptedSignatureRef.current = targetSignature;
-      setAction("sync");
-      setError("");
-      try {
-        await onSave?.();
-        const result = await request("sync");
-        applyResult(result);
-        lastSyncedSignatureRef.current = targetSignature;
-      } catch (syncError) {
-        setError(syncError?.message || "Unable to sync editor changes to the live preview.");
-      } finally {
-        setAction("");
-      }
-    }, 700);
+    let content = rawContent;
+    if (/\.(?:[jt]sx?)$/i.test(path)) content = rewritePreviewAliases(content, path);
+    if (/\.css$/i.test(path)) {
+      content = content
+        .replace(/^\s*@tailwind\s+(?:base|components|utilities)\s*;?\s*$/gm, "")
+        .replace(/^\s*@import\s+["'][^"']+["'];?\s*$/gm, "");
+    }
+    previewFiles[normalizePreviewPath(path)] = { code: content };
+  }
 
-    return () => clearTimeout(timer);
-  }, [action, applyResult, busy, onSave, request, status, workspaceSignature]);
+  if (isReact && !reactEntry) {
+    const appPath = ["src/App.tsx", "src/App.jsx", "src/App.ts", "src/App.js", "App.tsx", "App.jsx", "App.ts", "App.js"]
+      .find((path) => byPath.has(path));
+    if (appPath) {
+      const relative = "./" + appPath.replace(/^src\//, "").replace(/\.(?:tsx?|jsx?)$/i, "");
+      previewFiles["/src/index.js"] = {
+        code: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from '" + relative + "'; import './index.css'; createRoot(document.getElementById('root')).render(React.createElement(App));",
+      };
+    }
+  }
+
+  if (!isReact && !previewFiles["/index.html"]) {
+    previewFiles["/index.html"] = { code: "<!doctype html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>HUDBY Preview</title></head><body><main id='app'></main></body></html>" };
+  }
+
+  const dependencies = {
+    ...(manifest.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies : {}),
+    ...(manifest.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies : {}),
+  };
+  for (const name of ["react", "react-dom", "vite", "@vitejs/plugin-react", "typescript", "tailwindcss", "postcss", "autoprefixer", "eslint"]) delete dependencies[name];
+
+  const usesTailwind = source.some((file) => /@tailwind\s+(?:base|components|utilities)/.test(String(file.content || ""))) ||
+    Boolean(dependencies.tailwindcss);
+  const externalResources = usesTailwind ? ["https://cdn.tailwindcss.com"] : [];
+  const publicConfig = {
+    DEV: true,
+    PROD: false,
+    MODE: "development",
+    BASE_URL: "/",
+    ...(project?.source_settings?.public_env && typeof project.source_settings.public_env === "object" ? project.source_settings.public_env : {}),
+  };
+
+  return {
+    template,
+    files: previewFiles,
+    customSetup: {
+      ...(isReact && reactEntry ? { entry: normalizePreviewPath(reactEntry) } : {}),
+      dependencies,
+    },
+    externalResources,
+    publicConfig,
+    sourceCount: Object.keys(previewFiles).length,
+  };
+}
+
+function createPreviewDocument(setup) {
+  const payload = JSON.stringify(setup).replace(/</g, "\\u003c");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>HUDBY Local Preview</title>
+<style>
+html,body,#root{width:100%;height:100%;margin:0;background:#fff;color:#111827;font-family:Inter,ui-sans-serif,system-ui,sans-serif}
+body{overflow:hidden}
+#root{display:flex;flex-direction:column}
+#boot{padding:18px;color:#6b7280;font-size:13px}
+.sp-wrapper,.sp-layout,.sp-preview-container{height:100%!important;min-height:100%!important}
+</style>
+</head>
+<body>
+<div id="root"><div id="boot">Starting isolated browser preview…</div></div>
+<script>globalThis.__HUDBY_ENV__=${JSON.stringify(setup.publicConfig).replace(/</g,"\\u003c")};</script>
+<script type="importmap">
+{"imports":{
+"react":"https://esm.sh/react@18.3.1",
+"react-dom":"https://esm.sh/react-dom@18.3.1",
+"react-dom/client":"https://esm.sh/react-dom@18.3.1/client?external=react",
+"@codesandbox/sandpack-react":"https://esm.sh/@codesandbox/sandpack-react@${SANDPACK_VERSION}?external=react,react-dom"
+}}
+</script>
+<script type="module">
+const setup=${payload};
+try {
+  const React=await import("react");
+  const {createRoot}=await import("react-dom/client");
+  const {Sandpack}=await import("@codesandbox/sandpack-react");
+  const options={
+    layout:"preview",
+    showEditor:false,
+    showNavigator:true,
+    showTabs:false,
+    showConsoleButton:true,
+    showOpenInCodeSandbox:false,
+    showRefreshButton:true,
+    autorun:true,
+    initMode:"immediate",
+    recompileMode:"delayed",
+    externalResources:setup.externalResources
+  };
+  const root=createRoot(document.getElementById("root"));
+  root.render(React.createElement(Sandpack,{
+    template:setup.template,
+    files:setup.files,
+    customSetup:setup.customSetup,
+    options,
+    theme:"dark"
+  }));
+  parent.postMessage({type:"hudby-preview-status",status:"running",fileCount:setup.sourceCount},"*");
+} catch(error) {
+  const message=String(error?.message||error||"Preview failed").slice(0,1200);
+  document.getElementById("root").innerHTML="<div style='padding:20px;color:#b91c1c;font:13px/1.6 system-ui'><strong>Preview could not start</strong><p></p></div>";
+  document.querySelector("#root p").textContent=message;
+  parent.postMessage({type:"hudby-preview-status",status:"error",error:message},"*");
+}
+</script>
+</body>
+</html>`;
+}
+
+export default function CodeRuntimePanel({ project, files = [], busy = false }) {
+  const [status, setStatus] = useState("starting");
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const iframeRef = useRef(null);
+  const setup = useMemo(() => buildPreviewSetup(project, files), [project, files]);
+  const srcDoc = useMemo(() => createPreviewDocument(setup), [setup, refreshKey]);
 
   useEffect(() => {
-    if (status !== "running") return undefined;
-    // Keep an actively viewed preview warm; Vercel sandbox leases are finite.
-    const timer = setTimeout(() => { void refreshStatus(true); }, 4 * 60 * 1000);
-    return () => clearTimeout(timer);
-  }, [pollCount, refreshStatus, status]);
-
-  const startRuntime = async () => {
-    if (!project?.id || !files.length || action || busy) return;
-    setAction("start");
+    setStatus("starting");
     setError("");
-    setLastError("");
-    setPollCount(0);
-    setActiveTab("preview");
-    try {
-      if (status === "error") {
-        const stopped = await request("stop");
-        applyResult(stopped);
-      }
-      await onSave?.();
-      const result = await request("start");
-      applyResult(result);
-      lastSyncedSignatureRef.current = workspaceSignature;
-      lastAttemptedSignatureRef.current = workspaceSignature;
-    } catch (requestError) {
-      setError(requestError?.message || "Unable to start the preview runtime.");
-      setStatus("error");
-    } finally {
-      setAction("");
-    }
-  };
+    setLoaded(false);
+  }, [srcDoc]);
 
-  const stopRuntime = async () => {
-    if (!project?.id || action) return;
-    setAction("stop");
-    setError("");
-    try {
-      const result = await request("stop");
-      applyResult(result);
-    } catch (requestError) {
-      setError(requestError?.message || "Unable to stop the preview runtime.");
-    } finally {
-      setAction("");
-    }
-  };
-
-  const runCommand = async (event) => {
-    event.preventDefault();
-    const nextCommand = command.trim();
-    if (!nextCommand || action || status !== "running") return;
-    setAction("command");
-    setError("");
-    setActiveTab("terminal");
-    try {
-      await onSave?.();
-      const result = await request("command", { command: nextCommand });
-      const syncWarning = result.sync?.skippedFiles
-        ? "Workspace sync warning: " + result.sync.skippedFiles + " file(s) could not be read or exceeded the file limit; " + (result.sync.preservedFiles || 0) + " previously saved version(s) were retained."
-        : "";
-      const output = [result.stdout, result.stderr && "STDERR:\n" + result.stderr, syncWarning]
-        .filter(Boolean).join("\n");
-      setTerminalOutput((current) => [current, "$ " + nextCommand, output || "(no output)", "Exit code: " + result.exitCode].filter(Boolean).join("\n\n").slice(-16000));
-      applyResult(result);
-      setCommand("");
-      if (result.sync?.savedFiles !== undefined) {
-        const refreshedFiles = await onWorkspaceReload?.();
-        if (Array.isArray(refreshedFiles)) {
-          const refreshedSignature = getWorkspaceSignature(refreshedFiles);
-          lastSyncedSignatureRef.current = refreshedSignature;
-          lastAttemptedSignatureRef.current = refreshedSignature;
-          if (!refreshedFiles.length) {
-            const stopped = await request("stop");
-            applyResult(stopped);
-          }
-        }
-      }
-    } catch (requestError) {
-      setError(requestError?.message || "The terminal command failed.");
-    } finally {
-      setAction("");
-    }
-  };
-
-  const loadLogs = async () => {
-    if (action) return;
-    setAction("logs");
-    setError("");
-    try {
-      const result = await request("logs");
-      applyResult(result);
-      setTerminalOutput((current) => [
-        current,
-        "=== Dependency installation ===",
-        result.logs?.install || "(no install output)",
-        "=== Development server ===",
-        result.logs?.dev || "(no server output)",
-      ].filter(Boolean).join("\n\n").slice(-16000));
-      setActiveTab("terminal");
-    } catch (requestError) {
-      setError(requestError?.message || "Unable to load runtime logs.");
-    } finally {
-      setAction("");
-    }
-  };
-
-  const working = Boolean(action);
-  const starting = status === "provisioning" || status === "installing";
-  const statusColor = status === "running" ? "rgb(var(--hudby-success-rgb))"
-    : status === "error" ? "rgb(var(--hudby-danger-rgb))"
-      : "var(--hudby-text-secondary,#a1a1aa)";
+  useEffect(() => {
+    const handleMessage = (event) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data;
+      if (!data || data.type !== "hudby-preview-status") return;
+      setStatus(data.status === "error" ? "error" : "running");
+      setError(data.status === "error" ? String(data.error || "The preview failed to start.") : "");
+      setLoaded(true);
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="hudby-border flex flex-wrap items-center gap-2 border-b px-3 py-2">
+      <div className="hudby-border flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          {status === "running" ? <CheckCircle2 size={14} style={{ color: statusColor }} /> : status === "error" ? <AlertCircle size={14} style={{ color: statusColor }} /> : <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: statusColor }} />}
-          <span className="truncate text-[12px] font-medium" style={{ color: statusColor }}>{action === "sync" ? "Syncing editor changes" : (STATUS_LABELS[status] || "Runtime status")}</span>
-          {installStatus === "ready" && status === "running" && <span className="hudby-muted text-[10px]">Dependencies ready</span>}
+          {status === "error" ? <AlertCircle size={13} className="text-red-400" /> : status === "running" ? <Monitor size={13} className="text-emerald-400" /> : <Loader2 size={13} className="hudby-accent animate-spin" />}
+          <span className="hudby-text truncate text-[12px] font-medium">
+            {status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : "Preparing browser preview"}
+          </span>
+          <span className="hudby-muted hidden text-[10px] sm:inline">{setup.sourceCount} workspace files · no Vercel runtime</span>
+          {busy && <span className="hudby-accent text-[10px]">AI editing…</span>}
         </div>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => setActiveTab("preview")} className={"rounded-lg px-2.5 py-1.5 text-[11px] font-medium " + (activeTab === "preview" ? "bg-white/[.08] text-white" : "hudby-muted hover:hudby-text")}>
-            <Eye size={12} className="mr-1 inline" /> Preview
-          </button>
-          <button type="button" onClick={() => setActiveTab("terminal")} className={"rounded-lg px-2.5 py-1.5 text-[11px] font-medium " + (activeTab === "terminal" ? "bg-white/[.08] text-white" : "hudby-muted hover:hudby-text")}>
-            <Terminal size={12} className="mr-1 inline" /> Terminal
-          </button>
-          <button type="button" onClick={() => void refreshStatus()} disabled={statusLoading || working} title="Refresh runtime status" className="hudby-muted rounded-lg p-1.5 hover:bg-white/[.06] disabled:opacity-40">
-            {statusLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-          </button>
-          {status === "running" || starting ? (
-            <button type="button" onClick={stopRuntime} disabled={working} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium hudby-text hover:bg-white/[.06] disabled:opacity-40">
-              {working ? <Loader2 size={12} className="animate-spin" /> : <Square size={11} />} Stop
-            </button>
-          ) : status === "error" ? (
-            <>
-              <button type="button" onClick={stopRuntime} disabled={working} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium hudby-text hover:bg-white/[.06] disabled:opacity-40">
-                {working && action === "stop" ? <Loader2 size={12} className="animate-spin" /> : <Square size={11} />} Stop
-              </button>
-              <button type="button" onClick={startRuntime} disabled={working || busy || !files.length} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
-                {working ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} />} Restart
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={startRuntime} disabled={working || busy || !files.length || starting} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
-              {working || starting ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} />} {starting ? "Starting…" : "Run preview"}
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setRefreshKey((value) => value + 1)}
+          title="Restart preview"
+          className="hudby-muted rounded-lg p-1.5 hover:bg-white/[.06]"
+        >
+          <RefreshCw size={13} />
+        </button>
+        <a
+          href="https://sandpack.codesandbox.io/docs"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Browser preview engine documentation"
+          className="hudby-muted rounded-lg p-1.5 hover:bg-white/[.06]"
+        >
+          <ExternalLink size={12} />
+        </a>
       </div>
-
-      {error && <div role="alert" className="hudby-border border-b px-3 py-2 text-[11px] leading-relaxed" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{error}</div>}
-      {lastError && status === "error" && <div className="hudby-border border-b px-3 py-2 text-[11px] leading-relaxed" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{lastError}</div>}
-
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {activeTab === "preview" ? (
-          previewUrl && status === "running" ? (
-            <div className="flex h-full min-h-0 flex-col bg-white">
-              <div className="flex items-center justify-between gap-2 border-b border-black/10 bg-white px-3 py-1.5">
-                <span className="truncate text-[10px] text-zinc-500">{previewUrl.replace(/^https?:\/\//, "")}</span>
-                <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="text-zinc-500 hover:text-zinc-900" title="Open preview in a new tab"><ExternalLink size={12} /></a>
-              </div>
-              <iframe title="Live project preview" src={previewUrl} className="min-h-0 flex-1 border-0 bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="no-referrer" />
-            </div>
-          ) : (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl" style={{ background: "rgba(var(--hudby-accent-rgb),.1)", color: "rgb(var(--hudby-accent-rgb))" }}>
-                {starting ? <Loader2 size={20} className="animate-spin" /> : <Play size={18} />}
-              </div>
-              <h3 className="hudby-text-bright text-[14px] font-semibold">{starting ? "Preparing your workspace" : status === "error" ? "Preview needs attention" : "Run your project"}</h3>
-              <p className="hudby-muted mt-1.5 max-w-sm text-[11.5px] leading-relaxed">
-                {starting ? "HUDBY is restoring your isolated workspace and starting its development server." : status === "error" ? "Check the runtime logs or restart the preview after fixing the issue." : files.length ? "Start an isolated development environment. Your source files stay saved to your HUDBY project." : "Generate or add project files before starting a live preview."}
-              </p>
-              {status === "error" && <button type="button" onClick={loadLogs} disabled={working} className="hudby-muted mt-3 text-[11px] underline underline-offset-2 hover:hudby-text">View runtime logs</button>}
-            </div>
-          )
-        ) : (
-          <div className="flex h-full min-h-0 flex-col bg-[#090b10]">
-            <div className="hudby-border flex items-center justify-between border-b px-3 py-2">
-              <span className="hudby-muted text-[10px] font-semibold uppercase tracking-wider">Project terminal</span>
-              <button type="button" onClick={loadLogs} disabled={working} className="hudby-muted inline-flex items-center gap-1 text-[10px] hover:hudby-text disabled:opacity-40">
-                {working && action === "logs" ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} Load logs
-              </button>
-            </div>
-            <pre aria-live="polite" className="hudby-scroll min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words px-3 py-3 font-mono text-[11px] leading-relaxed text-zinc-300">{terminalOutput || logs.dev || "The terminal is ready when the runtime is running. Commands execute inside your isolated project sandbox."}</pre>
-            <form onSubmit={runCommand} className="flex items-center gap-2 border-t border-white/10 px-3 py-2.5">
-              <span className="font-mono text-[12px] text-emerald-400">$</span>
-              <input value={command} onChange={(event) => setCommand(event.target.value)} disabled={status !== "running" || working} maxLength={2000} placeholder={status === "running" ? "npm test" : "Start the runtime to use the terminal"} className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-white outline-none placeholder:text-zinc-600 disabled:opacity-50" />
-              <button type="submit" disabled={!command.trim() || status !== "running" || working} className="rounded-md px-2.5 py-1.5 text-[10px] font-semibold text-white disabled:opacity-35" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
-                {working && action === "command" ? <Loader2 size={12} className="animate-spin" /> : "Run"}
-              </button>
-            </form>
+      {error && (
+        <div role="alert" className="hudby-border flex shrink-0 items-start gap-2 border-b px-3 py-2 text-[11px] text-red-300">
+          <AlertCircle size={13} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 whitespace-pre-wrap break-words">{error}</span>
+        </div>
+      )}
+      <div className="relative min-h-0 flex-1 bg-white">
+        {!loaded && status !== "error" && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-white text-sm text-slate-500">
+            <Loader2 size={16} className="animate-spin" /> Compiling workspace preview…
           </div>
         )}
-      </div>
-      <div className="hudby-border border-t px-3 py-1.5">
-        <p className="hudby-muted text-[9.5px] leading-relaxed">Isolated preview runtime · source files sync to your HUDBY project · Run preview to resume after a session pause</p>
+        <iframe
+          key={refreshKey}
+          ref={iframeRef}
+          title="HUDBY local browser preview"
+          srcDoc={srcDoc}
+          sandbox="allow-scripts allow-forms allow-popups allow-modals"
+          referrerPolicy="no-referrer"
+          className="h-full w-full border-0 bg-white"
+        />
       </div>
     </div>
   );
