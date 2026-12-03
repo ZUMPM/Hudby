@@ -278,7 +278,7 @@ function chooseReactEntry(files) {
   ].find((path) => files.has(path)) || null;
 }
 
-function makePlugin(files) {
+function makePlugin(files, manifest) {
   return {
     name: "hudby-browser-workspace",
     setup(build) {
@@ -301,8 +301,19 @@ function makePlugin(files) {
         if (request.startsWith(".") || request.startsWith("@/") || request.startsWith("/")) {
           return { errors: [{ text: `Cannot resolve workspace import "${request}" from ${args.importer || "the entry point"}.` }] };
         }
+        if (packageName && request.endsWith(".css")) {
+          return { path: request, namespace: "hudby-package-css" };
+        }
         if (packageName) return { path: request, external: true };
         return undefined;
+      });
+
+      build.onLoad({ filter: /.*/, namespace: "hudby-package-css" }, (args) => {
+        const packageName = getPackageName(args.path);
+        const version = getPackageVersion(packageName, manifest);
+        const subpath = args.path.slice(packageName.length);
+        const url = `https://cdn.jsdelivr.net/npm/${packageName}@${version}${subpath}`;
+        return { contents: `@import url(${JSON.stringify(url)});`, loader: "css" };
       });
 
       build.onLoad({ filter: /.*/, namespace: "hudby-workspace" }, (args) => {
@@ -428,7 +439,7 @@ root.render(React.createElement(App));`,
         ".ttf": "dataurl",
         ".ico": "dataurl",
       },
-      plugins: [makePlugin(files)],
+      plugins: [makePlugin(files, manifest)],
       logLevel: "silent",
     });
   } catch (error) {
