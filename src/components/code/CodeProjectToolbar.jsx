@@ -30,7 +30,7 @@ export default function CodeProjectToolbar({ project, supabaseControl, githubCon
           );
           url.searchParams.set(
             "envDescription",
-            "Enter the separate production Supabase publishable key saved in HUDBY. The production URL is prefilled; never use development credentials.",
+            "Enter the production Supabase publishable key from Supabase API settings. The production URL is prefilled; never use development credentials.",
           );
           url.searchParams.set(
             "envDefaults",
