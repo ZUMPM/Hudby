@@ -505,6 +505,7 @@ export async function implementLocalAllFiles(
       );
 
     let content = "";
+    let packageFiles = [...localFiles, ...generatedByPath.values()];
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
       const result = await runAgent(toolPrompt, 12000);
@@ -519,7 +520,7 @@ export async function implementLocalAllFiles(
         );
       }
 
-      let packageFiles = [...localFiles, ...generatedByPath.values()];
+      packageFiles = [...localFiles, ...generatedByPath.values()];
       let validation = validateGeneratedFile(
         target.path,
         content,
