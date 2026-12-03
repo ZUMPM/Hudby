@@ -438,6 +438,45 @@ async function loadPreviewReactVendor() {
   return await previewReactVendorPromise;
 }
 
+export function rewriteReactCoreImports(source) {
+  const vendor = "globalThis.__HUDBY_REACT_VENDOR__";
+  return String(source || "")
+    .replace(
+      /^\s*import\s+(.+?)\s+from\s+["'](react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["'];?\s*$/gm,
+      (statement, bindings, specifier) => {
+        const declarations = [];
+        const defaultImport = bindings.match(/^([A-Za-z_$][\w$]*)\s*(?:,|$)/);
+        const namespaceImport = bindings.match(/^\*\s+as\s+([A-Za-z_$][\w$]*)/);
+        const namedImport = bindings.match(/\{([^}]*)\}/);
+        const defaultMember = specifier.startsWith("react-dom/client")
+          ? "ReactDOMClient"
+          : specifier.startsWith("react-dom")
+            ? "ReactDOM"
+            : "default";
+        if (defaultImport) {
+          declarations.push("const " + defaultImport[1] + " = " + vendor + "." + defaultMember + ";");
+        }
+        if (namespaceImport) {
+          declarations.push("const " + namespaceImport[1] + " = " + vendor + "." + defaultMember + ";");
+        }
+        if (namedImport) {
+          const names = namedImport[1]
+            .split(",")
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .map((name) => name.replace(/\s+as\s+/, ": "))
+            .join(", ");
+          declarations.push("const { " + names + " } = " + vendor + ";");
+        }
+        return declarations.join("\n");
+      },
+    )
+    .replace(
+      /^\s*import\s+["'](?:react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["'];?\s*$/gm,
+      "",
+    );
+}
+
 export async function buildBrowserPreview(project, sourceFiles) {
   const files = normalizeFiles(sourceFiles);
   const manifest = parseManifest(files);
@@ -555,9 +594,10 @@ root.render(React.createElement(App));`,
   const cssFile = result.outputFiles.find((file) => file.path.endsWith(".css"));
   if (!jsFile) throw new Error("The browser compiler did not produce a JavaScript entry bundle.");
   const reactVendor = isReact ? await loadPreviewReactVendor() : "";
+  const previewJs = isReact ? rewriteReactCoreImports(jsFile.text) : jsFile.text;
   return {
     html,
-    js: jsFile.text,
+    js: previewJs,
     css: cssFile?.text || "",
     importMap,
     reactVendor,

@@ -85,8 +85,12 @@ try {
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
     const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
-    if (!reactBuild.js || !reactBuild.reactVendor || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
-      throw new Error("Browser compiler did not emit the expected JavaScript, React import map and CSS.");
+    const unresolvedReactImports = [...reactBuild.reactVendor.matchAll(/\bfrom\s*["']([^"']+)["']/g)]
+      .map((match) => match[1])
+      .filter((specifier) => specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/"));
+    const appReactImports = [...reactBuild.js.matchAll(/\b(?:from|import)\s*["'](react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["']/g)];
+    if (!reactBuild.js || !reactBuild.reactVendor || unresolvedReactImports.length || appReactImports.length || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
+      throw new Error("Browser compiler did not emit a self-contained React runtime, rewritten JavaScript, import map and CSS. Vendor imports: " + unresolvedReactImports.join(", ") + "; app imports: " + appReactImports.map((match) => match[1]).join(", "));
     }
     const staticBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
       { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
@@ -131,6 +135,7 @@ try {
               }
             }
           }
+          if (reactVendorUrl) globalThis.__HUDBY_REACT_VENDOR__ = await import(reactVendorUrl);
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           await new Promise((resolve, reject) => {
             const moduleScript = document.createElement("script");

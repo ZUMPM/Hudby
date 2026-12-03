@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createImportMap,
   getPackageName,
+  rewriteReactCoreImports,
   getSupabasePublicEnvironment,
   resolveWorkspaceImport,
 } from "./browserCodeRuntime.js";
@@ -140,4 +141,22 @@ test("browser preview ignores inactive Supabase connector configurations", () =>
     },
   });
   assert.deepEqual(env, {});
+});
+
+
+test("rewrites React core imports to the local isolated vendor module", () => {
+  const source = [
+    'import React from "react";',
+    'import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";',
+    'import { createRoot } from "react-dom/client";',
+    'import * as ReactDOM from "react-dom";',
+  ].join("\n");
+  const output = rewriteReactCoreImports(source);
+  assert.equal(output.includes('from "react"'), false);
+  assert.equal(output.includes('from "react/jsx-runtime"'), false);
+  assert.equal(output.includes('from "react-dom/client"'), false);
+  assert.match(output, /const React = globalThis\.__HUDBY_REACT_VENDOR__\.default/);
+  assert.match(output, /const \{ jsx: _jsx, jsxs: _jsxs \} = globalThis\.__HUDBY_REACT_VENDOR__/);
+  assert.match(output, /const \{ createRoot \} = globalThis\.__HUDBY_REACT_VENDOR__/);
+  assert.match(output, /const ReactDOM = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOM/);
 });

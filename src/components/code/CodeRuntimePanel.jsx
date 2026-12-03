@@ -83,6 +83,10 @@ body{min-height:100%;overflow:auto}
         map.textContent = JSON.stringify(data.importMap);
         document.head.appendChild(map);
       }
+      if (reactVendorUrl) {
+        report("loading", "Loading HUDBY's local React runtime in the isolated preview.");
+        globalThis.__HUDBY_REACT_VENDOR__ = await import(reactVendorUrl);
+      }
 
       if (data.tailwind) {
         window.tailwind = {
