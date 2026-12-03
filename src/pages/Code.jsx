@@ -119,6 +119,30 @@ export default function Code() {
     await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
   }, [activeCodeProject, busy, codeFiles]);
 
+  const flushBuilderFiles = useCallback(async () => {
+    const project = activeProject;
+    if (busy || !project?.id || project.repo_full_name) return;
+    try {
+      await saveCodeProjectFiles(base44.entities, project, codeFiles);
+      const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+      setActiveProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+    } catch (error) {
+      setMessages((current) => [...current, {
+        role: "error",
+        text: error?.message || "Unable to save this local project file.",
+        timestamp: new Date().toISOString(),
+      }]);
+    }
+  }, [activeProject, busy, codeFiles]);
+
+  const saveBuilderFilesBeforeRuntime = useCallback(async () => {
+    const project = activeProject;
+    if (busy) throw new Error("Wait for the current build to finish before starting the preview.");
+    if (!project?.id || project.repo_full_name) throw new Error("A local Builder workspace is required to start this preview.");
+    await saveCodeProjectFiles(base44.entities, project, codeFiles);
+    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
+  }, [activeProject, busy, codeFiles]);
+
   // Both legacy views are projections of one canonical, account-scoped
   // collection. Their update adapters preserve existing callbacks while
   // migration of the active workspace and agent is completed.
@@ -1202,6 +1226,19 @@ export default function Code() {
     return files;
   };
 
+  const reloadActiveBuilderWorkspace = async () => {
+    const projectId = activeProject?.id;
+    if (!projectId || activeProject.repo_full_name) return [];
+    const selectionId = projectSelectionRef.current;
+    const full = await base44.entities.CodeProject.get(projectId);
+    const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
+    if (projectSelectionRef.current !== selectionId) return [];
+    setActiveProject({ ...full, code_files: files });
+    setCodeFiles(files);
+    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
+    return files;
+  };
+
   const handleEditFile = (path, content) => {
     if (codeBusy) return;
     setCodeFiles((prev) => prev.map((f) => (f.path === path ? { ...f, content } : f)));
@@ -1544,6 +1581,16 @@ export default function Code() {
               onToggleFreeze={toggleBuilderFrozenPath}
               onToggleFreezeAll={handleBuilderToggleFreezeAll}
               onOnlyThisFile={handleBuilderOnlyThisFile}
+              localFiles={codeFiles}
+              localActiveFile={activeFile}
+              setLocalActiveFile={setActiveFile}
+              localCodeView={codeView}
+              setLocalCodeView={setCodeView}
+              localLanguage={codeLanguage}
+              onLocalEditFile={handleEditFile}
+              onLocalCreateFile={handleCreateCodeFile}
+              onLocalSave={flushBuilderFiles}
+              onLocalWorkspaceReload={reloadActiveBuilderWorkspace}
             />
           )}
         </div>
