@@ -270,7 +270,7 @@ async function prepareSandbox(sandbox, files, workspaceHash) {
   });
 }
 
-async function getSandbox(name, ownerTag, files, sourceSettings) {
+async function getSandbox(name, ownerTag, files, sourceSettings, prepareOnLifecycle = true) {
   const workspaceHash = getWorkspaceHash(files);
   const allowedDomains = getRuntimeAllowedDomains(sourceSettings);
   const prepare = (sandbox) => prepareSandbox(sandbox, files, workspaceHash);
@@ -287,8 +287,7 @@ async function getSandbox(name, ownerTag, files, sourceSettings) {
     snapshotExpiration: SNAPSHOT_RETENTION_MS,
     keepLastSnapshots: { count: 2, expiration: SNAPSHOT_RETENTION_MS },
     resume: true,
-    onCreate: prepare,
-    onResume: prepare,
+    ...(prepareOnLifecycle ? { onCreate: prepare, onResume: prepare } : {}),
   });
 }
 
@@ -307,7 +306,7 @@ async function getRuntimeStatus(sandbox) {
   try {
     const probe = await sandbox.runCommand({
       cmd: "node",
-      args: ["-e", "fetch('http://127.0.0.1:3000').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"],
+      args: ["-e", "fetch('http://127.0.0.1:3000').then(()=>process.exit(0)).catch(()=>process.exit(1))"],
       cwd: SANDBOX_CWD,
       timeoutMs: 5000,
     });
@@ -566,7 +565,7 @@ export default async function handler(req, res) {
     claimed = true;
 
     const ownerTag = getSandboxOwnerTag(user.id);
-    const sandbox = await getSandbox(sandboxName, ownerTag, files, project.source_settings || {});
+    const sandbox = await getSandbox(sandboxName, ownerTag, files, project.source_settings || {}, action === "command");
     await maybeExtendSandboxTimeout(sandbox);
     if (action === "start" || action === "sync") {
       await prepareSandbox(sandbox, files, getWorkspaceHash(files));

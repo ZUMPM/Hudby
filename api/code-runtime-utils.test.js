@@ -71,7 +71,8 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.start, /Preview server did not become healthy within 60 seconds/);
   assert.match(scripts.start, /--host 0\.0\.0\.0 --port 3000/);
   assert.match(scripts.start, /--hostname 0\.0\.0\.0 --port 3000/);
-  assert.match(scripts.start, /fetch\('http:\/\/127\.0\.0\.1:3000'\)/);
+  assert.match(scripts.start, /fetch\('http:\/\/127\.0\.0\.1:3000'\)\.then\(\(\)=>process\.exit\(0\)\)/);
+  assert.doesNotMatch(scripts.start, /response\.ok/);
   assert.doesNotMatch(scripts.start, /OLD_PID|OLD_DEV_PID|runtime\.pid/);
   assert.match(scripts.staticServer, /realpath/);
   assert.match(scripts.staticServer, /await realpath\(join\(actual, 'index.html'\)\)/);
