@@ -121,6 +121,7 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               files={localFiles}
               busy={busy}
               onFixPreview={onContinueWithLogs}
+              onSave={onLocalSave}
             />
           </div>
           <div className={workspaceTab === "files" ? "h-full w-full" : "hidden h-full w-full"}>
