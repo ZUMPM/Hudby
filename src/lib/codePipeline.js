@@ -205,6 +205,7 @@ async function orchestrateLocalWorkspace({
   resume,
   model,
   costTier,
+  costTierExplicit,
   log,
   stopped,
   onProject,
@@ -252,6 +253,7 @@ async function orchestrateLocalWorkspace({
       bot_id: botId,
       model,
       cost_tier: costTier,
+      cost_tier_explicit: costTierExplicit === true,
     }, onPermissionRequest));
     if (!result.task_id) return { local: true, noChanges: true, reply: result.plan?.reply || "Got it." };
     task = (await codeBuilder("get_task", { task_id: result.task_id })).task;
@@ -286,6 +288,7 @@ async function orchestrateLocalWorkspace({
         task_id: task.id,
         model,
         cost_tier: costTier,
+      cost_tier_explicit: costTierExplicit === true,
         active_connectors: connectors,
         bot_id: botId,
         file_limit: 1,
@@ -350,7 +353,7 @@ async function orchestrateLocalWorkspace({
   return { local: true, completed: true, project };
 }
 
-export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, costTier = "low", log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
+export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, costTier = "high", costTierExplicit = false, log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
   /** @returns {Promise<any>} */
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
@@ -369,6 +372,7 @@ export async function orchestrate({ projectId, message = "", isNew = false, resu
       resume,
       model,
       costTier,
+      costTierExplicit,
       log,
       stopped,
       onProject,
@@ -430,6 +434,7 @@ ${latestLogs || "No provider logs were available."}`;
         bot_id: botId,
         model,
         cost_tier: costTier,
+      cost_tier_explicit: costTierExplicit === true,
         repair_attempts: repairAttempt,
       }, onPermissionRequest));
       if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not create a safe follow-up repair.");
@@ -463,6 +468,7 @@ ${latestLogs || "No provider logs were available."}`;
       bot_id: botId,
       model,
       cost_tier: costTier,
+      cost_tier_explicit: costTierExplicit === true,
     }, onPermissionRequest));
     if (!task_id) return { reply: plan?.reply || "Got it.", noChanges: true };
     if (!isNew && plan.summary) log("progress", plan.summary, "plan");
@@ -490,7 +496,8 @@ ${latestLogs || "No provider logs were available."}`;
         let r;
         try {
           r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
-            project_id: projectId, task_id: task.id, model, cost_tier: costTier, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
+            project_id: projectId, task_id: task.id, model, cost_tier: costTier,
+      cost_tier_explicit: costTierExplicit === true, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
           }, onPermissionRequest));
         } catch (error) {
           const canContinue = ["builder_continue", "output_limit"].includes(error?.code) ||
@@ -588,6 +595,7 @@ ${safeLogs || "No build logs were available."}`;
       bot_id: botId,
       model,
       cost_tier: costTier,
+      cost_tier_explicit: costTierExplicit === true,
       repair_attempts: 1,
     }, onPermissionRequest));
     if (!repair.task_id) throw new Error(repair.plan?.reply || "Hudby could not identify a safe repair from the deployment failure.");
