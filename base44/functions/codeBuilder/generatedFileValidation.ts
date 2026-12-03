@@ -204,8 +204,8 @@ function localImportCandidates(importer: string, specifier: string): string[] {
       ? [".tsx", ".ts", ".jsx", ".js"]
       : [".ts", ".tsx", ".js", ".jsx"]
     : isComponentImport
-    ? [".jsx", ".js", ".tsx", ".ts"]
-    : [".js", ".jsx", ".ts", ".tsx"];
+      ? [".jsx", ".js", ".tsx", ".ts"]
+      : [".js", ".jsx", ".ts", ".tsx"];
   const extensions = [
     ...sourceExtensions,
     ".mjs",
