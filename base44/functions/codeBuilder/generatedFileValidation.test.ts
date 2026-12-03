@@ -75,7 +75,7 @@ Deno.test("TSX utility imports resolve to TS", () => {
     ["src/App.tsx"],
   );
   if (result.missing[0]?.resolvedPath !== "src/lib/utils.ts") {
-    throw new Error("A missing TSX utility import should resolve to a TS file.");
+    throw new Error("A TSX utility import should resolve to a TS file.");
   }
 });
 
