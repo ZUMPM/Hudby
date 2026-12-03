@@ -594,7 +594,7 @@ root.render(React.createElement(App));`,
   const cssFile = result.outputFiles.find((file) => file.path.endsWith(".css"));
   if (!jsFile) throw new Error("The browser compiler did not produce a JavaScript entry bundle.");
   const reactVendor = isReact ? await loadPreviewReactVendor() : "";
-  const previewJs = isReact ? rewriteReactCoreImports(jsFile.text) : jsFile.text;
+  const previewJs = isReact && reactVendor ? rewriteReactCoreImports(jsFile.text) : jsFile.text;
   return {
     html,
     js: previewJs,
