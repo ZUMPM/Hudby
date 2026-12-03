@@ -288,6 +288,26 @@ async function orchestrateLocalWorkspace({
       log("progress", "Your completed file checkpoints are safe. Click Continue to resume the unfinished local build.", "resume");
       return null;
     }
+    if (result.pending_tool) {
+      // Transitional compatibility for the currently deployed CodeBuilder bundle:
+      // reject its old shell request without ever starting a Vercel or remote runtime.
+      const recorded = await retryWithBackoff(() => codeBuilder("agent_tool_result", {
+        project_id: projectId,
+        task_id: task.id,
+        tool_call_id: result.pending_tool.id,
+        result: {
+          error: "Remote shell execution is disabled in HUDBY local workspaces. Do not request another shell command. Continue by writing complete browser-compatible project files and using the workspace validation tools.",
+        },
+      }));
+      if (!recorded?.ok) {
+        throw new Error("The deployed CodeBuilder requested remote shell execution, but HUDBY safely blocked it and could not checkpoint the rejection. No remote command was run; your saved files are preserved.");
+      }
+      log("progress", "Skipped a legacy remote-shell request. Your workspace files remain local; continuing with file generation and validation.", "agent");
+      remaining = Number(result.remaining || 1);
+      if (stopped()) return null;
+      continue;
+    }
+
     const agentToolLabels = {
       hudby_inspect_project: "Agent inspected project architecture",
       hudby_list_project_files: "Agent indexed workspace files",
