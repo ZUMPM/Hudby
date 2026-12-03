@@ -3,11 +3,11 @@ import {
   isSafePublishableKey,
   isSafeSupabaseApiUrl,
   normalizeProvisionToolName,
-  parseProjectApiUrl,
-  parsePublishableKey,
   parseConfirmationId,
   parseCost,
   parseOrganizations,
+  parseProjectApiUrl,
+  parsePublishableKey,
   unwrapMcpPayload,
 } from "./projectIntegrationProvisioning.ts";
 
@@ -58,10 +58,12 @@ Deno.test("Supabase provisioning exposes only project creation and safe account 
 });
 
 Deno.test("Existing Supabase preview sync is limited to read-only project settings", () => {
-  for (const name of [
-    "get_project_url",
-    "get_publishable_keys",
-  ]) {
+  for (
+    const name of [
+      "get_project_url",
+      "get_publishable_keys",
+    ]
+  ) {
     if (!isProvisioningToolAllowed(name, undefined, "existing")) {
       throw new Error(
         "Existing preview sync must allow the safe read tool: " + name,
@@ -186,10 +188,14 @@ Deno.test(
       .replace(/\+/g, "-")
       .replace(/\//g, "_");
     if (isSafePublishableKey("eyJ." + servicePayload + ".signature")) {
-      throw new Error("A service-role key must never be accepted for browser preview.");
+      throw new Error(
+        "A service-role key must never be accepted for browser preview.",
+      );
     }
     if (isSafePublishableKey("sb_secret_1234567890abcdef")) {
-      throw new Error("A Supabase secret key must never be accepted for browser preview.");
+      throw new Error(
+        "A Supabase secret key must never be accepted for browser preview.",
+      );
     }
   },
 );
@@ -211,7 +217,9 @@ Deno.test(
       ],
     });
     if (key !== "sb_publishable_1234567890abcdef") {
-      throw new Error("Enabled Supabase publishable key was not selected safely.");
+      throw new Error(
+        "Enabled Supabase publishable key was not selected safely.",
+      );
     }
   },
 );
