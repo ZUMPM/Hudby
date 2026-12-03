@@ -125,7 +125,9 @@ Deno.test("Pareto Code tiers map to OpenRouter coding-score thresholds", () => {
   assertEquals(normalizeParetoCodingTier("low"), "low", "Low tier should be preserved");
   assertEquals(normalizeParetoCodingTier("medium"), "medium", "Medium tier should be preserved");
   assertEquals(normalizeParetoCodingTier("high"), "high", "High tier should be preserved");
-  assertEquals(normalizeParetoCodingTier("unexpected"), "low", "Invalid tiers should default to Low");
+  assertEquals(normalizeParetoCodingTier(undefined), "high", "Missing tier should default to High");
+  assertEquals(normalizeParetoCodingTier(null), "high", "Null tier should default to High");
+  assertEquals(normalizeParetoCodingTier("unexpected"), "high", "Invalid tiers should default to High");
   assertEquals(getParetoCodingScore("low"), 0, "Low tier score");
   assertEquals(getParetoCodingScore("medium"), 0.33, "Medium tier score");
   assertEquals(getParetoCodingScore("high"), 0.66, "High tier score");
