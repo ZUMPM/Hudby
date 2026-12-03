@@ -488,7 +488,10 @@ export async function deepseekRequest(payload, opts = {}) {
           delete body.thinking; delete body.user_id;
           // Pareto may route to reasoning-first models. Chat Completions uses
           // OpenRouter's unified reasoning field, not the Messages-style thinking field.
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "low" };
+          // Cap hidden reasoning so it cannot consume the entire output budget.
+          // OpenRouter supports reasoning.max_tokens for Anthropic models and maps
+          // it to an effort level for models that expose effort rather than a budget.
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 2048 };
           body.usage = { include: true };
           if ((Array.isArray(body.tools) && body.tools.length > 0) || body.response_format) {
             // Keep dynamic router candidates limited to providers that support the
