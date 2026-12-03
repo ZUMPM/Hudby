@@ -132,6 +132,14 @@ export function getSandboxWorkspaceBootstrap(workspaceDir = "/vercel/sandbox") {
   };
 }
 
+export function getRuntimeStatusState({ installStatus, runtimeStatus, healthy, probeError }) {
+  if (probeError || installStatus === "failed" || runtimeStatus === "failed") return "error";
+  if (healthy) return "running";
+  if (installStatus === "installing") return "installing";
+  if (runtimeStatus === "running") return "error";
+  return "provisioning";
+}
+
 export function buildRuntimeScripts({ workspaceDir = "/vercel/sandbox" } = {}) {
   const runtimeWorkspaceDir = String(workspaceDir);
   if (!runtimeWorkspaceDir.startsWith("/") || /[\r\n\0]/.test(runtimeWorkspaceDir)) {

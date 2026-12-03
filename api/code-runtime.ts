@@ -12,6 +12,7 @@ import {
   getStaleWorkspacePaths,
   getWorkspaceManifest,
   getSandboxWorkspaceBootstrap,
+  getRuntimeStatusState,
   validateAgentCommand,
 } from "./code-runtime-utils.js";
 
@@ -312,6 +313,7 @@ async function getRuntimeStatus(sandbox) {
   const installStatus = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/install.status")).trim() || "pending";
   const runtimeStatus = (await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/runtime.status")).trim();
   let healthy = false;
+  let probeError = null;
 
   try {
     const probe = await sandbox.runCommand({
@@ -321,15 +323,13 @@ async function getRuntimeStatus(sandbox) {
       timeoutMs: 5000,
     });
     healthy = probe.exitCode === 0;
-  } catch {
-    healthy = false;
+  } catch (error) {
+    // A missing cwd or failed Sandbox process launch is not an unhealthy app
+    // that may recover by polling; surface it so the user can restart the runtime.
+    probeError = error;
   }
 
-  let status = "provisioning";
-  if (installStatus === "failed" || runtimeStatus === "failed") status = "error";
-  else if (healthy) status = "running";
-  else if (installStatus === "installing") status = "installing";
-  else if (runtimeStatus === "running") status = "error";
+  const status = getRuntimeStatusState({ installStatus, runtimeStatus, healthy, probeError });
 
   let previewUrl = null;
   if (healthy && status === "running") {
@@ -344,7 +344,7 @@ async function getRuntimeStatus(sandbox) {
   const installLog = await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/install.log");
   const devLog = await readSandboxText(sandbox, SANDBOX_CWD + "/.hudby/dev.log");
   const lastError = status === "error"
-    ? safeError((devLog || installLog).slice(-MAX_LOG_LENGTH) || "The development server failed to start.")
+    ? safeError(probeError || (devLog || installLog).slice(-MAX_LOG_LENGTH) || "The development server failed to start.")
     : null;
 
   return {

@@ -19,6 +19,7 @@ import {
   getStaleWorkspacePaths,
   getWorkspaceManifest,
   getSandboxWorkspaceBootstrap,
+  getRuntimeStatusState,
   normalizeAllowedDomain,
   RUNTIME_DEFAULT_ALLOWED_DOMAINS,
 } from "./code-runtime-utils.js";
@@ -97,6 +98,27 @@ test("sandbox workspace bootstrap creates its working directory from a guarantee
   });
   assert.throws(() => getSandboxWorkspaceBootstrap("relative/path"), /absolute/);
   assert.throws(() => getSandboxWorkspaceBootstrap("/"), /non-root/);
+});
+
+test("runtime status surfaces sandbox command startup errors instead of polling forever", () => {
+  assert.equal(getRuntimeStatusState({
+    installStatus: "pending",
+    runtimeStatus: "",
+    healthy: false,
+    probeError: "failed to start process: chdir /vercel/sandbox: no such file or directory",
+  }), "error");
+  assert.equal(getRuntimeStatusState({
+    installStatus: "pending",
+    runtimeStatus: "",
+    healthy: false,
+    probeError: null,
+  }), "provisioning");
+  assert.equal(getRuntimeStatusState({
+    installStatus: "ready",
+    runtimeStatus: "running",
+    healthy: true,
+    probeError: null,
+  }), "running");
 });
 
 test("runtime scripts install dependencies, bind the preview port and protect internal files", () => {
