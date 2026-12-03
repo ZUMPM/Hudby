@@ -106,6 +106,11 @@ try {
         const data = event.data;
         try {
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "received", ok: false }, "*");
+          const parsed = new DOMParser().parseFromString(String(data.html || ""), "text/html");
+          document.documentElement.lang = parsed.documentElement.lang || "en";
+          document.title = parsed.title || "HUDBY runtime smoke";
+          document.head.innerHTML = parsed.head.innerHTML;
+          document.body.innerHTML = parsed.body.innerHTML;
           globalThis.__HUDBY_ENV__ = data.env || {};
           const map = document.createElement("script");
           map.type = "importmap";
@@ -145,6 +150,7 @@ try {
     });
     iframe.addEventListener("load", () => iframe.contentWindow.postMessage({
       type: "hudby-runtime-smoke",
+      html: staticBuild.html,
       js: staticBuild.js,
       css: staticBuild.css,
       importMap: staticBuild.importMap,
