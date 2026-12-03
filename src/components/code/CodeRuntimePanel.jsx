@@ -174,9 +174,6 @@ body{min-height:100%;overflow:auto}
       document.getElementById("hudby-preview-loading")?.remove();
       if (data.js) {
         report("loading", "Loading app modules in the isolated preview.");
-        startupTimer = window.setTimeout(() => {
-          report("error", "Preview module loading timed out. A third-party package CDN may be slow or blocked; refresh the preview or check the browser network.");
-        }, 30000);
         activeModuleUrl = URL.createObjectURL(new Blob([String(data.js)], {
           type: "text/javascript",
         }));
