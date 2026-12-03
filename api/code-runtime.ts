@@ -329,7 +329,7 @@ async function getRuntimeStatus(sandbox) {
     probeError = error;
   }
 
-  const status = getRuntimeStatusState({ installStatus, runtimeStatus, healthy, probeError });
+  let status = getRuntimeStatusState({ installStatus, runtimeStatus, healthy, probeError });
 
   let previewUrl = null;
   if (healthy && status === "running") {
