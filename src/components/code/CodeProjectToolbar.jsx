@@ -15,11 +15,11 @@ export default function CodeProjectToolbar({ project, connections, onRevert, onR
       {githubControl}
       {project.repo_full_name && (
         <a
-          href="https://vercel.com/new"
+          href={`https://vercel.com/new?repository-url=${encodeURIComponent(`https://github.com/${project.repo_full_name}`)}`}
           target="_blank"
           rel="noopener noreferrer"
           className="hudby-surface-2 hudby-border flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium hudby-text transition-colors hover:opacity-80"
-          title={`Import ${project.repo_full_name} into your own Vercel account. Vercel will deploy future GitHub pushes automatically.`}
+          title={`Import ${project.repo_full_name} into your Vercel account. The repository is preselected; Vercel deploys future GitHub pushes automatically.`}
           aria-label={`Connect ${project.repo_full_name} to your Vercel account`}
         >
           <Triangle size={13} />

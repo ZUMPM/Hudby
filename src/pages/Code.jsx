@@ -603,8 +603,8 @@ export default function Code() {
     const selectionId = projectSelectionRef.current;
     try {
       const created = await base44.entities.CodeProject.create({
-        title: "Untitled local workspace",
-        description: "A local HUDBY code workspace.",
+        title: "Untitled project",
+        description: "A new HUDBY project workspace.",
         mode: "builder",
         hosting_provider: "local",
         status: "idle",
