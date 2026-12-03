@@ -155,7 +155,7 @@ function inferLoader(path) {
   if (extension === ".jsx") return "jsx";
   if (extension === ".json") return "json";
   if (extension === ".css") return "css";
-  if ([".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".woff", ".woff2", ".ttf", ".ico"].includes(extension)) return "dataurl";
+  if ([".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".woff", ".woff2", ".ttf", ".ico"].includes(extension)) return "dataurl";
   if (extension === ".txt") return "text";
   return "js";
 }
