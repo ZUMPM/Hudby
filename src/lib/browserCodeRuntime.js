@@ -477,6 +477,79 @@ export function rewriteReactCoreImports(source) {
     );
 }
 
+function skipModuleTrivia(source, start) {
+  let index = start;
+  while (index < source.length) {
+    if (/\s/.test(source[index])) {
+      index++;
+      continue;
+    }
+    if (source.startsWith("//", index)) {
+      const newline = source.indexOf("\n", index + 2);
+      index = newline < 0 ? source.length : newline + 1;
+      continue;
+    }
+    if (source.startsWith("/*", index)) {
+      const end = source.indexOf("*/", index + 2);
+      index = end < 0 ? source.length : end + 2;
+      continue;
+    }
+    break;
+  }
+  return index;
+}
+
+function findStaticImportEnd(source, start) {
+  let quote = "";
+  let escaped = false;
+  for (let index = start; index < source.length; index++) {
+    const character = source[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = "";
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character;
+      continue;
+    }
+    if (character === ";") return index + 1;
+  }
+  throw new Error("The browser preview compiler emitted an unterminated static import.");
+}
+
+export function deferBrowserModuleExecution(source) {
+  const code = String(source || "");
+  const importRanges = [];
+  let cursor = 0;
+
+  while (cursor < code.length) {
+    const start = skipModuleTrivia(code, cursor);
+    if (!code.startsWith("import", start)) break;
+    const next = code[start + 6] || "";
+    if (/[\w$]/.test(next) || next === "(" || next === ".") break;
+
+    const end = findStaticImportEnd(code, start);
+    importRanges.push([start, end]);
+    cursor = end;
+  }
+
+  let body = code;
+  for (let index = importRanges.length - 1; index >= 0; index--) {
+    const [start, end] = importRanges[index];
+    body = body.slice(0, start) + body.slice(end);
+  }
+
+  body = body.replace(/^\s*export\s*\{[\s\S]*?\};?\s*$/gm, "");
+  if (/^\s*export\s/m.test(body)) {
+    throw new Error("The browser preview entry contains unsupported top-level exports. Keep exports in imported modules, not the application entry file.");
+  }
+
+  const imports = importRanges.map(([start, end]) => code.slice(start, end)).join("\n");
+  return imports + (imports ? "\n" : "") + "globalThis.__HUDBY_PREVIEW_MOUNT__ = async () => {\n" + body + "\n};";
+}
+
 export async function buildBrowserPreview(project, sourceFiles) {
   const files = normalizeFiles(sourceFiles);
   const manifest = parseManifest(files);
@@ -595,9 +668,10 @@ root.render(React.createElement(App));`,
   if (!jsFile) throw new Error("The browser compiler did not produce a JavaScript entry bundle.");
   const reactVendor = isReact ? await loadPreviewReactVendor() : "";
   const previewJs = isReact && reactVendor ? rewriteReactCoreImports(jsFile.text) : jsFile.text;
+  const deferredPreviewJs = deferBrowserModuleExecution(previewJs);
   return {
     html,
-    js: previewJs,
+    js: deferredPreviewJs,
     css: cssFile?.text || "",
     importMap,
     reactVendor,
