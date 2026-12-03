@@ -159,7 +159,6 @@ try {
           if (renderStart < 0 || !moduleSource.trimEnd().endsWith(");")) throw new Error("Generated React entry did not match the expected root render call.");
           const renderExpression = moduleSource.slice(renderStart + renderCall.length, moduleEnd - 2);
           const importSource = moduleSource.slice(0, renderStart) + "globalThis.__HUDBY_RENDER__ = () => " + renderCall + renderExpression + ");";
-          const importSource = moduleSource.replace(renderPattern, "globalThis.__HUDBY_RENDER__ = () => createRoot(document.getElementById('root')).render(" + renderMatch[1] + ");");
           const moduleUrl = URL.createObjectURL(new Blob([importSource], { type: "text/javascript" }));
           parent.postMessage({
             type: "hudby-runtime-smoke-result",
