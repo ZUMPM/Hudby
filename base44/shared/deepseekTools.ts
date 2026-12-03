@@ -3,8 +3,9 @@
 // sanitization, credential, and tool-building logic lives in one place.
 
 import { mcpCallTool, mcpListTools, refreshAccessToken } from './mcpClient.ts';
-import { extractUsage, addUsage, type TokenUsage } from './billing.ts';
+import { extractUsage, addUsage, hasBillableUsage, type TokenUsage } from './billing.ts';
 import { chatCompletion, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
+import { PARETO_CODE_MODEL } from './modelMapping.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
 import { createConnectorDocsTool, getSelectedConnectorDocsContext, getSelectedConnectorDocsSources } from './connectorDocs.ts';
 import { fetchConnectorDocsPage } from '../functions/codeBuilder/webKnowledge.ts';
@@ -352,8 +353,48 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const requestOptions = { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier };
-    let r = await chatCompletion(msgs, requestOptions);
+    const requestOptions = {
+      model,
+      tools: toolsOn ? dsTools : [],
+      maxTokens,
+      reasoning: opts.source === 'code' && model === PARETO_CODE_MODEL
+        ? { enabled: false }
+        : undefined,
+      json: opts.json,
+      budgetMs: remainingBudgetMs,
+      base44,
+      userId,
+      sessionId: opts.sessionId,
+      source: opts.source || 'chat',
+      costTier: opts.costTier,
+    };
+    let effectiveRequestOptions = requestOptions;
+    let r = await chatCompletion(msgs, effectiveRequestOptions);
+
+    // Some Pareto candidates require reasoning. A 400 rejection with no usage
+    // is pre-generation, so retry once with low effort and a fresh reservation.
+    const reasoningDisabledRejected = !r.ok &&
+      opts.source === 'code' &&
+      model === PARETO_CODE_MODEL &&
+      r.status === 400 &&
+      !hasBillableUsage((r as any).usage) &&
+      /(reasoning|thinking).*(mandatory|required|cannot be disabled|must be enabled)|(mandatory|required|cannot be disabled|must be enabled).*(reasoning|thinking)/i.test(String(r.error || ''));
+    if (reasoningDisabledRejected) {
+      const reasoningRetryBudgetMs = generationDeadline - Date.now();
+      if (reasoningRetryBudgetMs >= 15000) {
+        console.warn('[codeBuilder] Pareto candidate requires reasoning; retrying with low effort', {
+          reasoningRetryBudgetMs,
+          sessionId: opts.sessionId || null,
+        });
+        effectiveRequestOptions = {
+          ...requestOptions,
+          reasoning: { effort: 'low' },
+          budgetMs: reasoningRetryBudgetMs,
+        };
+        r = await chatCompletion(msgs, effectiveRequestOptions);
+      }
+    }
+
     // A zero-usage response is safe to retry only after deepseekRequest has
     // successfully released that request's reservation. Never replay a response
     // that reported billable provider usage.
@@ -364,7 +405,7 @@ export async function deepSeekWithTools(
           retryBudgetMs,
           sessionId: opts.sessionId || null,
         });
-        r = await chatCompletion(msgs, { ...requestOptions, budgetMs: retryBudgetMs });
+        r = await chatCompletion(msgs, { ...effectiveRequestOptions, budgetMs: retryBudgetMs });
       }
     }
     if (!r.ok) {

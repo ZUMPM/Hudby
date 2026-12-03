@@ -481,7 +481,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Sync generated Code Builder and admin bundles to the same-repository PR branch
+      - name: Sync generated Supabase function bundles to the same-repository PR branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -490,13 +490,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add supabase/functions/codeBuilder/index.ts supabase/functions/adminAction/index.ts supabase/functions/adjustCredits/index.ts package-lock.json
+          git add supabase/functions package-lock.json
           if git diff --cached --quiet; then
             echo "Generated admin Edge Function bundles are already current."
             exit 0
           fi
           git diff --cached --check
-          git commit -m "build(supabase): sync generated admin bundles"
+          git commit -m "build(supabase): sync generated function bundles"
           AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="$AUTH_HEADER" push origin "HEAD:$GH_HEAD_REF"
           for workflow in build-codebuilder.yml frontend-quality.yml security-audit.yml; do
