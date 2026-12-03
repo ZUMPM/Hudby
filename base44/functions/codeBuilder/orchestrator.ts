@@ -379,7 +379,7 @@ export async function implementLocalAllFiles(
   const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
   const localByPath = new Map(localFiles.map((file: any) => [file.path, file]));
   const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
-  const allowedPaths = new Set(targets.map((target: any) => target.path));
+  const allowedPaths = new Set(targets.filter((target: any) => target.action !== "delete").map((target: any) => target.path));
   const generatedByPath = new Map<string, { path: string; content: string }>();
   const checks = Array.isArray(task.checks) ? [...task.checks] : [];
   for (const file of Array.isArray(task.generated_files) ? task.generated_files : []) {
@@ -516,6 +516,11 @@ export async function implementLocalAllFiles(
       }
     }
 
+    checks.push({
+      name: "Generated file structure: " + target.path,
+      status: "pass",
+      output: validateGeneratedFile(target.path, content, localPackageType(packageFiles)).message,
+    });
     generatedByPath.set(target.path, { path: target.path, content });
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     usage = addUsage(usage, fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 });
