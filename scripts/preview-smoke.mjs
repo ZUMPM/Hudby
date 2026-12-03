@@ -105,6 +105,8 @@ try {
     iframe.setAttribute("sandbox", "allow-scripts");
     iframe.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px";
     iframe.srcdoc = `<!doctype html><html><head></head><body><div id="root"></div><script>
+      window.addEventListener("error", (event) => parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "iframe-global-error", ok: false, error: String(event.message || event.error?.message || "Unknown iframe script error") }, "*"));
+      window.addEventListener("unhandledrejection", (event) => parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "iframe-unhandled-rejection", ok: false, error: String(event.reason?.message || event.reason || "Unhandled iframe promise rejection") }, "*"));
       window.addEventListener("message", async (event) => {
         if (event.source !== parent || event.data?.type !== "hudby-runtime-smoke") return;
         const data = event.data;
