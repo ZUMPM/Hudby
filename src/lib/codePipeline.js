@@ -1,4 +1,5 @@
 import { base44 } from "@/api/base44Client";
+import { runCodeAgentCommand } from "@/lib/codeRuntimeClient";
 
 // Calls the Code builder backend and turns failures into readable errors.
 export async function codeBuilder(action, payload = {}) {
@@ -302,6 +303,40 @@ async function orchestrateLocalWorkspace({
       log("progress", (tool.ok ? "✓ " : "⚠ ") + label, "agent");
     });
     (result.files || []).forEach((path) => log("progress", "✓ " + path, "file", path));
+    if (result.pending_tool) {
+      let toolArgs = {};
+      try { toolArgs = JSON.parse(result.pending_tool.arguments || "{}"); } catch {}
+      const command = String(toolArgs.command || "").trim();
+      let commandResult;
+      try {
+        log("progress", "Running " + command + " in the isolated HUDBY sandbox...", "agent");
+        commandResult = await runCodeAgentCommand(projectId, command);
+        if (typeof commandResult.stdout === "string") commandResult.stdout = sanitizeBuildLogs(commandResult.stdout, 6000);
+        if (typeof commandResult.stderr === "string") commandResult.stderr = sanitizeBuildLogs(commandResult.stderr, 6000);
+        log(
+          "progress",
+          commandResult.exitCode === 0
+            ? "✓ Sandbox command passed (exit code 0)"
+            : "⚠ Sandbox command returned exit code " + String(commandResult.exitCode ?? "unknown") + "; the agent will inspect the output",
+          "agent",
+        );
+      } catch (commandError) {
+        commandResult = {
+          error: sanitizeBuildLogs(commandError?.message || "The isolated command could not be executed.", 3000),
+          status: Number(commandError?.status || 0),
+        };
+        log("progress", "⚠ Sandbox command unavailable: " + commandResult.error, "agent");
+      }
+      const recorded = await codeBuilder("agent_tool_result", {
+        project_id: projectId,
+        task_id: task.id,
+        tool_call_id: result.pending_tool.id,
+        result: commandResult,
+      });
+      if (!recorded?.ok) throw new Error("HUDBY could not checkpoint the sandbox command result. The task is preserved; click Continue to retry.");
+      if (stopped()) return null;
+      continue;
+    }
     remaining = Number(result.remaining || 0);
     if (remaining > 0) log("progress", "Saved task checkpoint. " + remaining + " file(s) remaining...", "file");
     if (stopped()) return null;
