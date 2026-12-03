@@ -658,12 +658,46 @@ export async function implementLocalAllFiles(
       throw error;
     }
 
+    let fileValidation = validateGeneratedFile(target.path, content, localPackageType(packageFiles));
+    if (!fileValidation.valid && useDirectLocalFileGeneration) {
+      const repairPrompt = prompt +
+        "\\n\\nThe complete file failed HUDBY structural validation: " + fileValidation.message +
+        "\\n\\nPrevious source:\\n" + content +
+        "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
+      const retry = await callDeepSeek(repairPrompt, {
+        model,
+        maxTokens: 6000,
+        maxContinuations: 0,
+        budgetMs: 95000,
+        base44,
+        userId: task.user_id,
+        sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
+        source: "code",
+        costTier,
+      });
+      fileUsage = addUsage(fileUsage, retry.usage);
+      const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retry.result || "")));
+      const retryValidation = validateGeneratedFile(target.path, retryContent, localPackageType(packageFiles));
+      if (retryContent.trim() && retryValidation.valid) {
+        content = retryContent;
+        fileValidation = retryValidation;
+      }
+    }
     checks.push({
       name: "Generated file structure: " + target.path,
-      status: "pass",
-      output: validateGeneratedFile(target.path, content, localPackageType(packageFiles)).message,
+      status: fileValidation.valid ? "pass" : "fail",
+      output: fileValidation.message,
     });
+    if (!fileValidation.valid) {
+      throw continuationError("Generated " + target.path + " failed structural validation: " + fileValidation.message + " Earlier files are safely saved; click Continue to retry.");
+    }
     generatedByPath.set(target.path, { path: target.path, content });
+    if (useDirectLocalFileGeneration) {
+      // The direct path has no agent write-tool checkpoint. Persist each validated
+      // file to the canonical owned workspace before the next file is requested.
+      const durableSnapshot = mergeCodeProjectCheckpointFiles(localFiles, [...generatedByPath.values()]);
+      await persistLocalWorkspaceFiles(base44, project, task.user_id, durableSnapshot);
+    }
     if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
     usage = addUsage(usage, fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 });
     const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
