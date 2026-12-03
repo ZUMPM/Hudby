@@ -602,7 +602,7 @@ export default async function handler(req, res) {
     const ownerTag = getSandboxOwnerTag(user.id);
     const sandbox = await getSandbox(sandboxName, ownerTag, project.source_settings || {});
     await maybeExtendSandboxTimeout(sandbox);
-    if (action === "start" || action === "sync") {
+    if (action === "start" || action === "sync" || action === "command") {
       await prepareSandbox(sandbox, files, getWorkspaceHash(files));
     }
 

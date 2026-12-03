@@ -187,6 +187,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setError("");
     setActiveTab("terminal");
     try {
+      await onSave?.();
       const result = await request("command", { command: nextCommand });
       const syncWarning = result.sync?.skippedFiles
         ? "Workspace sync warning: " + result.sync.skippedFiles + " file(s) could not be read or exceeded the file limit; " + (result.sync.preservedFiles || 0) + " previously saved version(s) were retained."
