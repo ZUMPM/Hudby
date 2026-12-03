@@ -129,7 +129,9 @@ export function isSafePublishableKey(value: unknown): boolean {
   if (!key.startsWith("eyJ") || key.split(".").length !== 3) return false;
   try {
     const encoded = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    const payload = JSON.parse(
+      atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
+    );
     return payload?.role === "anon";
   } catch {
     return false;
