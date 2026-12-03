@@ -71,6 +71,10 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
     },
   });
 
+  if (tools.toolMap.hudby_run_command?.kind !== "external_code") {
+    throw new Error("Sandbox commands must be routed through the authenticated runtime client.");
+  }
+
   const listing = await tools.executeTool("hudby_list_project_files", "{}");
   if (!listing.includes("src/App.tsx") || !listing.includes("src/lib/api.ts")) {
     throw new Error("The agent should list real workspace files.");
