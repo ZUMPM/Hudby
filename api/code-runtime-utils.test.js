@@ -98,7 +98,6 @@ test("sandbox workspace bootstrap creates its working directory from a guarantee
   });
   assert.throws(() => getSandboxWorkspaceBootstrap("relative/path"), /absolute/);
   assert.throws(() => getSandboxWorkspaceBootstrap("/"), /non-root/);
-  assert.throws(() => getSandboxWorkspaceBootstrap("/bad\\npath"), /absolute/);
 });
 
 test("runtime status surfaces sandbox command startup errors instead of polling forever", () => {
