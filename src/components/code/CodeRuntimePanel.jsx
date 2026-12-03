@@ -3,7 +3,7 @@ import {
   AlertCircle, CheckCircle2, ExternalLink, Loader2, Play, RefreshCw,
   Square, Terminal, Eye,
 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
+import { requestCodeRuntime } from "@/lib/codeRuntimeClient";
 
 const STATUS_LABELS = {
   stopped: "Not running",
@@ -36,25 +36,10 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const lastSyncedSignatureRef = useRef("");
   const lastAttemptedSignatureRef = useRef("");
 
-  const request = useCallback(async (runtimeAction, extra = {}) => {
-    const { data, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError) throw sessionError;
-    const token = data?.session?.access_token;
-    if (!token) throw new Error("Your session has expired. Sign in again to start the preview.");
-
-    const response = await fetch("/api/code-runtime", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token,
-      },
-      cache: "no-store",
-      body: JSON.stringify({ action: runtimeAction, projectId: project.id, ...extra }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || "The workspace runtime request failed.");
-    return result;
-  }, [project?.id]);
+  const request = useCallback(
+    (runtimeAction, extra = {}) => requestCodeRuntime(project.id, runtimeAction, extra),
+    [project?.id],
+  );
 
   const applyResult = useCallback((result) => {
     if (result.status) setStatus(result.status);
