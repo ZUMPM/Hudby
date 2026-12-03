@@ -271,10 +271,8 @@ async function prepareSandbox(sandbox, files, workspaceHash) {
   });
 }
 
-async function getSandbox(name, ownerTag, files, sourceSettings, prepareOnLifecycle = true) {
-  const workspaceHash = getWorkspaceHash(files);
+async function getSandbox(name, ownerTag, sourceSettings) {
   const allowedDomains = getRuntimeAllowedDomains(sourceSettings);
-  const prepare = (sandbox) => prepareSandbox(sandbox, files, workspaceHash);
 
   return Sandbox.getOrCreate({
     name,
@@ -288,7 +286,8 @@ async function getSandbox(name, ownerTag, files, sourceSettings, prepareOnLifecy
     snapshotExpiration: SNAPSHOT_RETENTION_MS,
     keepLastSnapshots: { count: 2, expiration: SNAPSHOT_RETENTION_MS },
     resume: true,
-    ...(prepareOnLifecycle ? { onCreate: prepare, onResume: prepare } : {}),
+    // The request handler prepares the workspace exactly once after getOrCreate.
+    // Lifecycle callbacks here would duplicate file writes and start two dev servers.
   });
 }
 
@@ -581,7 +580,7 @@ export default async function handler(req, res) {
     claimed = true;
 
     const ownerTag = getSandboxOwnerTag(user.id);
-    const sandbox = await getSandbox(sandboxName, ownerTag, files, project.source_settings || {}, action === "command");
+    const sandbox = await getSandbox(sandboxName, ownerTag, project.source_settings || {});
     await maybeExtendSandboxTimeout(sandbox);
     if (action === "start" || action === "sync") {
       await prepareSandbox(sandbox, files, getWorkspaceHash(files));
