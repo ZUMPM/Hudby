@@ -445,6 +445,16 @@ export async function provisionProjectIntegration(
     }
   }
 
+  // Fetch public preview credentials deterministically after resource verification.
+  // Keep these read tools out of the model's tool list so keys never enter its context.
+  for (let i = dsTools.length - 1; i >= 0; i--) {
+    const name = dsTools[i]?.function?.name;
+    const normalized = normalizeProvisionToolName(toolMap[name]?.tool_name || name);
+    if (["get_project_url", "get_publishable_keys"].includes(normalized)) {
+      dsTools.splice(i, 1);
+    }
+  }
+
   // The user explicitly initiated this dedicated project setup. The cost
   // preflight below is the approval gate for create_project; do not surface a
   // second generic MCP permission prompt for the same action.
