@@ -100,6 +100,7 @@ export type DSResult = {
   rateLimited?: boolean;
   code?: string;
   retryAfterMs?: number;
+  retryableZeroUsage?: boolean;
 };
 
 // Exponential backoff with full jitter, capped at 8s. Honors Retry-After when present.
@@ -534,7 +535,7 @@ export async function deepseekRequest(payload, opts = {}) {
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail });
               return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail ? `: ${detail}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" }; continue;

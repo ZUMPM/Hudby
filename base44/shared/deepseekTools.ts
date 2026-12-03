@@ -344,7 +344,7 @@ export async function deepSeekWithTools(
   let assembledContent = '';
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const defaultBudgetMs = opts.source === 'code' ? 75000 : 100000;
+  const defaultBudgetMs = opts.source === 'code' ? 95000 : 100000;
   const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let depth = 0; depth < 16; depth++) {
@@ -352,7 +352,21 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier });
+    const requestOptions = { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier };
+    let r = await chatCompletion(msgs, requestOptions);
+    // A zero-usage response is safe to retry only after deepseekRequest has
+    // successfully released that request's reservation. Never replay a response
+    // that reported billable provider usage.
+    if (!r.ok && opts.source === 'code' && r.retryableZeroUsage === true) {
+      const retryBudgetMs = generationDeadline - Date.now();
+      if (retryBudgetMs >= 15000) {
+        console.warn('[codeBuilder] retrying tool-agent generation after confirmed zero-usage provider response', {
+          retryBudgetMs,
+          sessionId: opts.sessionId || null,
+        });
+        r = await chatCompletion(msgs, { ...requestOptions, budgetMs: retryBudgetMs });
+      }
+    }
     if (!r.ok) {
       const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 300);
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'Hudby Free could not complete this request. Please try again shortly.');

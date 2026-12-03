@@ -221,7 +221,7 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12000, continueOnLength: true, maxContinuations: 1, budgetMs: 75000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12000, continueOnLength: true, maxContinuations: 2, budgetMs: 95000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
     raw = res.content;
     usage = res.usage;
   } else {
