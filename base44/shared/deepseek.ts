@@ -38,9 +38,9 @@ export async function callDeepSeek(
       ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}),
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
-    // A Pareto continuation can occasionally return HTTP 200 with no completion
+    // A Pareto request can occasionally return HTTP 200 with no completion
     // and zero billable usage. Its reservation has already been released; retry
-    // this continuation once with a fresh reservation and the remaining deadline.
+    // once with a fresh reservation and the remaining deadline.
     if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15000) {
