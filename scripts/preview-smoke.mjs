@@ -156,17 +156,17 @@ try {
     });
     iframe.addEventListener("load", () => iframe.contentWindow.postMessage({
       type: "hudby-runtime-smoke",
-      html: staticBuild.html,
-      js: staticBuild.js,
-      css: staticBuild.css,
-      importMap: staticBuild.importMap,
-      env: staticBuild.env,
+      html: reactBuild.html,
+      js: reactBuild.js,
+      css: reactBuild.css,
+      importMap: reactBuild.importMap,
+      env: reactBuild.env,
     }, "*"), { once: true });
     document.body.appendChild(iframe);
     const outcome = await completed;
     iframe.remove();
-    if (!outcome.ok || !String(outcome.text || "").includes("Static smoke")) {
-      throw new Error(outcome.error || "Browser preview did not render the generated static HTML/CSS/JS project.");
+    if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
+      throw new Error(outcome.error || "Browser preview did not render the generated React project.");
     }
     return {
       text: outcome.text,
