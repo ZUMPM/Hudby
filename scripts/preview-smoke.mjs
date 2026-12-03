@@ -166,7 +166,21 @@ try {
               resolve();
             };
             window.addEventListener(readyEvent, handleReady, { once: true });
-            moduleScript.textContent = String(data.js || "") +
+            const moduleSource = String(data.js || "");
+            const diagnostics = {
+              length: moduleSource.length,
+              imports: [...moduleSource.matchAll(/^\s*import\s+.*?from\s*["']([^"']+)["']/gm)].map((match) => match[1]),
+              prefix: moduleSource.slice(0, 1800),
+              suffix: moduleSource.slice(-1200),
+            };
+            moduleScript.addEventListener("load", () => parent.postMessage({
+              type: "hudby-runtime-smoke-result", phase: "module-script-load", ok: false,
+            }, "*"), { once: true });
+            moduleScript.addEventListener("error", () => parent.postMessage({
+              type: "hudby-runtime-smoke-result", phase: "module-script-error", ok: false,
+              error: "Generated preview module emitted an error event.",
+            }, "*"), { once: true });
+            moduleScript.textContent = moduleSource +
               "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
             moduleScript.onerror = () => {
               window.clearTimeout(moduleStartupTimeout);
@@ -174,6 +188,12 @@ try {
               reject(new Error("Generated preview module failed to load."));
             };
             document.body.appendChild(moduleScript);
+            parent.postMessage({
+              type: "hudby-runtime-smoke-result",
+              phase: "module-script-appended",
+              ok: false,
+              diagnostics,
+            }, "*");
           });
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
@@ -193,6 +213,7 @@ try {
         if (event.source !== iframe.contentWindow || event.data?.type !== "hudby-runtime-smoke-result") return;
         lastPhase = event.data.phase || (event.data.ok ? "rendered" : "runtime-error");
         if (Array.isArray(event.data.preflight)) lastPhase += ": " + JSON.stringify(event.data.preflight).slice(0, 700);
+        if (event.data.diagnostics) lastPhase += ": " + JSON.stringify(event.data.diagnostics).slice(0, 4200);
         if (event.data.ok || event.data.error) {
           clearTimeout(timeout);
           window.removeEventListener("message", handleMessage);
