@@ -13,7 +13,7 @@ import CodeRepoWorkspacePanel from "./CodeRepoWorkspacePanel";
 import CodePlayground from "./CodePlayground";
 import CodeRuntimePanel from "./CodeRuntimePanel";
 
-export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile, localFiles = [], localActiveFile, setLocalActiveFile, localCodeView, setLocalCodeView, localLanguage = "auto", onLocalEditFile, onLocalCreateFile, onLocalSave, onLocalRuntimeSave, onLocalWorkspaceReload }) {
+export default function CodePreviewPanel({ project, busy, deployStatus, previewUrl, onRefresh, connections, selectedHosting, onSelectHosting, onConnected, onRevert, onContinueWithLogs, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject, maxFiles = 0, frozenPaths = [], onMaxFilesChange, onToggleFreeze, onToggleFreezeAll, onOnlyThisFile, localFiles = [], localActiveFile, setLocalActiveFile, localCodeView, setLocalCodeView, localLanguage = "auto", onLocalEditFile, onLocalCreateFile, onLocalSave }) {
   const [iframeKey, setIframeKey] = useState(0);
   const [iframeError, setIframeError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -121,8 +121,6 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
               files={localFiles}
               busy={busy}
               onFixPreview={onContinueWithLogs}
-              onSave={onLocalRuntimeSave || onLocalSave}
-              onWorkspaceReload={onLocalWorkspaceReload}
             />
           </div>
           <div className={workspaceTab === "files" ? "h-full w-full" : "hidden h-full w-full"}>
