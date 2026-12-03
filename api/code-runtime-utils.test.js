@@ -8,6 +8,7 @@ import {
   buildRuntimeScripts,
   getRuntimeAllowedDomains,
   getSandboxName,
+  mergePreservedWorkspaceFiles,
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
   getWorkspaceManifest,
@@ -36,6 +37,22 @@ test("network allowlists accept valid domains and reject broad or private destin
   assert.deepEqual(domains.slice(0, RUNTIME_DEFAULT_ALLOWED_DOMAINS.length), RUNTIME_DEFAULT_ALLOWED_DOMAINS);
   assert.equal(domains.filter((domain) => domain === "api.example.com").length, 1);
   assert.equal(domains.includes("localhost"), false);
+});
+
+test("runtime sync preserves prior content for files it cannot read while allowing explicit deletions", () => {
+  const merged = mergePreservedWorkspaceFiles(
+    [{ path: "src/App.tsx", content: "new app" }],
+    [
+      { path: "src/App.tsx", content: "old app" },
+      { path: "src/Unreadable.ts", content: "last saved copy" },
+      { path: "src/Deleted.ts", content: "remove me" },
+    ],
+    new Set(["src/Unreadable.ts"]),
+  );
+  assert.deepEqual(merged, [
+    { path: "src/App.tsx", content: "new app" },
+    { path: "src/Unreadable.ts", content: "last saved copy" },
+  ]);
 });
 
 test("runtime manifest deletion list only contains valid, non-protected stale paths", () => {

@@ -6,6 +6,7 @@ import {
   buildRuntimeScripts,
   getRuntimeAllowedDomains,
   getSandboxName,
+  mergePreservedWorkspaceFiles,
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
   getWorkspaceManifest,
@@ -360,25 +361,33 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
   if (paths.length > 250) throw new Error("The workspace contains more than 250 source files.");
 
   const files = [];
+  const preservedPaths = new Set<string>();
   let skippedFiles = 0;
   let totalBytes = 0;
   for (let index = 0; index < paths.length; index += 16) {
     const batch = paths.slice(index, index + 16);
     const results = await Promise.all(batch.map(async (path) => {
       if (path === ".env" || (path.startsWith(".env.") && path !== ".env.example")) {
-        return { skipped: true };
+        return { skipped: true, path, preserve: false };
+      }
+      let normalizedPath: string;
+      try {
+        normalizedPath = normalizeCodeProjectFiles([{ path, content: "" }])[0].path;
+      } catch {
+        return { skipped: true, path, preserve: false };
       }
       try {
         const raw = await sandbox.fs.readFile(SANDBOX_CWD + "/" + path);
         const content = new TextDecoder("utf-8", { fatal: true }).decode(raw);
-        return { file: normalizeCodeProjectFiles([{ path, content }])[0] };
+        return { file: normalizeCodeProjectFiles([{ path: normalizedPath, content }])[0] };
       } catch {
-        return { skipped: true };
+        return { skipped: true, path: normalizedPath, preserve: true };
       }
     }));
     for (const result of results) {
       if (!result.file) {
         skippedFiles += 1;
+        if (result.preserve && result.path) preservedPaths.add(result.path);
         continue;
       }
       totalBytes += new TextEncoder().encode(result.file.content).byteLength;
@@ -396,11 +405,14 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
   if (existingError) throw existingError;
 
   const existingRows = (existing || []) as ExistingCodeProjectFileRow[];
+  const persistedManifest = getWorkspaceManifest(
+    mergePreservedWorkspaceFiles(manifest, existingRows, preservedPaths),
+  );
   const existingByPath = new Map<string, ExistingCodeProjectFileRow>(
     existingRows.map((row) => [row.path, row]),
   );
-  const nextPaths = new Set(manifest.map((file) => file.path));
-  const changedRows = manifest.filter((file) => existingByPath.get(file.path)?.content !== file.content)
+  const nextPaths = new Set(persistedManifest.map((file) => file.path));
+  const changedRows = persistedManifest.filter((file) => existingByPath.get(file.path)?.content !== file.content)
     .map((file) => ({
       project_id: project.id,
       user_id: user.id,
@@ -431,17 +443,21 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
 
   const { error: projectError } = await supabase
     .from("code_projects")
-    .update({ code_files: manifest })
+    .update({ code_files: persistedManifest })
     .eq("id", project.id)
     .eq("created_by_id", user.id);
   if (projectError) throw projectError;
 
-  const syncedPaths = manifest.map((file) => file.path);
+  const syncedPaths = persistedManifest.map((file) => file.path);
   await sandbox.writeFiles([
     { path: SANDBOX_CWD + "/.hudby/manifest.json", content: JSON.stringify(syncedPaths) },
-    { path: SANDBOX_CWD + "/.hudby/source-hash", content: getWorkspaceHash(manifest) },
+    { path: SANDBOX_CWD + "/.hudby/source-hash", content: getWorkspaceHash(persistedManifest) },
   ]);
-  return { savedFiles: manifest.length, skippedFiles };
+  return {
+    savedFiles: persistedManifest.length,
+    skippedFiles,
+    preservedFiles: persistedManifest.length - manifest.length,
+  };
 }
 
 async function runWorkspaceCommand(sandbox, command) {

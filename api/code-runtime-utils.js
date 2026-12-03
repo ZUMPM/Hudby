@@ -54,6 +54,16 @@ export function getRuntimeAllowedDomains(sourceSettings = {}) {
   return [...domains];
 }
 
+export function mergePreservedWorkspaceFiles(files, existingRows, preservePaths) {
+  const merged = new Map((Array.isArray(files) ? files : []).map((file) => [file.path, file]));
+  const preserve = preservePaths instanceof Set ? preservePaths : new Set();
+  for (const row of Array.isArray(existingRows) ? existingRows : []) {
+    if (!preserve.has(row.path) || merged.has(row.path) || typeof row.content !== "string") continue;
+    merged.set(row.path, { path: row.path, content: row.content });
+  }
+  return [...merged.values()].sort((left, right) => left.path.localeCompare(right.path));
+}
+
 export function getStaleWorkspacePaths(previousPaths, currentPaths) {
   const current = new Set(Array.isArray(currentPaths) ? currentPaths : []);
   const stale = [];

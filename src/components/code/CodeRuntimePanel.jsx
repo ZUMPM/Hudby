@@ -146,7 +146,10 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setActiveTab("terminal");
     try {
       const result = await request("command", { command: nextCommand });
-      const output = [result.stdout, result.stderr && "STDERR:\n" + result.stderr]
+      const syncWarning = result.sync?.skippedFiles
+        ? "Workspace sync warning: " + result.sync.skippedFiles + " file(s) could not be read or exceeded the file limit; " + (result.sync.preservedFiles || 0) + " previously saved version(s) were retained."
+        : "";
+      const output = [result.stdout, result.stderr && "STDERR:\n" + result.stderr, syncWarning]
         .filter(Boolean).join("\n");
       setTerminalOutput((current) => [current, "$ " + nextCommand, output || "(no output)", "Exit code: " + result.exitCode].filter(Boolean).join("\n\n").slice(-16000));
       applyResult(result);
