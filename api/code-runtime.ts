@@ -316,9 +316,10 @@ async function getRuntimeStatus(sandbox) {
   }
 
   let status = "provisioning";
-  if (healthy) status = "running";
+  if (installStatus === "failed" || runtimeStatus === "failed") status = "error";
+  else if (healthy) status = "running";
   else if (installStatus === "installing") status = "installing";
-  else if (installStatus === "failed" || runtimeStatus === "failed" || runtimeStatus === "running") status = "error";
+  else if (runtimeStatus === "running") status = "error";
 
   let previewUrl = null;
   if (healthy) {
@@ -573,6 +574,25 @@ export default async function handler(req, res) {
     const files = await loadWorkspaceFiles(supabase, user, project);
     if (action === "start" && !files.length) {
       return response(res, 409, { error: "Build the project files before starting its preview runtime." });
+    }
+    if (action === "sync" && !files.length) {
+      let existingSandbox;
+      try {
+        existingSandbox = await Sandbox.get({ name: sandboxName, resume: false });
+      } catch (error) {
+        if (!isMissingSandbox(error)) throw error;
+      }
+      if (existingSandbox && existingSandbox.status !== "stopped" && existingSandbox.status !== "failed") {
+        await existingSandbox.stop();
+      }
+      const stopped = await updateSession(supabase, project.id, "stopped", null, null, null);
+      return response(res, 200, {
+        status: stopped.status,
+        installStatus: null,
+        previewUrl: null,
+        lastError: null,
+        logs: { install: "", dev: "" },
+      });
     }
 
     await stopOtherOwnerSandboxes(supabase, user, project.id, sandboxName);

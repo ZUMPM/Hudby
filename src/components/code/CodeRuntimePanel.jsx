@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, CheckCircle2, ExternalLink, Loader2, Play, RefreshCw,
   Square, Terminal, Eye,
@@ -13,6 +13,12 @@ const STATUS_LABELS = {
   error: "Runtime error",
 };
 
+function getWorkspaceSignature(files) {
+  return JSON.stringify((Array.isArray(files) ? files : [])
+    .map((file) => [String(file?.path || ""), String(file?.content ?? "")])
+    .sort(([left], [right]) => left.localeCompare(right)));
+}
+
 export default function CodeRuntimePanel({ project, files = [], busy = false, onSave, onWorkspaceReload }) {
   const [status, setStatus] = useState("stopped");
   const [installStatus, setInstallStatus] = useState(null);
@@ -26,6 +32,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const [statusLoading, setStatusLoading] = useState(true);
   const [pollCount, setPollCount] = useState(0);
   const [error, setError] = useState("");
+  const workspaceSignature = useMemo(() => getWorkspaceSignature(files), [files]);
+  const lastSyncedSignatureRef = useRef("");
+  const lastAttemptedSignatureRef = useRef("");
 
   const request = useCallback(async (runtimeAction, extra = {}) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -98,6 +107,33 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   }, [pollCount, refreshStatus, status]);
 
   useEffect(() => {
+    if (status !== "running" || busy || action) return undefined;
+    if (
+      workspaceSignature === lastSyncedSignatureRef.current ||
+      workspaceSignature === lastAttemptedSignatureRef.current
+    ) return undefined;
+
+    const targetSignature = workspaceSignature;
+    const timer = setTimeout(async () => {
+      lastAttemptedSignatureRef.current = targetSignature;
+      setAction("sync");
+      setError("");
+      try {
+        await onSave?.();
+        const result = await request("sync");
+        applyResult(result);
+        lastSyncedSignatureRef.current = targetSignature;
+      } catch (syncError) {
+        setError(syncError?.message || "Unable to sync editor changes to the live preview.");
+      } finally {
+        setAction("");
+      }
+    }, 700);
+
+    return () => clearTimeout(timer);
+  }, [action, applyResult, busy, onSave, request, status, workspaceSignature]);
+
+  useEffect(() => {
     if (status !== "running") return undefined;
     // Keep an actively viewed preview warm; Vercel sandbox leases are finite.
     const timer = setTimeout(() => { void refreshStatus(true); }, 4 * 60 * 1000);
@@ -112,9 +148,15 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setPollCount(0);
     setActiveTab("preview");
     try {
+      if (status === "error") {
+        const stopped = await request("stop");
+        applyResult(stopped);
+      }
       await onSave?.();
       const result = await request("start");
       applyResult(result);
+      lastSyncedSignatureRef.current = workspaceSignature;
+      lastAttemptedSignatureRef.current = workspaceSignature;
     } catch (requestError) {
       setError(requestError?.message || "Unable to start the preview runtime.");
       setStatus("error");
@@ -154,7 +196,14 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       setTerminalOutput((current) => [current, "$ " + nextCommand, output || "(no output)", "Exit code: " + result.exitCode].filter(Boolean).join("\n\n").slice(-16000));
       applyResult(result);
       setCommand("");
-      if (result.sync?.savedFiles !== undefined) await onWorkspaceReload?.();
+      if (result.sync?.savedFiles !== undefined) {
+        const refreshedFiles = await onWorkspaceReload?.();
+        if (Array.isArray(refreshedFiles)) {
+          const refreshedSignature = getWorkspaceSignature(refreshedFiles);
+          lastSyncedSignatureRef.current = refreshedSignature;
+          lastAttemptedSignatureRef.current = refreshedSignature;
+        }
+      }
     } catch (requestError) {
       setError(requestError?.message || "The terminal command failed.");
     } finally {
@@ -195,7 +244,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       <div className="hudby-border flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {status === "running" ? <CheckCircle2 size={14} style={{ color: statusColor }} /> : status === "error" ? <AlertCircle size={14} style={{ color: statusColor }} /> : <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: statusColor }} />}
-          <span className="truncate text-[12px] font-medium" style={{ color: statusColor }}>{STATUS_LABELS[status] || "Runtime status"}</span>
+          <span className="truncate text-[12px] font-medium" style={{ color: statusColor }}>{action === "sync" ? "Syncing editor changes" : (STATUS_LABELS[status] || "Runtime status")}</span>
           {installStatus === "ready" && status === "running" && <span className="hudby-muted text-[10px]">Dependencies ready</span>}
         </div>
         <div className="flex items-center gap-1">
@@ -212,9 +261,18 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
             <button type="button" onClick={stopRuntime} disabled={working} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium hudby-text hover:bg-white/[.06] disabled:opacity-40">
               {working ? <Loader2 size={12} className="animate-spin" /> : <Square size={11} />} Stop
             </button>
+          ) : status === "error" ? (
+            <>
+              <button type="button" onClick={stopRuntime} disabled={working} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium hudby-text hover:bg-white/[.06] disabled:opacity-40">
+                {working && action === "stop" ? <Loader2 size={12} className="animate-spin" /> : <Square size={11} />} Stop
+              </button>
+              <button type="button" onClick={startRuntime} disabled={working || busy || !files.length} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
+                {working ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} />} Restart
+              </button>
+            </>
           ) : (
             <button type="button" onClick={startRuntime} disabled={working || busy || !files.length || starting} className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>
-              {working || starting ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} />} {starting ? "Starting…" : status === "error" ? "Restart" : "Run preview"}
+              {working || starting ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} />} {starting ? "Starting…" : "Run preview"}
             </button>
           )}
         </div>

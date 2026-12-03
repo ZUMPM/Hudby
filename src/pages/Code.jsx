@@ -1181,6 +1181,7 @@ export default function Code() {
     setActiveCodeProject({ ...full, code_files: files });
     setCodeFiles(files);
     setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
+    return files;
   };
 
   const handleEditFile = (path, content) => {
