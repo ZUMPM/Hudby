@@ -6417,7 +6417,7 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL) body.reasoning = { effort: "low" };
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "low" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -6460,10 +6460,10 @@ async function deepseekRequest(payload, opts = {}) {
             }
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
-              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
+              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, requestedMaxTokens: body.max_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
               return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" };
@@ -6521,7 +6521,7 @@ async function deepseekRequest(payload, opts = {}) {
 var DEFAULT_MODEL_FALLBACK = "hudby-flash";
 async function chatCompletion(messages, opts) {
   const msgs = normalizeMessages(messages);
-  const base = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
+  const base = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.reasoning ? { reasoning: opts.reasoning } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
   const withTools = !!opts.tools?.length;
@@ -6613,7 +6613,7 @@ async function callDeepSeek(prompt, opts = {}) {
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
-  const defaultBudgetMs = opts.source === "code" ? 75e3 : 1e5;
+  const defaultBudgetMs = opts.source === "code" ? 95e3 : 1e5;
   const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -6630,10 +6630,14 @@ async function callDeepSeek(prompt, opts = {}) {
       ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
-    if (!r.ok && continuation > 0 && opts.source === "code" && r.retryableZeroUsage === true) {
+    if (!r.ok && opts.source === "code" && r.retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] retrying continuation after confirmed zero-usage provider response", { continuation, retryBudgetMs });
+        console.warn("[codeBuilder] retrying generation after confirmed zero-usage provider response", {
+          continuation,
+          retryBudgetMs,
+          sessionId: opts.sessionId || null
+        });
         r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
       }
     }
@@ -7752,8 +7756,37 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (remainingBudgetMs < 5e3) {
       throw new Error("The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.");
     }
-    const requestOptions = { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: "disabled" }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || "chat", costTier: opts.costTier };
-    let r = await chatCompletion(msgs, requestOptions);
+    const requestOptions = {
+      model,
+      tools: toolsOn ? dsTools : [],
+      maxTokens,
+      reasoning: opts.source === "code" && model === PARETO_CODE_MODEL ? { enabled: false } : void 0,
+      json: opts.json,
+      budgetMs: remainingBudgetMs,
+      base44,
+      userId,
+      sessionId: opts.sessionId,
+      source: opts.source || "chat",
+      costTier: opts.costTier
+    };
+    let effectiveRequestOptions = requestOptions;
+    let r = await chatCompletion(msgs, effectiveRequestOptions);
+    const reasoningDisabledRejected = !r.ok && opts.source === "code" && model === PARETO_CODE_MODEL && r.status === 400 && !hasBillableUsage(r.usage) && /(reasoning|thinking).*(mandatory|required|cannot be disabled|must be enabled)|(mandatory|required|cannot be disabled|must be enabled).*(reasoning|thinking)/i.test(String(r.error || ""));
+    if (reasoningDisabledRejected) {
+      const reasoningRetryBudgetMs = generationDeadline - Date.now();
+      if (reasoningRetryBudgetMs >= 15e3) {
+        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with low effort", {
+          reasoningRetryBudgetMs,
+          sessionId: opts.sessionId || null
+        });
+        effectiveRequestOptions = {
+          ...requestOptions,
+          reasoning: { effort: "low" },
+          budgetMs: reasoningRetryBudgetMs
+        };
+        r = await chatCompletion(msgs, effectiveRequestOptions);
+      }
+    }
     if (!r.ok && opts.source === "code" && r.retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15e3) {
@@ -7761,7 +7794,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
           retryBudgetMs,
           sessionId: opts.sessionId || null
         });
-        r = await chatCompletion(msgs, { ...requestOptions, budgetMs: retryBudgetMs });
+        r = await chatCompletion(msgs, { ...effectiveRequestOptions, budgetMs: retryBudgetMs });
       }
     }
     if (!r.ok) {
@@ -8272,6 +8305,34 @@ function validateLocalImports(files, availablePaths) {
     valid: false,
     message: "Missing local project imports: " + summary,
     missing
+  };
+}
+function normalizePendingImportTargets(targets, missingImports) {
+  const replacementByBase = /* @__PURE__ */ new Map();
+  for (const issue of missingImports || []) {
+    const resolvedPath = issue.resolvedPath;
+    const base = resolvedPath.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
+    if (base && !replacementByBase.has(base)) {
+      replacementByBase.set(base, resolvedPath);
+    }
+  }
+  const replacements = /* @__PURE__ */ new Map();
+  const normalizedTargets = (targets || []).map((target) => {
+    const path = typeof target?.path === "string" ? target.path.trim() : "";
+    if (!path) {
+      throw new Error("A pending import target is missing a file path.");
+    }
+    if (target.action === "delete") return { ...target, path };
+    const base = path.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
+    const replacement = replacementByBase.get(base);
+    if (!replacement || replacement === path) return target;
+    replacements.set(path, replacement);
+    return { ...target, path: replacement };
+  });
+  return {
+    targets: normalizedTargets,
+    changed: replacements.size > 0,
+    replacements
   };
 }
 async function validateNpmPackageManifest(content) {
@@ -9025,7 +9086,33 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
   if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
   const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
   const localByPath = new Map(localFiles.map((file) => [file.path, file]));
-  const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
+  const taskGeneratedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
+  const validationFiles = [
+    ...localFiles,
+    ...taskGeneratedFiles.filter((file) => file?.path && typeof file.content === "string")
+  ];
+  const importValidation = validateLocalImports(
+    validationFiles,
+    validationFiles.map((file) => file.path)
+  );
+  const originalTargets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
+  const normalizedImports = normalizePendingImportTargets(originalTargets, importValidation.missing);
+  const targets = normalizedImports.targets;
+  if (normalizedImports.changed) {
+    const nextPlan = { ...task.plan || {}, impacted_files: targets };
+    const previousAgentTarget = String(task.plan?.__agent_state?.target_path || "");
+    if (normalizedImports.replacements.has(previousAgentTarget)) delete nextPlan.__agent_state;
+    const nextChanges = (Array.isArray(task.changes) ? task.changes : []).map((change) => {
+      const replacement = normalizedImports.replacements.get(String(change.path || ""));
+      return replacement && change.status !== "generated" ? { ...change, path: replacement } : change;
+    });
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      plan: nextPlan,
+      changes: nextChanges
+    });
+    task.plan = nextPlan;
+    task.changes = nextChanges;
+  }
   const allowedPaths = new Set(targets.filter((target) => target.action !== "delete").map((target) => target.path));
   const generatedByPath = /* @__PURE__ */ new Map();
   const checks = Array.isArray(task.checks) ? [...task.checks] : [];
