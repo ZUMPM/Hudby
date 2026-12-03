@@ -15,6 +15,7 @@ import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import { useT } from "@/lib/i18n";
 import { getProjectMode, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
+import { loadCodeProjectFiles, saveCodeProjectFiles } from "@/lib/codeProjectFiles";
 import "./Code.css";
 
 export default function Code() {
@@ -96,6 +97,7 @@ export default function Code() {
     const project = activeCodeProject;
     if (busy || !project?.id || project.repo_full_name) return;
     try {
+      await saveCodeProjectFiles(base44.entities, project, codeFiles);
       const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
       setActiveCodeProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
     } catch (error) {
@@ -165,7 +167,8 @@ export default function Code() {
     const projectId = activeCodeProject?.id;
     if (mode !== "code" || !projectId || activeCodeProject?.repo_full_name || !codeFiles.length) return;
     const timer = setTimeout(() => {
-      base44.entities.CodeProject.update(projectId, { code_files: codeFiles })
+      saveCodeProjectFiles(base44.entities, activeCodeProject, codeFiles)
+        .then(() => base44.entities.CodeProject.update(projectId, { code_files: codeFiles }))
         .catch((error) => console.warn("[codeMode] Code files could not be saved:", error?.message || error));
     }, 450);
     return () => clearTimeout(timer);
@@ -277,6 +280,23 @@ export default function Code() {
   const selectCodeProject = async (proj) => {
     if (activeProject?.id === proj.id) return;
     const selectionId = ++projectSelectionRef.current;
+    const previousProject = activeProject;
+    if (getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        if (projectSelectionRef.current === selectionId) {
+          setCodeMessages((current) => [...current, {
+            role: "error",
+            text: error?.message || "Unable to save the current workspace before switching projects.",
+            timestamp: new Date().toISOString(),
+          }]);
+        }
+        return;
+      }
+    }
+    if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
     codeRunRef.current++;
     setBusy(false);
@@ -300,7 +320,8 @@ export default function Code() {
       setActiveConnectors(new Set(selectedConnectors));
       setCodeLanguage(full.source_settings?.__code_language || "auto");
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
-      const files = Array.isArray(full.code_files) ? full.code_files : [];
+      const files = await loadCodeProjectFiles(base44.entities, full, full.code_files);
+      if (projectSelectionRef.current !== selectionId) return;
       setCodeFiles(files);
       setCodeMessages(Array.isArray(full.messages) ? full.messages : []);
       setActiveFile(files[0]?.path || null);
@@ -320,6 +341,23 @@ export default function Code() {
   const selectProject = async (proj) => {
     if (activeProject?.id === proj.id) return;
     const selectionId = ++projectSelectionRef.current;
+    const previousProject = activeProject;
+    if (getProjectMode(previousProject) === "code" && previousProject?.id && !previousProject.repo_full_name) {
+      try {
+        await saveCodeProjectFiles(base44.entities, previousProject, codeFiles);
+        await base44.entities.CodeProject.update(previousProject.id, { code_files: codeFiles });
+      } catch (error) {
+        if (projectSelectionRef.current === selectionId) {
+          setCodeMessages((current) => [...current, {
+            role: "error",
+            text: error?.message || "Unable to save the current workspace before switching projects.",
+            timestamp: new Date().toISOString(),
+          }]);
+        }
+        return;
+      }
+    }
+    if (projectSelectionRef.current !== selectionId) return;
     runRef.current++;
     codeRunRef.current++;
     setBusy(false);
@@ -955,7 +993,10 @@ export default function Code() {
       // timeout must not erase the request from an existing project.
       if (projectAtStart?.id) {
         const preflightPatch = { messages: baseMessages.slice(-80) };
-        if (!projectAtStart.repo_full_name) preflightPatch.code_files = filesAtStart;
+        if (!projectAtStart.repo_full_name) {
+          await saveCodeProjectFiles(base44.entities, projectAtStart, filesAtStart);
+          preflightPatch.code_files = filesAtStart;
+        }
         const savedProject = await base44.entities.CodeProject.update(projectAtStart.id, preflightPatch);
         setActiveCodeProject((current) => current?.id === projectAtStart.id
           ? { ...current, ...savedProject, ...preflightPatch }
@@ -1005,7 +1046,10 @@ export default function Code() {
           messages: updatedMessages.slice(-80),
           source_settings: nextSettings,
         };
-        if (!projectAtStart.repo_full_name) patch.code_files = merged;
+        if (!projectAtStart.repo_full_name) {
+          await saveCodeProjectFiles(base44.entities, projectAtStart, merged);
+          patch.code_files = merged;
+        }
         if (projectAtStart.repo_full_name && res.commit_sha) patch.last_commit_sha = res.commit_sha;
 
         const updated = await base44.entities.CodeProject.update(projectAtStart.id, patch);
@@ -1022,6 +1066,7 @@ export default function Code() {
           messages: updatedMessages.slice(-80),
           source_settings: { ...sourceSettingsAtStart, __code_language: languageAtStart },
         });
+        await saveCodeProjectFiles(base44.entities, created, merged);
         if (isCurrentRun()) setActiveCodeProject(created);
       }
 
