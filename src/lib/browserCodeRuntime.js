@@ -432,7 +432,7 @@ root.render(React.createElement(App));`,
           .join("\n"),
       });
       const originalEntry = entryPoint;
-      entryPoint = "src/__hudby_preview_entry__.tsx";
+      entryPoint = "src/__hudby_preview_wrapper__.tsx";
       files.set(entryPoint, {
         path: entryPoint,
         content: `import "./__hudby_preview_styles__.css";\nimport "./${originalEntry.slice(4)}";`,
