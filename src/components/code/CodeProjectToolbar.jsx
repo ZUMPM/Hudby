@@ -10,7 +10,7 @@ export default function CodeProjectToolbar({ project, connections, onRevert, onR
 
   return (
     <div className="flex items-center gap-2">
-      <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} onConnected={onRefresh} />
+      {project.repo_full_name && <HostingSwitcher project={project} connections={connections} onSwitched={onRefresh} onConnected={onRefresh} />}
       {supabaseControl}
       {project.repo_full_name && <CommitHistoryDropdown project={project} onRevert={onRevert} busy={busy} />}
       {project.repo_full_name && <a
