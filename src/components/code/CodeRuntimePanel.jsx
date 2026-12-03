@@ -187,7 +187,7 @@ body{min-height:100%;overflow:auto}
           };
           window.addEventListener(readyEvent, handleReady, { once: true });
           moduleScript.textContent = String(data.js) +
-            "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
+            "\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
           moduleScript.onerror = () => {
             window.removeEventListener(readyEvent, handleReady);
             reject(new Error("The generated preview module or one of its package imports failed to load."));
