@@ -326,7 +326,7 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; executeTool?: (name: string, argumentsJson: string) => Promise<string>; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
 ): Promise<{ content: string; usage: TokenUsage; tool_results: any[] }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
@@ -392,7 +392,7 @@ export async function deepSeekWithTools(
     // for permission.
     const pendingCall = toolCalls.find((tc: any) => {
       const info = toolMap[tc.function?.name];
-      if (!info || info.kind === "documentation" || info.permission_mode === "approve_all") return false;
+      if (!info || info.kind === "documentation" || info.kind === "local_code" || info.permission_mode === "approve_all") return false;
       let args: any = {};
       try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
       return !(opts.approved_tool_calls || []).some((grant: any) =>
@@ -434,6 +434,16 @@ export async function deepSeekWithTools(
         } catch {
           content = "Error: Invalid documentation request. Provide a selected provider_id and an official documentation path or URL.";
         }
+      } else if (info?.kind === "local_code" && opts.executeTool) {
+        content = await opts.executeTool(tc.function.name, tc.function.arguments || "{}");
+        let args: any = {};
+        try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
+        toolResults.push({
+          kind: "local_code",
+          tool_name: tc.function.name,
+          arguments: args,
+          result: String(content || "").slice(0, 20000),
+        });
       } else if (info) {
         content = await runConnectorTool(base44, info, tc.function.arguments);
         let args: any = {};
