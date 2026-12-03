@@ -35,30 +35,21 @@ export async function runCodeAgentCommand(projectId, command) {
   }
 
   let status = await requestCodeRuntime(projectId, "status");
-  if (status.status === "error") {
-    try {
-      await requestCodeRuntime(projectId, "stop");
-    } catch {
-      // Starting below performs the authoritative ownership and lease checks.
-    }
-    status = { status: "stopped" };
-  }
-
-  if (status.status !== "running" && status.status !== "provisioning" && status.status !== "installing") {
+  if (status.status === "stopped" || !status.status) {
     status = await requestCodeRuntime(projectId, "start");
   }
 
-  for (let attempt = 0; status.status !== "running" && attempt < 18; attempt++) {
-    if (status.status === "error") {
-      throw new Error(status.lastError || "The isolated workspace runtime failed to start.");
-    }
+  for (let attempt = 0; ["provisioning", "installing"].includes(status.status) && attempt < 18; attempt++) {
     await sleep(attempt < 6 ? 1800 : 2600);
     status = await requestCodeRuntime(projectId, "status");
   }
 
-  if (status.status !== "running") {
-    throw new Error(status.lastError || "The isolated workspace runtime is still preparing. Retry the command after the preview is ready.");
+  if (["provisioning", "installing"].includes(status.status)) {
+    throw new Error(status.lastError || "The isolated workspace runtime is still installing dependencies. Retry the command shortly.");
   }
 
+  // A broken preview server must not prevent the agent from running npm build/test
+  // inside the sandbox. The API route permits agent commands in error/stopped states,
+  // but continues to block the user's interactive terminal until the preview is ready.
   return await requestCodeRuntime(projectId, "agent_command", { command: normalized });
 }

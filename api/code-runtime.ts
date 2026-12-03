@@ -642,9 +642,12 @@ export default async function handler(req, res) {
 
     if (action === "command" || action === "agent_command") {
       const status = await getRuntimeStatus(sandbox);
-      if (status.status !== "running") {
+      if (
+        (action === "command" && status.status !== "running") ||
+        (action === "agent_command" && ["installing", "provisioning"].includes(status.status))
+      ) {
         await updateSession(supabase, project.id, status.status, status.installStatus, status.previewUrl, status.lastError);
-        return response(res, 409, { error: "The development runtime is not ready yet.", status: status.status, logs: status.logs });
+        return response(res, 409, { error: "The workspace is still preparing for commands.", status: status.status, logs: status.logs });
       }
       const commandResult = await runWorkspaceCommand(
         sandbox,
