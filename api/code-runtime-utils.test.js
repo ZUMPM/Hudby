@@ -18,6 +18,7 @@ import {
   getSandboxOwnerTag,
   getStaleWorkspacePaths,
   getWorkspaceManifest,
+  getSandboxWorkspaceBootstrap,
   normalizeAllowedDomain,
   RUNTIME_DEFAULT_ALLOWED_DOMAINS,
 } from "./code-runtime-utils.js";
@@ -79,6 +80,23 @@ test("runtime manifest enforces source file count and aggregate size", () => {
     path: "src/file-" + index + ".ts", content: "x",
   }))), /too many source files/);
   assert.throws(() => getWorkspaceManifest([{ path: "src/large.ts", content: "x".repeat(2 * 1024 * 1024 + 1) }]), /2 MB/);
+});
+
+test("sandbox workspace bootstrap creates its working directory from a guaranteed existing cwd", () => {
+  assert.deepEqual(getSandboxWorkspaceBootstrap(), {
+    cmd: "mkdir",
+    args: ["-p", "/vercel/sandbox/.hudby"],
+    cwd: "/",
+    timeoutMs: 5000,
+  });
+  assert.deepEqual(getSandboxWorkspaceBootstrap("/workspace"), {
+    cmd: "mkdir",
+    args: ["-p", "/workspace/.hudby"],
+    cwd: "/",
+    timeoutMs: 5000,
+  });
+  assert.throws(() => getSandboxWorkspaceBootstrap("relative/path"), /absolute/);
+  assert.throws(() => getSandboxWorkspaceBootstrap("/"), /non-root/);
 });
 
 test("runtime scripts install dependencies, bind the preview port and protect internal files", () => {
