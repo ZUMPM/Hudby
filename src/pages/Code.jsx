@@ -708,12 +708,15 @@ export default function Code() {
   const handleFailure = async (err, projectId, isCurrent) => {
     if (!isCurrent()) return;
     const message = String(err?.message || "Something went wrong.");
-    const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout"].includes(err?.code) ||
-      /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated/i.test(message);
+    const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout", "user_concurrency", "openrouter_free_queue_timeout", "ai_busy"].includes(err?.code) ||
+      Number(err?.status) === 429 ||
+      /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated|maximum number of AI requests running|another AI request is still running|processing earlier requests/i.test(message);
     if (resumable) {
-      const detail = /output limit|response was too long|got cut off|timed? out|truncated|execution limit|worker_resource_limit|\b546\b/i.test(message)
-        ? "The current generation reached a response or time limit."
-        : "The current file needs another pass.";
+      const detail = /maximum number of AI requests running|another AI request is still running|processing earlier requests|user_concurrency|openrouter_free_queue_timeout|ai_busy/i.test(message)
+        ? "The AI request was temporarily queued or blocked by concurrency protection."
+        : /output limit|response was too long|got cut off|timed? out|truncated|execution limit|worker_resource_limit|\b546\b/i.test(message)
+          ? "The current generation reached a response or time limit."
+          : "The current file needs another pass.";
       addMessage("progress", `${detail} Completed files are saved. I'll continue from the next unfinished step, finish the site, and publish it. Click Continue when you're ready.`, "resume");
       if (projectId) {
         const updated = await base44.entities.CodeProject.update(projectId, {
