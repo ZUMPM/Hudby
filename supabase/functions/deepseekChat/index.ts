@@ -911,7 +911,7 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
       } while (Date.now() < queueDeadline);
       if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
     }
-    const userQueueWaitMs = Math.max(0, Math.min(3e4, Number(options.userQueueWaitMs ?? 15e3)));
+    const userQueueWaitMs = Math.max(0, Math.min(3e4, Number(options.userQueueWaitMs ?? 0)));
     const userQueueDeadline = Date.now() + userQueueWaitMs;
     do {
       userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
@@ -1619,7 +1619,7 @@ async function deepseekRequest(payload, opts = {}) {
   if (base44 && userId) {
     try {
       const queueWaitMs = Math.min(6e4, Math.max(0, budgetMs - 5e3));
-      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs });
+      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs, userQueueWaitMs: source === "code" ? 15e3 : 0 });
     } catch (error) {
       return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }
