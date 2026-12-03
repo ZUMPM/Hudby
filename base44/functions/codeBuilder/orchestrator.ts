@@ -386,6 +386,19 @@ export async function implementLocalAllFiles(
     else checks.push({ name: "Restored checkpoint validation: " + file.path, status: "fail", output: validation.message });
   }
 
+  // Runtime command syncs can checkpoint files directly to the canonical workspace table.
+  // Rehydrate generated targets from that saved workspace after their server-only
+  // generated_files snapshot is cleared, so a successful build does not lose the target.
+  const generatedTargetPaths = new Set<string>(
+    (task.changes || [])
+      .filter((change: any) => change.status === "generated" && change.action !== "delete")
+      .map((change: any) => String(change.path)),
+  );
+  for (const path of generatedTargetPaths) {
+    const savedFile = localByPath.get(path);
+    if (savedFile && !generatedByPath.has(path)) generatedByPath.set(path, savedFile);
+  }
+
   const contentTargets = targets.filter((target: any) => target.action !== "delete");
   const pending = contentTargets.filter((target: any) => !generatedByPath.has(target.path));
   // Keep one model generation per Edge Function request to stay within its execution budget.
