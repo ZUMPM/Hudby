@@ -148,7 +148,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false }) 
       });
     });
     return () => { cancelled = true; };
-  }, [signature, busy, refreshKey]);
+  }, [signature, busy, refreshKey, project, files]);
 
   useEffect(() => {
     const handleMessage = (event) => {
