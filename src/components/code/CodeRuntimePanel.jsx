@@ -248,6 +248,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         return;
       }
     }
+    setBuildState({ status: "building", result: null, error: "" });
+    setRuntimeStatus("loading");
+    setRuntimeError("");
     setIframeLoaded(false);
     setRefreshKey((value) => value + 1);
   };
