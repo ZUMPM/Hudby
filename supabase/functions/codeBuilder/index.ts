@@ -6447,7 +6447,10 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "low" };
+          // Cap hidden reasoning so it cannot consume the entire output budget.
+          // OpenRouter supports reasoning.max_tokens for Anthropic models and maps
+          // it to an effort level for models that expose effort rather than a budget.
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 2048 };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -7810,13 +7813,13 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (reasoningDisabledRejected) {
       const reasoningRetryBudgetMs = generationDeadline - Date.now();
       if (reasoningRetryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with low effort", {
+        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with a bounded reasoning budget", {
           reasoningRetryBudgetMs,
           sessionId: opts.sessionId || null
         });
         effectiveRequestOptions = {
           ...requestOptions,
-          reasoning: { effort: "low" },
+          reasoning: { max_tokens: 2048 },
           budgetMs: reasoningRetryBudgetMs
         };
         r = await chatCompletion(msgs, effectiveRequestOptions);
