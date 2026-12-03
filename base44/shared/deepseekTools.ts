@@ -361,7 +361,7 @@ export async function deepSeekWithTools(
       tools: toolsOn ? dsTools : [],
       maxTokens,
       reasoning: opts.source === 'code' && model === PARETO_CODE_MODEL
-        ? { enabled: false }
+        ? { max_tokens: 4096 }
         : undefined,
       json: opts.json,
       budgetMs: remainingBudgetMs,
@@ -391,7 +391,7 @@ export async function deepSeekWithTools(
         });
         effectiveRequestOptions = {
           ...requestOptions,
-          reasoning: { max_tokens: 2048 },
+          reasoning: { max_tokens: 4096 },
           budgetMs: reasoningRetryBudgetMs,
         };
         r = await chatCompletion(msgs, effectiveRequestOptions);
