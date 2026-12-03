@@ -274,7 +274,7 @@ const LOCAL_FILE_LIMIT = 250;
 const LOCAL_FILE_BYTES = 2 * 1024 * 1024;
 const LOCAL_WORKSPACE_BYTES = 20 * 1024 * 1024;
 
-function validateLocalWorkspacePath(path: string): string {
+export function validateLocalWorkspacePath(path: string): string {
   const value = String(path || "").trim();
   const segments = value.split("/");
   if (

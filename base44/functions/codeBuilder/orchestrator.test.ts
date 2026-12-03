@@ -3,6 +3,34 @@ import {
   validateGeneratedFile,
   validateLocalImports,
 } from "./generatedFileValidation.ts";
+import { validateLocalWorkspacePath } from "./orchestrator.ts";
+
+Deno.test("local workspace path validation blocks traversal, secrets, and generated directories", () => {
+  for (const path of [
+    "../secrets.txt",
+    "/etc/passwd",
+    "src\\\\App.tsx",
+    "node_modules/react/index.js",
+    "dist/assets/app.js",
+    "src/.env.local",
+    "keys/private.pem",
+    ".git/config",
+  ]) {
+    let rejected = false;
+    try {
+      validateLocalWorkspacePath(path);
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) throw new Error("Expected unsafe local workspace path to be rejected: " + path);
+  }
+
+  for (const path of ["src/App.tsx", "package.json", "public/robots.txt", ".env.example"]) {
+    if (validateLocalWorkspacePath(path) !== path) {
+      throw new Error("Expected valid local workspace path to be preserved: " + path);
+    }
+  }
+});
 
 Deno.test("generated CSS accepts balanced rules and ignores delimiters in strings/comments", () => {
   const css = `
