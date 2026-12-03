@@ -103,9 +103,9 @@ test("runtime scripts install dependencies, bind the preview port and protect in
 
 test("runtime workspace preparation is performed once by the request handler", () => {
   const runtimeSource = readFileSync(new URL("./code-runtime.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(runtimeSource, /onCreate:\\s*prepare|onResume:\\s*prepare/);
+  assert.doesNotMatch(runtimeSource, /onCreate:\s*prepare|onResume:\s*prepare/);
   assert.equal(
-    (runtimeSource.match(/await prepareSandbox\\(sandbox, files, getWorkspaceHash\\(files\\)\\)/g) || []).length,
+    (runtimeSource.match(/await prepareSandbox\(sandbox, files, getWorkspaceHash\(files\)\)/g) || []).length,
     1,
   );
 });
