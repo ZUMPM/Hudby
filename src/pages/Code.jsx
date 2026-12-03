@@ -727,8 +727,28 @@ export default function Code() {
   const finishRun = async (projectId, isCurrent) => {
     if (isCurrent()) {
       if (projectId) await persistMessages(projectId);
-      setBusy(false);
-      stopRef.current = false;
+      // Refresh the canonical workspace even after a failed/interrupted build.
+      // File writes are now persisted per checkpoint, so partial progress should
+      // immediately appear in the editor and be available to the browser preview.
+      if (projectId) {
+        try {
+          const refreshed = await base44.entities.CodeProject.get(projectId);
+          if (isCurrent() && isLocalWorkspaceProject(refreshed)) {
+            const files = await loadCodeProjectFiles(base44.entities, refreshed, Array.isArray(refreshed.code_files) ? refreshed.code_files : []);
+            if (isCurrent()) {
+              setActiveProject(refreshed);
+              setCodeFiles(files);
+              setActiveFile((current) => current && files.some((file) => file.path === current) ? current : files[0]?.path || null);
+            }
+          }
+        } catch (error) {
+          console.warn("[Code] Could not refresh partial local workspace checkpoints:", error?.message || error);
+        }
+      }
+      if (isCurrent()) {
+        setBusy(false);
+        stopRef.current = false;
+      }
     }
     loadProjects();
   };
