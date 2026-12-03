@@ -479,6 +479,7 @@ export async function implementLocalAllFiles(
       "- Use hudby_write_project_file with the COMPLETE final file content. Do not return source code in plain text.\n" +
       "- After writing, call hudby_validate_project_file. Correct any validation errors before finishing.\n" +
       "- Use hudby_validate_workspace when the change affects imports, dependencies, or project configuration.\n" +
+      "- When the project has build, test, lint, or typecheck scripts, use hudby_run_command with one safe command at a time, inspect the real output, and repair failures before finishing.\n" +
       "- Keep all existing functionality, conventions, design tokens, authentication, billing, integrations, and account boundaries intact. Do not invent APIs, secrets, database schemas, or placeholder functionality.\n" +
       "- When the file is safely written and validated, provide a short concise completion note.";
 
