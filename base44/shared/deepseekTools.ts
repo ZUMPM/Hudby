@@ -353,7 +353,7 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const requestOptions = {
+    const requestOptions: Parameters<typeof chatCompletion>[1] = {
       model,
       tools: toolsOn ? dsTools : [],
       maxTokens,
