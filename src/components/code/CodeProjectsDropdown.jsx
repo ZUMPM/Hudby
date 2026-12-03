@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, ChevronDown, Folder, Plus, Rocket, Loader2, AlertCircle, Github, MoreHorizontal, Pencil, Trash2, Check, X } from "lucide-react";
 
 // Shared project switcher for the separate App Builder and Code workspaces.
-export default function CodeProjectsDropdown({ projects, activeProject, onSelect, onNew, onNewLocal, loading, mode = "builder", onRename, onDelete }) {
+export default function CodeProjectsDropdown({ projects, activeProject, onSelect, onNew, loading, mode = "builder", onRename, onDelete }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [menuId, setMenuId] = useState(null);
@@ -238,11 +238,6 @@ export default function CodeProjectsDropdown({ projects, activeProject, onSelect
             </div>
             {actionError && <div className="border-t px-3 py-2 text-[10.5px] text-red-400 hudby-border">{actionError}</div>}
             <div className="hudby-border border-t p-2">
-              {onNewLocal && (
-                <button type="button" onClick={() => { void onNewLocal(); setOpen(false); }} className="hudby-text flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]">
-                  <Plus size={12} /> New local workspace
-                </button>
-              )}
               <button type="button" onClick={() => { onNew(); setOpen(false); }} className="hudby-muted hover:hudby-text flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[12px] font-medium transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.1)]">
                 <Plus size={12} /> New project
               </button>

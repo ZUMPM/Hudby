@@ -411,7 +411,9 @@ export async function implementLocalAllFiles(
   }
   const allowedPaths = new Set(targets.filter((target: any) => target.action !== "delete").map((target: any) => target.path));
   const generatedByPath = new Map<string, { path: string; content: string }>();
-  const checks = Array.isArray(task.checks) ? [...task.checks] : [];
+  const checks = (Array.isArray(task.checks) ? [...task.checks] : []).filter(
+    (check: any) => !(check?.name === "Generated local import graph" && check?.status === "fail"),
+  );
   let toolActivity: Array<{ tool_name: string; ok: boolean }> = [];
   for (const file of Array.isArray(task.generated_files) ? task.generated_files : []) {
     if (!file?.path || !allowedPaths.has(file.path) || typeof file.content !== "string") continue;
@@ -786,21 +788,52 @@ export async function implementLocalAllFiles(
     }
     const savedGenerated = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
     const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+    const missingPaths = new Set<string>();
+    for (const issue of importCheck.missing) {
+      if (!deletedPaths.has(issue.resolvedPath)) missingPaths.add(issue.resolvedPath);
+    }
     for (const target of nextTargets) {
-      if (!changesByPath.has(target.path)) changesByPath.set(target.path, { path: target.path, action: target.action, status: "pending", summary: target.summary || "" });
+      const existing = changesByPath.get(target.path);
+      if (missingPaths.has(target.path)) {
+        changesByPath.set(target.path, {
+          ...(existing || {}),
+          path: target.path,
+          action: "create",
+          status: "pending",
+          summary: target.summary || "Create a missing local dependency.",
+        });
+      } else if (!existing) {
+        changesByPath.set(target.path, { path: target.path, action: target.action, status: "pending", summary: target.summary || "" });
+      }
     }
     for (const path of resetPaths) {
       const target = nextTargets.find((item: any) => item.path === path);
       changesByPath.set(path, { ...(changesByPath.get(path) || {}), path, action: target?.action || "modify", status: "pending" });
     }
+    const repairTargets = nextTargets.slice(0, 24);
+    const pendingRepairCount = repairTargets.filter(
+      (target: any) => target.action !== "delete" && !savedGenerated.some((file) => file.path === target.path),
+    ).length;
     await base44.asServiceRole.entities.CodeTask.update(task.id, {
-      plan: { ...(task.plan || {}), impacted_files: nextTargets.slice(0, 24) },
+      plan: { ...(task.plan || {}), impacted_files: repairTargets },
       generated_files: savedGenerated,
       changes: [...changesByPath.values()],
       checks: [...checks, { name: "Generated local import graph", status: "fail", output: importCheck.message }].slice(-50),
       status: "implementing",
     });
-    throw continuationError("The local project has unresolved imports. I added missing dependency files or queued the affected importer for correction. " + importCheck.message + " Click Continue to finish.");
+    if (pendingRepairCount > 0) {
+      return {
+        files: batch.map((target: any) => target.path),
+        remaining: pendingRepairCount,
+        done: false,
+        usage,
+        tool_activity: toolActivity,
+      };
+    }
+    throw continuationError(
+      "The local project still has unresolved imports after the automatic repair pass. " +
+      importCheck.message + " Your completed files are saved; click Continue to retry the remaining correction."
+    );
   }
 
   const integrationCheck = validateProjectIntegrationFiles([...generatedByPath.values()], project, activeConnectors);

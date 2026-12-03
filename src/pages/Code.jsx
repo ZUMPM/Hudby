@@ -605,7 +605,8 @@ export default function Code() {
       const created = await base44.entities.CodeProject.create({
         title: "Untitled local workspace",
         description: "A local HUDBY code workspace.",
-        mode: "code",
+        mode: "builder",
+        hosting_provider: "local",
         status: "idle",
         code_files: [],
         messages: [],
@@ -1376,8 +1377,7 @@ export default function Code() {
           projects={unifiedProjects}
           activeProject={activeProject}
           onSelect={selectUnifiedProject}
-          onNew={newProject}
-          onNewLocal={newLocalWorkspace}
+          onNew={newLocalWorkspace}
           loading={loadingProjects || loadingCodeProjects}
           mode="all"
           onRename={renameProject}
@@ -1499,7 +1499,7 @@ export default function Code() {
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
-            onNewProject={newProject}
+            onNewProject={newLocalWorkspace}
             loadingProjects={loadingProjects}
             connections={connections}
             selectedHosting={selectedHosting}

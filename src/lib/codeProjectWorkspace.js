@@ -1,7 +1,9 @@
+// Legacy records retain their stored mode for compatibility, but all projects
+// now open through the same App Builder workspace and agent runtime.
 const LEGACY_CODE_MODE = "code";
 
-export function getProjectMode(project) {
-  return project?.mode === LEGACY_CODE_MODE ? LEGACY_CODE_MODE : "builder";
+export function getProjectMode(_project) {
+  return "builder";
 }
 
 export function isLocalWorkspaceProject(project) {
