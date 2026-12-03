@@ -259,7 +259,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         )}
       </div>
       <div className="hudby-border border-t px-3 py-1.5">
-        <p className="hudby-muted text-[9.5px] leading-relaxed">Isolated preview runtime · source files sync back to your HUDBY project · sessions may pause and resume automatically</p>
+        <p className="hudby-muted text-[9.5px] leading-relaxed">Isolated preview runtime · source files sync to your HUDBY project · Run preview to resume after a session pause</p>
       </div>
     </div>
   );
