@@ -1,6 +1,6 @@
 const MAX_CODE_FILE_BYTES = 2 * 1024 * 1024;
 const RESERVED_DIRECTORY = /(^|\/)(?:\.git|node_modules|dist|build|\.next|\.hudby|\.vercel|\.cache|\.turbo)(\/|$)/i;
-const CONTROL_CHARACTERS = /[\r\n]/;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 const PRIVATE_KEY_FILE = /(^|\/)(?:id_rsa|id_ed25519|[^/]+\.(?:pem|key))$/i;
 const ENV_FILE = /(^|\/)\.env(?:$|\.)/i;
 const PRIVATE_CONFIG_FILE = /(^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|\.pypirc|\.netrc|auth\.json|credentials\.json|\.dockerconfigjson)$/i;
@@ -25,7 +25,7 @@ export function normalizeCodeProjectFiles(files) {
     const segments = path.split("/");
     const bytes = new TextEncoder().encode(content).byteLength;
 
-    if (!path || path.length > 512 || path.startsWith("/") || path.includes("\\") ||
+    if (!path || path.length > 512 || path.startsWith("/") || path.includes("\\") || CONTROL_CHARACTERS.test(path) ||
       segments.some((segment) => !segment || segment === "." || segment === "..") ||
       RESERVED_DIRECTORY.test(path) ||
       (ENV_FILE.test(path) && !/(^|\/)\.env\.example$/i.test(path)) ||

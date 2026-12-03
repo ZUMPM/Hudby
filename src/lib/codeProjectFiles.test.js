@@ -37,7 +37,7 @@ test("normalizes files and rejects traversal, reserved paths, secrets and oversi
     { path: "src/App.tsx", content: "export default 1;" },
   ]);
   assert.doesNotThrow(() => normalizeCodeProjectFiles([{ path: ".env.example", content: "VITE_API_URL=" }]));
-  for (const path of ["", "../escape.ts", "/absolute.ts", "src\\escape.ts", ".env", ".env.local", ".ENV.local", "keys/server.pem", ".git/config", ".GIT/config", "node_modules/pkg/index.js", "NODE_MODULES/pkg/index.js", "src/bad\\nname.ts", "dist/index.js", ".hudby/start-runtime.sh", ".vercel/project.json", ".cache/temp/file", ".turbo/cache", "./src/App.tsx", "src//App.tsx", "src/", ".npmrc", ".yarnrc.yml", "auth.json", ".dockerconfigjson"]) {
+  for (const path of ["", "../escape.ts", "/absolute.ts", "src\\escape.ts", ".env", ".env.local", ".ENV.local", "keys/server.pem", ".git/config", ".GIT/config", "node_modules/pkg/index.js", "NODE_MODULES/pkg/index.js", "src/bad\\nname.ts", "dist/index.js", ".hudby/start-runtime.sh", ".vercel/project.json", ".cache/temp/file", ".turbo/cache", "./src/App.tsx", "src//App.tsx", "src/", "src/bad\nname.ts", ".npmrc", ".yarnrc.yml", "auth.json", ".dockerconfigjson"]) {
     assert.throws(() => normalizeCodeProjectFiles([{ path, content: "" }]));
   }
   assert.throws(() => normalizeCodeProjectFiles([{ path: "src/large.ts", content: "x".repeat(2 * 1024 * 1024 + 1) }]));
