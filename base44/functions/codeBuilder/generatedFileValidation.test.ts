@@ -103,7 +103,9 @@ Deno.test("legacy pending import targets are upgraded to TypeScript extensions",
       },
     ],
   );
-  if (!normalized.changed) throw new Error("Expected stale import targets to be upgraded.");
+  if (!normalized.changed) {
+    throw new Error("Expected stale import targets to be upgraded.");
+  }
   if (normalized.targets[0]?.path !== "src/pages/DashboardPage.tsx") {
     throw new Error("A legacy page target should be upgraded to TSX.");
   }
