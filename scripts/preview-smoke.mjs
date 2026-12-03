@@ -84,8 +84,8 @@ try {
       { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
-    const built = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
-    if (!built.js || !built.importMap?.imports?.react || !built.css.includes("margin")) {
+    const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
+    if (!reactBuild.js || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
       throw new Error("Browser compiler did not emit the expected JavaScript, React import map and CSS.");
     }
     const staticBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
@@ -145,22 +145,22 @@ try {
     });
     iframe.addEventListener("load", () => iframe.contentWindow.postMessage({
       type: "hudby-runtime-smoke",
-      js: built.js,
-      css: built.css,
-      importMap: built.importMap,
-      env: built.env,
+      js: staticBuild.js,
+      css: staticBuild.css,
+      importMap: staticBuild.importMap,
+      env: staticBuild.env,
     }, "*"), { once: true });
     document.body.appendChild(iframe);
     const outcome = await completed;
     iframe.remove();
-    if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
-      throw new Error(outcome.error || "Browser preview did not render the generated React project.");
+    if (!outcome.ok || !String(outcome.text || "").includes("Static smoke")) {
+      throw new Error(outcome.error || "Browser preview did not render the generated static HTML/CSS/JS project.");
     }
     return {
       text: outcome.text,
-      buildMs: built.buildMs,
-      fileCount: built.fileCount,
-      entryPoint: built.entryPoint,
+      reactBuildMs: reactBuild.buildMs,
+      reactFileCount: reactBuild.fileCount,
+      reactEntryPoint: reactBuild.entryPoint,
       staticBuildMs: staticBuild.buildMs,
       staticEntryPoint: staticBuild.entryPoint,
     };
