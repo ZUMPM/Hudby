@@ -41,6 +41,8 @@ export default function CodeSupabaseButton({
   const connection = connections.find((item) => item.provider_id === "supabase");
   const config = connection ? integrationConfig?.[connection.id] : null;
   const ready = config?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(config?.resource_id || ""));
+  const hasDevPreviewCredentials = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(config?.resource_project_url || "")) && isPublishableKey(config?.resource_publishable_key);
+  const needsPreviewSync = ready && !hasDevPreviewCredentials;
   const needsInput = config?.resource_status === "needs_input" ||
     config?.resource_status === "needs_confirmation" ||
     result?.status === "needs_input" ||
@@ -74,15 +76,15 @@ export default function CodeSupabaseButton({
     setProductionSaved(/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(config?.production_project_url || "")) && isPublishableKey(config?.production_publishable_key));
   }, [config?.production_project_url, config?.production_publishable_key]);
 
-  const setup = async (provisionInput = "") => {
+  const setup = async (provisionInput = "", mode = "create") => {
     if (!connection || !project?.id || working || disabled) return;
     setWorking(true);
     setResult(null);
     setDismissedResult(false);
     try {
       const next = await onSetup?.(connection, {
-        mode: "create",
-        resource_reference: "",
+        mode,
+        resource_reference: mode === "existing" ? String(config?.resource_id || "") : "",
         provision_input: provisionInput,
       }, project);
       setResult(next || { status: "failed", message: "Supabase setup returned no result." });
@@ -118,7 +120,7 @@ export default function CodeSupabaseButton({
     return (
       <div ref={popupRef} className="flex items-center gap-2">
         <Favicon domain="supabase.com" size={15} />
-        <CodeConnectButton providerId="supabase" connected={false} onConnected={onConnected} label="Integrate Supabase" />
+        <CodeConnectButton providerId="supabase" connected={false} onConnected={onConnected} label="Connect Supabase" />
       </div>
     );
   }
@@ -160,6 +162,17 @@ export default function CodeSupabaseButton({
           <Check size={12} />
           <ExternalLink size={11} className="hudby-muted" />
         </a>
+        {needsPreviewSync && (
+          <button
+            type="button"
+            onClick={() => setup("", "existing")}
+            disabled={working || disabled}
+            title="Retrieve the development project's public preview URL and publishable key without creating another project."
+            className="hudby-surface-2 hudby-border rounded-lg border px-2.5 py-1.5 text-[11px] font-medium hudby-text disabled:opacity-50"
+          >
+            {working ? "Syncing…" : "Sync preview"}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShowProduction((value) => !value)}

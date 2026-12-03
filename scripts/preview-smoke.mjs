@@ -71,6 +71,196 @@ try {
     }
   }
 
+  const assetNames = await fs.readdir("dist/assets");
+  const runtimeAsset = assetNames.find((name) => /^browserCodeRuntime-.*\.js$/i.test(name));
+  if (!runtimeAsset) throw new Error("The private browser compiler chunk was not emitted in the production build.");
+  const runtimeUrl = new URL(`/assets/${runtimeAsset}`, baseUrl).toString();
+  const runtimeSmoke = await page.evaluate(async (moduleUrl) => {
+    const runtime = await import(moduleUrl);
+    const files = [
+      { path: "package.json", content: JSON.stringify({ dependencies: { react: "^18.2.0", "react-dom": "^18.2.0" } }) },
+      { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title><link rel='stylesheet' href='/src/index.css'></head><body><div id='root'></div></body></html>" },
+      { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; createRoot(document.getElementById('root')!).render(<App />);" },
+      { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
+      { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
+    ];
+    const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
+    const unresolvedReactImports = [...reactBuild.reactVendor.matchAll(/\bfrom\s*["']([^"']+)["']/g)]
+      .map((match) => match[1])
+      .filter((specifier) => specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/"));
+    const appReactImports = [...reactBuild.js.matchAll(/\b(?:from|import)\s*["'](react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["']/g)];
+    if (!reactBuild.js || !reactBuild.reactVendor || unresolvedReactImports.length || appReactImports.length || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
+      throw new Error("Browser compiler did not emit a self-contained React runtime, rewritten JavaScript, import map and CSS. Vendor imports: " + unresolvedReactImports.join(", ") + "; app imports: " + appReactImports.map((match) => match[1]).join(", "));
+    }
+    const staticBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
+      { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
+      { path: "styles.css", content: "main { padding: 24px; color: #123456; }" },
+      { path: "script.js", content: "document.querySelector('h1').dataset.preview = 'ready';" },
+    ]);
+    if (!staticBuild.js || !staticBuild.css.includes("padding") || !staticBuild.html.includes("Static smoke")) {
+      throw new Error("Browser compiler did not build the static HTML/CSS/JS workspace.");
+    }
+
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("sandbox", "allow-scripts");
+    iframe.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px;opacity:0;pointer-events:none;z-index:-1";
+    iframe.srcdoc = `<!doctype html><html><head></head><body><div id="root"></div><script>
+      window.addEventListener("error", (event) => parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "iframe-global-error", ok: false, error: String(event.message || event.error?.message || "Unknown iframe script error") }, "*"));
+      window.addEventListener("unhandledrejection", (event) => parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "iframe-unhandled-rejection", ok: false, error: String(event.reason?.message || event.reason || "Unhandled iframe promise rejection") }, "*"));
+      window.addEventListener("message", async (event) => {
+        if (event.source !== parent || event.data?.type !== "hudby-runtime-smoke") return;
+        const data = event.data;
+        let reactVendorUrl = null;
+        try {
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "received", ok: false }, "*");
+          const parsed = new DOMParser().parseFromString(String(data.html || ""), "text/html");
+          document.documentElement.lang = parsed.documentElement.lang || "en";
+          document.title = parsed.title || "HUDBY runtime smoke";
+          document.head.innerHTML = parsed.head.innerHTML;
+          document.body.innerHTML = parsed.body.innerHTML;
+          globalThis.__HUDBY_ENV__ = data.env || {};
+          const map = document.createElement("script");
+          map.type = "importmap";
+          map.textContent = JSON.stringify(data.importMap);
+          document.head.appendChild(map);
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "importmap-ready", ok: false }, "*");
+          const style = document.createElement("style");
+          style.textContent = data.css || "";
+          document.head.appendChild(style);
+          if (data.reactVendor) {
+            reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], { type: "text/javascript" }));
+          }
+          if (reactVendorUrl && data.importMap?.imports) {
+            for (const specifier of Object.keys(data.importMap.imports)) {
+              if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) {
+                data.importMap.imports[specifier] = reactVendorUrl;
+              }
+            }
+          }
+          if (reactVendorUrl) {
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-start", ok: false }, "*");
+            globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
+              const timeout = window.setTimeout(() => reject(new Error("Local React vendor import timed out after 15 seconds.")), 15000);
+              import(reactVendorUrl).then((module) => {
+                window.clearTimeout(timeout);
+                resolve(module);
+              }).catch((error) => {
+                window.clearTimeout(timeout);
+                reject(error);
+              });
+            });
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
+          }
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
+          const moduleSource = String(data.js || "");
+          const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
+          delete globalThis.__HUDBY_PREVIEW_MOUNT__;
+          parent.postMessage({
+            type: "hudby-runtime-smoke-result",
+            phase: "module-source",
+            diagnostics: {
+              source: moduleSource,
+              length: moduleSource.length,
+              importLines: moduleSource.split("\\n").filter((line) => /\\bimport\\b/.test(line)),
+            },
+          }, "*");
+          let moduleStartupTimeout;
+          try {
+            await Promise.race([
+              (async () => {
+                await import(moduleUrl);
+                parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
+                const mount = globalThis.__HUDBY_PREVIEW_MOUNT__;
+                if (typeof mount !== "function") throw new Error("The browser compiler did not provide a preview mount function.");
+                parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
+                await mount();
+                parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
+              })(),
+              new Promise((_, reject) => {
+                moduleStartupTimeout = window.setTimeout(() => reject(
+                  new Error("Generated workspace module or React mount did not finish within 30 seconds.")
+                ), 30000);
+              }),
+            ]);
+          } finally {
+            window.clearTimeout(moduleStartupTimeout);
+            delete globalThis.__HUDBY_PREVIEW_MOUNT__;
+            URL.revokeObjectURL(moduleUrl);
+          }
+          await new Promise((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+              observer.disconnect();
+              reject(new Error("React root did not commit the expected preview content within 10 seconds."));
+            }, 10000);
+            const observer = new MutationObserver(() => {
+              if (document.body.innerText.includes("HUDBY browser runtime works")) {
+                window.clearTimeout(timeout);
+                observer.disconnect();
+                resolve();
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            if (document.body.innerText.includes("HUDBY browser runtime works")) {
+              window.clearTimeout(timeout);
+              observer.disconnect();
+              resolve();
+            }
+          });
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
+        } catch (error) {
+          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error) }, "*");
+        }
+      });
+    <\/script></body></html>`;
+
+    const completed = new Promise((resolve, reject) => {
+      let lastPhase = "iframe-created";
+      let lastDiagnostics = null;
+      const timeout = setTimeout(() => {
+        window.removeEventListener("message", handleMessage);
+        reject(new Error("Browser preview iframe timed out during " + lastPhase + (lastDiagnostics ? "; diagnostics: " + JSON.stringify(lastDiagnostics).slice(0, 5000) : "") + "."));
+      }, 45000);
+      const handleMessage = (event) => {
+        if (event.source !== iframe.contentWindow || event.data?.type !== "hudby-runtime-smoke-result") return;
+        lastPhase = event.data.phase || (event.data.ok ? "rendered" : "runtime-error");
+        if (Array.isArray(event.data.preflight)) lastPhase += ": " + JSON.stringify(event.data.preflight).slice(0, 700);
+        if (event.data.diagnostics) {
+          lastDiagnostics = event.data.diagnostics;
+          lastPhase += ": " + JSON.stringify(event.data.diagnostics).slice(0, 4200);
+        }
+        if (event.data.ok || event.data.error) {
+          clearTimeout(timeout);
+          window.removeEventListener("message", handleMessage);
+          resolve(event.data);
+        }
+      };
+      window.addEventListener("message", handleMessage);
+    });
+    iframe.addEventListener("load", () => iframe.contentWindow.postMessage({
+      type: "hudby-runtime-smoke",
+      html: reactBuild.html,
+      js: reactBuild.js,
+      css: reactBuild.css,
+      importMap: reactBuild.importMap,
+      reactVendor: reactBuild.reactVendor,
+      env: reactBuild.env,
+    }, "*"), { once: true });
+    document.body.appendChild(iframe);
+    const outcome = await completed;
+    iframe.remove();
+    if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
+      throw new Error(outcome.error || "Browser preview did not render the generated React project.");
+    }
+    return {
+      text: outcome.text,
+      reactBuildMs: reactBuild.buildMs,
+      reactFileCount: reactBuild.fileCount,
+      reactEntryPoint: reactBuild.entryPoint,
+      staticBuildMs: staticBuild.buildMs,
+      staticEntryPoint: staticBuild.entryPoint,
+    };
+  }, runtimeUrl);
+
   if (runtimeErrors.length) {
     throw new Error("Browser runtime errors: " + runtimeErrors.join(" | "));
   }
@@ -79,10 +269,11 @@ try {
     preview: baseUrl,
     routes: report,
     protectedRoutes,
+    runtimeSmoke,
     runtimeErrors,
   }, null, 2));
 
-  console.log(JSON.stringify({ routes: report, protectedRoutes, runtimeErrors }, null, 2));
+  console.log(JSON.stringify({ routes: report, protectedRoutes, runtimeSmoke, runtimeErrors }, null, 2));
 } finally {
   await browser.close();
 }

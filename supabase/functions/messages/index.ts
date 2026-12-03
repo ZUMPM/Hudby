@@ -956,7 +956,12 @@ async function deepseekRequest(payload, opts = {}) {
             if (responseError) {
               const detail2 = safeProviderError(typeof responseError === "string" ? responseError : responseError?.message || JSON.stringify(responseError));
               console.warn("[aiProvider] OpenRouter completion error", { model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
-              return { ok: false, status: 502, error: `OpenRouter could not complete this request: ${detail2 || "provider returned an error"}. Any reported provider usage has been recorded.` };
+              return {
+                ok: false,
+                status: 502,
+                retryableZeroUsage: source === "code" && zeroUsageReservationReleased,
+                error: `OpenRouter could not complete this request: ${detail2 || "provider returned an error"}. Any reported provider usage has been recorded.`
+              };
             }
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");

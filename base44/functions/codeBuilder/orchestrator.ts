@@ -531,27 +531,16 @@ export async function implementLocalAllFiles(
       "- Use hudby_write_project_file with the COMPLETE final file content. Do not return source code in plain text.\n" +
       "- After writing, call hudby_validate_project_file. Correct any validation errors before finishing.\n" +
       "- Use hudby_validate_workspace when the change affects imports, dependencies, or project configuration.\n" +
-      "- When the project has build, test, lint, or typecheck scripts, use hudby_run_command with one safe command at a time, inspect the real output, and repair failures before finishing.\n" +
+      "- Do not request a remote shell or external runtime. Validate every generated file and the workspace import/dependency graph with HUDBY's validation tools. The live browser preview is the execution environment; use its compile/runtime feedback when the user asks for a repair.\n" +
       "- Keep all existing functionality, conventions, design tokens, authentication, billing, integrations, and account boundaries intact. Do not invent APIs, secrets, database schemas, or placeholder functionality.\n" +
       "- When the file is safely written and validated, provide a short concise completion note.";
 
     const runAgent = async (
       messages: any[],
       maxTokens: number,
-      allowExternalTools = true,
     ) => {
-      const localDefinitions = allowExternalTools
-        ? localTools.dsTools
-        : localTools.dsTools.filter(
-          (tool) => tool.function.name !== "hudby_run_command",
-        );
-      const localToolMap = allowExternalTools
-        ? localTools.toolMap
-        : Object.fromEntries(
-          Object.entries(localTools.toolMap).filter(
-            ([name]) => name !== "hudby_run_command",
-          ),
-        );
+      const localDefinitions = localTools.dsTools;
+      const localToolMap = localTools.toolMap;
       return await deepSeekWithTools(
         base44,
         task.user_id,
@@ -580,76 +569,27 @@ export async function implementLocalAllFiles(
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
       const existingPendingTool = task.plan?.__agent_state?.pending_tool_call;
-      if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
-        return {
-          files: [],
-          remaining: 1,
-          pending_tool: existingPendingTool,
-          tool_activity: [],
-        };
-      }
       const savedAgentMessages = Array.isArray(task.plan?.__agent_state?.messages)
         ? task.plan.__agent_state.messages
         : null;
-      const agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
+      let agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
+      if (existingPendingTool?.name === "hudby_run_command" && existingPendingTool.id) {
+        agentMessages = [
+          ...agentMessages,
+          {
+            role: "tool",
+            tool_call_id: existingPendingTool.id,
+            content: "Remote shell execution has been removed from HUDBY local workspaces. Use hudby_validate_project_file and hudby_validate_workspace; the project preview runs in the browser.",
+          },
+        ];
+      }
       const result = await runAgent(agentMessages, 12000);
       fileUsage = result.usage;
       toolActivity = (result.tool_results || [])
         .filter((item: any) => item.kind === "local_code")
         .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
       if (result.pending_tool_call) {
-        if (result.pending_tool_call.name !== "hudby_run_command") {
-          throw new Error("The agent requested an unsupported external tool.");
-        }
-        let commandArgs: any = {};
-        try { commandArgs = JSON.parse(result.pending_tool_call.arguments || "{}"); } catch {}
-        const command = String(commandArgs.command || "").trim();
-        if (!command || command.length > 2000) {
-          throw new Error("The agent requested an invalid workspace command.");
-        }
-        const deletedBeforeCommand = new Set<string>(
-          targets.filter((item: any) => item.action === "delete").map((item: any) => String(item.path)),
-        );
-        const commandFiles = new Map<string, LocalWorkspaceFile>(
-          localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]),
-        );
-        for (const path of deletedBeforeCommand) commandFiles.delete(path);
-        for (const file of generatedByPath.values()) commandFiles.set(file.path, file);
-        const commandManifest = [...commandFiles.values()].sort(
-          (left, right) => left.path.localeCompare(right.path),
-        );
-        const persistedForCommand = await persistLocalWorkspaceFiles(
-          base44,
-          project,
-          task.user_id,
-          commandManifest,
-        );
-        await base44.entities.CodeProject.update(project.id, {
-          code_files: persistedForCommand,
-          files: persistedForCommand.map((file) => ({ path: file.path, status: "saved" })),
-          status: "generating",
-          error_message: "",
-        });
-        const agentPlan = {
-          ...(task.plan || {}),
-          __agent_state: {
-            messages: Array.isArray(result.messages) ? result.messages : agentMessages,
-            pending_tool_call: result.pending_tool_call,
-            target_path: target.path,
-          },
-        };
-        await base44.asServiceRole.entities.CodeTask.update(task.id, {
-          plan: agentPlan,
-          generated_files: [...generatedByPath.values()],
-          status: "implementing",
-        });
-        return {
-          files: [],
-          remaining: 1,
-          pending_tool: result.pending_tool_call,
-          usage: fileUsage,
-          tool_activity: toolActivity,
-        };
+        throw new Error("The local workspace agent cannot execute remote shell commands. Use its file-writing and workspace-validation tools instead.");
       }
 
       const cleanPlan = { ...(task.plan || {}) };
@@ -677,11 +617,10 @@ export async function implementLocalAllFiles(
         const repairPrompt = toolPrompt +
           "\n\nThe first saved version failed HUDBY's structural validation: " +
           validation.message +
-          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it. Do not run commands during this repair; only correct and validate the assigned file.";
+          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it. Do not request remote shell execution during this repair; only write and validate the assigned file.";
         const retry = await runAgent(
           [{ role: "user", content: repairPrompt }],
           6000,
-          false,
         );
         fileUsage = addUsage(fileUsage, retry.usage);
         toolActivity.push(...(retry.tool_results || [])

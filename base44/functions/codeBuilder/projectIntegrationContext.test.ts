@@ -22,9 +22,9 @@ Deno.test("Supabase context is project-scoped and retrieves only public browser 
   for (
     const expected of [
       "project_ref: abcdefghijklmnopqrst",
-      "get_project_url",
-      "get_publishable_keys",
-      "sb_publishable_",
+      "VITE_SUPABASE_URL",
+      "VITE_SUPABASE_PUBLISHABLE_KEY",
+      "VITE_SUPABASE_ANON_KEY",
       "RLS",
       "service-role",
       "development/testing",
@@ -169,7 +169,7 @@ Deno.test("Browser validation rejects a service-role JWT payload", () => {
   }
 });
 
-Deno.test("Separate production project settings are passed to runtime without widening MCP scope", () => {
+Deno.test("Separate production project settings are never embedded in generated source context", () => {
   const productionProject = {
     ...project,
     integration_config: {
@@ -182,11 +182,13 @@ Deno.test("Separate production project settings are passed to runtime without wi
   };
   const context = buildProjectIntegrationContext(productionProject);
   if (
-    !context.includes("https://production-ref.supabase.co") ||
-    !context.includes("sb_publishable_12345678901234567890")
+    !context.includes("VITE_SUPABASE_URL") ||
+    !context.includes("VITE_SUPABASE_PUBLISHABLE_KEY") ||
+    context.includes("https://production-ref.supabase.co") ||
+    context.includes("sb_publishable_12345678901234567890")
   ) {
     throw new Error(
-      "Valid public production configuration should reach app generation.",
+      "Production configuration must be referenced through environment variables, never embedded in generated source context.",
     );
   }
   if (

@@ -117,6 +117,94 @@ export function parseConfirmationId(payload: any): string {
   return safeString(found?.confirm_cost_id || found?.confirmation_id, 500);
 }
 
+export function isSafeSupabaseApiUrl(value: unknown): boolean {
+  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(
+    safeString(value, 500),
+  );
+}
+
+export function isSafePublishableKey(value: unknown): boolean {
+  const key = safeString(value, 500);
+  if (/^sb_publishable_[A-Za-z0-9_-]{12,}$/i.test(key)) return true;
+  if (!key.startsWith("eyJ") || key.split(".").length !== 3) return false;
+  try {
+    const encoded = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(
+      atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")),
+    );
+    return payload?.role === "anon";
+  } catch {
+    return false;
+  }
+}
+
+export function parseProjectApiUrl(payload: any): string {
+  const found = findNestedValue(payload, (value) => {
+    const candidate = typeof value === "string"
+      ? value
+      : value && typeof value === "object"
+      ? value.project_url || value.api_url || value.url
+      : "";
+    return isSafeSupabaseApiUrl(candidate);
+  });
+  const candidate = typeof found === "string"
+    ? found
+    : found?.project_url || found?.api_url || found?.url || "";
+  return isSafeSupabaseApiUrl(candidate)
+    ? safeString(candidate, 500).replace(/\/$/, "")
+    : "";
+}
+
+export function parsePublishableKey(payload: any): string {
+  const candidates: string[] = [];
+  const visit = (value: any, depth = 0) => {
+    if (depth > 7 || value == null) return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1);
+      return;
+    }
+    if (typeof value === "string") {
+      if (isSafePublishableKey(value)) candidates.push(value);
+      return;
+    }
+    if (typeof value !== "object" || value.disabled === true) return;
+    for (
+      const field of [
+        "api_key",
+        "publishable_key",
+        "publishableKey",
+        "anon_key",
+        "anonKey",
+        "key",
+        "value",
+      ]
+    ) {
+      const candidate = value[field];
+      if (typeof candidate === "string" && isSafePublishableKey(candidate)) {
+        candidates.push(candidate);
+      }
+    }
+    for (const [field, nested] of Object.entries(value)) {
+      if (
+        ![
+          "api_key",
+          "publishable_key",
+          "publishableKey",
+          "anon_key",
+          "anonKey",
+          "key",
+          "value",
+        ].includes(field)
+      ) {
+        visit(nested, depth + 1);
+      }
+    }
+  };
+  visit(payload);
+  return candidates.find((key) => key.startsWith("sb_publishable_")) ||
+    candidates[0] || "";
+}
+
 function safeString(value: unknown, max = 1200): string {
   return String(value ?? "").trim().slice(0, max);
 }
@@ -188,7 +276,7 @@ export async function provisionProjectIntegration(
     ' resource for the Hudby app "' + projectName + '". ' +
     "Project id: " + safeString(project?.id, 100) + ". " +
     "Mode: " + mode + ". Existing reference: " + (resourceReference || "none") +
-    ". Required account provisioning tools: list_organizations, get_cost, confirm_cost, create_project, get_project. " +
+    ". Required account provisioning tools: list_organizations, get_cost, confirm_cost, create_project, get_project, get_project_url, get_publishable_keys. " +
     "Previous status: " +
     safeString(current.resource_status || "not_started", 80) + ". " +
     "Previous verified resource id: " +
@@ -245,6 +333,59 @@ export async function provisionProjectIntegration(
     const raw = await callConnectorToolRaw(base44, entry[1], args);
     return unwrapMcpPayload(raw);
   };
+
+  if (mode === "existing") {
+    const targetProjectId = previousResourceId || resourceReference;
+    if (!/^[a-z0-9]{10,40}$/i.test(targetProjectId)) {
+      return {
+        status: "failed",
+        message:
+          "No previously verified Supabase development project is available to sync.",
+        usage: null,
+        tool_results: [],
+      };
+    }
+    try {
+      const urlPayload = await runProvisionTool("get_project_url", {
+        project_id: targetProjectId,
+      });
+      const keyPayload = await runProvisionTool("get_publishable_keys", {
+        project_id: targetProjectId,
+      });
+      const resourceProjectUrl = parseProjectApiUrl(urlPayload);
+      const resourcePublishableKey = parsePublishableKey(keyPayload);
+      if (!resourceProjectUrl || !resourcePublishableKey) {
+        throw new Error("Public preview settings were not returned.");
+      }
+      return {
+        status: "ready",
+        resource_id: targetProjectId,
+        resource_url: isSafePublicUrl(previousResourceUrl)
+          ? previousResourceUrl
+          : "",
+        resource_project_url: resourceProjectUrl,
+        resource_publishable_key: resourcePublishableKey,
+        resource_type: safeString(current.resource_type || "database", 80),
+        resource_name: previousResourceName || projectName,
+        message:
+          "Synced the existing Supabase development project's public preview settings. No project was created.",
+        usage: null,
+        tool_results: [],
+      };
+    } catch {
+      return {
+        status: "failed",
+        resource_id: targetProjectId,
+        resource_url: isSafePublicUrl(previousResourceUrl)
+          ? previousResourceUrl
+          : "",
+        message:
+          "Could not sync the existing Supabase development project's public preview settings. No project was created; verify the project in your Supabase dashboard and retry.",
+        usage: null,
+        tool_results: [],
+      };
+    }
+  }
 
   // Complete Supabase's legacy cost-ID handshake deterministically. Zero-cost
   // projects continue automatically; paid projects pause for an in-app approval.
@@ -360,6 +501,20 @@ export async function provisionProjectIntegration(
     }
   }
 
+  // Fetch public preview credentials deterministically after resource verification.
+  // Keep these read tools out of the model's tool list so keys never enter its context.
+  for (let i = dsTools.length - 1; i >= 0; i--) {
+    const name = dsTools[i]?.function?.name;
+    const normalized = normalizeProvisionToolName(
+      toolMap[name]?.tool_name || name,
+    );
+    if (
+      ["get_project_url", "get_publishable_keys"].includes(normalized)
+    ) {
+      dsTools.splice(i, 1);
+    }
+  }
+
   // The user explicitly initiated this dedicated project setup. The cost
   // preflight below is the approval gate for create_project; do not surface a
   // second generic MCP permission prompt for the same action.
@@ -417,7 +572,7 @@ export async function provisionProjectIntegration(
     '" where the provider permits it. If uniqueness requires a suffix, use a short suffix derived from the app project id.',
     "- Create only the provider-specific app container during initial setup. Do not create customer records, payment intents, transactions, messages, or other live business data. Create tables, fields, workflows, products, and app data later only when a requested feature requires them.",
     "- This project integration bar always creates a new dedicated resource on first setup and automatically resumes/reuses only that same resource on retries. Never ask the user for a project name: use APP NAME exactly (add a short Hudby project-id suffix only if Supabase requires uniqueness). Never ask whether to create or connect an existing project.",
-    "- Supabase cost and organization preflight has already been completed by Hudby. Immediately call create_project with name=APP NAME, region=us-east-1, organization_id and confirm_cost_id from AUTOMATIC SUPABASE PREFLIGHT exactly. Do not ask the user to type anything, do not call get_cost/confirm_cost again, and do not invent a confirmation ID. A $0.00 quote is automatically confirmed and proceeds. A non-zero quote reaches this stage only after the user explicitly clicked the in-app approval button. Never create a project without the supplied confirmation ID. If the create_project schema requires db_pass, generate a strong random password only as the tool argument; never ask the user for it, include it in output, or persist it. Never ask for the project name. This project is for development/testing only, not production customer data. After create_project succeeds, resource_id must be the exact project_ref returned by Supabase (not the API URL, dashboard URL, or database id).",
+    "- Supabase cost and organization preflight has already been completed by Hudby. Immediately call create_project with name=APP NAME, region=us-east-1, organization_id and confirm_cost_id from AUTOMATIC SUPABASE PREFLIGHT exactly. Do not ask the user to type anything, do not call get_cost/confirm_cost again, and do not invent a confirmation ID. A $0.00 quote is automatically confirmed and proceeds. A non-zero quote reaches this stage only after the user explicitly clicked the in-app approval button. Never create a project without the supplied confirmation ID. If the create_project schema requires db_pass, generate a strong random password only as the tool argument; never ask the user for it, include it in output, or persist it. Never ask for the project name. This project is for development/testing only, not production customer data. After create_project succeeds, resource_id must be the exact project_ref returned by Supabase (not the API URL, dashboard URL, or database id). Verify it is ACTIVE_HEALTHY with get_project before returning ready; Hudby retrieves the public API URL and enabled publishable key after verification.",
     "- Do not provision GitHub, Netlify or Cloudflare here; the builder manages those separately.",
     "- Never ask for a create-vs-existing choice, project name, or cost confirmation in chat. Hudby handles the account and cost preflight; pause only if multiple organizations require a choice or a non-zero cost requires the in-app approval.",
     "- Do not delete, overwrite, or modify existing resources.",
@@ -476,6 +631,8 @@ export async function provisionProjectIntegration(
     ? result.tool_results
     : [];
 
+  let resourceProjectUrl = "";
+  let resourcePublishableKey = "";
   if (status === "ready") {
     if (!reference || containsSecretLikeValue(reference)) {
       return {
@@ -509,6 +666,37 @@ export async function provisionProjectIntegration(
         tool_results: toolResults,
       };
     }
+    try {
+      const urlPayload = await runProvisionTool("get_project_url", {
+        project_id: resourceId,
+      });
+      const keyPayload = await runProvisionTool("get_publishable_keys", {
+        project_id: resourceId,
+      });
+      resourceProjectUrl = parseProjectApiUrl(urlPayload);
+      resourcePublishableKey = parsePublishableKey(keyPayload);
+    } catch {
+      return {
+        status: "failed",
+        resource_id: resourceId,
+        resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
+        message:
+          "Supabase created the development project, but Hudby could not retrieve its public browser connection settings. Retry setup; the existing project will be reused.",
+        usage: result.usage,
+        tool_results: toolResults,
+      };
+    }
+    if (!resourceProjectUrl || !resourcePublishableKey) {
+      return {
+        status: "failed",
+        resource_id: resourceId,
+        resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
+        message:
+          "Supabase created the development project, but its API URL or enabled publishable key could not be verified. Retry setup; the existing project will be reused.",
+        usage: result.usage,
+        tool_results: toolResults,
+      };
+    }
   }
 
   const messageParts = [safeMessage(data?.message)];
@@ -527,6 +715,8 @@ export async function provisionProjectIntegration(
     resource_name: safeString(data?.resource_name || projectName, 120),
     resource_id: resourceId,
     resource_url: isSafePublicUrl(resourceUrl) ? resourceUrl : "",
+    resource_project_url: resourceProjectUrl,
+    resource_publishable_key: resourcePublishableKey,
     message: messageParts.join(" "),
     required_input: requiredInput,
     estimated_cost: estimatedCost,

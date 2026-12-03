@@ -100,6 +100,7 @@ export type DSResult = {
   rateLimited?: boolean;
   code?: string;
   retryAfterMs?: number;
+  retryableZeroUsage?: boolean;
 };
 
 // Exponential backoff with full jitter, capped at 8s. Honors Retry-After when present.
@@ -527,7 +528,12 @@ export async function deepseekRequest(payload, opts = {}) {
             if (responseError) {
               const detail = safeProviderError(typeof responseError === "string" ? responseError : responseError?.message || JSON.stringify(responseError));
               console.warn("[aiProvider] OpenRouter completion error", { model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail });
-              return { ok: false, status: 502, error: `OpenRouter could not complete this request: ${detail || "provider returned an error"}. Any reported provider usage has been recorded.` };
+              return {
+                ok: false,
+                status: 502,
+                retryableZeroUsage: source === "code" && zeroUsageReservationReleased,
+                error: `OpenRouter could not complete this request: ${detail || "provider returned an error"}. Any reported provider usage has been recorded.`,
+              };
             }
             if (!data?.choices?.length || (!content.trim() && !toolCalls.length)) {
               const detail = safeProviderError(data?.message || "");

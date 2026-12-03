@@ -72,17 +72,23 @@ export function buildProjectIntegrationContext(
       return "- Supabase: this app's development project is not ready yet. Do not use account-wide tools or guess a project reference. Ask the user to finish Supabase setup in the App Builder before creating database/auth/storage code.";
     }
 
+    const developmentUrl = safeText(item.resource_project_url, 500);
+    const developmentKey = safeText(item.resource_publishable_key, 500);
+    const validDevelopmentUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
+      developmentUrl,
+    );
+    const validDevelopmentKey = isPublicPublishableKey(developmentKey);
     const productionUrl = safeText(item.production_project_url, 500);
     const productionKey = safeText(item.production_publishable_key, 500);
     const validProductionUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(
       productionUrl,
     );
     const validProductionKey = isPublicPublishableKey(productionKey);
+    const developmentRuntime = validDevelopmentUrl && validDevelopmentKey
+      ? "HUDBY injects this development project's public URL and publishable key into the private browser preview as VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (also available as VITE_SUPABASE_ANON_KEY for compatibility). Read them through import.meta.env; use VITE_SUPABASE_PUBLISHABLE_KEY || VITE_SUPABASE_ANON_KEY for the key. Never hardcode them or create .env/.env.local files."
+      : "The Supabase development project is ready, but its public preview settings are not synchronized yet. The browser preview expects VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, and the VITE_SUPABASE_ANON_KEY compatibility alias. Do not guess credentials or hardcode keys; ask the user to retry the Supabase connection.";
     const productionRuntime = validProductionUrl && validProductionKey
-      ? "Production runtime: use the separate user-configured production URL " +
-        productionUrl +
-        " and publishable key " + productionKey +
-        " in the visitor-facing browser client. Do not embed the development project's URL/key in the deployed production runtime, and never call MCP tools against this production project. The user must apply the repository's versioned migrations, deploy the repository's Supabase Edge Functions, and verify the production Data API exposes the required schema with least-privilege grants before live traffic."
+      ? "Production Supabase is configured separately. Use import.meta.env.VITE_SUPABASE_URL and (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY) in source code; the Vercel import flow requests the separate production URL and publishable key. Never embed either project's credentials in source or expose production values in preview."
       : "No production project is configured yet. Use the MCP-connected development project for preview/testing only; do not handle real customer data.";
 
     return [
@@ -93,11 +99,12 @@ export function buildProjectIntegrationContext(
       resourceId +
       "&features=docs,database,debugging,development,functions,storage. Do not use account-wide tools for app implementation.",
       "Use Supabase publishable keys (sb_publishable_) or legacy anon keys only in browser code; never use service_role or sb_secret keys. For Storage, create explicit storage.objects RLS policies per bucket and operation; uploads/upserts need matching INSERT, SELECT and UPDATE privileges/policies. Pin @supabase/supabase-js v2 and commit the package lockfile.",
-      "Before implementing Supabase-specific features, use the official Supabase search_docs/documentation reader for the relevant current Auth, Postgres/RLS, Storage, migrations, Edge Functions, and secrets guidance. During build-time, call get_project_url and get_publishable_keys for this exact development project. Use @supabase/supabase-js v2 for client-side Auth, Data API, Storage and Realtime.",
+      "Before implementing Supabase-specific features, use the official Supabase search_docs/documentation reader for the relevant current Auth, Postgres/RLS, Storage, migrations, Edge Functions, and secrets guidance. Use the verified VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY environment variables for the development preview. Do not call account-wide tools, write .env files, or hardcode development or production keys. Use @supabase/supabase-js v2 for client-side Auth, Data API, Storage and Realtime.",
       "Keep the visitor-facing app client-side by default; use Supabase Edge Functions only for operations requiring server-side secrets or elevated privileges. Edge Functions must validate the caller JWT/user authorization for user-scoped operations, apply input validation and rate limits, use CORS deliberately, and never trust client-supplied user IDs as authorization. Read secrets only from Deno.env on the server.",
       "Supabase changed Data API exposure defaults: do not assume a newly created public table is automatically reachable through PostgREST. Verify the public schema is exposed in Project Settings → Data API; if not, tell the user what setting must be enabled. Explicitly GRANT only the needed schema/table privileges to anon and/or authenticated roles, then enable RLS and add matching policies. For every exposed table, enable RLS and set least-privilege GRANTs as well as policies; policies do not revoke broad default grants. Write operation-specific ownership-aware policies. UPDATE policies need both USING and WITH CHECK. Never use TO authenticated alone, auth.role(), or user-editable user_metadata for authorization; use auth.uid() ownership predicates and trusted app_metadata/custom claims where role claims are required. Views must use security_invoker=true (Postgres 15+) or be kept unexposed/revoked. Avoid SECURITY DEFINER unless strictly necessary; if used, keep it in a non-exposed schema, check auth.uid() explicitly, and run security advisors.",
       "Keep SQL migrations in the repository and preserve migration history; use apply_migration for development changes. Deploy Supabase Edge Functions with deploy_edge_function only after explicit user approval. Never ask for, accept, pass, or log secret values in chat or MCP arguments. Use Supabase Dashboard URL elicitation for secret entry only if the MCP client supports it; otherwise direct the user to Project Settings → Edge Function Secrets in the Supabase Dashboard.",
       "Never put a service-role/secret key, database password, OAuth token, or connection string in client code.",
+      developmentRuntime,
       productionRuntime,
       "Do not call MCP from browser code.",
     ].join(" ");

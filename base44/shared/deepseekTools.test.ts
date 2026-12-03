@@ -1,4 +1,8 @@
 import {
+  getZeroUsageCodeFallbackModel,
+  PARETO_CODE_MODEL,
+} from "./modelMapping.ts";
+import {
   CONNECTOR_TOOLS_REFRESH_TTL_MS,
   MAX_DEEPSEEK_CONNECTOR_TOOLS,
   shouldRefreshConnectorTools,
@@ -52,3 +56,44 @@ Deno.test("connector tool budget leaves room for the official docs tool", () => 
     );
   }
 });
+
+Deno.test(
+  "code generation fails over only after confirmed zero usage",
+  () => {
+    if (
+      getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !== "openrouter/auto"
+    ) {
+      throw new Error(
+        "Pareto Code must have one cost-tier-aware OpenRouter Auto fallback.",
+      );
+    }
+    if (
+      getZeroUsageCodeFallbackModel("openrouter/auto") !== PARETO_CODE_MODEL
+    ) {
+      throw new Error(
+        "OpenRouter Auto must have one Pareto Code fallback.",
+      );
+    }
+    if (
+      getZeroUsageCodeFallbackModel("openrouter/auto-code") !==
+        "openrouter/auto"
+    ) {
+      throw new Error(
+        "OpenRouter Auto Code must have one OpenRouter Auto fallback.",
+      );
+    }
+    if (
+      getZeroUsageCodeFallbackModel("anthropic/claude-example") !==
+        "openrouter/auto"
+    ) {
+      throw new Error(
+        "A specific model must have one OpenRouter Auto fallback.",
+      );
+    }
+    if (getZeroUsageCodeFallbackModel("openrouter/free") !== null) {
+      throw new Error(
+        "A user-selected free model must never silently fall back to a paid route.",
+      );
+    }
+  },
+);

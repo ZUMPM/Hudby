@@ -98,50 +98,38 @@ export default function Code() {
   const setCodeBusy = setBusy;
   const flushCodeFiles = useCallback(async () => {
     const project = activeCodeProject;
-    if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
+    if (!project?.id || !isLocalWorkspaceProject(project) || busy) return false;
     try {
       await saveCodeProjectFiles(base44.entities, project, codeFiles);
       const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
       setActiveCodeProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+      return true;
     } catch (error) {
       setCodeMessages((current) => [...current, {
         role: "error",
         text: error?.message || "Unable to save this file. Your editor contents are still open; try saving again.",
         timestamp: new Date().toISOString(),
       }]);
+      return false;
     }
   }, [activeCodeProject, busy, codeFiles, setActiveCodeProject, setCodeMessages]);
 
-  const saveCodeFilesBeforeRuntime = useCallback(async () => {
-    const project = activeCodeProject;
-    if (busy) throw new Error("Wait for the current generation to finish before starting the preview.");
-    if (!project?.id || !isLocalWorkspaceProject(project)) throw new Error("A local code workspace is required to start this preview.");
-    await saveCodeProjectFiles(base44.entities, project, codeFiles);
-    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
-  }, [activeCodeProject, busy, codeFiles]);
-
   const flushBuilderFiles = useCallback(async () => {
     const project = activeProject;
-    if (busy || !project?.id || !isLocalWorkspaceProject(project)) return;
+    if (!project?.id || !isLocalWorkspaceProject(project) || busy) return false;
     try {
       await saveCodeProjectFiles(base44.entities, project, codeFiles);
       const saved = await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
       setActiveProject((current) => current?.id === project.id ? { ...current, ...saved, code_files: codeFiles } : current);
+      return true;
     } catch (error) {
       setMessages((current) => [...current, {
         role: "error",
         text: error?.message || "Unable to save this local project file.",
         timestamp: new Date().toISOString(),
       }]);
+      return false;
     }
-  }, [activeProject, busy, codeFiles]);
-
-  const saveBuilderFilesBeforeRuntime = useCallback(async () => {
-    const project = activeProject;
-    if (busy) throw new Error("Wait for the current build to finish before starting the preview.");
-    if (!project?.id || !isLocalWorkspaceProject(project)) throw new Error("A local Builder workspace is required to start this preview.");
-    await saveCodeProjectFiles(base44.entities, project, codeFiles);
-    await base44.entities.CodeProject.update(project.id, { code_files: codeFiles });
   }, [activeProject, busy, codeFiles]);
 
   // Both legacy views are projections of one canonical, account-scoped
@@ -691,7 +679,7 @@ export default function Code() {
       setActiveFile(files[0]?.path || null);
       setCodeWorkspaceTab("preview");
       setMobileTab("preview");
-      addMessage("assistant", "Your project is saved in your private HUDBY workspace. Open Preview & Terminal to run it here; GitHub and hosting are optional.");
+      addMessage("assistant", "Your project is saved in your private HUDBY workspace. Open Preview to run it in your browser; GitHub and hosting are optional.");
       return;
     }
 
@@ -988,6 +976,22 @@ export default function Code() {
     const isCurrent = startRun();
     const projectId = activeProject.id;
     try {
+      if (isLocalWorkspaceProject(activeProject)) {
+        addMessage("progress", "Reading browser preview diagnostics and preparing a targeted repair...", "plan");
+        const diagnostics = sanitizeBuildLogs(logs, 9000);
+        const message = `The local browser preview failed to compile or run. Diagnose the exact error below and make the smallest safe correction in the workspace files. Preserve the current design, routes, responsive behaviour, existing working features and Supabase integration. Do not create a GitHub repository, push code, or deploy anything. Validate the changed files and keep the project browser-compatible.
+
+Browser preview diagnostics:
+${diagnostics || "The preview reported an error but did not provide a detailed diagnostic."}`;
+        await runOrchestration({
+          projectId,
+          message,
+          isNew: false,
+          requestId: globalThis.crypto?.randomUUID?.() || `preview-repair-${Date.now()}`,
+          isCurrent,
+        });
+        return;
+      }
       addMessage("progress", "Reading deploy logs and fixing the build...", "plan");
       // If logs weren't passed from the UI, fetch them here so the AI always gets them.
       let logText = logs;
@@ -1218,32 +1222,6 @@ export default function Code() {
     if (last) sendCode(last.text, true);
   };
 
-  const reloadActiveCodeWorkspace = async () => {
-    const projectId = activeCodeProject?.id;
-    if (!projectId) return;
-    const selectionId = projectSelectionRef.current;
-    const full = await base44.entities.CodeProject.get(projectId);
-    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
-    if (projectSelectionRef.current !== selectionId) return;
-    setActiveCodeProject({ ...full, code_files: files });
-    setCodeFiles(files);
-    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
-    return files;
-  };
-
-  const reloadActiveBuilderWorkspace = async () => {
-    const projectId = activeProject?.id;
-    if (!projectId || !isLocalWorkspaceProject(activeProject)) return [];
-    const selectionId = projectSelectionRef.current;
-    const full = await base44.entities.CodeProject.get(projectId);
-    const files = await loadCodeProjectFiles(base44.entities, full, Array.isArray(full.code_files) ? full.code_files : []);
-    if (projectSelectionRef.current !== selectionId) return [];
-    setActiveProject({ ...full, code_files: files });
-    setCodeFiles(files);
-    setActiveFile((current) => files.some((file) => file.path === current) ? current : (files[0]?.path || null));
-    return files;
-  };
-
   const handleEditFile = (path, content) => {
     if (codeBusy) return;
     setCodeFiles((prev) => prev.map((f) => (f.path === path ? { ...f, content } : f)));
@@ -1389,10 +1367,6 @@ export default function Code() {
         {mode === "builder" && activeProject && (
           <CodeProjectToolbar
             project={activeProject}
-            connections={connections}
-            onRevert={handleRevert}
-            onRefresh={refreshBuilderProject}
-            busy={busy}
             githubControl={isLocalWorkspaceProject(activeProject) ? (
               connections?.github ? (
                 <CodeGitHubPushButton
@@ -1405,7 +1379,7 @@ export default function Code() {
                   }}
                 />
               ) : (
-                <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Connect GitHub (optional)" />
+                <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Push to GitHub" />
               )
             ) : null}
             supabaseControl={
@@ -1430,6 +1404,8 @@ export default function Code() {
             integrationConfig={{}}
             enabled={supabaseRequested}
             onEnable={() => setSupabaseRequested(true)}
+            onSetup={saveBuilderIntegration}
+            onSaveProduction={saveSupabaseProductionConfig}
             onConnected={handleSupabaseConnected}
             disabled={busy}
           />
@@ -1540,7 +1516,7 @@ export default function Code() {
                       <Code2 size={12} className="mr-1.5 inline" /> Editor
                     </button>
                     <button type="button" onClick={() => setCodeWorkspaceTab("runtime")} className={"rounded-md px-3 py-1.5 text-[11px] font-medium transition-colors " + (codeWorkspaceTab === "runtime" ? "bg-white/[.09] text-white" : "hudby-muted hover:hudby-text")}>
-                      <Eye size={12} className="mr-1.5 inline" /> Preview & Terminal
+                      <Eye size={12} className="mr-1.5 inline" /> Preview
                     </button>
                   </div>
                   <span className="hudby-muted text-[10px] tabular-nums">{codeFiles.length} {codeFiles.length === 1 ? "file" : "files"}</span>
@@ -1552,8 +1528,7 @@ export default function Code() {
                       project={activeCodeProject}
                       files={codeFiles}
                       busy={codeBusy}
-                      onSave={saveCodeFilesBeforeRuntime}
-                      onWorkspaceReload={reloadActiveCodeWorkspace}
+                      onSave={flushCodeFiles}
                     />
                   ) : (
                     <CodePlayground
@@ -1609,8 +1584,6 @@ export default function Code() {
               onLocalEditFile={handleEditFile}
               onLocalCreateFile={handleCreateCodeFile}
               onLocalSave={flushBuilderFiles}
-              onLocalRuntimeSave={saveBuilderFilesBeforeRuntime}
-              onLocalWorkspaceReload={reloadActiveBuilderWorkspace}
             />
           )}
         </div>

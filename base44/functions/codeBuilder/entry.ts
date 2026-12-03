@@ -14,7 +14,11 @@ import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { PARETO_CODE_MODEL, normalizeParetoCodingTier } from '../../shared/modelMapping.ts';
 import { getProviderById } from '../../shared/connectorCatalog.ts';
-import { provisionProjectIntegration } from './projectIntegrationProvisioning.ts';
+import {
+  isSafePublishableKey,
+  isSafeSupabaseApiUrl,
+  provisionProjectIntegration,
+} from './projectIntegrationProvisioning.ts';
 
 // Fetch a bot's compiled prompt + knowledge to append after the main code prompt.
 // Returns '' when no bot is selected, so the flow stays identical when unused.
@@ -426,7 +430,7 @@ export default async function(req) {
           plan.files = (plan.files || [])
             .map((file: any) => ({ path: cleanPath(file?.path), purpose: String(file?.purpose || '') }))
             .filter((file: any) => file.path)
-            .slice(0, 10);
+            .slice(0, 16);
           plan.repo_name = slug(plan.repo_name || plan.project_name);
         }
         plan.active_connectors = activeIds;
@@ -657,8 +661,9 @@ export default async function(req) {
         let status = ['ready', 'needs_input', 'needs_confirmation', 'unsupported', 'failed'].includes(result?.status)
           ? result.status
           : 'failed';
-        const resourceId = status === 'ready' ? String(result.resource_id || '').trim() : '';
-        if (status === 'ready' && !/^[a-z0-9]{10,40}$/i.test(resourceId)) {
+        const resourceIdCandidate = String(result.resource_id || result.resource_reference || current.resource_id || '').trim();
+        const resourceId = /^[a-z0-9]{10,40}$/i.test(resourceIdCandidate) ? resourceIdCandidate : '';
+        if (status === 'ready' && !resourceId) {
           status = 'failed';
         }
         const finalActiveIds = status === 'ready'
@@ -675,8 +680,16 @@ export default async function(req) {
             resource_type: status === 'ready' ? String(result.resource_type || '') : '',
             resource_name: status === 'ready' ? String(result.resource_name || project.title) : '',
             resource_id: resourceId,
-            resource_reference: status === 'ready' ? resourceId : '',
-            resource_url: status === 'ready' ? String(result.resource_url || '') : '',
+            resource_reference: resourceId,
+            resource_url: status === 'ready'
+              ? String(result.resource_url || '')
+              : String(current.resource_url || ''),
+            resource_project_url: status === 'ready' && isSafeSupabaseApiUrl(result.resource_project_url)
+              ? String(result.resource_project_url)
+              : String(current.resource_project_url || ''),
+            resource_publishable_key: status === 'ready' && isSafePublishableKey(result.resource_publishable_key)
+              ? String(result.resource_publishable_key)
+              : String(current.resource_publishable_key || ''),
             resource_message: (status === 'failed' && result.status === 'ready'
               ? 'Supabase did not return a valid project reference. No project has been marked ready; retry setup or check the Supabase dashboard.'
               : String(result.message || 'Supabase setup finished.')).slice(0, 1200),
@@ -773,67 +786,6 @@ export default async function(req) {
           clientTask.plan = clientPlan;
         }
         return Response.json({ task: clientTask });
-      }
-
-      // Persists the result of an isolated runtime command requested by the local Code agent.
-      case 'agent_tool_result': {
-        const project = await loadProject();
-        if (!project) return fail('Project not found', 404);
-        const isLocalWorkspace = !project.repo_full_name ||
-          project.hosting_provider === 'local' ||
-          project.source_settings?.__execution_mode === 'local';
-        if (!isLocalWorkspace) return fail('Agent runtime tools are only available for local workspaces.', 409);
-        const task = await loadTask();
-        if (!task) return fail('Task not found', 404);
-        if (String(task.project_id || '') !== String(project.id)) {
-          return fail('Task does not belong to this project.', 403, 'project_access_denied');
-        }
-        const agentState = task.plan?.__agent_state;
-        const pending = agentState?.pending_tool_call;
-        const toolCallId = String(body.tool_call_id || '');
-        if (!toolCallId) return fail('A valid agent tool call ID is required.', 400);
-        if (!pending) {
-          const alreadyRecorded = Array.isArray(agentState?.messages) &&
-            agentState.messages.some((message: any) => message?.role === 'tool' && message?.tool_call_id === toolCallId);
-          if (alreadyRecorded) return Response.json({ ok: true, duplicate: true });
-        }
-        if (!pending || pending.name !== 'hudby_run_command' || pending.id !== toolCallId) {
-          return fail('That agent command is no longer pending. Refresh the task and continue.', 409, 'agent_tool_state_conflict');
-        }
-        const messagesBefore = Array.isArray(agentState.messages) ? agentState.messages : [];
-        if (messagesBefore.length >= 80) {
-          return fail('The agent reached its safe conversation-history limit. Start a new Code task to continue.', 409, 'agent_history_limit');
-        }
-        const result = body.result && typeof body.result === 'object'
-          ? body.result
-          : { error: String(body.result || 'The runtime returned no command result.') };
-        const toolContent = JSON.stringify(result).slice(0, 12000);
-        const messages = Array.isArray(agentState.messages) ? [...agentState.messages] : [];
-        messages.push({ role: 'tool', tool_call_id: pending.id, content: toolContent });
-        const nextAgentState = { ...agentState, messages, pending_tool_call: null };
-        const nextPlan = { ...(task.plan || {}), __agent_state: nextAgentState };
-        const checks = Array.isArray(task.checks) ? [...task.checks] : [];
-        const commandArgs = (() => {
-          try { return JSON.parse(pending.arguments || '{}'); } catch { return {}; }
-        })();
-        const command = String(commandArgs.command || 'workspace command').slice(0, 120);
-        const exitCode = Number(result.exitCode);
-        const commandOutput = [result.stdout, result.stderr, result.error]
-          .filter((value) => typeof value === 'string' && value.trim())
-          .join('\n')
-          .slice(-6000);
-        checks.push({
-          name: 'Agent command: ' + command,
-          status: result.error || !Number.isFinite(exitCode) || exitCode !== 0 ? 'fail' : 'pass',
-          output: commandOutput || (Number.isFinite(exitCode) ? 'Exit code ' + exitCode : 'No command output was returned.'),
-        });
-        await base44.asServiceRole.entities.CodeTask.update(task.id, {
-          plan: nextPlan,
-          generated_files: result.sync ? [] : (task.generated_files || []),
-          checks: checks.slice(-50),
-          status: 'implementing',
-        });
-        return Response.json({ ok: true });
       }
 
       // Writes and commits ONE file of the task — the pipeline calls this per file.
