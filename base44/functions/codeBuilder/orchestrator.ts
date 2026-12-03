@@ -6,6 +6,7 @@ import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { addUsage, type TokenUsage } from '../../shared/billing.ts';
+import { loadCodeProjectFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
 import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports, validateNpmPackageManifest } from './generatedFileValidation.ts';
 import {
   buildProjectIntegrationContext,
@@ -296,14 +297,14 @@ export function validateLocalWorkspacePath(path: string): string {
 }
 
 async function readLocalWorkspaceFiles(base44: any, project: any, userId: string) {
-  const page = await base44.entities.CodeProjectFile.filter(
-    { project_id: project.id, user_id: userId },
-    { limit: 1000 },
+  if (String(project.created_by_id || project.user_id || "") !== String(userId)) {
+    throw new Error("Workspace ownership could not be verified before reading files.");
+  }
+  const files = await loadCodeProjectFiles(
+    base44.entities,
+    project,
+    Array.isArray(project.code_files) ? project.code_files : [],
   );
-  const rows = Array.isArray(page) ? page : (page.items || []);
-  const files: LocalWorkspaceFile[] = rows.length
-    ? rows.map((row: any) => ({ path: String(row.path || ""), content: String(row.content ?? "") }))
-    : (Array.isArray(project.code_files) ? project.code_files as LocalWorkspaceFile[] : []);
   if (files.length > LOCAL_FILE_LIMIT) throw new Error("The local workspace exceeds the 250-file limit.");
   let totalBytes = 0;
   const seen = new Set<string>();
@@ -336,36 +337,9 @@ async function persistLocalWorkspaceFiles(base44: any, project: any, userId: str
     if (totalBytes > LOCAL_WORKSPACE_BYTES) throw new Error("The local workspace exceeds the 20 MB source limit.");
     return { path, content };
   }).sort((left: LocalWorkspaceFile, right: LocalWorkspaceFile) => left.path.localeCompare(right.path));
-  const page = await base44.entities.CodeProjectFile.filter(
-    { project_id: project.id, user_id: userId },
-    { limit: 1000 },
-  );
-  const rows = Array.isArray(page) ? page : (page.items || []);
-  const existing = new Map(rows.map((row: any) => [row.path, row]));
-  const nextPaths = new Set(normalized.map((file) => file.path));
-  for (const file of normalized) {
-    const row: any = existing.get(file.path);
-    if (!row) {
-      await base44.entities.CodeProjectFile.create({
-        project_id: project.id,
-        user_id: userId,
-        created_by_id: userId,
-        path: file.path,
-        content: file.content,
-        revision: 1,
-      });
-    } else if (String(row.content ?? "") !== file.content) {
-      await base44.entities.CodeProjectFile.update(row.id, {
-        content: file.content,
-        revision: Math.max(1, Number(row.revision) || 1) + 1,
-        updated_date: new Date().toISOString(),
-      });
-    }
-  }
-  for (const row of rows) {
-    if (!nextPaths.has(row.path)) await base44.entities.CodeProjectFile.delete(row.id);
-  }
-  return normalized;
+  const safeFiles = normalizeCodeProjectFiles(normalized);
+  await saveCodeProjectFiles(base44.entities, project, safeFiles);
+  return safeFiles;
 }
 
 function localPackageType(files: any[]) {
