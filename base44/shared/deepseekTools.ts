@@ -357,7 +357,7 @@ export async function deepSeekWithTools(
     // A zero-usage response is safe to retry only after deepseekRequest has
     // successfully released that request's reservation. Never replay a response
     // that reported billable provider usage.
-    if (!r.ok && opts.source === 'code' && r.retryableZeroUsage === true) {
+    if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15000) {
         console.warn('[codeBuilder] retrying tool-agent generation after confirmed zero-usage provider response', {

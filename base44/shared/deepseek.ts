@@ -20,7 +20,7 @@ export async function callDeepSeek(
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = '';
   let choice: any = null;
-  const defaultBudgetMs = opts.source === 'code' ? 95000 : 100000;
+  const defaultBudgetMs = opts.source === 'code' ? 75000 : 100000;
   const generationDeadline = Date.now() + Math.min(130000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
@@ -38,13 +38,13 @@ export async function callDeepSeek(
       ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}),
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
-    // A Pareto request can occasionally return HTTP 200 with no completion
+    // A Pareto continuation can occasionally return HTTP 200 with no completion
     // and zero billable usage. Its reservation has already been released; retry
-    // once with a fresh reservation and the remaining deadline.
-    if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
+    // this continuation once with a fresh reservation and the remaining deadline.
+    if (!r.ok && continuation > 0 && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
       if (retryBudgetMs >= 15000) {
-        console.warn('[codeBuilder] retrying generation after confirmed zero-usage provider response', { continuation, retryBudgetMs });
+        console.warn('[codeBuilder] retrying continuation after confirmed zero-usage provider response', { continuation, retryBudgetMs });
         r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
       }
     }
