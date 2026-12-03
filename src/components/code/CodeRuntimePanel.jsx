@@ -149,9 +149,18 @@ body{min-height:100%;overflow:auto}
         await new Promise((resolve, reject) => {
           const moduleScript = document.createElement("script");
           moduleScript.type = "module";
-          moduleScript.textContent = String(data.js);
-          moduleScript.onload = resolve;
-          moduleScript.onerror = () => reject(new Error("The generated preview module or one of its package imports failed to load."));
+          const readyEvent = "hudby-preview-module-ready";
+          const handleReady = () => {
+            window.removeEventListener(readyEvent, handleReady);
+            resolve();
+          };
+          window.addEventListener(readyEvent, handleReady, { once: true });
+          moduleScript.textContent = String(data.js) +
+            "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
+          moduleScript.onerror = () => {
+            window.removeEventListener(readyEvent, handleReady);
+            reject(new Error("The generated preview module or one of its package imports failed to load."));
+          };
           activeModuleScript = moduleScript;
           document.body.appendChild(moduleScript);
         });
