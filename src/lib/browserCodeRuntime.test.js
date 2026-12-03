@@ -78,6 +78,7 @@ test("browser preview uses only the verified development Supabase publishable ke
   const productionUrl = "https://production123.supabase.co";
   const productionKey = "sb_publishable_production123456";
   const env = getSupabasePublicEnvironment({
+    active_connectors: ["supabase"],
     integration_config: {
       supabase: {
         provider_id: "supabase",
@@ -99,6 +100,7 @@ test("browser preview uses only the verified development Supabase publishable ke
 
 test("browser preview never falls back to production or accepts a secret Supabase key", () => {
   const productionOnly = getSupabasePublicEnvironment({
+    active_connectors: ["supabase"],
     integration_config: {
       supabase: {
         provider_id: "supabase",
@@ -111,6 +113,7 @@ test("browser preview never falls back to production or accepts a secret Supabas
   assert.deepEqual(productionOnly, {});
 
   const secretKey = getSupabasePublicEnvironment({
+    active_connectors: ["supabase"],
     integration_config: {
       supabase: {
         provider_id: "supabase",
@@ -121,4 +124,20 @@ test("browser preview never falls back to production or accepts a secret Supabas
     },
   });
   assert.deepEqual(secretKey, {});
+});
+
+
+test("browser preview ignores inactive Supabase connector configurations", () => {
+  const env = getSupabasePublicEnvironment({
+    active_connectors: [],
+    integration_config: {
+      supabase: {
+        provider_id: "supabase",
+        resource_status: "ready",
+        resource_project_url: "https://development123.supabase.co",
+        resource_publishable_key: "sb_publishable_development123456",
+      },
+    },
+  });
+  assert.deepEqual(env, {});
 });
