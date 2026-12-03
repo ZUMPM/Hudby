@@ -465,7 +465,8 @@ export async function implementLocalAllFiles(
   // connector tools to orchestrate. Generate one complete file directly in
   // one paid model call, then use HUDBY's normal validation/checkpoint path.
   // Existing projects and connector-backed builds keep the tool-agent workflow.
-  const useDirectLocalFileGeneration = isLocalWorkspace && task.plan?.task_type === "build" &&
+  const useDirectLocalFileGeneration = isLocalWorkspace &&
+    (task.plan?.task_type === "build" || localFiles.length === 0) &&
     !activeConnectors?.length && !String(task.connector_documentation || "").trim();
 
   for (const target of batch) {
