@@ -365,7 +365,7 @@ export async function buildBrowserPreview(project, sourceFiles) {
         content: `import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "${appPath.startsWith("src/") ? "./" + appPath.slice(4).replace(/\.(?:tsx?|jsx?)$/i, "") : "../" + appPath.replace(/\.(?:tsx?|jsx?)$/i, "")}";
-import "./index.css";
+${files.has("src/index.css") ? 'import "./index.css";' : ""}
 const root = createRoot(document.getElementById("root"));
 root.render(React.createElement(App));`,
       });
