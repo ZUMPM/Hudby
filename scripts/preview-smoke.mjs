@@ -135,8 +135,13 @@ try {
               }
             }
           }
-          if (reactVendorUrl) globalThis.__HUDBY_REACT_VENDOR__ = await import(reactVendorUrl);
+          if (reactVendorUrl) {
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-start", ok: false }, "*");
+            globalThis.__HUDBY_REACT_VENDOR__ = await import(reactVendorUrl);
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
+          }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
+          const moduleStartupTimeout = setTimeout(() => reject(new Error("Generated workspace module did not finish executing within 30 seconds. Check unresolved package imports and browser console errors.")), 30000);
           await new Promise((resolve, reject) => {
             const moduleScript = document.createElement("script");
             moduleScript.type = "module";
@@ -154,6 +159,7 @@ try {
             };
             document.body.appendChild(moduleScript);
           });
+          clearTimeout(moduleStartupTimeout);
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
