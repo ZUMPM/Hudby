@@ -326,8 +326,8 @@ export async function deepSeekWithTools(
   base44: any,
   userId: string,
   messages: any[],
-  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; executeTool?: (name: string, argumentsJson: string) => Promise<string>; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
-): Promise<{ content: string; usage: TokenUsage; tool_results: any[] }> {
+  opts: { active_connectors?: string[] | null; tools?: { dsTools: any[]; toolMap: any }; executeTool?: (name: string, argumentsJson: string) => Promise<string>; parallelToolCalls?: boolean; model?: string; maxTokens?: number; json?: boolean; throwOnLength?: boolean; continueOnLength?: boolean; maxContinuations?: number; approved_tool_calls?: any[]; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {}
+): Promise<{ content: string; usage: TokenUsage; tool_results: any[]; pending_tool_call?: { id: string; name: string; arguments: string }; messages?: any[] }> {
   let dsTools: any[], toolMap: any;
   if (opts.tools) {
     ({ dsTools, toolMap } = opts.tools);
@@ -352,7 +352,7 @@ export async function deepSeekWithTools(
     if (remainingBudgetMs < 5000) {
       throw new Error('The AI reached the safe generation time limit. Completed files are saved; click Continue to retry the unfinished step.');
     }
-    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier });
+    const r = await chatCompletion(msgs, { model, tools: toolsOn ? dsTools : [], maxTokens, thinking: { type: 'disabled' }, json: opts.json, budgetMs: remainingBudgetMs, base44, userId, sessionId: opts.sessionId, source: opts.source || 'chat', costTier: opts.costTier, parallelToolCalls: opts.parallelToolCalls });
     if (!r.ok) {
       const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 300);
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'Hudby Free could not complete this request. Please try again shortly.');
@@ -392,7 +392,7 @@ export async function deepSeekWithTools(
     // for permission.
     const pendingCall = toolCalls.find((tc: any) => {
       const info = toolMap[tc.function?.name];
-      if (!info || info.kind === "documentation" || info.kind === "local_code" || info.permission_mode === "approve_all") return false;
+      if (!info || info.kind === "documentation" || info.kind === "local_code" || info.kind === "external_code" || info.permission_mode === "approve_all") return false;
       let args: any = {};
       try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
       return !(opts.approved_tool_calls || []).some((grant: any) =>
@@ -401,6 +401,34 @@ export async function deepSeekWithTools(
         stableToolArgs(grant.arguments || {}) === stableToolArgs(args)
       );
     });
+    const externalCalls = toolCalls.filter((tc: any) => toolMap[tc.function?.name]?.kind === "external_code");
+    if (externalCalls.length) {
+      if (toolCalls.length !== 1) {
+        msgs.push(choice.message);
+        for (const tc of toolCalls) {
+          msgs.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: "Error: Request one tool at a time. Complete any required file inspection or edits, then call hudby_run_command by itself.",
+          });
+        }
+        continue;
+      }
+      const externalCall = externalCalls[0];
+      msgs.push(choice.message);
+      return {
+        content: assembledContent || "",
+        usage: total,
+        tool_results: toolResults,
+        pending_tool_call: {
+          id: String(externalCall.id || ""),
+          name: String(externalCall.function?.name || ""),
+          arguments: String(externalCall.function?.arguments || "{}"),
+        },
+        messages: msgs.slice(1),
+      };
+    }
+
     if (pendingCall) {
       const info = toolMap[pendingCall.function?.name];
       let args: any = {};
