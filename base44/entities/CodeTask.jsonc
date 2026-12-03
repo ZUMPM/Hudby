@@ -65,6 +65,10 @@
             },
             "pending_tool_call": {
               "type": "object"
+            },
+            "target_path": {
+              "type": "string",
+              "description": "Current file target for a paused local agent tool loop."
             }
           }
         },
