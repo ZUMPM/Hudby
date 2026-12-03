@@ -466,8 +466,12 @@ export async function implementLocalAllFiles(
   // one paid model call, then use HUDBY's normal validation/checkpoint path.
   // Existing projects and connector-backed builds keep the tool-agent workflow.
   const useDirectLocalFileGeneration = isLocalWorkspace &&
-    (task.plan?.task_type === "build" || localFiles.length === 0) &&
+    (task.plan?.__generation_mode === "direct_local" || task.plan?.task_type === "build" || localFiles.length === 0) &&
     !activeConnectors?.length && !String(task.connector_documentation || "").trim();
+  if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
+    task.plan = { ...(task.plan || {}), __generation_mode: "direct_local" };
+    await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: task.plan });
+  }
 
   for (const target of batch) {
     const current = localByPath.get(target.path)?.content ?? null;
