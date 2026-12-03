@@ -207,6 +207,7 @@ function isBrowserPublishableKey(value) {
 function getSupabasePublicEnvironment(project) {
   const config = Object.values(project?.integration_config || {}).find((item) =>
     item?.provider_id === "supabase" &&
+    item?.resource_status === "ready" &&
     /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.resource_project_url || "")) &&
     isBrowserPublishableKey(item?.resource_publishable_key)
   );
