@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import {
   buildRuntimeScripts,
@@ -56,6 +57,10 @@ test("runtime manifest enforces source file count and aggregate size", () => {
 
 test("runtime scripts install dependencies, bind the preview port and protect internal files", () => {
   const scripts = buildRuntimeScripts();
+  const shellSyntax = spawnSync("bash", ["-n"], { input: scripts.start, encoding: "utf8" });
+  assert.equal(shellSyntax.status, 0, shellSyntax.stderr);
+  const serverSyntax = spawnSync(process.execPath, ["--check"], { input: scripts.staticServer, encoding: "utf8" });
+  assert.equal(serverSyntax.status, 0, serverSyntax.stderr);
   assert.match(scripts.start, /npm ci --no-audit --no-fund/);
   assert.match(scripts.start, /npm install --no-audit --no-fund/);
   assert.match(scripts.start, /for attempt in \$\(seq 1 60\)/);
