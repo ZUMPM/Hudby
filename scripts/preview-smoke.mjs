@@ -152,49 +152,22 @@ try {
             parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
-          await new Promise((resolve, reject) => {
-            const moduleScript = document.createElement("script");
-            moduleScript.type = "module";
-            const readyEvent = "hudby-runtime-smoke-module-ready";
-            const moduleStartupTimeout = window.setTimeout(() => {
-              window.removeEventListener(readyEvent, handleReady);
-              reject(new Error("Generated workspace module did not finish executing within 30 seconds. Check unresolved package imports and browser console errors."));
-            }, 30000);
-            const handleReady = () => {
-              window.clearTimeout(moduleStartupTimeout);
-              window.removeEventListener(readyEvent, handleReady);
-              resolve();
-            };
-            window.addEventListener(readyEvent, handleReady, { once: true });
-            const moduleSource = String(data.js || "");
-            const diagnostics = {
-              length: moduleSource.length,
-              imports: [...moduleSource.matchAll(/^\s*import\s+.*?from\s*["']([^"']+)["']/gm)].map((match) => match[1]),
-              prefix: moduleSource.slice(0, 1800),
-              suffix: moduleSource.slice(-1200),
-            };
-            moduleScript.addEventListener("load", () => parent.postMessage({
-              type: "hudby-runtime-smoke-result", phase: "module-script-load", ok: false,
-            }, "*"), { once: true });
-            moduleScript.addEventListener("error", () => parent.postMessage({
-              type: "hudby-runtime-smoke-result", phase: "module-script-error", ok: false,
-              error: "Generated preview module emitted an error event.",
-            }, "*"), { once: true });
-            moduleScript.textContent = moduleSource +
-              "\\n;window.dispatchEvent(new Event('" + readyEvent + "'));";
-            moduleScript.onerror = () => {
-              window.clearTimeout(moduleStartupTimeout);
-              window.removeEventListener(readyEvent, handleReady);
-              reject(new Error("Generated preview module failed to load."));
-            };
-            document.body.appendChild(moduleScript);
-            parent.postMessage({
-              type: "hudby-runtime-smoke-result",
-              phase: "module-script-appended",
-              ok: false,
-              diagnostics,
-            }, "*");
-          });
+          const moduleUrl = URL.createObjectURL(new Blob([String(data.js || "")], { type: "text/javascript" }));
+          let moduleStartupTimeout;
+          try {
+            await Promise.race([
+              import(moduleUrl),
+              new Promise((_, reject) => {
+                moduleStartupTimeout = window.setTimeout(() => reject(
+                  new Error("Generated workspace module did not finish executing within 30 seconds. Check package imports and browser console errors.")
+                ), 30000);
+              }),
+            ]);
+          } finally {
+            window.clearTimeout(moduleStartupTimeout);
+            URL.revokeObjectURL(moduleUrl);
+          }
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
