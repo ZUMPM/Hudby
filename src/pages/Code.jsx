@@ -42,7 +42,7 @@ export default function Code() {
   const [repoRefreshKey, setRepoRefreshKey] = useState(0);
   const [activeFile, setActiveFile] = useState(null);
   const model = "openrouter/pareto-code";
-  const [costTier, setCostTier] = useState("low");
+  const [costTier, setCostTier] = useState("high");
   const [activeConnectors, setActiveConnectors] = useState(new Set());
   const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [supabaseRequested, setSupabaseRequested] = useState(false);
