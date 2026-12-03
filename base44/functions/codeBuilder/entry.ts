@@ -783,6 +783,9 @@ export default async function(req) {
         if (!isLocalWorkspace) return fail('Agent runtime tools are only available for local workspaces.', 409);
         const task = await loadTask();
         if (!task) return fail('Task not found', 404);
+        if (String(task.project_id || '') !== String(project.id)) {
+          return fail('Task does not belong to this project.', 403, 'project_access_denied');
+        }
         const agentState = task.plan?.__agent_state;
         const pending = agentState?.pending_tool_call;
         const toolCallId = String(body.tool_call_id || '');
