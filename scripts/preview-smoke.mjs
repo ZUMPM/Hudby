@@ -105,18 +105,21 @@ try {
         if (event.source !== parent || event.data?.type !== "hudby-runtime-smoke") return;
         const data = event.data;
         try {
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "received", ok: false }, "*");
           globalThis.__HUDBY_ENV__ = data.env || {};
           const map = document.createElement("script");
           map.type = "importmap";
           map.textContent = JSON.stringify(data.importMap);
           document.head.appendChild(map);
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "importmap-ready", ok: false }, "*");
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
           const blob = new Blob([data.js], { type: "text/javascript" });
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           await import(URL.createObjectURL(blob));
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: true, text: document.body.innerText }, "*");
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
           parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error) }, "*");
         }
@@ -124,12 +127,19 @@ try {
     <\/script></body></html>`;
 
     const completed = new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("Browser preview iframe did not complete within 45 seconds.")), 45000);
+      let lastPhase = "iframe-created";
+      const timeout = setTimeout(() => {
+        window.removeEventListener("message", handleMessage);
+        reject(new Error("Browser preview iframe timed out during " + lastPhase + "."));
+      }, 45000);
       const handleMessage = (event) => {
         if (event.source !== iframe.contentWindow || event.data?.type !== "hudby-runtime-smoke-result") return;
-        clearTimeout(timeout);
-        window.removeEventListener("message", handleMessage);
-        resolve(event.data);
+        lastPhase = event.data.phase || (event.data.ok ? "rendered" : "runtime-error");
+        if (event.data.ok || event.data.error) {
+          clearTimeout(timeout);
+          window.removeEventListener("message", handleMessage);
+          resolve(event.data);
+        }
       };
       window.addEventListener("message", handleMessage);
     });
