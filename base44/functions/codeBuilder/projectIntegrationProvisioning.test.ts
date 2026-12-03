@@ -23,7 +23,8 @@ Deno.test("Supabase provisioning normalizes provider tool names without changing
       throw new Error("Supabase tool name normalized incorrectly: " + input);
     }
   }
-});
+  },
+);
 
 Deno.test("Supabase provisioning exposes only project creation and safe account reads", () => {
   for (
@@ -146,8 +147,9 @@ Deno.test("Supabase cost parsing accepts a zero-valued cost field", () => {
   }
 });
 
-
-Deno.test("Supabase development preview accepts only project API URLs and public keys", () => {
+Deno.test(
+  "Supabase development preview accepts only project API URLs and public keys",
+  () => {
   if (!isSafeSupabaseApiUrl("https://abcdefghijk.supabase.co")) {
     throw new Error("A valid Supabase project API URL was rejected.");
   }
@@ -174,9 +176,12 @@ Deno.test("Supabase development preview accepts only project API URLs and public
   if (isSafePublishableKey("sb_secret_1234567890abcdef")) {
     throw new Error("A Supabase secret key must never be accepted for browser preview.");
   }
-});
+  },
+);
 
-Deno.test("Supabase development preview parses the enabled public API URL and key", () => {
+Deno.test(
+  "Supabase development preview parses the enabled public API URL and key",
+  () => {
   const url = parseProjectApiUrl({
     data: { project_url: "https://abcdefghijk.supabase.co/" },
   });
