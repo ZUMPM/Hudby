@@ -9207,7 +9207,11 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
     }
   }
   let designSourcePending = Boolean(designSources);
-  const useDirectLocalFileGeneration = isLocalWorkspace && task.plan?.task_type === "build" && !activeConnectors?.length && !String(task.connector_documentation || "").trim();
+  const useDirectLocalFileGeneration = isLocalWorkspace && (task.plan?.__generation_mode === "direct_local" || task.plan?.task_type === "build" || localFiles.length === 0) && !activeConnectors?.length && !String(task.connector_documentation || "").trim();
+  if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
+    task.plan = { ...task.plan || {}, __generation_mode: "direct_local" };
+    await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: task.plan });
+  }
   for (const target of batch) {
     const current = localByPath.get(target.path)?.content ?? null;
     const written = [...generatedByPath.values()].slice(useDirectLocalFileGeneration ? -2 : -3);
