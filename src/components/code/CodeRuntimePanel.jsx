@@ -203,7 +203,17 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       {error && (
         <div role="alert" className="hudby-border flex max-h-32 shrink-0 items-start gap-2 overflow-auto border-b px-3 py-2 text-[11px] text-red-300">
           <AlertCircle size={13} className="mt-0.5 shrink-0" />
-          <pre className="min-w-0 whitespace-pre-wrap break-words font-sans">{error}</pre>
+          <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-sans">{error}</pre>
+          {onFixPreview && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onFixPreview(error)}
+              className="hudby-glass-btn shrink-0 rounded-lg px-2.5 py-1.5 text-[10.5px] font-medium disabled:opacity-50"
+            >
+              Fix with AI
+            </button>
+          )}
         </div>
       )}
       <div className="relative min-h-0 flex-1 bg-white">
@@ -217,16 +227,6 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
             <div>
             <Monitor size={24} className="mx-auto mb-3 opacity-50" />
             <p>Fix the build error and the preview will restart automatically.</p>
-            {onFixPreview && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onFixPreview(error)}
-                className="hudby-glass-btn mt-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium disabled:opacity-50"
-              >
-                Fix preview with AI
-              </button>
-            )}
           </div>
           </div>
         ) : (
