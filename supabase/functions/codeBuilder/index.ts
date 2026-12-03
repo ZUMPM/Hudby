@@ -8531,6 +8531,403 @@ function stripFences(text) {
   const m = text.trim().match(/^```[\w.+-]*\s*\n([\s\S]*?)\n?```$/);
   return m ? m[1] : text;
 }
+var LOCAL_FILE_LIMIT = 250;
+var LOCAL_FILE_BYTES = 2 * 1024 * 1024;
+var LOCAL_WORKSPACE_BYTES = 20 * 1024 * 1024;
+function validateLocalWorkspacePath(path) {
+  const value = String(path || "").trim();
+  const segments = value.split("/");
+  if (!value || value.length > 512 || value.startsWith("/") || value.includes("\\") || /[\u0000-\u001f\u007f]/.test(value) || segments.some((part) => !part || part === "." || part === "..") || /(^|\/)(?:\.git|node_modules|dist|build|\.next|\.hudby|\.vercel|\.cache|\.turbo)(\/|$)/i.test(value) || /(^|\/)\.env(?:$|\.)/i.test(value) && !/(^|\/)\.env\.example$/i.test(value) || /(^|\/)(?:id_rsa|id_ed25519|[^/]+\.(?:pem|key))$/i.test(value) || /(^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|\.pypirc|\.netrc|auth\.json|credentials\.json|\.dockerconfigjson)$/i.test(value)) {
+    throw new Error('The workspace path "' + value.slice(0, 120) + '" is not allowed.');
+  }
+  return value;
+}
+async function readLocalWorkspaceFiles(base44, project, userId) {
+  const page = await base44.entities.CodeProjectFile.filter(
+    { project_id: project.id, user_id: userId },
+    { limit: 1e3 }
+  );
+  const rows = Array.isArray(page) ? page : page.items || [];
+  const files = rows.length ? rows.map((row) => ({ path: row.path, content: String(row.content ?? "") })) : Array.isArray(project.code_files) ? project.code_files : [];
+  if (files.length > LOCAL_FILE_LIMIT) throw new Error("The local workspace exceeds the 250-file limit.");
+  let totalBytes = 0;
+  const seen = /* @__PURE__ */ new Set();
+  const normalized = files.map((file) => {
+    const path = validateLocalWorkspacePath(file?.path);
+    if (seen.has(path)) throw new Error("The workspace contains duplicate path " + path + ".");
+    seen.add(path);
+    const content = String(file?.content ?? "");
+    const bytes = new TextEncoder().encode(content).byteLength;
+    if (bytes > LOCAL_FILE_BYTES) throw new Error(path + " exceeds the 2 MB file limit.");
+    totalBytes += bytes;
+    if (totalBytes > LOCAL_WORKSPACE_BYTES) throw new Error("The local workspace exceeds the 20 MB source limit.");
+    return { path, content };
+  });
+  return normalized.sort((left, right) => left.path.localeCompare(right.path));
+}
+async function persistLocalWorkspaceFiles(base44, project, userId, files) {
+  if (String(project.created_by_id || project.user_id || "") !== String(userId)) {
+    throw new Error("Workspace ownership could not be verified before saving.");
+  }
+  if (files.length > LOCAL_FILE_LIMIT) throw new Error("The local workspace exceeds the 250-file limit.");
+  let totalBytes = 0;
+  const normalized = files.map((file) => {
+    const path = validateLocalWorkspacePath(file.path);
+    const content = String(file.content ?? "");
+    const bytes = new TextEncoder().encode(content).byteLength;
+    if (bytes > LOCAL_FILE_BYTES) throw new Error(path + " exceeds the 2 MB file limit.");
+    totalBytes += bytes;
+    if (totalBytes > LOCAL_WORKSPACE_BYTES) throw new Error("The local workspace exceeds the 20 MB source limit.");
+    return { path, content };
+  }).sort((left, right) => left.path.localeCompare(right.path));
+  const page = await base44.entities.CodeProjectFile.filter(
+    { project_id: project.id, user_id: userId },
+    { limit: 1e3 }
+  );
+  const rows = Array.isArray(page) ? page : page.items || [];
+  const existing = new Map(rows.map((row) => [row.path, row]));
+  const nextPaths = new Set(normalized.map((file) => file.path));
+  for (const file of normalized) {
+    const row = existing.get(file.path);
+    if (!row) {
+      await base44.entities.CodeProjectFile.create({
+        project_id: project.id,
+        user_id: userId,
+        created_by_id: userId,
+        path: file.path,
+        content: file.content,
+        revision: 1
+      });
+    } else if (String(row.content ?? "") !== file.content) {
+      await base44.entities.CodeProjectFile.update(row.id, {
+        content: file.content,
+        revision: Math.max(1, Number(row.revision) || 1) + 1,
+        updated_date: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    }
+  }
+  for (const row of rows) {
+    if (!nextPaths.has(row.path)) await base44.entities.CodeProjectFile.delete(row.id);
+  }
+  return normalized;
+}
+function localPackageType(files) {
+  const packageFile = files.find((file) => file.path === "package.json");
+  if (!packageFile) return null;
+  try {
+    return JSON.parse(packageFile.content).type === "module" ? "module" : "commonjs";
+  } catch {
+    return null;
+  }
+}
+async function implementLocalAllFiles(base44, task, project, model, activeConnectors, botSuffix, fileLimit = 1, approvedToolCalls, costTier) {
+  if (project.repo_full_name) throw new Error("This task belongs to a GitHub-backed project.");
+  const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
+  const localByPath = new Map(localFiles.map((file) => [file.path, file]));
+  const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
+  const allowedPaths = new Set(targets.filter((target) => target.action !== "delete").map((target) => target.path));
+  const generatedByPath = /* @__PURE__ */ new Map();
+  const checks = Array.isArray(task.checks) ? [...task.checks] : [];
+  for (const file of Array.isArray(task.generated_files) ? task.generated_files : []) {
+    if (!file?.path || !allowedPaths.has(file.path) || typeof file.content !== "string") continue;
+    const validation = validateGeneratedFile(file.path, file.content, localPackageType(localFiles));
+    if (validation.valid) generatedByPath.set(file.path, { path: file.path, content: file.content });
+    else checks.push({ name: "Restored checkpoint validation: " + file.path, status: "fail", output: validation.message });
+  }
+  const contentTargets = targets.filter((target) => target.action !== "delete");
+  const pending = contentTargets.filter((target) => !generatedByPath.has(target.path));
+  void fileLimit;
+  const batch = pending.slice(0, 1);
+  const allPaths = [.../* @__PURE__ */ new Set([...localFiles.map((file) => file.path), ...targets.map((target) => target.path)])];
+  let usage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+  let designSources = String(task.design_references || "");
+  if (!designSources) {
+    try {
+      designSources = await fetchDesignSources(task.request, project.framework, 3);
+      if (designSources) await base44.asServiceRole.entities.CodeTask.update(task.id, { design_references: designSources });
+    } catch (error) {
+      console.warn("[codeBuilder] Optional local design reference fetch failed:", error?.message || error);
+    }
+  }
+  let designSourcePending = Boolean(designSources);
+  for (const target of batch) {
+    const current = localByPath.get(target.path) || null;
+    const written = [...generatedByPath.values()].slice(-3);
+    const prompt = implementFilePrompt({
+      project,
+      target,
+      targets,
+      allPaths,
+      current,
+      written,
+      instruction: String(task.request || "") + (botSuffix ? "\n\n" + botSuffix : ""),
+      designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
+      connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : ""
+    });
+    const generateFile = async (filePrompt, maxTokens) => {
+      if (activeConnectors?.length) {
+        const { dsTools, toolMap, context } = await buildConnectorContext2(
+          base44,
+          task.user_id,
+          activeConnectors,
+          {
+            allowSelectedIds: task.approved_connectors || [],
+            projectMode: true,
+            request: task.request,
+            projectRefs: projectScopedConnectorRefs(project, activeConnectors),
+            requireProjectScope: true
+          }
+        );
+        const connectorContext = [
+          context,
+          String(task.connector_documentation || "").slice(0, 9e3),
+          integrationSetupContext(project, activeConnectors)
+        ].filter(Boolean).join("\n\n");
+        return await deepSeekWithTools(
+          base44,
+          task.user_id,
+          [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
+          {
+            tools: { dsTools, toolMap },
+            model,
+            maxTokens: Math.min(maxTokens, 12e3),
+            continueOnLength: true,
+            maxContinuations: 1,
+            budgetMs: 75e3,
+            approved_tool_calls: approvedToolCalls || [],
+            sessionId: task.id,
+            source: "code",
+            costTier
+          }
+        );
+      }
+      return await callDeepSeek(filePrompt, {
+        model,
+        maxTokens: Math.min(maxTokens, 12e3),
+        continueOnLength: true,
+        maxContinuations: 1,
+        budgetMs: 75e3,
+        base44,
+        userId: task.user_id,
+        sessionId: task.id,
+        source: "code",
+        costTier
+      });
+    };
+    let raw;
+    let fileUsage;
+    try {
+      const result = await generateFile(prompt, 12e3);
+      raw = activeConnectors?.length ? result.content : result.result;
+      fileUsage = result.usage;
+    } catch (error) {
+      if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
+      try {
+        const compactPrompt = prompt + "\n\nThe previous response exceeded the output limit. Write a substantially smaller but complete implementation of ONLY this file. Preserve required functionality and keep the implementation concise.";
+        const result = await generateFile(compactPrompt, 6e3);
+        raw = activeConnectors?.length ? result.content : result.result;
+        fileUsage = result.usage;
+      } catch (fallbackError) {
+        const finalError = new Error("The AI hit the output limit while writing " + target.path + ". Earlier file checkpoints are safe. Click Continue to retry this file.");
+        finalError.code = "output_limit";
+        throw finalError;
+      }
+    }
+    let content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
+    if (!content.trim()) throw continuationError("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
+    const packageFiles = [...localFiles, ...generatedByPath.values()];
+    const validation = validateGeneratedFile(target.path, content, localPackageType(packageFiles));
+    if (!validation.valid) {
+      try {
+        const repairPrompt = prompt + "\n\nThe first generated version failed structural validation: " + validation.message + "\nReturn the complete corrected file only.";
+        const retry = await generateFile(repairPrompt, 5e3);
+        const retryRaw = activeConnectors?.length ? retry.content : retry.result;
+        const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || "")));
+        const retryValidation = validateGeneratedFile(target.path, retryContent, localPackageType(packageFiles));
+        if (!retryContent.trim() || !retryValidation.valid) {
+          throw continuationError("Generated " + target.path + " failed structural validation: " + retryValidation.message);
+        }
+        content = retryContent;
+        fileUsage = addUsage(
+          fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 },
+          retry.usage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 }
+        );
+      } catch (repairError) {
+        throw continuationError("Generated " + target.path + " failed structural validation. " + String(repairError?.message || repairError).slice(0, 260) + " Click Continue to retry this file.");
+      }
+    }
+    checks.push({
+      name: "Generated file structure: " + target.path,
+      status: "pass",
+      output: validateGeneratedFile(target.path, content, localPackageType(packageFiles)).message
+    });
+    generatedByPath.set(target.path, { path: target.path, content });
+    if (/\.(jsx|tsx)$/i.test(target.path)) designSourcePending = false;
+    usage = addUsage(usage, fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 });
+    const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+    changesByPath2.set(target.path, {
+      ...changesByPath2.get(target.path) || {},
+      path: target.path,
+      action: target.action,
+      status: "generated",
+      summary: target.summary || ""
+    });
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: [...generatedByPath.values()],
+      changes: [...changesByPath2.values()],
+      checks,
+      status: "implementing"
+    });
+    await base44.entities.CodeProject.update(project.id, { status: "generating", error_message: "" });
+  }
+  const remaining = contentTargets.filter((target) => !generatedByPath.has(target.path)).length;
+  if (remaining > 0) {
+    return { files: batch.map((target) => target.path), remaining, done: false, usage };
+  }
+  const deletedPaths = new Set(targets.filter((target) => target.action === "delete").map((target) => target.path));
+  const availablePaths = new Set([
+    ...localFiles.map((file) => file.path),
+    ...generatedByPath.keys()
+  ].filter((path) => !deletedPaths.has(path)));
+  const importCheck = validateLocalImports([...generatedByPath.values()], availablePaths);
+  if (!importCheck.valid) {
+    const nextTargets = [...targets];
+    const resetPaths = /* @__PURE__ */ new Set();
+    for (const issue of importCheck.missing) {
+      if (deletedPaths.has(issue.resolvedPath)) {
+        resetPaths.add(issue.importer);
+      } else if (!nextTargets.some((item) => item.path === issue.resolvedPath)) {
+        nextTargets.push({
+          path: issue.resolvedPath,
+          action: "create",
+          summary: "Create the missing local dependency required by " + issue.importer + "."
+        });
+      }
+    }
+    const savedGenerated = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
+    const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+    for (const target of nextTargets) {
+      if (!changesByPath2.has(target.path)) changesByPath2.set(target.path, { path: target.path, action: target.action, status: "pending", summary: target.summary || "" });
+    }
+    for (const path of resetPaths) {
+      const target = nextTargets.find((item) => item.path === path);
+      changesByPath2.set(path, { ...changesByPath2.get(path) || {}, path, action: target?.action || "modify", status: "pending" });
+    }
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      plan: { ...task.plan || {}, impacted_files: nextTargets.slice(0, 24) },
+      generated_files: savedGenerated,
+      changes: [...changesByPath2.values()],
+      checks: [...checks, { name: "Generated local import graph", status: "fail", output: importCheck.message }].slice(-50),
+      status: "implementing"
+    });
+    throw continuationError("The local project has unresolved imports. I added missing dependency files or queued the affected importer for correction. " + importCheck.message + " Click Continue to finish.");
+  }
+  const integrationCheck = validateProjectIntegrationFiles([...generatedByPath.values()], project, activeConnectors);
+  if (!integrationCheck.valid) {
+    const resetPaths = new Set(integrationCheck.invalidPaths);
+    const savedGenerated = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
+    const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+    for (const path of resetPaths) {
+      const target = targets.find((item) => item.path === path);
+      changesByPath2.set(path, {
+        ...changesByPath2.get(path) || {},
+        path,
+        action: target?.action || "modify",
+        status: "pending",
+        summary: "Move privileged Supabase operations out of browser code."
+      });
+    }
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: savedGenerated,
+      changes: [...changesByPath2.values()],
+      checks: [...checks, { name: "Project integration runtime validation", status: "fail", output: integrationCheck.message }].slice(-50),
+      status: "implementing"
+    });
+    throw continuationError("The local build contains unsafe Supabase integration code. I queued only the affected files for repair. " + integrationCheck.message + " Click Continue to retry.");
+  }
+  for (const packageFile of [...generatedByPath.values()].filter((file) => file.path === "package.json")) {
+    const packageCheck = await validateNpmPackageManifest(packageFile.content);
+    if (!packageCheck.valid) {
+      const invalidNames = packageCheck.invalid.map((item) => item.name);
+      const resetPaths = /* @__PURE__ */ new Set(["package.json"]);
+      for (const file of generatedByPath.values()) {
+        if (invalidNames.some((name) => file.content.includes(name))) resetPaths.add(file.path);
+      }
+      const savedGenerated = [...generatedByPath.values()].filter((file) => !resetPaths.has(file.path));
+      const nextTargets = [...targets];
+      for (const path of resetPaths) {
+        const existing = nextTargets.find((item) => item.path === path);
+        if (existing) existing.summary = "Replace unavailable npm dependencies and remove their imports.";
+        else nextTargets.push({ path, action: "modify", summary: "Replace unavailable npm dependencies." });
+      }
+      const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+      for (const path of resetPaths) changesByPath2.set(path, { ...changesByPath2.get(path) || {}, path, action: "modify", status: "pending" });
+      await base44.asServiceRole.entities.CodeTask.update(task.id, {
+        request: String(task.request || "") + "\n\nReplace unavailable npm dependencies: " + invalidNames.join(", ") + ". Use real packages and published versions.",
+        plan: { ...task.plan || {}, impacted_files: nextTargets.slice(0, 24) },
+        generated_files: savedGenerated,
+        changes: [...changesByPath2.values()],
+        checks: [...checks, { name: "npm dependency registry validation", status: "fail", output: packageCheck.message }].slice(-50),
+        status: "implementing"
+      });
+      throw continuationError("The npm registry confirmed unavailable dependencies. I queued the manifest and affected files for repair. " + packageCheck.message + " Click Continue to retry.");
+    }
+  }
+  const finalFiles = new Map(localFiles.map((file) => [file.path, file]));
+  for (const path of deletedPaths) finalFiles.delete(path);
+  for (const file of generatedByPath.values()) finalFiles.set(file.path, file);
+  const finalManifest = [...finalFiles.values()].sort((left, right) => left.path.localeCompare(right.path));
+  const finalPackageType = localPackageType(finalManifest);
+  const invalidFinalFile = [...generatedByPath.values()].find((file) => !validateGeneratedFile(file.path, file.content, finalPackageType).valid);
+  if (invalidFinalFile) {
+    const validation = validateGeneratedFile(invalidFinalFile.path, invalidFinalFile.content, finalPackageType);
+    const savedGenerated = [...generatedByPath.values()].filter((file) => file.path !== invalidFinalFile.path);
+    const changesByPath2 = new Map((task.changes || []).map((change) => [change.path, change]));
+    changesByPath2.set(invalidFinalFile.path, { ...changesByPath2.get(invalidFinalFile.path) || {}, path: invalidFinalFile.path, status: "pending" });
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      generated_files: savedGenerated,
+      changes: [...changesByPath2.values()],
+      checks: [...checks, { name: "Final project configuration: " + invalidFinalFile.path, status: "fail", output: validation.message }].slice(-50),
+      status: "implementing"
+    });
+    throw continuationError("The final project configuration invalidated " + invalidFinalFile.path + ": " + validation.message + " Click Continue to regenerate it.");
+  }
+  const persisted = await persistLocalWorkspaceFiles(base44, project, task.user_id, finalManifest);
+  const changesByPath = new Map((task.changes || []).map((change) => [change.path, change]));
+  for (const target of targets) {
+    changesByPath.set(target.path, {
+      ...changesByPath.get(target.path) || {},
+      path: target.path,
+      action: target.action,
+      status: "saved",
+      summary: target.summary || ""
+    });
+  }
+  const finalChecks = [
+    ...checks,
+    { name: "Generated local import graph", status: "pass", output: "All generated local imports resolve." },
+    { name: "Local workspace persistence", status: "pass", output: "Saved " + persisted.length + " files to the authenticated Supabase workspace." }
+  ].slice(-50);
+  await base44.entities.CodeProject.update(project.id, {
+    code_files: persisted,
+    files: persisted.map((file) => ({ path: file.path, status: "saved" })),
+    status: "idle",
+    error_message: ""
+  });
+  await base44.asServiceRole.entities.CodeTask.update(task.id, {
+    generated_files: [...generatedByPath.values()],
+    changes: [...changesByPath.values()],
+    checks: finalChecks,
+    status: "completed"
+  });
+  return {
+    files: targets.map((target) => target.path),
+    remaining: 0,
+    usage,
+    committed: true,
+    local: true
+  };
+}
 async function implementAllFiles(base44, task, project, ghToken, model, activeConnectors, botSuffix, fileLimit = 1, approvedToolCalls, costTier) {
   if (!project.repo_full_name) throw new Error("The GitHub repository has not been created yet.");
   const branch = project.branch || "main";
@@ -10041,7 +10438,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const modelKey = PARETO_CODE_MODEL;
         const costTier = normalizeParetoCodingTier(body.cost_tier);
         const planFiles = body.use_plan ? project.plan?.files : null;
-        const ghToken = planFiles?.length ? null : (await githubAuth(base44, user.id)).token;
+        const ghToken = project.repo_full_name ? planFiles?.length ? null : (await githubAuth(base44, user.id)).token : null;
         const supabaseConnections = await userConnections(base44, user.id, "supabase");
         const supabaseId = supabaseConnections[0]?.id;
         const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
@@ -10136,6 +10533,45 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build \u2014 ${project.title}`);
+        return Response.json(result);
+      }
+      // Generates and checkpoints local workspace files without requiring GitHub.
+      case "implement_local_all": {
+        const project = await loadProject();
+        if (!project) return fail("Project not found", 404);
+        if (project.repo_full_name) return fail("This project is connected to GitHub; use implement_all.", 409);
+        const task = await loadTask();
+        if (!task) return fail("Task not found", 404);
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try {
+          await checkRpm(base44, user.id);
+        } catch (e) {
+          if (e.code === "rate_limit") return fail(e.message, 429, "rate_limit");
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = normalizeParetoCodingTier(body.cost_tier);
+        const supabaseConnections = await userConnections(base44, user.id, "supabase");
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ""));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        const result = await implementLocalAllFiles(
+          base44,
+          task,
+          project,
+          modelKey,
+          activeIds,
+          botSuffix,
+          Number(body.file_limit) || 1,
+          Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+          costTier
+        );
+        await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Local workspace build \u2014 " + project.title);
         return Response.json(result);
       }
       // One commit triggers the connected Cloudflare Pages deployment.
