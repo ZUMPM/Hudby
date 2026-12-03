@@ -268,6 +268,7 @@ async function orchestrateLocalWorkspace({
   }
 
   let remaining = remainingTargets.length;
+  let rejectedRemoteShellRequests = 0;
   while (remaining > 0) {
     if (stopped()) return null;
     let result;
@@ -291,6 +292,10 @@ async function orchestrateLocalWorkspace({
     if (result.pending_tool) {
       // Transitional compatibility for the currently deployed CodeBuilder bundle:
       // reject its old shell request without ever starting a Vercel or remote runtime.
+      rejectedRemoteShellRequests += 1;
+      if (rejectedRemoteShellRequests > 2) {
+        throw new Error("The deployed CodeBuilder keeps requesting a removed remote shell. No commands were run; update the CodeBuilder Edge Function before continuing this workspace.");
+      }
       const recorded = await retryWithBackoff(() => codeBuilder("agent_tool_result", {
         project_id: projectId,
         task_id: task.id,
