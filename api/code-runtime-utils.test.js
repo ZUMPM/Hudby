@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import test from "node:test";
 
@@ -103,6 +106,120 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.staticServer, /\.hudby/);
   assert.match(scripts.staticServer, /\.env/);
   assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);
+});
+
+
+test("generated runtime starts a real npm dev server and reports readiness", async (t) => {
+  if (process.platform !== "linux") {
+    t.skip("The Vercel Sandbox startup script targets the Linux runtime image.");
+    return;
+  }
+
+  const workspaceDir = await mkdtemp(join(tmpdir(), "hudby-runtime-npm-"));
+  const cleanup = async () => {
+    const pidText = await readFile(join(workspaceDir, ".hudby", "dev.pid"), "utf8").catch(() => "");
+    const pid = Number(pidText.trim());
+    if (Number.isInteger(pid) && pid > 1) {
+      try { process.kill(pid, "SIGTERM"); } catch {}
+    }
+    await rm(workspaceDir, { recursive: true, force: true });
+  };
+  t.after(cleanup);
+
+  await writeFile(join(workspaceDir, "package.json"), JSON.stringify({
+    name: "hudby-runtime-smoke",
+    version: "1.0.0",
+    private: true,
+    scripts: { dev: "node server.mjs" },
+  }));
+  await writeFile(join(workspaceDir, "server.mjs"), [
+    "import { createServer } from 'node:http';",
+    "createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('hudby-runtime-ready'); }).listen(3000, '0.0.0.0');",
+  ].join("\\n"));
+
+  const scripts = buildRuntimeScripts({ workspaceDir });
+  await mkdir(join(workspaceDir, ".hudby"), { recursive: true });
+  await writeFile(join(workspaceDir, ".hudby", "start-runtime.sh"), scripts.start);
+  await writeFile(join(workspaceDir, ".hudby", "static-server.mjs"), scripts.staticServer);
+
+  const child = spawn("bash", [join(workspaceDir, ".hudby", "start-runtime.sh")], {
+    cwd: workspaceDir,
+    detached: true,
+    stdio: "ignore",
+  });
+  t.after(() => {
+    try { process.kill(-child.pid, "SIGTERM"); } catch {}
+  });
+
+  let ready = false;
+  let lastResponse = "";
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const runtimeStatus = await readFile(join(workspaceDir, ".hudby", "runtime.status"), "utf8").catch(() => "");
+    if (runtimeStatus.trim() === "running") {
+      try {
+        const response = await fetch("http://127.0.0.1:3000");
+        lastResponse = await response.text();
+        if (response.status === 200 && lastResponse === "hudby-runtime-ready") {
+          ready = true;
+          break;
+        }
+      } catch {}
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  if (!ready) {
+    const [runtimeStatus, installStatus, installLog, devLog] = await Promise.all([
+      readFile(join(workspaceDir, ".hudby", "runtime.status"), "utf8").catch(() => ""),
+      readFile(join(workspaceDir, ".hudby", "install.status"), "utf8").catch(() => ""),
+      readFile(join(workspaceDir, ".hudby", "install.log"), "utf8").catch(() => ""),
+      readFile(join(workspaceDir, ".hudby", "dev.log"), "utf8").catch(() => ""),
+    ]);
+    assert.fail("Runtime did not become healthy. " + JSON.stringify({ runtimeStatus, installStatus, installLog, devLog, lastResponse }));
+  }
+
+  assert.equal((await readFile(join(workspaceDir, ".hudby", "install.status"), "utf8")).trim(), "ready");
+});
+
+test("generated static fallback serves a workspace without package.json", async (t) => {
+  if (process.platform !== "linux") {
+    t.skip("The Vercel Sandbox startup script targets the Linux runtime image.");
+    return;
+  }
+
+  const workspaceDir = await mkdtemp(join(tmpdir(), "hudby-runtime-static-"));
+  await mkdir(join(workspaceDir, ".hudby"), { recursive: true });
+  await writeFile(join(workspaceDir, "index.html"), "<main>hudby-static-ready</main>");
+  const scripts = buildRuntimeScripts({ workspaceDir });
+  await writeFile(join(workspaceDir, ".hudby", "start-runtime.sh"), scripts.start);
+  await writeFile(join(workspaceDir, ".hudby", "static-server.mjs"), scripts.staticServer);
+  const child = spawn("bash", [join(workspaceDir, ".hudby", "start-runtime.sh")], {
+    cwd: workspaceDir,
+    detached: true,
+    stdio: "ignore",
+  });
+  t.after(async () => {
+    try { process.kill(-child.pid, "SIGTERM"); } catch {}
+    await rm(workspaceDir, { recursive: true, force: true });
+  });
+
+  let responseText = "";
+  let ready = false;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    const status = await readFile(join(workspaceDir, ".hudby", "runtime.status"), "utf8").catch(() => "");
+    if (status.trim() === "running") {
+      try {
+        const response = await fetch("http://127.0.0.1:3000");
+        responseText = await response.text();
+        if (response.status === 200 && responseText.includes("hudby-static-ready")) {
+          ready = true;
+          break;
+        }
+      } catch {}
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.equal(ready, true, "Static workspace preview did not become healthy: " + responseText);
 });
 
 test("agent runtime commands are restricted to safe single commands", () => {

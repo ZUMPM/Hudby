@@ -119,11 +119,16 @@ export function getWorkspaceManifest(files) {
   return normalized;
 }
 
-export function buildRuntimeScripts() {
+export function buildRuntimeScripts({ workspaceDir = "/vercel/sandbox" } = {}) {
+  const runtimeWorkspaceDir = String(workspaceDir);
+  if (!runtimeWorkspaceDir.startsWith("/") || /[\\r\\n\\0]/.test(runtimeWorkspaceDir)) {
+    throw new Error("The runtime workspace directory must be an absolute, single-line path.");
+  }
+  const shellQuotedWorkspaceDir = "'" + runtimeWorkspaceDir.replace(/'/g, "'\\''") + "'";
   const start = [
     "#!/usr/bin/env bash",
     "set -u",
-    "cd /vercel/sandbox",
+    `cd ${shellQuotedWorkspaceDir}`,
     "mkdir -p .hudby",
     "CURRENT_HASH=static",
     "if [ -f package.json ]; then CURRENT_HASH=$(sha256sum package.json package-lock.json 2>/dev/null | sha256sum | awk '{print $1}'); fi",
