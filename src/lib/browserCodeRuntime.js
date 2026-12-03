@@ -17,7 +17,7 @@ const MIME_TYPES = {
 };
 
 function cleanPath(path) {
-  return String(path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
+  return String(path || "").replace(/\/g, "/").replace(/^\/+/, "").replace(/^(?:\.\/)+/, "");
 }
 
 function dirname(path) {
@@ -214,7 +214,7 @@ function prepareReactHtml(files) {
 }
 
 function resolveHtmlFile(fromPath, href, files) {
-  if (!href || /^(?:https?:|data:|blob:|\\/\\/|#)/i.test(href)) return null;
+  if (!href || /^(?:https?:|data:|blob:|\/\/|#)/i.test(href)) return null;
   if (href.startsWith("/")) {
     const exactRootFile = findWorkspaceFile(cleanPath(href), files);
     if (exactRootFile) return exactRootFile;
@@ -317,8 +317,8 @@ function makePlugin(files) {
         }
         if (/\.css$/i.test(path)) {
           contents = contents
-            .replace(/^\\s*@tailwind\\s+(?:base|components|utilities)\\s*;?\\s*$/gm, "")
-            .replace(/^\\s*@import\\s+["']tailwindcss(?:\\/[^"']*)?["'];?\\s*$/gm, "");
+            .replace(/^\s*@tailwind\s+(?:base|components|utilities)\s*;?\s*$/gm, "")
+            .replace(/^\s*@import\s+["']tailwindcss(?:\/[^"']*)?["'];?\s*$/gm, "");
         }
         return {
           contents,
