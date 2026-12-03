@@ -1490,7 +1490,7 @@ export default function Code() {
             // cancellation endpoint. Do not fake a stop by clearing busy state; that
             // would permit overlapping paid generations against the same project.
             onStop={mode === "code" ? undefined : stop}
-            onRetry={mode === "code" ? retryCode : activeProject?.repo_full_name ? handleContinueWithLogs : handleContinue}
+            onRetry={mode === "code" ? retryCode : isLocalWorkspaceProject(activeProject) ? handleContinue : handleContinueWithLogs}
             busy={busy}
             costTier={costTier}
             onCostTierChange={setCostTier}
