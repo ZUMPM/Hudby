@@ -152,14 +152,20 @@ try {
             parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
-          const moduleUrl = URL.createObjectURL(new Blob([String(data.js || "")], { type: "text/javascript" }));
+          const moduleSource = String(data.js || "");
+          const renderPattern = /createRoot\\(document\\.getElementById\\("root"\\)\\)\\.render\\(([\\s\\S]*?)\\);\\s*$/;
+          const renderMatch = moduleSource.match(renderPattern);
+          if (!renderMatch) throw new Error("Generated React entry did not match the expected root render call.");
+          const importSource = moduleSource.replace(renderPattern, "globalThis.__HUDBY_RENDER__ = () => createRoot(document.getElementById(\\"root\\")).render(" + renderMatch[1] + ");");
+          const moduleUrl = URL.createObjectURL(new Blob([importSource], { type: "text/javascript" }));
           parent.postMessage({
             type: "hudby-runtime-smoke-result",
             phase: "module-source",
             diagnostics: {
-              source: String(data.js || ""),
-              length: String(data.js || "").length,
-              importLines: String(data.js || "").split("\\n").filter((line) => /\\bimport\\b/.test(line)),
+              source: moduleSource,
+              importSource,
+              length: moduleSource.length,
+              importLines: moduleSource.split("\\n").filter((line) => /\\bimport\\b/.test(line)),
             },
           }, "*");
           let moduleStartupTimeout;
@@ -177,6 +183,9 @@ try {
             URL.revokeObjectURL(moduleUrl);
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-complete", ok: false }, "*");
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-start", ok: false }, "*");
+          globalThis.__HUDBY_RENDER__();
+          parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-render-complete", ok: false }, "*");
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
