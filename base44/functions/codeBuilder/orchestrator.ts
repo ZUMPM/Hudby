@@ -378,6 +378,7 @@ export async function implementLocalAllFiles(
   const allowedPaths = new Set(targets.filter((target: any) => target.action !== "delete").map((target: any) => target.path));
   const generatedByPath = new Map<string, { path: string; content: string }>();
   const checks = Array.isArray(task.checks) ? [...task.checks] : [];
+  let toolActivity: Array<{ tool_name: string; ok: boolean }> = [];
   for (const file of Array.isArray(task.generated_files) ? task.generated_files : []) {
     if (!file?.path || !allowedPaths.has(file.path) || typeof file.content !== "string") continue;
     const validation = validateGeneratedFile(file.path, file.content, localPackageType(localFiles));
@@ -825,7 +826,6 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
   const batch = pending.slice(0, limit);
   const allPaths = [...new Set([...(project.files || []).map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
   const generatedNow: string[] = [];
-  let toolActivity: Array<{ tool_name: string; ok: boolean }> = [];
   const taskChecks = Array.isArray(task.checks) ? [...task.checks] : [];
   for (const failure of restoredValidationFailures) {
     taskChecks.push({
