@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
@@ -98,6 +99,15 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.staticServer, /\.hudby/);
   assert.match(scripts.staticServer, /\.env/);
   assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);
+});
+
+test("runtime workspace preparation is performed once by the request handler", () => {
+  const runtimeSource = readFileSync(new URL("./code-runtime.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(runtimeSource, /onCreate:\\s*prepare|onResume:\\s*prepare/);
+  assert.equal(
+    (runtimeSource.match(/await prepareSandbox\\(sandbox, files, getWorkspaceHash\\(files\\)\\)/g) || []).length,
+    1,
+  );
 });
 
 test("Vercel Sandbox loads from the Node function CommonJS runtime", () => {
