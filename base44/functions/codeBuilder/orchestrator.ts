@@ -7,7 +7,13 @@ import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { addUsage, type TokenUsage } from '../../shared/billing.ts';
 import { loadCodeProjectFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
-import { stripGeneratedTransportArtifacts, validateGeneratedFile, validateLocalImports, validateNpmPackageManifest } from './generatedFileValidation.ts';
+import {
+  stripGeneratedTransportArtifacts,
+  validateGeneratedFile,
+  validateLocalImports,
+  normalizePendingImportTargets,
+  validateNpmPackageManifest,
+} from './generatedFileValidation.ts';
 import { createLocalAgentTools } from "./localAgentTools.ts";
 import {
   buildProjectIntegrationContext,
@@ -374,7 +380,35 @@ export async function implementLocalAllFiles(
   if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
   const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
   const localByPath = new Map<string, LocalWorkspaceFile>(localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]));
-  const targets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
+  const taskGeneratedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
+  const validationFiles = [
+    ...localFiles,
+    ...taskGeneratedFiles.filter((file: any) => file?.path && typeof file.content === "string"),
+  ];
+  const importValidation = validateLocalImports(
+    validationFiles,
+    validationFiles.map((file: any) => file.path),
+  );
+  const originalTargets = Array.isArray(task.plan?.impacted_files) ? task.plan.impacted_files : [];
+  const normalizedImports = normalizePendingImportTargets(originalTargets, importValidation.missing);
+  const targets = normalizedImports.targets;
+  if (normalizedImports.changed) {
+    const nextPlan = { ...(task.plan || {}), impacted_files: targets };
+    const previousAgentTarget = String(task.plan?.__agent_state?.target_path || "");
+    if (normalizedImports.replacements.has(previousAgentTarget)) delete nextPlan.__agent_state;
+    const nextChanges = (Array.isArray(task.changes) ? task.changes : []).map((change: any) => {
+      const replacement = normalizedImports.replacements.get(String(change.path || ""));
+      return replacement && change.status !== "generated"
+        ? { ...change, path: replacement }
+        : change;
+    });
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      plan: nextPlan,
+      changes: nextChanges,
+    });
+    task.plan = nextPlan;
+    task.changes = nextChanges;
+  }
   const allowedPaths = new Set(targets.filter((target: any) => target.action !== "delete").map((target: any) => target.path));
   const generatedByPath = new Map<string, { path: string; content: string }>();
   const checks = Array.isArray(task.checks) ? [...task.checks] : [];

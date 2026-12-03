@@ -1,4 +1,7 @@
-import { validateLocalImports } from "./generatedFileValidation.ts";
+import {
+  normalizePendingImportTargets,
+  validateLocalImports,
+} from "./generatedFileValidation.ts";
 
 Deno.test("generated import validation catches a missing Airtable helper before deployment", () => {
   const result = validateLocalImports(
@@ -77,5 +80,37 @@ Deno.test("missing TypeScript utility imports queue TS files", () => {
     throw new Error(
       "A missing lower-case utility imported from TSX should be queued as a TS file.",
     );
+  }
+});
+
+Deno.test("legacy pending import targets are upgraded to TypeScript extensions", () => {
+  const normalized = normalizePendingImportTargets(
+    [
+      { path: "src/pages/DashboardPage.js", action: "create" },
+      { path: "src/lib/utils.js", action: "create" },
+      { path: "src/Legacy.js", action: "delete" },
+    ],
+    [
+      {
+        importer: "src/App.tsx",
+        specifier: "@/pages/DashboardPage",
+        resolvedPath: "src/pages/DashboardPage.tsx",
+      },
+      {
+        importer: "src/App.tsx",
+        specifier: "@/lib/utils",
+        resolvedPath: "src/lib/utils.ts",
+      },
+    ],
+  );
+  if (!normalized.changed) throw new Error("Expected stale import targets to be upgraded.");
+  if (normalized.targets[0]?.path !== "src/pages/DashboardPage.tsx") {
+    throw new Error("A legacy page target should be upgraded to TSX.");
+  }
+  if (normalized.targets[1]?.path !== "src/lib/utils.ts") {
+    throw new Error("A legacy utility target should be upgraded to TS.");
+  }
+  if (normalized.targets[2]?.path !== "src/Legacy.js") {
+    throw new Error("Delete targets must not be rewritten.");
   }
 });

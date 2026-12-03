@@ -322,6 +322,46 @@ export function validateLocalImports(
 }
 
 /**
+ * Reconcile pending import-repair targets created by older resolver versions.
+ * Only unresolved imports can rename a pending target; existing/generated files
+ * and explicit delete operations are left untouched.
+ */
+export function normalizePendingImportTargets(
+  targets: any[],
+  missingImports: LocalImportIssue[],
+): {
+  targets: any[];
+  changed: boolean;
+  replacements: Map<string, string>;
+} {
+  const replacementByBase = new Map<string, string>();
+  for (const issue of missingImports || []) {
+    const resolvedPath = String(issue?.resolvedPath || "");
+    const base = resolvedPath.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
+    if (base && !replacementByBase.has(base)) {
+      replacementByBase.set(base, resolvedPath);
+    }
+  }
+
+  const replacements = new Map<string, string>();
+  const normalizedTargets = (targets || []).map((target) => {
+    const path = String(target?.path || "");
+    if (!path || target?.action === "delete") return target;
+    const base = path.replace(/\.(?:mjs|cjs|jsx|tsx|js|ts)$/i, "");
+    const replacement = replacementByBase.get(base);
+    if (!replacement || replacement === path) return target;
+    replacements.set(path, replacement);
+    return { ...target, path: replacement };
+  });
+
+  return {
+    targets: normalizedTargets,
+    changed: replacements.size > 0,
+    replacements,
+  };
+}
+
+/**
  * Verify generated npm dependencies exist before a project is published.
  * Registry outages are inconclusive; confirmed 404s and missing exact versions
  * are blocked so invented package names cannot break hosting builds.
