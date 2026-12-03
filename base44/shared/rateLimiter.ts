@@ -113,7 +113,7 @@ export async function withConcurrency(base44: any, userId: string, model: string
     // Briefly queue a same-account request instead of failing instantly when
     // two legitimate requests overlap (e.g. a build checkpoint and preview repair).
     // The hard concurrency cap remains unchanged; this only waits for a slot.
-    const userQueueWaitMs = Math.max(0, Math.min(30000, Number(options.userQueueWaitMs ?? 15000)));
+    const userQueueWaitMs = Math.max(0, Math.min(30000, Number(options.userQueueWaitMs ?? 0)));
     const userQueueDeadline = Date.now() + userQueueWaitMs;
     do {
       userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
