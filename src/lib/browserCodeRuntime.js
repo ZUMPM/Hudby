@@ -429,13 +429,13 @@ root.render(React.createElement(App));`,
         path: stylesPath,
         content: preparedHtml.linkedStyles
           .map((path) => `@import ${JSON.stringify(relativeWorkspacePath(stylesPath, path))};`)
-          .join("\\n"),
+          .join("\n"),
       });
       const originalEntry = entryPoint;
       entryPoint = "src/__hudby_preview_entry__.tsx";
       files.set(entryPoint, {
         path: entryPoint,
-        content: `import "./__hudby_preview_styles__.css";\\nimport "./${originalEntry.slice(4)}";`,
+        content: `import "./__hudby_preview_styles__.css";\nimport "./${originalEntry.slice(4)}";`,
       });
     }
   } else {
