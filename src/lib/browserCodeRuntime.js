@@ -247,6 +247,8 @@ function prepareStaticHtml(files) {
     if (path) {
       styles.push(`@import "./${path}";`);
       link.remove();
+    } else if (link.getAttribute("href") && !/^(?:https?:|data:|\\/\\/)/i.test(link.getAttribute("href"))) {
+      throw new Error(`The static entry HTML references a missing stylesheet: ${link.getAttribute("href")}`);
     }
   }
 
@@ -265,6 +267,8 @@ function prepareStaticHtml(files) {
           defer: script.hasAttribute("defer"),
         });
         script.remove();
+      } else {
+        throw new Error(`The static entry HTML references a missing script: ${src}`);
       }
     } else {
       if (script.textContent?.trim()) scripts.push(script.textContent);
