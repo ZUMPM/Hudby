@@ -99,7 +99,11 @@ export default function CodePreviewPanel({ project, busy, deployStatus, previewU
   };
 
   // Repo-less Builder projects run in HUDBY's isolated workspace; GitHub and hosting stay optional.
-  if (project && !project.repo_full_name) {
+  if (project && (
+    !project.repo_full_name ||
+    project.hosting_provider === "local" ||
+    project.source_settings?.__execution_mode === "local"
+  )) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="hudby-border flex items-center justify-between gap-3 border-b px-4 py-2">
