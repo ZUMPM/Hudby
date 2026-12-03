@@ -1614,6 +1614,7 @@ export default function Code() {
               onLocalEditFile={handleEditFile}
               onLocalCreateFile={handleCreateCodeFile}
               onLocalSave={flushBuilderFiles}
+              onLocalRuntimeSave={saveBuilderFilesBeforeRuntime}
               onLocalWorkspaceReload={reloadActiveBuilderWorkspace}
             />
           )}
