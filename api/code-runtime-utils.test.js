@@ -61,6 +61,9 @@ test("runtime scripts install dependencies, bind the preview port and protect in
   assert.match(scripts.start, /--host 0\.0\.0\.0 --port 3000/);
   assert.match(scripts.start, /--hostname 0\.0\.0\.0 --port 3000/);
   assert.match(scripts.staticServer, /realpath/);
+  assert.match(scripts.staticServer, /await realpath\(join\(actual, 'index.html'\)\)/);
+  assert.match(scripts.staticServer, /await realpath\(join\(root, 'index.html'\)\)/);
+  assert.match(scripts.staticServer, /Path escapes workspace/);
   assert.match(scripts.staticServer, /\.hudby/);
   assert.match(scripts.staticServer, /\.env/);
   assert.doesNotMatch(scripts.start, /SUPABASE_SERVICE_ROLE_KEY|OPENROUTER_API_KEY|VERCEL_OIDC_TOKEN/);

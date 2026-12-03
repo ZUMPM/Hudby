@@ -202,7 +202,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
           <button type="button" onClick={() => void refreshStatus()} disabled={statusLoading || working} title="Refresh runtime status" className="hudby-muted rounded-lg p-1.5 hover:bg-white/[.06] disabled:opacity-40">
             {statusLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
           </button>
-          {status === "running" ? (
+          {status === "running" || starting ? (
             <button type="button" onClick={stopRuntime} disabled={working} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium hudby-text hover:bg-white/[.06] disabled:opacity-40">
               {working ? <Loader2 size={12} className="animate-spin" /> : <Square size={11} />} Stop
             </button>

@@ -307,7 +307,7 @@ async function getRuntimeStatus(sandbox) {
   try {
     const probe = await sandbox.runCommand({
       cmd: "node",
-      args: ["-e", "fetch('http://127.0.0.1:3000').then(()=>process.exit(0)).catch(()=>process.exit(1))"],
+      args: ["-e", "fetch('http://127.0.0.1:3000').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"],
       cwd: SANDBOX_CWD,
       timeoutMs: 5000,
     });
