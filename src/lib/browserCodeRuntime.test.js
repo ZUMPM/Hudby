@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createImportMap,
   getPackageName,
+  getSupabasePublicEnvironment,
   resolveWorkspaceImport,
 } from "./browserCodeRuntime.js";
 
@@ -68,4 +69,56 @@ test("browser import map pins the app React runtime and maps requested npm packa
   assert.match(map["framer-motion"], /framer-motion@11\.16\.4/);
   assert.match(map["@radix-ui/react-dialog"], /@radix-ui\/react-dialog@1\.1\.6/);
   assert.match(map["framer-motion"], /external=react,react-dom/);
+});
+
+
+test("browser preview uses only the verified development Supabase publishable key", () => {
+  const devUrl = "https://development123.supabase.co";
+  const devKey = "sb_publishable_development123456";
+  const productionUrl = "https://production123.supabase.co";
+  const productionKey = "sb_publishable_production123456";
+  const env = getSupabasePublicEnvironment({
+    integration_config: {
+      supabase: {
+        provider_id: "supabase",
+        resource_status: "ready",
+        resource_project_url: devUrl,
+        resource_publishable_key: devKey,
+        production_project_url: productionUrl,
+        production_publishable_key: productionKey,
+      },
+    },
+  });
+
+  assert.equal(env.VITE_SUPABASE_URL, devUrl);
+  assert.equal(env.VITE_SUPABASE_ANON_KEY, devKey);
+  assert.equal(env.VITE_SUPABASE_PUBLISHABLE_KEY, devKey);
+  assert.notEqual(env.VITE_SUPABASE_URL, productionUrl);
+  assert.notEqual(env.VITE_SUPABASE_PUBLISHABLE_KEY, productionKey);
+});
+
+test("browser preview never falls back to production or accepts a secret Supabase key", () => {
+  const productionOnly = getSupabasePublicEnvironment({
+    integration_config: {
+      supabase: {
+        provider_id: "supabase",
+        resource_status: "ready",
+        production_project_url: "https://production123.supabase.co",
+        production_publishable_key: "sb_publishable_production123456",
+      },
+    },
+  });
+  assert.deepEqual(productionOnly, {});
+
+  const secretKey = getSupabasePublicEnvironment({
+    integration_config: {
+      supabase: {
+        provider_id: "supabase",
+        resource_status: "ready",
+        resource_project_url: "https://development123.supabase.co",
+        resource_publishable_key: "sb_secret_do_not_expose_123456",
+      },
+    },
+  });
+  assert.deepEqual(secretKey, {});
 });
