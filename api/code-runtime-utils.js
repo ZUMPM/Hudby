@@ -190,7 +190,7 @@ export function buildRuntimeScripts() {
     "kill -TERM \"$DEV_PID\" 2>/dev/null || true",
     "exit 1",
     "",
-  ].join("\\n");
+  ].join("\n");
 
   const staticServer = [
     "import { createServer } from 'node:http';",
