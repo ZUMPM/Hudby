@@ -190,7 +190,9 @@ function localImportCandidates(importer: string, specifier: string): string[] {
   } else return [];
   if (/[.]([a-z0-9]{1,8})$/i.test(base)) return [base];
   const importerExtension = importer.split(".").pop()?.toLowerCase() || "";
-  const isTypeScriptImporter = ["ts", "tsx", "mts", "cts"].includes(importerExtension);
+  const isTypeScriptImporter = ["ts", "tsx", "mts", "cts"].includes(
+    importerExtension,
+  );
   const isComponentImport =
     /(^|\/)(?:pages|components|views|screens)\//i.test(base) ||
     /(^|\/)[A-Z][^/]*$/.test(base);
