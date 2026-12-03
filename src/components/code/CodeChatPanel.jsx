@@ -15,6 +15,7 @@ import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 import CodeModeChat from "./CodeModeChat";
+import { isLocalWorkspaceProject } from "@/lib/codeProjectWorkspace";
 
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, costTier = "low", onCostTierChange,
@@ -37,7 +38,7 @@ export default function CodeChatPanel({
 
   const githubConnected = !!connections?.github;
   const hostingConnected = !!connections?.[selectedHosting];
-  const canBuild = githubConnected && hostingConnected;
+  const canBuild = !activeProject || isLocalWorkspaceProject(activeProject) || (githubConnected && hostingConnected);
   const isPlan = builderMode === "plan";
   const canSubmit = isPlan || canBuild;
 
@@ -156,7 +157,7 @@ export default function CodeChatPanel({
                 <MessageSquare size={12} /> Plan
               </button>
             </div>
-            <span className="hudby-muted text-[10px]">{isPlan ? "Chat only · no file changes" : "Build · save · publish"}</span>
+            <span className="hudby-muted text-[10px]">{isPlan ? "Chat only · no file changes" : "Build · run · publish when ready"}</span>
           </div>
 
           <div className="relative z-10 flex items-start gap-2 px-3 pt-1 pb-1">

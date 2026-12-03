@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getProjectMode,
   getProjectStatus,
+  isLocalWorkspaceProject,
   isSameProjectIdentity,
   sortCodeProjects,
   updateProjectCollection,
@@ -13,6 +14,13 @@ test("legacy mode is compatibility metadata and unknown modes default to builder
   assert.equal(getProjectMode({ mode: "builder" }), "builder");
   assert.equal(getProjectMode({}), "builder");
   assert.equal(getProjectMode({ mode: "future-mode" }), "builder");
+});
+
+test("local workspaces do not require GitHub or hosting connections", () => {
+  assert.equal(isLocalWorkspaceProject(null), false);
+  assert.equal(isLocalWorkspaceProject({ mode: "builder" }), true);
+  assert.equal(isLocalWorkspaceProject({ hosting_provider: "local", repo_full_name: null }), true);
+  assert.equal(isLocalWorkspaceProject({ repo_full_name: "owner/repo", hosting_provider: "cloudflare" }), false);
 });
 
 test("projects are sorted by most recently updated without mutating the input", () => {

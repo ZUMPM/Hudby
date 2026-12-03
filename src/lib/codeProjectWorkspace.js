@@ -4,6 +4,14 @@ export function getProjectMode(project) {
   return project?.mode === LEGACY_CODE_MODE ? LEGACY_CODE_MODE : "builder";
 }
 
+export function isLocalWorkspaceProject(project) {
+  return Boolean(project && (
+    !project.repo_full_name ||
+    project.hosting_provider === "local" ||
+    project.source_settings?.__execution_mode === "local"
+  ));
+}
+
 export function sortCodeProjects(projects) {
   return (Array.isArray(projects) ? projects : [])
     .filter((project) => project && project.id)

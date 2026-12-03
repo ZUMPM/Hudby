@@ -16,17 +16,9 @@ import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepo
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import { useT } from "@/lib/i18n";
-import { getProjectMode, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
+import { getProjectMode, isLocalWorkspaceProject, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
 import { loadCodeProjectFiles, saveCodeProjectFiles } from "@/lib/codeProjectFiles";
 import "./Code.css";
-
-function isLocalWorkspaceProject(project) {
-  return Boolean(project && (
-    !project.repo_full_name ||
-    project.hosting_provider === "local" ||
-    project.source_settings?.__execution_mode === "local"
-  ));
-}
 
 export default function Code() {
   const t = useT();
