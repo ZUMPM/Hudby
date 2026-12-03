@@ -12,7 +12,7 @@ export default function CodeProjectToolbar({ project, supabaseControl, githubCon
   );
   const vercelUrl = project.repo_full_name
     ? (() => {
-        const url = new URL("https://vercel.com/new");
+        const url = new URL("https://vercel.com/new/clone");
         url.searchParams.set(
           "repository-url",
           `https://github.com/${project.repo_full_name}`,
