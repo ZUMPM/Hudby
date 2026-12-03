@@ -337,7 +337,7 @@ async function getEsbuild() {
     import("esbuild-wasm"),
   ]);
   if (!getEsbuild.initialized) {
-    getEsbuild.initialized = esbuild.initialize({ wasmURL, worker: false });
+    getEsbuild.initialized = esbuild.initialize({ wasmURL });
   }
   await getEsbuild.initialized;
   return esbuild;
