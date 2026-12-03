@@ -111,6 +111,14 @@ async function retryWithBackoff(fn, attempts = 3) {
 // Deploy an imported GitHub repository as-is. This path deliberately skips the AI
 // planner and file generator: existing repositories (including plain index.html
 // sites) should be published from their current branch without being rewritten.
+/**
+ * @param {{
+ *   projectId: string,
+ *   log?: (type: string, message: string, tag?: string) => void,
+ *   stopped?: () => boolean,
+ *   onProject?: (project: any) => void,
+ * }} options
+ */
 export async function deployExistingRepository({ projectId, log = () => {}, stopped = () => false, onProject = () => {} }) {
   const refresh = async () => {
     const project = await base44.entities.CodeProject.get(projectId);
@@ -343,6 +351,7 @@ async function orchestrateLocalWorkspace({
 }
 
 export async function orchestrate({ projectId, message = "", isNew = false, resume = false, model, costTier = "low", log, stopped, onProject, activeConnectors, botId, requestId = "", onPermissionRequest }) {
+  /** @returns {Promise<any>} */
   const refresh = async () => {
     const p = await base44.entities.CodeProject.get(projectId);
     onProject(p);
@@ -571,7 +580,7 @@ Deployment error: ${failureMessage}
 Provider build logs (secrets redacted):
 ${safeLogs || "No build logs were available."}`;
     const connectors = mergeConnectorIds(activeConnectors, project.active_connectors, task.active_connectors);
-    const repair = await retryWithBackoff(() => codeBuilder("start_task", {
+    const repair = await retryWithBackoff(() => codeBuilderWithPermission("start_task", {
       project_id: projectId,
       request_id: `${task.id}-repair-1`,
       message: repairMessage,
