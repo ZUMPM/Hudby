@@ -481,13 +481,11 @@ export async function implementLocalAllFiles(
       "- Keep all existing functionality, conventions, design tokens, authentication, billing, integrations, and account boundaries intact. Do not invent APIs, secrets, database schemas, or placeholder functionality.\n" +
       "- When the file is safely written and validated, provide a short concise completion note.";
 
-    let raw: any;
-    let fileUsage: TokenUsage;
-    try {
-      const result = await deepSeekWithTools(
+    const runAgent = async (message: string, maxTokens: number) =>
+      await deepSeekWithTools(
         base44,
         task.user_id,
-        [{ role: "user", content: toolPrompt }],
+        [{ role: "user", content: message }],
         {
           tools: {
             dsTools: [...localTools.dsTools, ...connectorTools.dsTools],
@@ -495,7 +493,7 @@ export async function implementLocalAllFiles(
           },
           executeTool: localTools.executeTool,
           model,
-          maxTokens: 12000,
+          maxTokens,
           continueOnLength: true,
           maxContinuations: 1,
           budgetMs: 75000,
@@ -505,15 +503,76 @@ export async function implementLocalAllFiles(
           costTier,
         },
       );
-      raw = generatedByPath.get(target.path)?.content || "";
+
+    let content = "";
+    let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
+    try {
+      const result = await runAgent(toolPrompt, 12000);
+      content = stripFences(stripGeneratedTransportArtifacts(
+        generatedByPath.get(target.path)?.content || "",
+      ));
       fileUsage = result.usage;
-      if (!raw) {
+      if (!content.trim()) {
         throw continuationError(
           "The coding model did not use HUDBY's workspace tools to write " + target.path +
           ". Choose a tool-capable coding route or click Continue to retry.",
         );
       }
+
+      let packageFiles = [...localFiles, ...generatedByPath.values()];
+      let validation = validateGeneratedFile(
+        target.path,
+        content,
+        localPackageType(packageFiles),
+      );
+      if (!validation.valid) {
+        const previousContent = content;
+        const repairPrompt = toolPrompt +
+          "\n\nThe first saved version failed HUDBY's structural validation: " +
+          validation.message +
+          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it.";
+        const retry = await runAgent(repairPrompt, 6000);
+        fileUsage = addUsage(fileUsage, retry.usage);
+        const retryContent = stripFences(stripGeneratedTransportArtifacts(
+          generatedByPath.get(target.path)?.content || "",
+        ));
+        packageFiles = [...localFiles, ...generatedByPath.values()];
+        validation = validateGeneratedFile(
+          target.path,
+          retryContent,
+          localPackageType(packageFiles),
+        );
+        if (!retryContent.trim() || retryContent === previousContent || !validation.valid) {
+          generatedByPath.delete(target.path);
+          const changesByPath = new Map((task.changes || []).map((change: any) => [change.path, change]));
+          changesByPath.set(target.path, {
+            ...(changesByPath.get(target.path) || {}),
+            path: target.path,
+            action: target.action,
+            status: "error",
+            summary: validation.message || "The generated file did not pass validation.",
+          });
+          checks.push({
+            name: "Generated file structure: " + target.path,
+            status: "fail",
+            output: validation.message || "The generated file did not pass validation.",
+          });
+          await base44.asServiceRole.entities.CodeTask.update(task.id, {
+            generated_files: [...generatedByPath.values()],
+            changes: [...changesByPath.values()],
+            checks,
+            status: "implementing",
+          });
+          throw continuationError(
+            "Generated " + target.path + " failed structural validation: " +
+            (validation.message || "The repair did not produce a corrected file.") +
+            " Click Continue to retry this file.",
+          );
+        }
+        content = retryContent;
+      }
     } catch (error: any) {
+      if (error?.code === "builder_continue") throw error;
       if (/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) {
         throw continuationError(
           "The AI reached its output limit while working on " + target.path +
@@ -521,30 +580,6 @@ export async function implementLocalAllFiles(
         );
       }
       throw error;
-    }
-
-    let content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
-    if (!content.trim()) throw continuationError("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
-    const packageFiles = [...localFiles, ...generatedByPath.values()];
-    const validation = validateGeneratedFile(target.path, content, localPackageType(packageFiles));
-    if (!validation.valid) {
-      try {
-        const repairPrompt = prompt + "\n\nThe first generated version failed structural validation: " + validation.message + "\nReturn the complete corrected file only.";
-        const retry: any = await generateFile(repairPrompt, 5000);
-        const retryRaw = activeConnectors?.length ? retry.content : retry.result;
-        const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || "")));
-        const retryValidation = validateGeneratedFile(target.path, retryContent, localPackageType(packageFiles));
-        if (!retryContent.trim() || !retryValidation.valid) {
-          throw continuationError("Generated " + target.path + " failed structural validation: " + retryValidation.message);
-        }
-        content = retryContent;
-        fileUsage = addUsage(
-          fileUsage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 },
-          retry.usage || { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 },
-        );
-      } catch (repairError: any) {
-        throw continuationError("Generated " + target.path + " failed structural validation. " + String(repairError?.message || repairError).slice(0, 260) + " Click Continue to retry this file.");
-      }
     }
 
     checks.push({
