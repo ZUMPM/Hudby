@@ -88,6 +88,14 @@ try {
     if (!built.js || !built.importMap?.imports?.react || !built.css.includes("margin")) {
       throw new Error("Browser compiler did not emit the expected JavaScript, React import map and CSS.");
     }
+    const staticBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
+      { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
+      { path: "styles.css", content: "main { padding: 24px; color: #123456; }" },
+      { path: "script.js", content: "document.querySelector('h1').dataset.preview = 'ready';" },
+    ]);
+    if (!staticBuild.js || !staticBuild.css.includes("padding") || !staticBuild.html.includes("Static smoke")) {
+      throw new Error("Browser compiler did not build the static HTML/CSS/JS workspace.");
+    }
 
     const iframe = document.createElement("iframe");
     iframe.setAttribute("sandbox", "allow-scripts");
@@ -138,7 +146,14 @@ try {
     if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
       throw new Error(outcome.error || "Browser preview did not render the generated React project.");
     }
-    return { text: outcome.text, buildMs: built.buildMs, fileCount: built.fileCount, entryPoint: built.entryPoint };
+    return {
+      text: outcome.text,
+      buildMs: built.buildMs,
+      fileCount: built.fileCount,
+      entryPoint: built.entryPoint,
+      staticBuildMs: staticBuild.buildMs,
+      staticEntryPoint: staticBuild.entryPoint,
+    };
   }, runtimeUrl);
 
   if (runtimeErrors.length) {
