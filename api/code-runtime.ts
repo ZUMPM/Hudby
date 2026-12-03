@@ -470,10 +470,10 @@ async function syncSandboxFilesToSupabase(sandbox, supabase, user, project) {
 
 function validateAgentCommand(command) {
   const value = String(command || "").trim();
-  if (!value || value.length > MAX_COMMAND_LENGTH || /[\\r\\n;&|<>\x60$]/.test(value)) {
+  if (!value || value.length > MAX_COMMAND_LENGTH || /[\r\n;&|<>\x60$]/.test(value)) {
     throw new HttpError("Agent commands must be a single safe command without shell chaining or redirection.", 400);
   }
-  const [binary, subcommand] = value.split(/\\s+/, 2);
+  const [binary, subcommand] = value.split(/\s+/, 2);
   const allowed = new Set(["npm", "npx", "pnpm", "yarn", "bun", "git", "ls", "find", "cat", "grep", "rg", "pwd", "node", "deno"]);
   if (!allowed.has(binary)) {
     throw new HttpError("That command is not available to the Code agent. Use package scripts or supported project inspection commands.", 400);
@@ -481,7 +481,7 @@ function validateAgentCommand(command) {
   if (binary === "git" && !["status", "diff", "log", "show", "rev-parse"].includes(subcommand)) {
     throw new HttpError("The Code agent can inspect Git state but cannot modify or publish repository history.", 400);
   }
-  if (binary === "node" && value.split(/\\s+/).some((part) => part === "-e" || part === "--eval" || part === "-p" || part === "--print")) {
+  if (binary === "node" && value.split(/\s+/).some((part) => part === "-e" || part === "--eval" || part === "-p" || part === "--print")) {
     throw new HttpError("Inline Node evaluation is not available to the Code agent.", 400);
   }
   return value;
