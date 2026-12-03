@@ -766,7 +766,59 @@ export default async function(req) {
         // Source checkpoints can be large. They are server-only resume data; the client
         // needs the plan/status/changes, not the full generated source or design context.
         const { generated_files, design_references, connector_documentation, ...clientTask } = task;
+        if (clientTask.plan && typeof clientTask.plan === "object") {
+          const { __agent_state, ...clientPlan } = clientTask.plan;
+          clientTask.plan = clientPlan;
+        }
         return Response.json({ task: clientTask });
+      }
+
+      // Persists the result of an isolated runtime command requested by the local Code agent.
+      case 'agent_tool_result': {
+        const project = await loadProject();
+        if (!project) return fail('Project not found', 404);
+        const isLocalWorkspace = !project.repo_full_name ||
+          project.hosting_provider === 'local' ||
+          project.source_settings?.__execution_mode === 'local';
+        if (!isLocalWorkspace) return fail('Agent runtime tools are only available for local workspaces.', 409);
+        const task = await loadTask();
+        if (!task) return fail('Task not found', 404);
+        const agentState = task.plan?.__agent_state;
+        const pending = agentState?.pending_tool_call;
+        const toolCallId = String(body.tool_call_id || '');
+        if (!pending || pending.name !== 'hudby_run_command' || !toolCallId || pending.id !== toolCallId) {
+          return fail('That agent command is no longer pending. Refresh the task and continue.', 409, 'agent_tool_state_conflict');
+        }
+        const result = body.result && typeof body.result === 'object'
+          ? body.result
+          : { error: String(body.result || 'The runtime returned no command result.') };
+        const toolContent = JSON.stringify(result).slice(0, 12000);
+        const messages = Array.isArray(agentState.messages) ? [...agentState.messages] : [];
+        messages.push({ role: 'tool', tool_call_id: pending.id, content: toolContent });
+        const nextAgentState = { ...agentState, messages, pending_tool_call: null };
+        const nextPlan = { ...(task.plan || {}), __agent_state: nextAgentState };
+        const checks = Array.isArray(task.checks) ? [...task.checks] : [];
+        const commandArgs = (() => {
+          try { return JSON.parse(pending.arguments || '{}'); } catch { return {}; }
+        })();
+        const command = String(commandArgs.command || 'workspace command').slice(0, 120);
+        const exitCode = Number(result.exitCode);
+        const commandOutput = [result.stdout, result.stderr, result.error]
+          .filter((value) => typeof value === 'string' && value.trim())
+          .join('\n')
+          .slice(-6000);
+        checks.push({
+          name: 'Agent command: ' + command,
+          status: result.error || !Number.isFinite(exitCode) || exitCode !== 0 ? 'fail' : 'pass',
+          output: commandOutput || (Number.isFinite(exitCode) ? 'Exit code ' + exitCode : 'No command output was returned.'),
+        });
+        await base44.asServiceRole.entities.CodeTask.update(task.id, {
+          plan: nextPlan,
+          generated_files: result.sync ? [] : (task.generated_files || []),
+          checks: checks.slice(-50),
+          status: 'implementing',
+        });
+        return Response.json({ ok: true });
       }
 
       // Writes and commits ONE file of the task — the pipeline calls this per file.
