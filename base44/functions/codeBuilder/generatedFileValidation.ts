@@ -189,11 +189,23 @@ function localImportCandidates(importer: string, specifier: string): string[] {
     base = normalizeLocalPath(specifier.slice(1));
   } else return [];
   if (/[.]([a-z0-9]{1,8})$/i.test(base)) return [base];
+  const importerExtension = importer.split(".").pop()?.toLowerCase() || "";
+  const isTypeScriptImporter = ["ts", "tsx", "mts", "cts"].includes(importerExtension);
+  const isComponentImport =
+    /(^|\\/)(?:pages|components|views|screens)\\//i.test(base) ||
+    /(^|\\/)[A-Z][^/]*$/.test(base);
+  // Queue missing dependencies with extensions that match the importing
+  // project's language and the imported module's likely role. In TSX projects,
+  // page/component modules should be TSX while lower-case utilities should be TS.
+  const sourceExtensions = isTypeScriptImporter
+    ? isComponentImport
+      ? [".tsx", ".ts", ".jsx", ".js"]
+      : [".ts", ".tsx", ".js", ".jsx"]
+    : isComponentImport
+    ? [".jsx", ".js", ".tsx", ".ts"]
+    : [".js", ".jsx", ".ts", ".tsx"];
   const extensions = [
-    ".js",
-    ".jsx",
-    ".ts",
-    ".tsx",
+    ...sourceExtensions,
     ".mjs",
     ".cjs",
     ".json",

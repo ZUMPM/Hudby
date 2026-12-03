@@ -49,3 +49,34 @@ Deno.test("generated import validation resolves alias imports and index files", 
   );
   if (!result.valid) throw new Error(result.message);
 });
+
+
+Deno.test("missing TypeScript page imports queue TSX files", () => {
+  const result = validateLocalImports(
+    [{
+      path: "src/App.tsx",
+      content: 'import { DashboardPage } from "@/pages/DashboardPage";',
+    }],
+    ["src/App.tsx"],
+  );
+  if (result.missing[0]?.resolvedPath !== "src/pages/DashboardPage.tsx") {
+    throw new Error(
+      "A missing page component imported from TSX should be queued as a TSX file.",
+    );
+  }
+});
+
+Deno.test("missing TypeScript utility imports queue TS files", () => {
+  const result = validateLocalImports(
+    [{
+      path: "src/App.tsx",
+      content: 'import { cn } from "@/lib/utils";',
+    }],
+    ["src/App.tsx"],
+  );
+  if (result.missing[0]?.resolvedPath !== "src/lib/utils.ts") {
+    throw new Error(
+      "A missing lower-case utility imported from TSX should be queued as a TS file.",
+    );
+  }
+});
