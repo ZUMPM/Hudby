@@ -148,7 +148,9 @@ export function parseProjectApiUrl(payload: any): string {
   const candidate = typeof found === "string"
     ? found
     : found?.project_url || found?.api_url || found?.url || "";
-  return isSafeSupabaseApiUrl(candidate) ? safeString(candidate, 500).replace(/\/$/, "") : "";
+  return isSafeSupabaseApiUrl(candidate)
+    ? safeString(candidate, 500).replace(/\/$/, "")
+    : "";
 }
 
 export function parsePublishableKey(payload: any): string {
@@ -164,12 +166,34 @@ export function parsePublishableKey(payload: any): string {
       return;
     }
     if (typeof value !== "object" || value.disabled === true) return;
-    for (const field of ["api_key", "publishable_key", "publishableKey", "anon_key", "anonKey", "key", "value"]) {
+    for (
+      const field of [
+        "api_key",
+        "publishable_key",
+        "publishableKey",
+        "anon_key",
+        "anonKey",
+        "key",
+        "value",
+      ]
+    ) {
       const candidate = value[field];
-      if (typeof candidate === "string" && isSafePublishableKey(candidate)) candidates.push(candidate);
+      if (typeof candidate === "string" && isSafePublishableKey(candidate)) {
+        candidates.push(candidate);
+      }
     }
     for (const [field, nested] of Object.entries(value)) {
-      if (!["api_key", "publishable_key", "publishableKey", "anon_key", "anonKey", "key", "value"].includes(field)) {
+      if (
+        ![
+          "api_key",
+          "publishable_key",
+          "publishableKey",
+          "anon_key",
+          "anonKey",
+          "key",
+          "value",
+        ].includes(field)
+      ) {
         visit(nested, depth + 1);
       }
     }
@@ -249,7 +273,7 @@ export async function provisionProjectIntegration(
     ' resource for the Hudby app "' + projectName + '". ' +
     "Project id: " + safeString(project?.id, 100) + ". " +
     "Mode: " + mode + ". Existing reference: " + (resourceReference || "none") +
-    ". Required account provisioning tools: list_organizations, get_cost, confirm_cost, create_project, get_project. " +
+    ". Required account provisioning tools: list_organizations, get_cost, confirm_cost, create_project, get_project, get_project_url, get_publishable_keys. " +
     "Previous status: " +
     safeString(current.resource_status || "not_started", 80) + ". " +
     "Previous verified resource id: " +
@@ -478,7 +502,7 @@ export async function provisionProjectIntegration(
     '" where the provider permits it. If uniqueness requires a suffix, use a short suffix derived from the app project id.',
     "- Create only the provider-specific app container during initial setup. Do not create customer records, payment intents, transactions, messages, or other live business data. Create tables, fields, workflows, products, and app data later only when a requested feature requires them.",
     "- This project integration bar always creates a new dedicated resource on first setup and automatically resumes/reuses only that same resource on retries. Never ask the user for a project name: use APP NAME exactly (add a short Hudby project-id suffix only if Supabase requires uniqueness). Never ask whether to create or connect an existing project.",
-    "- Supabase cost and organization preflight has already been completed by Hudby. Immediately call create_project with name=APP NAME, region=us-east-1, organization_id and confirm_cost_id from AUTOMATIC SUPABASE PREFLIGHT exactly. Do not ask the user to type anything, do not call get_cost/confirm_cost again, and do not invent a confirmation ID. A $0.00 quote is automatically confirmed and proceeds. A non-zero quote reaches this stage only after the user explicitly clicked the in-app approval button. Never create a project without the supplied confirmation ID. If the create_project schema requires db_pass, generate a strong random password only as the tool argument; never ask the user for it, include it in output, or persist it. Never ask for the project name. This project is for development/testing only, not production customer data. After create_project succeeds, resource_id must be the exact project_ref returned by Supabase (not the API URL, dashboard URL, or database id).",
+    "- Supabase cost and organization preflight has already been completed by Hudby. Immediately call create_project with name=APP NAME, region=us-east-1, organization_id and confirm_cost_id from AUTOMATIC SUPABASE PREFLIGHT exactly. Do not ask the user to type anything, do not call get_cost/confirm_cost again, and do not invent a confirmation ID. A $0.00 quote is automatically confirmed and proceeds. A non-zero quote reaches this stage only after the user explicitly clicked the in-app approval button. Never create a project without the supplied confirmation ID. If the create_project schema requires db_pass, generate a strong random password only as the tool argument; never ask the user for it, include it in output, or persist it. Never ask for the project name. This project is for development/testing only, not production customer data. After create_project succeeds, resource_id must be the exact project_ref returned by Supabase (not the API URL, dashboard URL, or database id). Verify it is ACTIVE_HEALTHY with get_project before returning ready; Hudby retrieves the public API URL and enabled publishable key after verification.",
     "- Do not provision GitHub, Netlify or Cloudflare here; the builder manages those separately.",
     "- Never ask for a create-vs-existing choice, project name, or cost confirmation in chat. Hudby handles the account and cost preflight; pause only if multiple organizations require a choice or a non-zero cost requires the in-app approval.",
     "- Do not delete, overwrite, or modify existing resources.",
@@ -572,7 +596,7 @@ export async function provisionProjectIntegration(
         tool_results: toolResults,
       };
     }
-      try {
+    try {
       const urlPayload = await runProvisionTool("get_project_url", { project_id: resourceId });
       const keyPayload = await runProvisionTool("get_publishable_keys", { project_id: resourceId });
       resourceProjectUrl = parseProjectApiUrl(urlPayload);
