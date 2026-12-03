@@ -424,7 +424,9 @@ export async function buildBrowserPreview(project, sourceFiles) {
   const manifest = parseManifest(files);
   const framework = String(project?.framework || "").toLowerCase();
   const reactEntry = chooseReactEntry(files);
-  const isReact = Boolean(reactEntry) || /react|vite|typescript/.test(framework);
+  const isReact = Boolean(reactEntry) ||
+    /\breact\b/i.test(framework) ||
+    Boolean(manifest.dependencies?.react || manifest.devDependencies?.react);
   let entryPoint = reactEntry;
   let html;
   let externalScripts = [];
