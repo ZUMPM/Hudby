@@ -139,6 +139,16 @@ export function createImportMap(files, manifest) {
       "react-dom/client": packageImportUrl("react-dom/client", manifest),
     },
   };
+  const dependencies = {
+    ...(manifest?.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies : {}),
+    ...(manifest?.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies : {}),
+  };
+  for (const packageName of Object.keys(dependencies)) {
+    if (!importMap.imports[packageName]) {
+      const url = packageImportUrl(packageName, manifest);
+      if (url) importMap.imports[packageName] = url;
+    }
+  }
   for (const specifier of imports) {
     if (!importMap.imports[specifier]) {
       const url = packageImportUrl(specifier, manifest);
