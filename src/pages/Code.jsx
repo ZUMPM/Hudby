@@ -10,6 +10,7 @@ import CodeRuntimePanel from "@/components/code/CodeRuntimePanel";
 import CodeLanguagePicker from "@/components/code/CodeLanguagePicker";
 import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
 import CodeGitHubPushButton from "@/components/code/CodeGitHubPushButton";
+import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
 import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
@@ -1397,16 +1398,20 @@ export default function Code() {
             onRevert={handleRevert}
             onRefresh={refreshBuilderProject}
             busy={busy}
-            githubControl={isLocalWorkspaceProject(activeProject) && connections?.github ? (
-              <CodeGitHubPushButton
-                project={activeProject}
-                files={codeFiles}
-                disabled={busy}
-                onPushed={(updated) => {
-                  setActiveProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
-                  loadProjects();
-                }}
-              />
+            githubControl={isLocalWorkspaceProject(activeProject) ? (
+              connections?.github ? (
+                <CodeGitHubPushButton
+                  project={activeProject}
+                  files={codeFiles}
+                  disabled={busy}
+                  onPushed={(updated) => {
+                    setActiveProject((current) => current?.id === updated?.id ? { ...current, ...updated } : current);
+                    loadProjects();
+                  }}
+                />
+              ) : (
+                <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Connect GitHub (optional)" />
+              )
             ) : null}
             supabaseControl={
               <CodeSupabaseButton
