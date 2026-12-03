@@ -482,17 +482,18 @@ export async function implementLocalAllFiles(
       "- Keep all existing functionality, conventions, design tokens, authentication, billing, integrations, and account boundaries intact. Do not invent APIs, secrets, database schemas, or placeholder functionality.\n" +
       "- When the file is safely written and validated, provide a short concise completion note.";
 
-    const runAgent = async (message: string, maxTokens: number) =>
+    const runAgent = async (messages: any[], maxTokens: number) =>
       await deepSeekWithTools(
         base44,
         task.user_id,
-        [{ role: "user", content: message }],
+        messages,
         {
           tools: {
             dsTools: [...localTools.dsTools, ...connectorTools.dsTools],
             toolMap: { ...localTools.toolMap, ...connectorTools.toolMap },
           },
           executeTool: localTools.executeTool,
+          parallelToolCalls: false,
           model,
           maxTokens,
           continueOnLength: true,
@@ -509,14 +510,76 @@ export async function implementLocalAllFiles(
     let packageFiles = [...localFiles, ...generatedByPath.values()];
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
-      const result = await runAgent(toolPrompt, 12000);
-      content = stripFences(stripGeneratedTransportArtifacts(
-        generatedByPath.get(target.path)?.content || "",
-      ));
+      const savedAgentMessages = Array.isArray(task.plan?.__agent_state?.messages)
+        ? task.plan.__agent_state.messages
+        : null;
+      const agentMessages = savedAgentMessages || [{ role: "user", content: toolPrompt }];
+      const result = await runAgent(agentMessages, 12000);
       fileUsage = result.usage;
       toolActivity = (result.tool_results || [])
         .filter((item: any) => item.kind === "local_code")
         .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
+      if (result.pending_tool_call) {
+        if (result.pending_tool_call.name !== "hudby_run_command") {
+          throw new Error("The agent requested an unsupported external tool.");
+        }
+        let commandArgs: any = {};
+        try { commandArgs = JSON.parse(result.pending_tool_call.arguments || "{}"); } catch {}
+        const command = String(commandArgs.command || "").trim();
+        if (!command || command.length > 2000) {
+          throw new Error("The agent requested an invalid workspace command.");
+        }
+        const deletedBeforeCommand = new Set(
+          targets.filter((item: any) => item.action === "delete").map((item: any) => String(item.path)),
+        );
+        const commandFiles = new Map<string, LocalWorkspaceFile>(
+          localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]),
+        );
+        for (const path of deletedBeforeCommand) commandFiles.delete(path);
+        for (const file of generatedByPath.values()) commandFiles.set(file.path, file);
+        const commandManifest = [...commandFiles.values()].sort(
+          (left, right) => left.path.localeCompare(right.path),
+        );
+        const persistedForCommand = await persistLocalWorkspaceFiles(
+          base44,
+          project,
+          task.user_id,
+          commandManifest,
+        );
+        await base44.entities.CodeProject.update(project.id, {
+          code_files: persistedForCommand,
+          files: persistedForCommand.map((file) => ({ path: file.path, status: "saved" })),
+          status: "generating",
+          error_message: "",
+        });
+        const agentPlan = {
+          ...(task.plan || {}),
+          __agent_state: {
+            messages: Array.isArray(result.messages) ? result.messages : agentMessages,
+            pending_tool_call: result.pending_tool_call,
+          },
+        };
+        await base44.asServiceRole.entities.CodeTask.update(task.id, {
+          plan: agentPlan,
+          generated_files: [...generatedByPath.values()],
+          status: "implementing",
+        });
+        return {
+          files: [],
+          remaining: 1,
+          pending_tool: result.pending_tool_call,
+          usage: fileUsage,
+          tool_activity: toolActivity,
+        };
+      }
+
+      const cleanPlan = { ...(task.plan || {}) };
+      delete cleanPlan.__agent_state;
+      task.plan = cleanPlan;
+      await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: cleanPlan });
+      content = stripFences(stripGeneratedTransportArtifacts(
+        generatedByPath.get(target.path)?.content || "",
+      ));
       if (!content.trim()) {
         throw continuationError(
           "The coding model did not use HUDBY's workspace tools to write " + target.path +
@@ -536,7 +599,7 @@ export async function implementLocalAllFiles(
           "\n\nThe first saved version failed HUDBY's structural validation: " +
           validation.message +
           "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it.";
-        const retry = await runAgent(repairPrompt, 6000);
+        const retry = await runAgent([{ role: "user", content: repairPrompt }], 6000);
         fileUsage = addUsage(fileUsage, retry.usage);
         toolActivity.push(...(retry.tool_results || [])
           .filter((item: any) => item.kind === "local_code")
