@@ -23,7 +23,7 @@ function canRetryCodeError(message, project) {
   const isResumableLocalFailure =
     isLocalWorkspaceProject(project) &&
     Boolean(project?.current_task_id) &&
-    /(?:AI service is busy|AI provider 502|OpenRouter returned no usable completion|Sandbox command unavailable|failed to start command|chdir \/vercel\/sandbox)/i.test(text);
+    /(?:AI service is busy|AI provider 502|OpenRouter returned no usable completion|browser preview failed|browser build failed)/i.test(text);
   return isBuildFailure || isResumableLocalFailure;
 }
 
