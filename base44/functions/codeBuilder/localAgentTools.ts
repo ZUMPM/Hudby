@@ -5,9 +5,18 @@ import {
 } from "./generatedFileValidation.ts";
 
 type WorkspaceFile = { path: string; content: string };
+type AgentProject = {
+  title?: string;
+  framework?: string;
+  build_command?: string;
+  output_dir?: string;
+  architecture?: { summary?: string };
+  plan?: { project_memory?: Record<string, unknown> };
+};
+
 type AgentContext = {
   target: { path: string };
-  project: any;
+  project: AgentProject;
   localFiles: WorkspaceFile[];
   generatedByPath: Map<string, WorkspaceFile>;
   validatePath: (path: string) => string;
@@ -116,7 +125,7 @@ export function createLocalAgentTools(context: AgentContext) {
   };
 
   const executeTool = async (name: string, rawArguments: string): Promise<string> => {
-    let args: any;
+    let args: Record<string, unknown>;
     try {
       args = JSON.parse(rawArguments || "{}");
     } catch {
@@ -149,7 +158,7 @@ export function createLocalAgentTools(context: AgentContext) {
       }
 
       if (name === "hudby_read_project_file") {
-        const path = context.validatePath(args.path);
+        const path = context.validatePath(String(args.path || ""));
         const file = getFiles().find((item) => item.path === path);
         if (!file) return "Error: File not found in this project workspace: " + path;
         return file.content.slice(0, 24000);

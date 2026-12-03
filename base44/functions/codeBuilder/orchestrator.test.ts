@@ -65,7 +65,10 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
     ],
     generatedByPath,
     validatePath: validateLocalWorkspacePath,
-    onWrite: async (file) => { writes.push(file); },
+    onWrite: (file) => {
+      writes.push(file);
+      return Promise.resolve();
+    },
   });
 
   const listing = await tools.executeTool("hudby_list_project_files", "{}");
