@@ -538,7 +538,6 @@ export async function implementLocalAllFiles(
     const runAgent = async (
       messages: any[],
       maxTokens: number,
-      allowExternalTools = true,
     ) => {
       const localDefinitions = localTools.dsTools;
       const localToolMap = localTools.toolMap;
@@ -590,58 +589,7 @@ export async function implementLocalAllFiles(
         .filter((item: any) => item.kind === "local_code")
         .map((item: any) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
       if (result.pending_tool_call) {
-        if (result.pending_tool_call.name !== "hudby_run_command") {
-          throw new Error("The agent requested an unsupported external tool.");
-        }
-        let commandArgs: any = {};
-        try { commandArgs = JSON.parse(result.pending_tool_call.arguments || "{}"); } catch {}
-        const command = String(commandArgs.command || "").trim();
-        if (!command || command.length > 2000) {
-          throw new Error("The agent requested an invalid workspace command.");
-        }
-        const deletedBeforeCommand = new Set<string>(
-          targets.filter((item: any) => item.action === "delete").map((item: any) => String(item.path)),
-        );
-        const commandFiles = new Map<string, LocalWorkspaceFile>(
-          localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]),
-        );
-        for (const path of deletedBeforeCommand) commandFiles.delete(path);
-        for (const file of generatedByPath.values()) commandFiles.set(file.path, file);
-        const commandManifest = [...commandFiles.values()].sort(
-          (left, right) => left.path.localeCompare(right.path),
-        );
-        const persistedForCommand = await persistLocalWorkspaceFiles(
-          base44,
-          project,
-          task.user_id,
-          commandManifest,
-        );
-        await base44.entities.CodeProject.update(project.id, {
-          code_files: persistedForCommand,
-          files: persistedForCommand.map((file) => ({ path: file.path, status: "saved" })),
-          status: "generating",
-          error_message: "",
-        });
-        const agentPlan = {
-          ...(task.plan || {}),
-          __agent_state: {
-            messages: Array.isArray(result.messages) ? result.messages : agentMessages,
-            pending_tool_call: result.pending_tool_call,
-            target_path: target.path,
-          },
-        };
-        await base44.asServiceRole.entities.CodeTask.update(task.id, {
-          plan: agentPlan,
-          generated_files: [...generatedByPath.values()],
-          status: "implementing",
-        });
-        return {
-          files: [],
-          remaining: 1,
-          pending_tool: result.pending_tool_call,
-          usage: fileUsage,
-          tool_activity: toolActivity,
-        };
+        throw new Error("The local workspace agent cannot execute remote shell commands. Use its file-writing and workspace-validation tools instead.");
       }
 
       const cleanPlan = { ...(task.plan || {}) };
@@ -669,11 +617,10 @@ export async function implementLocalAllFiles(
         const repairPrompt = toolPrompt +
           "\n\nThe first saved version failed HUDBY's structural validation: " +
           validation.message +
-          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it. Do not run commands during this repair; only correct and validate the assigned file.";
+          "\nRead the current file, correct the exact issue, and use hudby_write_project_file again. Then validate it. Do not request remote shell execution during this repair; only write and validate the assigned file.";
         const retry = await runAgent(
           [{ role: "user", content: repairPrompt }],
           6000,
-          false,
         );
         fileUsage = addUsage(fileUsage, retry.usage);
         toolActivity.push(...(retry.tool_results || [])
