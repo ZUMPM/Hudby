@@ -124,7 +124,7 @@ function getWorkspaceSignature(project, files) {
   return (hash >>> 0).toString(16);
 }
 
-export default function CodeRuntimePanel({ project, files = [], busy = false }) {
+export default function CodeRuntimePanel({ project, files = [], busy = false, onFixPreview }) {
   const iframeRef = useRef(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [iframeLoadVersion, setIframeLoadVersion] = useState(0);
@@ -214,7 +214,20 @@ export default function CodeRuntimePanel({ project, files = [], busy = false }) 
         )}
         {buildState.status === "error" ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
-            <div><Monitor size={24} className="mx-auto mb-3 opacity-50" /><p>Fix the build error and the preview will restart automatically.</p></div>
+            <div>
+            <Monitor size={24} className="mx-auto mb-3 opacity-50" />
+            <p>Fix the build error and the preview will restart automatically.</p>
+            {onFixPreview && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onFixPreview(error)}
+                className="hudby-glass-btn mt-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-medium disabled:opacity-50"
+              >
+                Fix preview with AI
+              </button>
+            )}
+          </div>
           </div>
         ) : (
           <iframe
