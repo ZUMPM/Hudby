@@ -161,9 +161,10 @@ function inferLoader(path) {
 function normalizeFiles(sourceFiles) {
   const files = new Map();
   for (const item of Array.isArray(sourceFiles) ? sourceFiles : []) {
-    const path = cleanPath(item?.path);
-    if (!path || path.startsWith("../") || /(^|\/)(?:node_modules|\.git|dist|build|\.next|\.vercel|\.hudby)(\/|$)/i.test(path)) continue;
-    if (/(^|\/)\.env(?:\.|$)/i.test(path) && path !== ".env.example") continue;
+    const rawPath = String(item?.path || "").replace(/\\/g, "/");
+    if (rawPath.split("/").includes("..")) continue;
+    const path = cleanPath(rawPath);
+    if (!path || /(^|\/)(?:node_modules|\.git|dist|build|\.next|\.vercel|\.hudby)(\/|$)/i.test(path)) continue;
     files.set(path, { path, content: String(item?.content ?? "") });
   }
   return files;
@@ -309,7 +310,11 @@ function makePlugin(files) {
         if (!file) return { errors: [{ text: `Workspace file not found: ${path}` }] };
         let contents = file.content;
         if (/\.(?:[cm]?[jt]sx?)$/i.test(path)) {
+          if (/\bimport\.meta\.glob\s*\(/.test(contents)) {
+            return { errors: [{ text: "Vite import.meta.glob is not supported in the browser preview yet. Replace it with explicit imports so the project remains portable." }] };
+          }
           contents = contents.replace(/\bimport\.meta\.env\b/g, "globalThis.__HUDBY_ENV__");
+        }
         }
         if (/\.css$/i.test(path)) {
           contents = contents
