@@ -17,6 +17,16 @@ import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 import CodeModeChat from "./CodeModeChat";
 import { isLocalWorkspaceProject } from "@/lib/codeProjectWorkspace";
 
+function canRetryCodeError(message, project) {
+  const text = String(message || "");
+  const isBuildFailure = /(?:build failed|build error|deployment failed|skipped the build)/i.test(text);
+  const isResumableLocalFailure =
+    isLocalWorkspaceProject(project) &&
+    Boolean(project?.current_task_id) &&
+    /(?:AI service is busy|AI provider 502|OpenRouter returned no usable completion|Sandbox command unavailable|failed to start command|chdir \/vercel\/sandbox)/i.test(text);
+  return isBuildFailure || isResumableLocalFailure;
+}
+
 export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, costTier = "low", onCostTierChange,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
@@ -122,7 +132,7 @@ export default function CodeChatPanel({
           <div className="space-y-3">
             <AnimatePresence>
               {messages.map((m, i) => (
-                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && /(?:build failed|build error|deployment failed|skipped the build)/i.test(m.text || "") ? onRetry : m.role === "progress" ? onContinue : undefined) : undefined} />
+                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && canRetryCodeError(m.text, activeProject) ? onRetry : m.role === "progress" ? onContinue : undefined) : undefined} />
               ))}
             </AnimatePresence>
             {!busy && activeProject && onContinue && messages[messages.length - 1]?.role === "progress" && messages[messages.length - 1]?.type === "resume" && (
