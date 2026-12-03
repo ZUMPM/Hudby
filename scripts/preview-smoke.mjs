@@ -153,6 +153,15 @@ try {
           }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           const moduleUrl = URL.createObjectURL(new Blob([String(data.js || "")], { type: "text/javascript" }));
+          parent.postMessage({
+            type: "hudby-runtime-smoke-result",
+            phase: "module-source",
+            diagnostics: {
+              source: String(data.js || ""),
+              length: String(data.js || "").length,
+              importLines: String(data.js || "").split("\\n").filter((line) => /\\bimport\\b/.test(line)),
+            },
+          }, "*");
           let moduleStartupTimeout;
           try {
             await Promise.race([
