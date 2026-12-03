@@ -988,6 +988,22 @@ export default function Code() {
     const isCurrent = startRun();
     const projectId = activeProject.id;
     try {
+      if (isLocalWorkspaceProject(activeProject)) {
+        addMessage("progress", "Reading browser preview diagnostics and preparing a targeted repair...", "plan");
+        const diagnostics = sanitizeBuildLogs(logs, 9000);
+        const message = `The local browser preview failed to compile or run. Diagnose the exact error below and make the smallest safe correction in the workspace files. Preserve the current design, routes, responsive behaviour, existing working features and Supabase integration. Do not create a GitHub repository, push code, or deploy anything. Validate the changed files and keep the project browser-compatible.
+
+Browser preview diagnostics:
+${diagnostics || "The preview reported an error but did not provide a detailed diagnostic."}`;
+        await runOrchestration({
+          projectId,
+          message,
+          isNew: false,
+          requestId: globalThis.crypto?.randomUUID?.() || `preview-repair-${Date.now()}`,
+          isCurrent,
+        });
+        return;
+      }
       addMessage("progress", "Reading deploy logs and fixing the build...", "plan");
       // If logs weren't passed from the UI, fetch them here so the AI always gets them.
       let logText = logs;
