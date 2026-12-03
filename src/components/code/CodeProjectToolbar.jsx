@@ -5,13 +5,40 @@ import { Triangle } from "lucide-react";
 export default function CodeProjectToolbar({ project, supabaseControl, githubControl }) {
   if (!project) return null;
 
+  const productionSupabase = Object.values(project.integration_config || {}).find((item) =>
+    item?.provider_id === "supabase" &&
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(String(item?.production_project_url || "")) &&
+    Boolean(item?.production_publishable_key)
+  );
   const vercelUrl = project.repo_full_name
-    ? `https://vercel.com/new?repository-url=${encodeURIComponent(`https://github.com/${project.repo_full_name}`)}`
+    ? (() => {
+        const url = new URL("https://vercel.com/new");
+        url.searchParams.set(
+          "repository-url",
+          `https://github.com/${project.repo_full_name}`,
+        );
+        if (productionSupabase) {
+          url.searchParams.set(
+            "env",
+            "VITE_SUPABASE_URL,VITE_SUPABASE_PUBLISHABLE_KEY",
+          );
+          url.searchParams.set(
+            "envDescription",
+            "Enter the separate production Supabase publishable key saved in HUDBY. The production URL is prefilled; never use development credentials.",
+          );
+          url.searchParams.set(
+            "envDefaults",
+            JSON.stringify({
+              VITE_SUPABASE_URL: productionSupabase.production_project_url,
+            }),
+          );
+        }
+        return url.toString();
+      })()
     : null;
 
   return (
-    <div className="flex items-center gap-2">
-      {supabaseControl}
+    <div className="flex flex-wrap items-center gap-2">
       {githubControl}
       {vercelUrl ? (
         <a
@@ -37,6 +64,7 @@ export default function CodeProjectToolbar({ project, supabaseControl, githubCon
           <span>Connect Vercel</span>
         </button>
       )}
+      {supabaseControl}
     </div>
   );
 }
