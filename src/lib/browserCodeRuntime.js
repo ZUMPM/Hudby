@@ -9,15 +9,7 @@ const NODE_BUILTINS = new Set([
   "tty", "url", "util", "v8", "vm", "worker_threads", "zlib",
 ]);
 
-const MIME_TYPES = {
-  ".css": "text/css",
-  ".gif": "image/gif",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".webp": "image/webp",
-};
+
 
 function cleanPath(path) {
   return String(path || "").replace(/\\/g, "/").split("/").reduce((parts, segment) => { if (!segment || segment === ".") return parts; if (segment === "..") { parts.pop(); return parts; } parts.push(segment); return parts; }, []).join("/");
@@ -208,7 +200,7 @@ function prepareReactHtml(files) {
     const href = link.getAttribute("href") || "";
     if (!/^(?:https?:|data:|\/\/)/i.test(href)) link.remove();
   });
-  if (!document.body.children.length) {
+  if (!document.getElementById("root")) {
     const root = document.createElement("div");
     root.id = "root";
     document.body.append(root);
@@ -291,7 +283,8 @@ function makePlugin(files) {
       build.onResolve({ filter: /.*/ }, (args) => {
         const request = String(args.path || "");
         if (/^(?:https?:|data:|blob:)/i.test(request)) return { path: request, external: true };
-        if (request.startsWith("node:") || NODE_BUILTINS.has(request)) {
+        const packageName = getPackageName(request);
+        if (request.startsWith("node:") || NODE_BUILTINS.has(request) || (packageName && NODE_BUILTINS.has(packageName))) {
           return { errors: [{ text: `The browser preview cannot run Node.js built-in module "${request}". Use browser APIs or a Supabase Edge Function for privileged server work.` }] };
         }
 
@@ -306,7 +299,7 @@ function makePlugin(files) {
         if (request.startsWith(".") || request.startsWith("@/") || request.startsWith("/")) {
           return { errors: [{ text: `Cannot resolve workspace import "${request}" from ${args.importer || "the entry point"}.` }] };
         }
-        if (getPackageName(request)) return { path: request, external: true };
+        if (packageName) return { path: request, external: true };
         return undefined;
       });
 
