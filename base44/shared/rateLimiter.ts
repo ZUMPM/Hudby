@@ -110,8 +110,17 @@ export async function withConcurrency(base44: any, userId: string, model: string
       } while (Date.now() < queueDeadline);
       if (!providerAcquired) throw new RateLimitError('openrouter_free_queue_timeout', 'Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.');
     }
-    userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
-    if (!userAcquired) throw new RateLimitError('user_concurrency', 'You already have the maximum number of AI requests running. Wait for one to finish, then try again.');
+    // Briefly queue a same-account request instead of failing instantly when
+    // two legitimate requests overlap (e.g. a build checkpoint and preview repair).
+    // The hard concurrency cap remains unchanged; this only waits for a slot.
+    const userQueueWaitMs = Math.max(0, Math.min(30000, Number(options.userQueueWaitMs ?? 15000)));
+    const userQueueDeadline = Date.now() + userQueueWaitMs;
+    do {
+      userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
+      if (userAcquired || Date.now() >= userQueueDeadline) break;
+      await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+    } while (Date.now() < userQueueDeadline);
+    if (!userAcquired) throw new RateLimitError('user_concurrency', 'Another AI request is still running on this account. HUDBY waited briefly for a safe slot, but it is still occupied. Your new request was not started; try Continue again shortly.');
     if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
     return await fn();
   } finally {
