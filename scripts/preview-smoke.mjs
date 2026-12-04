@@ -233,7 +233,7 @@ try {
         if (event.data.ok || event.data.error) {
           clearTimeout(timeout);
           window.removeEventListener("message", handleMessage);
-          resolve(event.data);
+          resolve({ ...event.data, phase: lastPhase, diagnostics: lastDiagnostics });
         }
       };
       window.addEventListener("message", handleMessage);
@@ -251,7 +251,7 @@ try {
     const outcome = await completed;
     iframe.remove();
     if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
-      throw new Error((outcome.error || "Browser preview did not render the generated React project.") + (outcome.stack ? "\\n" + outcome.stack : ""));
+      throw new Error((outcome.error || "Browser preview did not render the generated React project.") + (outcome.stack ? "\\n" + outcome.stack : "") + (outcome.diagnostics ? "\\nphase: " + outcome.phase + "\\ndiagnostics: " + JSON.stringify(outcome.diagnostics).slice(0, 5000) : ""));
     }
     return {
       text: outcome.text,
