@@ -128,6 +128,11 @@ try {
           map.textContent = JSON.stringify(data.importMap);
           document.head.appendChild(map);
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "importmap-ready", ok: false }, "*");
+          for (const specifier of ["react", "react/jsx-runtime", "react-dom/client", "react-router-dom"]) {
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "package-import-start:" + specifier, ok: false }, "*");
+            await import(specifier);
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "package-import-ready:" + specifier, ok: false }, "*");
+          }
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
