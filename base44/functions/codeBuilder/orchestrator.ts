@@ -614,19 +614,16 @@ export async function implementLocalAllFiles(
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
           "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
           "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        // Bound the request so a single generation cannot consume the Edge
-        // worker's entire wall-clock allowance. If output is cut off, one compact
-        // fallback gets a separate short budget; no long continuation is allowed.
+        // Match the known-working PR #86 generation limits. A larger single response
+        // avoids paying for a second request merely to continue a normal source file.
+        // Keep one bounded continuation for genuinely long files and stay within the
+        // Edge worker's execution budget.
         const directGenerationOptions = {
           model,
-          maxTokens: 8192,
-          // Continue the same file response when the provider reaches its per-response
-          // output cap. Each continuation is independently usage-settled by the shared
-          // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
+          maxTokens: 12000,
           continueOnLength: true,
-          maxContinuations: 2,
-          // Keep enough wall-clock headroom for a confirmed zero-usage OpenRouter fallback.
-          budgetMs: 105000,
+          maxContinuations: 1,
+          budgetMs: 90000,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
