@@ -72,8 +72,10 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
     async_worker_code: "",
     async_permission_request: null,
   });
+  const jobStartedAt = Date.now();
   const job = (async () => {
     try {
+      console.info("[codeBuilder] async generation worker started", { taskId: task.id });
       await base44.asServiceRole.entities.CodeTask.update(task.id, { async_worker_state: "running" });
       const result = await worker();
       const safeResult = {
@@ -92,8 +94,20 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
         async_worker_code: "",
         async_permission_request: null,
       });
+      console.info("[codeBuilder] async generation worker completed", {
+        taskId: task.id,
+        elapsedMs: Date.now() - jobStartedAt,
+        files: safeResult.files.length,
+        remaining: safeResult.remaining,
+      });
     } catch (error: any) {
       const message = String(error?.message || "The background Code Builder job failed. Saved file checkpoints are preserved.").slice(0, 5000);
+      console.error("[codeBuilder] async generation worker failed", {
+        taskId: task.id,
+        elapsedMs: Date.now() - jobStartedAt,
+        code: String(error?.code || "").slice(0, 100),
+        message,
+      });
       await base44.asServiceRole.entities.CodeTask.update(task.id, {
         async_worker_state: "failed",
         async_worker_error: message,
@@ -103,6 +117,12 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
         error: message,
       }).catch((checkpointError: any) => {
         console.error("[codeBuilder] Background worker failure could not be checkpointed:", checkpointError?.message || checkpointError);
+      });
+      await base44.entities.CodeProject.update(project.id, {
+        status: "error",
+        error_message: message,
+      }).catch((projectError: any) => {
+        console.error("[codeBuilder] Background worker project error could not be saved:", projectError?.message || projectError);
       });
     }
   })();
