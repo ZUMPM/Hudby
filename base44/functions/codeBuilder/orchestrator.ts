@@ -625,7 +625,8 @@ export async function implementLocalAllFiles(
           // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
           continueOnLength: true,
           maxContinuations: 2,
-          budgetMs: 65000,
+          // Keep enough wall-clock headroom for a confirmed zero-usage OpenRouter fallback.
+          budgetMs: 90000,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
