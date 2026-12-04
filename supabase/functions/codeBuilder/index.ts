@@ -6645,14 +6645,14 @@ var HUDBY_IDENTITY = hudbyIdentityForModel();
 var CODE_MODELS = ["deepseek-flash", "deepseek-v4-pro"];
 async function callDeepSeek(prompt, opts = {}) {
   const internalModel = toInternalModel(opts.model);
-  const model = CODE_MODELS.includes(internalModel) ? internalModel : internalModel.startsWith("deepseek-") ? "deepseek-flash" : internalModel;
+  let model = CODE_MODELS.includes(internalModel) ? internalModel : internalModel.startsWith("deepseek-") ? "deepseek-flash" : internalModel;
   const messages = [{ role: "system", content: hudbyIdentityForModel(model) }, { role: "user", content: prompt }];
   let total = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = "";
   let choice = null;
   const defaultBudgetMs = opts.source === "code" ? 95e3 : 1e5;
-  const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
+  const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || (opts.source === "code" ? 125e3 : defaultBudgetMs)));
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
     if (remainingBudgetMs < 5e3) {
@@ -6670,13 +6670,18 @@ async function callDeepSeek(prompt, opts = {}) {
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
     if (!r.ok && opts.source === "code" && r.retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
-      if (retryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] retrying generation after confirmed zero-usage provider response", {
-          continuation,
+      const fallbackModel = getZeroUsageCodeFallbackModel(model);
+      if (retryBudgetMs >= 15e3 && fallbackModel && fallbackModel !== model) {
+        console.warn("[codeBuilder] confirmed zero-usage response; switching to backup coding route", {
+          primaryModel: model,
+          fallbackModel,
           retryBudgetMs,
           sessionId: opts.sessionId || null
         });
-        r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
+        const fallbackPayload = { ...requestPayload, model: fallbackModel };
+        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: "low" };
+        r = await deepseekRequest(fallbackPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
+        if (r.ok) model = fallbackModel;
       }
     }
     if (!r.ok && opts.json && (r.status === 400 || r.status === 422)) {
@@ -7777,7 +7782,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   } else {
     ({ dsTools, toolMap } = await buildConnectorContext2(base44, userId, opts.active_connectors || null));
   }
-  const model = opts.model || "deepseek-flash";
+  let model = opts.model || "deepseek-flash";
   const maxTokens = opts.maxTokens || 32768;
   const msgs = [{ role: "system", content: hudbyIdentityForModel(model) }, ...messages];
   let toolsOn = dsTools.length > 0;
@@ -7787,8 +7792,8 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
   let assembledContent = "";
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const defaultBudgetMs = opts.source === "code" ? 95e3 : 1e5;
-  const generationDeadline = Date.now() + Math.min(1e5, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
+  const defaultBudgetMs = opts.source === "code" ? 125e3 : 1e5;
+  const generationDeadline = Date.now() + Math.min(13e4, Math.max(5e3, Number(opts.budgetMs) || defaultBudgetMs));
   for (let depth = 0; depth < 16; depth++) {
     const remainingBudgetMs = generationDeadline - Date.now();
     if (remainingBudgetMs < 5e3) {
@@ -7849,6 +7854,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
             reasoning: fallbackModel === PARETO_CODE_MODEL ? { effort: "low" } : void 0,
             budgetMs: retryBudgetMs
           });
+          if (r.ok) model = fallbackModel;
         } else {
           console.warn("[codeBuilder] confirmed zero-usage response; no paid fallback route is allowed for the selected free model", {
             selectedModel,
@@ -9030,13 +9036,13 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 9e4, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 9e4, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
+      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
     );
     raw = res.result;
     usage = res.usage;
@@ -9308,7 +9314,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           maxTokens,
           continueOnLength: true,
           maxContinuations: 1,
-          budgetMs: 9e4,
+          budgetMs: 125e3,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -9327,7 +9333,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           maxTokens: 12e3,
           continueOnLength: true,
           maxContinuations: 1,
-          budgetMs: 9e4,
+          budgetMs: 125e3,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
@@ -9404,7 +9410,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         maxTokens: 12e3,
         continueOnLength: true,
         maxContinuations: 1,
-        budgetMs: 9e4,
+        budgetMs: 125e3,
         base44,
         userId: task.user_id,
         sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
@@ -9729,10 +9735,10 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 9e4, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 9e4, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
     };
     let raw;
     let fileUsage;
