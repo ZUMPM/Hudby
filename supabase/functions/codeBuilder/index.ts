@@ -5398,6 +5398,10 @@ Current ${target.path}:
 ${current}
 ` : ""}
 ${fileSpecificRules}
+Source quality and syntax:
+- Keep generated TSX/JSX files concise and maintainable; avoid giant monolithic components and duplicated helpers. Reuse functions/components from other planned files when their purpose matches, and split independent UI/helper logic into planned modules.
+- Before returning source, verify JSX tags and fragments are properly paired, there are no stray angle brackets, all braces/parentheses/brackets and strings are closed, imports resolve to the planned paths, and the file is complete (not cut off).
+- Do not emit redundant helpers or unused parallel implementations when another planned module already owns that behavior.
 ${QUALITY_RULES}
 ${builderRules}
 ${designSources ? `
@@ -8163,6 +8167,57 @@ function validateGeneratedFile(path, content, packageType) {
       message: "An .mjs file must use ESM exports, not CommonJS module.exports."
     };
   }
+  if (/\.(?:tsx|jsx)$/i.test(filePath)) {
+    let quote2 = "";
+    let escaped2 = false;
+    let lineComment = false;
+    let blockComment = false;
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+      const next = source[i + 1];
+      if (lineComment) {
+        if (ch === "\n") lineComment = false;
+        continue;
+      }
+      if (blockComment) {
+        if (ch === "*" && next === "/") {
+          blockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (quote2) {
+        if (escaped2) escaped2 = false;
+        else if (ch === "\\") escaped2 = true;
+        else if (ch === quote2) quote2 = "";
+        continue;
+      }
+      if (ch === "/" && next === "/") {
+        lineComment = true;
+        i++;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        blockComment = true;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote2 = ch;
+        continue;
+      }
+      if (ch === "<") {
+        let cursor = i + 1;
+        while (cursor < source.length && /\s/.test(source[cursor])) cursor++;
+        if (source[cursor] === "<" && /[A-Za-z]/.test(source[cursor + 1] || "")) {
+          return {
+            valid: false,
+            message: "Malformed JSX: an extra opening angle bracket appears before a JSX tag at character " + i + "."
+          };
+        }
+      }
+    }
+  }
   if (/\.json$/i.test(filePath)) {
     try {
       JSON.parse(source);
@@ -10739,7 +10794,7 @@ async function queueCodeTaskWorker(base44, task, worker, project) {
   const existingState = String(initialWorker.state || "");
   const startedAt = new Date(String(initialWorker.started_at || "")).getTime();
   const workerAgeMs = Number.isFinite(startedAt) ? Date.now() - startedAt : Number.POSITIVE_INFINITY;
-  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 17e4;
+  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 16e4;
   if (workerLeaseActive) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
