@@ -210,7 +210,7 @@ try {
           });
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
-          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error) }, "*");
+          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error), stack: String(error?.stack || "").slice(0, 5000) }, "*");
         }
       });
     <\/script></body></html>`;
@@ -251,7 +251,7 @@ try {
     const outcome = await completed;
     iframe.remove();
     if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
-      throw new Error(outcome.error || "Browser preview did not render the generated React project.");
+      throw new Error((outcome.error || "Browser preview did not render the generated React project.") + (outcome.stack ? "\\n" + outcome.stack : ""));
     }
     return {
       text: outcome.text,
