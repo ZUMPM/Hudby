@@ -367,13 +367,13 @@ function chooseReactEntry(files) {
 
 export function rewriteReactRouterImports(source) {
   return String(source || "").replace(
-    /(\bimport\s*\{)([^}]*)(\}\s*from\s*["']react-router-dom["'])/g,
+    /(\bimport\s*\{)([^}]*)($\s*from\s*["']react-router-dom["'])/g,
     (_statement, prefix, bindings, suffix) => {
       const rewritten = bindings
         .replace(/\bBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "MemoryRouter as $1")
-        .replace(/\bBrowserRouter\b(?=\s*(?:,|\}))/g, "MemoryRouter as BrowserRouter")
+        .replace(/\bBrowserRouter\b(?=\s*(?:,|$))/g, "MemoryRouter as BrowserRouter")
         .replace(/\bcreateBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "createMemoryRouter as $1")
-        .replace(/\bcreateBrowserRouter\b(?=\s*(?:,|\}))/g, "createMemoryRouter as createBrowserRouter");
+        .replace(/\bcreateBrowserRouter\b(?=\s*(?:,|$))/g, "createMemoryRouter as createBrowserRouter");
       return prefix + rewritten + suffix;
     },
   );
@@ -492,7 +492,7 @@ export function rewriteReactCoreImports(source) {
         const declarations = [];
         const defaultImport = bindings.match(/^([A-Za-z_$][\w$]*)\s*(?:,|$)/);
         const namespaceImport = bindings.match(/^\*\s+as\s+([A-Za-z_$][\w$]*)/);
-        const namedImport = bindings.match(/\{([^}]*)\}/);
+        const namedImport = bindings.match(/\{([^}]*)$/);
         const defaultMember = specifier.startsWith("react-dom/client")
           ? "ReactDOMClient"
           : specifier.startsWith("react-dom")
@@ -586,7 +586,7 @@ export function deferBrowserModuleExecution(source) {
     body = body.slice(0, start) + body.slice(end);
   }
 
-  body = body.replace(/^\s*export\s*\{[\s\S]*?\};?\s*$/gm, "");
+  body = body.replace(/^\s*export\s*\{[\s\S]*?$;?\s*$/gm, "");
   if (/^\s*export\s/m.test(body)) {
     throw new Error("The browser preview entry contains unsupported top-level exports. Keep exports in imported modules, not the application entry file.");
   }
