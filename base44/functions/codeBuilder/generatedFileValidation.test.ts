@@ -160,6 +160,12 @@ Deno.test("malformed JSX weekday tag from real workspace is rejected before prev
       );
     }`,
   );
-  if (result.valid) throw new Error("The malformed weekday JSX fragment must not be checkpointed.");
-  if (!result.message.includes("Malformed JSX")) throw new Error("The diagnostic must identify malformed JSX.");
+  if (result.valid) {
+    throw new Error(
+      "The malformed weekday JSX fragment must not be checkpointed.",
+    );
+  }
+  if (!result.message.includes("Malformed JSX")) {
+    throw new Error("The diagnostic must identify malformed JSX.");
+  }
 });
