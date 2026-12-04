@@ -545,17 +545,17 @@ function findStaticImportEnd(source, start) {
 export function deferBrowserModuleExecution(source) {
   const code = String(source || "");
   const importRanges = [];
-  let cursor = 0;
+  const importPattern = /^import\\s+/gm;
+  let match;
 
-  while (cursor < code.length) {
-    const start = skipModuleTrivia(code, cursor);
-    if (!code.startsWith("import", start)) break;
-    const next = code[start + 6] || "";
-    if (/[\w$]/.test(next) || next === "(" || next === ".") break;
-
+  // esbuild can emit external static imports between bundled module sections,
+  // not only at the beginning of the output. Pull every emitted top-level
+  // import out before wrapping the entry body in an async mount function.
+  while ((match = importPattern.exec(code))) {
+    const start = match.index;
     const end = findStaticImportEnd(code, start);
     importRanges.push([start, end]);
-    cursor = end;
+    importPattern.lastIndex = end;
   }
 
   let body = code;
