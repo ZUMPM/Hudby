@@ -92,7 +92,11 @@ export function validateGeneratedFile(
         else if (ch === quote) quote = "";
         continue;
       }
-      // This malformed JSX opening tag was observed in a real generated workspace:\n      // {WEEKDAYID="calendar-weekdays" aria-hidden="true">.\n      // The old duplicate-angle guard misses it, so reject the broken fragment\n      // while outside strings/comments before checkpointing generated TSX.\n      if (ch === "{WEEKDAYID=" && source.slice(i).startsWith('{WEEKDAYID="calendar-weekdays" aria-hidden="true">')) {\n        return {\n          valid: false,\n          message: "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",\n        };\n      }\n      if (ch === "/" && next === "/") {
+      // This malformed JSX opening tag was observed in a real generated workspace:
+      // {WEEKDAYID="calendar-weekdays" aria-hidden="true">.
+      // The old duplicate-angle guard misses it, so reject the broken fragment
+      // while outside strings/comments before checkpointing generated TSX.
+      if (ch === "{" && source.slice(i).startsWith('{WEEKDAYID="calendar-weekdays" aria-hidden="true">')) {\n        return {\n          valid: false,\n          message: "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",\n        };\n      }\n      if (ch === "/" && next === "/") {
         lineComment = true;
         i++;
         continue;
