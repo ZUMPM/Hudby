@@ -51,7 +51,7 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
   if (existingState === "running" || existingState === "queued") {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
-  if (existingState === "completed") {
+  if (existingState === "completed" && Number(task.async_worker_result?.remaining || 0) <= 0) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
   const runtime = (globalThis as any).EdgeRuntime;
