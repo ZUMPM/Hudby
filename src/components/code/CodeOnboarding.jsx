@@ -5,9 +5,8 @@ import CodeConnectButton from "./CodeConnectButton";
 import CodeHostingPicker from "./CodeHostingPicker";
 import { useT } from "@/lib/i18n";
 
-// Onboarding is shown in the preview panel before a project exists.
-// The hosting picker is ALWAYS visible — both cards show so the user can
-// select or switch providers at any time, even when both are already connected.
+// The initial path is a private local workspace and needs no external connection.
+// The hosting picker below remains only for existing GitHub-backed projects.
 export default function CodeOnboarding({ connections, onConnected, selectedHosting, onSelectHosting, project, codeProjects = [], codeProjectsLoading = false, onSelectCodeProject }) {
   const [setupChoice, setSetupChoice] = useState("choose");
   const githubConnected = !!connections?.github;
