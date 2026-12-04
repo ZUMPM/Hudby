@@ -120,10 +120,14 @@ Deno.test("malformed duplicate JSX opening bracket is caught before preview", ()
     'function App() { return (<section>\\n  <     <p className="title">Hello</p>\\n</section>); }',
   );
   if (result.valid) {
-    throw new Error("An extra opening angle bracket before a JSX tag must be rejected.");
+    throw new Error(
+      "An extra opening angle bracket before a JSX tag must be rejected.",
+    );
   }
   if (!result.message.includes("Malformed JSX")) {
-    throw new Error("The malformed JSX diagnostic should identify the parser issue.");
+    throw new Error(
+      "The malformed JSX diagnostic should identify the parser issue.",
+    );
   }
 });
 
