@@ -82,8 +82,12 @@ const waitForCodeTaskWorker = async (action, payload, onPermissionRequest) => {
           break;
         }
         throw Object.assign(new Error(worker.error || "The background Code Builder job failed. Saved checkpoints are preserved; click Continue to resume."), {
+          // This is a completed worker failure, not a transport failure. Do not
+          // retry the entire generation automatically: a provider may have
+          // reported billable usage even if it returned no usable file.
           code: worker.code || "builder_continue",
-          status: 500,
+          status: 400,
+          retryable: false,
         });
       }
     }
