@@ -124,7 +124,7 @@ Deno.test("malformed duplicate JSX opening bracket is caught before preview", ()
       "An extra opening angle bracket before a JSX tag must be rejected.",
     );
   }
-  if (!result.message.includes("Syntax error")) {
+  if (!result.message.includes("Malformed JSX")) {
     throw new Error(
       "The malformed JSX diagnostic should identify the parser issue.",
     );
@@ -165,7 +165,7 @@ Deno.test("malformed JSX weekday tag from real workspace is rejected before prev
       "The malformed weekday JSX fragment must not be checkpointed.",
     );
   }
-  if (!result.message.includes("Syntax error")) {
-    throw new Error("The diagnostic must report a parser syntax error.");
+  if (!result.message.includes("Malformed JSX")) {
+    throw new Error("The diagnostic must identify malformed JSX.");
   }
 });
