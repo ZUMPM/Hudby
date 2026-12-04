@@ -522,28 +522,6 @@ export function rewriteReactCoreImports(source) {
     );
 }
 
-function skipModuleTrivia(source, start) {
-  let index = start;
-  while (index < source.length) {
-    if (/\s/.test(source[index])) {
-      index++;
-      continue;
-    }
-    if (source.startsWith("//", index)) {
-      const newline = source.indexOf("\n", index + 2);
-      index = newline < 0 ? source.length : newline + 1;
-      continue;
-    }
-    if (source.startsWith("/*", index)) {
-      const end = source.indexOf("*/", index + 2);
-      index = end < 0 ? source.length : end + 2;
-      continue;
-    }
-    break;
-  }
-  return index;
-}
-
 function findStaticImportEnd(source, start) {
   let quote = "";
   let escaped = false;
