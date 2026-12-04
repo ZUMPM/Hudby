@@ -148,18 +148,18 @@ test("browser preview ignores inactive Supabase connector configurations", () =>
 });
 
 
-test("legacy React core import helper rewrites supported core imports only", () => {
+test("legacy React core import helper rewrites supported default and namespace imports", () => {
   const source = [
     'import React from "react";',
-    'import { createRoot } from "react-dom/client";',
+    'import * as ReactDOMClient from "react-dom/client";',
     'import * as ReactDOM from "react-dom";',
-  ].join("\n");
+  ].join("\\n");
   const output = rewriteReactCoreImports(source);
   assert.equal(output.includes('from "react"'), false);
   assert.equal(output.includes('from "react-dom/client"'), false);
   assert.equal(output.includes('from "react-dom"'), false);
   assert.match(output, /const React = globalThis\.__HUDBY_REACT_VENDOR__\.default/);
-  assert.match(output, /const \{ createRoot \} = globalThis\.__HUDBY_REACT_VENDOR__/);
+  assert.match(output, /const ReactDOMClient = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOMClient/);
   assert.match(output, /const ReactDOM = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOM/);
 });
 
