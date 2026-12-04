@@ -10699,6 +10699,66 @@ async function getBotSuffix(base44, botId, userId) {
   }
 }
 var fail = (error, status = 400, code) => Response.json({ error, code }, { status });
+async function queueCodeTaskWorker(base44, task, worker) {
+  const existingState = String(task.async_worker_state || "");
+  const startedAt = new Date(String(task.async_worker_started_at || "")).getTime();
+  const workerAgeMs = Number.isFinite(startedAt) ? Date.now() - startedAt : Number.POSITIVE_INFINITY;
+  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 17e4;
+  if (workerLeaseActive) {
+    return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
+  }
+  if (existingState === "completed" && task.async_worker_result && Number(task.async_worker_result.remaining || 0) <= 0) {
+    return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
+  }
+  const runtime = globalThis.EdgeRuntime;
+  if (typeof runtime?.waitUntil !== "function") {
+    return fail("Background Code Builder execution is unavailable in this Edge runtime. No generation was started; please retry.", 503, "async_worker_unavailable");
+  }
+  await base44.asServiceRole.entities.CodeTask.update(task.id, {
+    async_worker_state: "queued",
+    async_worker_started_at: (/* @__PURE__ */ new Date()).toISOString(),
+    async_worker_result: null,
+    async_worker_error: "",
+    async_worker_code: "",
+    async_permission_request: null
+  });
+  const job = (async () => {
+    try {
+      await base44.asServiceRole.entities.CodeTask.update(task.id, { async_worker_state: "running" });
+      const result = await worker();
+      const safeResult = {
+        files: Array.isArray(result?.files) ? result.files : [],
+        remaining: Number(result?.remaining || 0),
+        done: result?.done === true,
+        committed: result?.committed === true,
+        recovered: result?.recovered === true,
+        local: result?.local === true,
+        tool_activity: Array.isArray(result?.tool_activity) ? result.tool_activity : []
+      };
+      await base44.asServiceRole.entities.CodeTask.update(task.id, {
+        async_worker_state: "completed",
+        async_worker_result: safeResult,
+        async_worker_error: "",
+        async_worker_code: "",
+        async_permission_request: null
+      });
+    } catch (error) {
+      const message = String(error?.message || "The background Code Builder job failed. Saved file checkpoints are preserved.").slice(0, 5e3);
+      await base44.asServiceRole.entities.CodeTask.update(task.id, {
+        async_worker_state: "failed",
+        async_worker_error: message,
+        async_worker_code: String(error?.code || "").slice(0, 100),
+        async_permission_request: error?.permission_request || null,
+        status: "error",
+        error: message
+      }).catch((checkpointError) => {
+        console.error("[codeBuilder] Background worker failure could not be checkpointed:", checkpointError?.message || checkpointError);
+      });
+    }
+  })();
+  runtime.waitUntil(job);
+  return Response.json({ accepted: true, task_id: task.id, worker_state: "queued" }, { status: 202 });
+}
 var insufficient = (balance = 0) => Response.json({ error: "You need credits to build. Add credits to continue.", code: "insufficient_credits", balance_cents: balance }, { status: 402 });
 async function chargeCodeBuilderUsage(base44, userId, wallet, model, usage, description) {
   if (!usage || !hasTokens(usage)) return;
@@ -11380,6 +11440,48 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code file \u2014 ${body.path}`);
         return Response.json(result);
       }
+      case "implement_all_async": {
+        const project = await loadProject();
+        if (!project) return fail("Project not found", 404);
+        const task = await loadTask();
+        if (!task) return fail("Task not found", 404);
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail("Connect GitHub first.", 400, "github_reconnect");
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try {
+          await checkRpm(base44, user.id);
+        } catch (e) {
+          if (e.code === "rate_limit") return fail(e.message, 429, "rate_limit");
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
+        const supabaseConnections = await userConnections(base44, user.id, "supabase");
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ""));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        return await queueCodeTaskWorker(base44, task, async () => {
+          const result = await implementAllFiles(
+            base44,
+            task,
+            project,
+            token,
+            modelKey,
+            activeIds,
+            botSuffix,
+            1,
+            Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+            costTier
+          );
+          await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Code build \u2014 " + project.title);
+          return result;
+        });
+      }
       // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
       case "implement_all": {
         const project = await loadProject();
@@ -11409,6 +11511,47 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build \u2014 ${project.title}`);
         return Response.json(result);
+      }
+      case "implement_local_all_async": {
+        const project = await loadProject();
+        if (!project) return fail("Project not found", 404);
+        const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
+        if (!isLocalWorkspace) return fail("This project is connected to GitHub; use implement_all_async.", 409);
+        const task = await loadTask();
+        if (!task) return fail("Task not found", 404);
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try {
+          await checkRpm(base44, user.id);
+        } catch (e) {
+          if (e.code === "rate_limit") return fail(e.message, 429, "rate_limit");
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
+        const supabaseConnections = await userConnections(base44, user.id, "supabase");
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ""));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        return await queueCodeTaskWorker(base44, task, async () => {
+          const result = await implementLocalAllFiles(
+            base44,
+            task,
+            project,
+            modelKey,
+            activeIds,
+            botSuffix,
+            1,
+            Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+            costTier
+          );
+          await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Local workspace build \u2014 " + project.title);
+          return result;
+        });
       }
       // Generates and checkpoints local workspace files without requiring GitHub.
       case "implement_local_all": {
