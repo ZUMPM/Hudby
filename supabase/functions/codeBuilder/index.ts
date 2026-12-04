@@ -6689,7 +6689,7 @@ async function callDeepSeek(prompt, opts = {}) {
           sessionId: opts.sessionId || null
         });
         const fallbackPayload = { ...requestPayload, model: fallbackModel };
-        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: "low" };
+        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: "minimal" };
         r = await deepseekRequest(fallbackPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
         if (r.ok) model = fallbackModel;
       }
