@@ -187,11 +187,19 @@ test("hoists static imports emitted after bundled module sections before preview
     'import { StrictMode } from "react";',
     "function App() { return StrictMode; }",
     'import { jsx as jsx2 } from "react/jsx-runtime";',
+    "const example = `",
+    'import { fake } from "template";',
+    "`;",
+    "/*",
+    'import { fakeComment } from "comment";',
+    "*/",
     "globalThis.mount = jsx2;",
   ].join("\n");
   const deferred = deferBrowserModuleExecution(source);
   assert.match(deferred, /^import \{ StrictMode \} from "react";\nimport \{ jsx as jsx2 \} from "react\/jsx-runtime";\n/);
   assert.doesNotMatch(deferred, /__HUDBY_PREVIEW_MOUNT__ = async \(\) => \{[\s\S]*\nimport \{/);
+  assert.ok(deferred.includes('const example = `\nimport { fake } from "template";\n`;'));
+  assert.ok(deferred.includes('/*\nimport { fakeComment } from "comment";\n*/'));
   assert.match(deferred, /globalThis\.mount = jsx2;/);
 });
 
