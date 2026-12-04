@@ -70,7 +70,7 @@ export function validateGeneratedFile(
   // the file is checkpointed, while never executing user-generated code.
   const extension = filePath.split(".").pop() || "";
   if (["ts", "tsx", "js", "jsx", "mjs", "cjs"].includes(extension)) {
-    const plugins = extension === "tsx"
+    const plugins: ("typescript" | "jsx" | "decorators-legacy")[] = extension === "tsx"
       ? ["typescript", "jsx", "decorators-legacy"]
       : extension === "jsx"
       ? ["jsx", "decorators-legacy"]
