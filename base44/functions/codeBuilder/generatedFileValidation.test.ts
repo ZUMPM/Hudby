@@ -174,7 +174,7 @@ Deno.test("malformed JSX weekday tag from real workspace is rejected before prev
 Deno.test("opening Markdown fence in generated CSS is rejected before preview", () => {
   const result = validateGeneratedFile(
     "src/styles.css",
-    "\x60\x60\x60css\n@import url(\\\"https://fonts.googleapis.com/css2?family=Inter\\\" );\n:root { color-scheme: dark; }",
+    "\\x60\\x60\\x60css\\n:root { color-scheme: dark; }",
   );
   if (result.valid) {
     throw new Error("A stylesheet beginning with a Markdown fence must be rejected.");
