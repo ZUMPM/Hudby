@@ -36,7 +36,7 @@ export default function CodeOnboarding({ connections, onConnected, selectedHosti
             {[
               "Your source files stay in your private HUDBY workspace",
               "The preview compiles inside your browser",
-              "Connect Supabase, push to GitHub, or connect Vercel only when you choose",
+              "Push to GitHub only when you choose",
             ].map((item) => (
               <div key={item} className="flex items-center gap-2 text-[12px] hudby-text">
                 <Check size={14} className="shrink-0" style={{ color: "rgb(var(--hudby-success-rgb))" }} />
