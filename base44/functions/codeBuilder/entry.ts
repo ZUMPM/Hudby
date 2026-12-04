@@ -63,12 +63,12 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
     const currentWorker = currentPlan.__async_worker && typeof currentPlan.__async_worker === "object"
       ? currentPlan.__async_worker
       : {};
-    await base44.asServiceRole.entities.CodeTask.update(task.id, {
-      plan: {
-        ...currentPlan,
-        __async_worker: { ...currentWorker, ...patch },
-      },
-    });
+    const nextPlan = {
+      ...currentPlan,
+      __async_worker: { ...currentWorker, ...patch },
+    };
+    await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: nextPlan });
+    task.plan = nextPlan;
   };
   const initialWorker = task.plan?.__async_worker || {};
   const existingState = String(initialWorker.state || "");
