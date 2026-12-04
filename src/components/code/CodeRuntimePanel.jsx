@@ -20,7 +20,6 @@ body{min-height:100%;overflow:auto}
 <script id="hudby-preview-bootstrap">
 (() => {
   let activeModuleUrl = null;
-  let reactVendorUrl = null;
   let startupTimer = null;
   const report = (status, detail) => parent.postMessage({
     type: "hudby-browser-preview-status",
@@ -68,41 +67,11 @@ body{min-height:100%;overflow:auto}
       if (bootstrap) document.body.appendChild(bootstrap);
 
       globalThis.__HUDBY_ENV__ = data.env || {};
-      if (data.reactVendor && !reactVendorUrl) {
-        reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], {
-          type: "text/javascript",
-        }));
-      }
-      if (reactVendorUrl && data.importMap?.imports) {
-        for (const specifier of Object.keys(data.importMap.imports)) {
-          if (
-            specifier === "react" ||
-            specifier.startsWith("react/") ||
-            specifier === "react-dom" ||
-            specifier.startsWith("react-dom/")
-          ) {
-            data.importMap.imports[specifier] = reactVendorUrl;
-          }
-        }
-      }
       if (data.importMap) {
         const map = document.createElement("script");
         map.type = "importmap";
         map.textContent = JSON.stringify(data.importMap);
         document.head.appendChild(map);
-      }
-      if (reactVendorUrl) {
-        report("loading", "Loading HUDBY's local React runtime in the isolated preview.");
-        globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
-          const timeout = window.setTimeout(() => reject(new Error("HUDBY's local React runtime did not initialize within 15 seconds.")), 15000);
-          import(reactVendorUrl).then((module) => {
-            window.clearTimeout(timeout);
-            resolve(module);
-          }).catch((error) => {
-            window.clearTimeout(timeout);
-            reject(error);
-          });
-        });
       }
 
       if (data.tailwind) {
