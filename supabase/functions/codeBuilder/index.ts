@@ -6698,8 +6698,14 @@ async function callDeepSeek(prompt, opts = {}) {
     }
     if (!r.ok) {
       const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 300);
+      if (r.status === 402) {
+        const error = new Error(detail || "Your available Hudby credits are too low to continue this build. No OpenRouter request was sent.");
+        error.code = "insufficient_credits";
+        error.status = 402;
+        throw error;
+      }
       if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || "Hudby Free could not complete this Code request. Please try again shortly.");
-      throw new Error(`${AI_BUSY_MESSAGE} (AI provider ${r.status || "network"} error)${detail ? `: ${detail}` : ""}`);
+      throw new Error(AI_BUSY_MESSAGE + " (AI provider " + (r.status || "network") + " error)" + (detail ? ": " + detail : ""));
     }
     const data = r.data;
     choice = data.choices?.[0];
@@ -9392,14 +9398,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
         const directGenerationOptions = {
           model,
-          maxTokens: 8192,
-          // Continue the same file response when the provider reaches its per-response
-          // output cap. Each continuation is independently usage-settled by the shared
-          // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
+          maxTokens: 12e3,
           continueOnLength: true,
-          maxContinuations: 2,
-          // Keep enough wall-clock headroom for a confirmed zero-usage OpenRouter fallback.
-          budgetMs: 105e3,
+          maxContinuations: 1,
+          budgetMs: 9e4,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
