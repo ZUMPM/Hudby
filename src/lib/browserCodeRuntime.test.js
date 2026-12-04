@@ -9,6 +9,7 @@ import {
   resolveWorkspaceImport,
   resolvePreviewPagePath,
   resolveHtmlPageLink,
+  rewriteReactRouterImports,
 } from "./browserCodeRuntime.js";
 
 test("workspace preview resolves extensionless relative TypeScript and JSX imports", () => {
@@ -208,4 +209,16 @@ test("static preview resolves relative internal page links without capturing ext
   assert.equal(resolveHtmlPageLink("index.html", "/pages/about", files), "pages/about.html");
   assert.equal(resolveHtmlPageLink("index.html", "#features", files), null);
   assert.equal(resolveHtmlPageLink("index.html", "https://example.com/about", files), null);
+});
+
+
+test("isolated React preview maps browser history routers to hash routers", () => {
+  const source = [
+    'import { BrowserRouter, Routes, Route, createBrowserRouter as makeRouter } from "react-router-dom";',
+    'import { BrowserRouter as Router } from "react-router-dom";',
+  ].join("\n");
+  const rewritten = rewriteReactRouterImports(source);
+  assert.match(rewritten, /HashRouter as BrowserRouter/);
+  assert.match(rewritten, /createHashRouter as makeRouter/);
+  assert.match(rewritten, /HashRouter as Router/);
 });
