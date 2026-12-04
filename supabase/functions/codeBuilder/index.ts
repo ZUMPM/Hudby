@@ -6277,7 +6277,7 @@ async function deepseekRequest(payload, opts = {}) {
   const budgetMs = Math.max(0, Math.min(95e3, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : 95e3));
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
-  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "low" : null;
+  const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "high" : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
   const providerSettings = await getAIProviderSettings(base44);
@@ -6450,7 +6450,7 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { max_tokens: 4096 };
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "low" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format || body.reasoning) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -7798,7 +7798,7 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
       model,
       tools: toolsOn ? dsTools : [],
       maxTokens,
-      reasoning: opts.source === "code" && model === PARETO_CODE_MODEL ? { max_tokens: 4096 } : void 0,
+      reasoning: opts.source === "code" && model === PARETO_CODE_MODEL ? { effort: "low" } : void 0,
       json: opts.json,
       budgetMs: remainingBudgetMs,
       base44,
@@ -7813,13 +7813,13 @@ async function deepSeekWithTools(base44, userId, messages, opts = {}) {
     if (reasoningDisabledRejected) {
       const reasoningRetryBudgetMs = generationDeadline - Date.now();
       if (reasoningRetryBudgetMs >= 15e3) {
-        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with a bounded reasoning budget", {
+        console.warn("[codeBuilder] Pareto candidate requires reasoning; retrying with low reasoning effort", {
           reasoningRetryBudgetMs,
           sessionId: opts.sessionId || null
         });
         effectiveRequestOptions = {
           ...requestOptions,
-          reasoning: { max_tokens: 4096 },
+          reasoning: { effort: "low" },
           budgetMs: reasoningRetryBudgetMs
         };
         r = await chatCompletion(msgs, effectiveRequestOptions);
@@ -8891,7 +8891,7 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { model, maxTokens: 6e3, base44, userId, sessionId: project.id + ":pareto:" + String(costTier || "low"), source: "code", costTier });
+    const result = await callDeepSeek(prompt, { model, maxTokens: 6e3, base44, userId, sessionId: project.id + ":pareto:" + String(costTier || "high"), source: "code", costTier });
     const architecture = parseJsonContent(String(result.result || ""));
     await base44.entities.CodeProject.update(project.id, {
       architecture,
@@ -8960,11 +8960,11 @@ async function planTask(base44, project, userId, message, opts) {
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join("\n\n");
-      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix, workspaceContext) }], { tools: { dsTools, toolMap }, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "low"), source: "code", costTier: opts.costTier });
+      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix, workspaceContext) }], { tools: { dsTools, toolMap }, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "high"), source: "code", costTier: opts.costTier });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix, workspaceContext), { model: opts.model, base44, userId, sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "low"), source: "code", costTier: opts.costTier });
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix, workspaceContext), { model: opts.model, base44, userId, sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "high"), source: "code", costTier: opts.costTier });
       plan = parseJsonContent(String(r.result || ""));
       usage = addUsage(usage, r.usage);
     }
