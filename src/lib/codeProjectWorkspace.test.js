@@ -31,7 +31,7 @@ test("incomplete local generation pauses preview until the task resumes", () => 
   assert.equal(getLocalWorkspaceGenerationPause(paused), "Not enough credits.");
   assert.equal(getLocalWorkspaceGenerationPause(paused, true), "");
   assert.equal(getLocalWorkspaceGenerationPause({ ...paused, status: "idle" }), "");
-  assert.equal(getLocalWorkspaceGenerationPause({ repo_full_name: "owner/repo", ...paused }), "");
+  assert.equal(getLocalWorkspaceGenerationPause({ ...paused, hosting_provider: "cloudflare", repo_full_name: "owner/repo" }), "");
   assert.match(getLocalWorkspaceGenerationPause({ ...paused, status: "error", error_message: "" }), /previous build did not finish/i);
 });
 
