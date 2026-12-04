@@ -158,9 +158,9 @@ test("legacy React core import helper rewrites supported core imports only", () 
   assert.equal(output.includes('from "react"'), false);
   assert.equal(output.includes('from "react-dom/client"'), false);
   assert.equal(output.includes('from "react-dom"'), false);
-  assert.match(output, /const React = globalThis\\.__HUDBY_REACT_VENDOR__\\.default/);
-  assert.match(output, /const \\{ createRoot \\} = globalThis\\.__HUDBY_REACT_VENDOR__/);
-  assert.match(output, /const ReactDOM = globalThis\\.__HUDBY_REACT_VENDOR__\\.ReactDOM/);
+  assert.match(output, /const React = globalThis\.__HUDBY_REACT_VENDOR__\.default/);
+  assert.match(output, /const \{ createRoot \} = globalThis\.__HUDBY_REACT_VENDOR__/);
+  assert.match(output, /const ReactDOM = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOM/);
 });
 
 test("defers browser entry execution until after static module imports resolve", () => {
