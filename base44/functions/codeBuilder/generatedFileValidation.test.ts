@@ -1,5 +1,6 @@
 import {
   normalizePendingImportTargets,
+  validateGeneratedFile,
   validateLocalImports,
 } from "./generatedFileValidation.ts";
 
@@ -111,4 +112,25 @@ Deno.test("pending imports migrate to TypeScript extensions", () => {
   if (normalized.targets[2]?.path !== "src/Legacy.js") {
     throw new Error("Delete targets must not be rewritten.");
   }
+});
+
+Deno.test("malformed duplicate JSX opening bracket is caught before preview", () => {
+  const result = validateGeneratedFile(
+    "src/App.tsx",
+    'function App() { return (<section>\\n  <     <p className="title">Hello</p>\\n</section>); }',
+  );
+  if (result.valid) {
+    throw new Error("An extra opening angle bracket before a JSX tag must be rejected.");
+  }
+  if (!result.message.includes("Malformed JSX")) {
+    throw new Error("The malformed JSX diagnostic should identify the parser issue.");
+  }
+});
+
+Deno.test("normal nested JSX remains valid", () => {
+  const result = validateGeneratedFile(
+    "src/App.tsx",
+    'function App() { return (<section>\\n  <p className="title">Hello</p>\\n</section>); }',
+  );
+  if (!result.valid) throw new Error(result.message);
 });
