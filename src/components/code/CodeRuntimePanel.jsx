@@ -43,6 +43,13 @@ body{min-height:100%;overflow:auto}
   } catch {}
   window.addEventListener("error", (event) => report("error", event.message || "A preview script failed."));
   window.addEventListener("unhandledrejection", (event) => report("error", event.reason?.message || event.reason || "An unhandled preview promise failed."));
+  document.addEventListener("click", (event) => {
+    const link = event.target?.closest?.("a[data-hudby-route]");
+    if (!link) return;
+    event.preventDefault();
+    const path = link.getAttribute("data-hudby-route");
+    if (path) parent.postMessage({ type: "hudby-browser-preview-navigate", path }, "*");
+  });
 
   window.addEventListener("message", async (event) => {
     if (event.source !== parent || event.data?.type !== "hudby-browser-preview") return;
@@ -222,6 +229,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const [buildState, setBuildState] = useState({ status: "idle", result: null, error: "" });
   const [runtimeError, setRuntimeError] = useState("");
   const [runtimeStatus, setRuntimeStatus] = useState("loading");
+  const [previewPath, setPreviewPath] = useState("index.html");
 
   useEffect(() => {
     if (busy) return undefined;
@@ -231,7 +239,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       setRuntimeError("");
       setRuntimeStatus("loading");
       import("@/lib/browserCodeRuntime")
-        .then(({ buildBrowserPreview }) => buildBrowserPreview(project, files))
+        .then(({ buildBrowserPreview }) => buildBrowserPreview(project, files, previewPath))
         .then((result) => {
           if (!cancelled) setBuildState({ status: "ready", result, error: "" });
         })
@@ -247,13 +255,22 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [busy, refreshKey, project, files]);
+  }, [busy, refreshKey, project, files, previewPath]);
 
   useEffect(() => {
     const handleMessage = (event) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
-      if (!data || data.type !== "hudby-browser-preview-status") return;
+      if (!data) return;
+      if (data.type === "hudby-browser-preview-navigate") {
+        const path = String(data.path || "");
+        if (!path || path.startsWith("/") || path.split("/").includes("..")) return;
+        setRuntimeError("");
+        setRuntimeStatus("loading");
+        setPreviewPath(path);
+        return;
+      }
+      if (data.type !== "hudby-browser-preview-status") return;
       if (data.status === "error") {
         setRuntimeError(String(data.detail || "A preview runtime error occurred."));
         setRuntimeStatus("error");
@@ -305,6 +322,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setRefreshKey((value) => value + 1);
   };
   const error = buildState.error || runtimeError;
+  const previewPages = buildState.result?.pages || [];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -318,6 +336,21 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
             {status === "running" ? `Built in ${buildState.result?.buildMs ?? 0} ms · compiled in browser` : "Private workspace · no hosted sandbox"}
           </span>
         </div>
+        {previewPages.length > 1 && (
+          <select
+            aria-label="Preview page"
+            title="Switch preview page"
+            value={previewPath}
+            onChange={(event) => {
+              setRuntimeError("");
+              setRuntimeStatus("loading");
+              setPreviewPath(event.target.value);
+            }}
+            className="hudby-surface-2 hudby-border hudby-text max-w-[150px] rounded-lg border px-2 py-1 text-[11px]"
+          >
+            {previewPages.map((path) => <option key={path} value={path}>{path}</option>)}
+          </select>
+        )}
         {busy && <span className="hudby-accent text-[10px]">AI editing…</span>}
         <button
           type="button"
