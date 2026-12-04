@@ -62,7 +62,7 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { model, maxTokens: 6000, base44, userId, sessionId: project.id + ':pareto:' + String(costTier || 'high'), source: 'code', costTier });
+    const result = await callDeepSeek(prompt, { model, maxTokens: 6000, continueOnLength: false, maxContinuations: 0, budgetMs: 65000, base44, userId, sessionId: project.id + ':pareto:' + String(costTier || 'high'), source: 'code', costTier });
     const architecture = parseJsonContent(String(result.result || ''));
     await base44.entities.CodeProject.update(project.id, {
       architecture, file_index: tree.slice(0, 1500), last_inspected_commit: headSha,
@@ -147,11 +147,11 @@ export async function planTask(base44: any, project: any, userId: string, messag
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join('\n\n');
-      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix, workspaceContext) }], { tools: { dsTools, toolMap }, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ':pareto:' + String(opts.costTier || 'high'), source: 'code', costTier: opts.costTier });
+      const r = await deepSeekWithTools(base44, userId, [{ role: 'user', content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix, workspaceContext) }], { tools: { dsTools, toolMap }, model: opts.model, maxTokens: 6000, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 80000, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ':pareto:' + String(opts.costTier || 'high'), source: 'code', costTier: opts.costTier });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix, workspaceContext), { model: opts.model, base44, userId, sessionId: (opts.requestId || project.id) + ':pareto:' + String(opts.costTier || 'high'), source: 'code', costTier: opts.costTier });
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, '', opts.botSuffix, workspaceContext), { model: opts.model, maxTokens: 6000, continueOnLength: false, maxContinuations: 0, budgetMs: 80000, base44, userId, sessionId: (opts.requestId || project.id) + ':pareto:' + String(opts.costTier || 'high'), source: 'code', costTier: opts.costTier });
       plan = parseJsonContent(String(r.result || ''));
       usage = addUsage(usage, r.usage);
     }
@@ -227,13 +227,13 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12000, continueOnLength: true, maxContinuations: 1, budgetMs: 125000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 65000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12000, continueOnLength: true, maxContinuations: 1, budgetMs: 125000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
+      { model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, budgetMs: 65000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
     );
     raw = res.result;
     usage = res.usage;
@@ -591,9 +591,10 @@ export async function implementLocalAllFiles(
           executeTool: localTools.executeTool,
           model,
           maxTokens,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125000,
+          continueOnLength: false,
+          maxContinuations: 0,
+          throwOnLength: true,
+          budgetMs: 70000,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -613,23 +614,35 @@ export async function implementLocalAllFiles(
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
           "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
           "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        // Leave enough output capacity for both reasoning and source code.
-        // OpenRouter can spend the entire max_tokens budget on reasoning and
-        // return finish_reason=length with empty content when this is too small.
-        // If the source itself reaches the limit, explicitly enable one
-        // continuation; maxContinuations alone does not enable continuation.
-        const result = await callDeepSeek(directPrompt, {
+        // Bound the request so a single generation cannot consume the Edge
+        // worker's entire wall-clock allowance. If output is cut off, one compact
+        // fallback gets a separate short budget; no long continuation is allowed.
+        const directGenerationOptions = {
           model,
-          maxTokens: 12000,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125000,
+          maxTokens: 6500,
+          continueOnLength: false,
+          maxContinuations: 0,
+          budgetMs: 65000,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
           source: "code",
           costTier,
-        });
+        };
+        let result: any;
+        try {
+          result = await callDeepSeek(directPrompt, directGenerationOptions);
+        } catch (error: any) {
+          if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
+          const compactPrompt = directPrompt +
+            "\n\nThe previous source exceeded the output limit. Write a smaller, complete implementation of ONLY this file, reuse existing modules and keep it under about 180 lines where practical. Preserve all required behavior and return raw source only.";
+          result = await callDeepSeek(compactPrompt, {
+            ...directGenerationOptions,
+            maxTokens: 4000,
+            budgetMs: 30000,
+            sessionId: String(task.id) + ":compact-file:" + String(target.path).slice(0, 100),
+          });
+        }
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
@@ -651,7 +664,7 @@ export async function implementLocalAllFiles(
             },
           ];
         }
-        const result = await runAgent(agentMessages, 12000);
+        const result = await runAgent(agentMessages, 6500);
         fileUsage = result.usage;
         toolActivity = (result.tool_results || [])
           .filter((item: any) => item.kind === "local_code")
@@ -713,10 +726,10 @@ export async function implementLocalAllFiles(
         "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 12000,
-        continueOnLength: true,
-        maxContinuations: 1,
-        budgetMs: 125000,
+        maxTokens: 3500,
+        continueOnLength: false,
+        maxContinuations: 0,
+        budgetMs: 25000,
         base44,
         userId: task.user_id,
         sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
@@ -1044,22 +1057,28 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       project, target, targets, allPaths, current, written,
       instruction: task.request, botSuffix, designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : '', connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
     });
-    const generateFile = async (filePrompt: string, maxTokens: number) => {
+    // Keep all provider retries/repair calls for one file under a 100s budget.
+    // Supabase's worker wall clock is 150s on the current project; 125s model
+    // continuation plus repository/validation/billing overhead previously hit it.
+    const fileGenerationDeadline = Date.now() + 100000;
+    const generateFile = async (filePrompt: string, maxTokens: number, requestedBudgetMs = 65000) => {
+      const budgetMs = Math.min(requestedBudgetMs, fileGenerationDeadline - Date.now());
+      if (budgetMs < 5000) throw new Error('The file generation reached its safe time limit. Earlier checkpoints are saved; click Continue to resume.');
       if (activeConnectors?.length) {
         const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
         const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 1, budgetMs: 125000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 1, budgetMs: 125000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, budgetMs, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
     };
     let raw: any;
     let fileUsage: TokenUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result: any = await generateFile(promptWithConnectorSlot, 12000);
+      const result: any = await generateFile(promptWithConnectorSlot, 6500, 65000);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error: any) {
@@ -1067,7 +1086,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       // One compact fallback is cheaper and safer than retrying the same oversized response.
       try {
         const compactPrompt = prompt + '\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.';
-        const result: any = await generateFile(compactPrompt, 6000);
+        const result: any = await generateFile(compactPrompt, 4000, 30000);
         raw = activeConnectors?.length ? result.content : result.result;
         fileUsage = result.usage;
       } catch (fallbackError: any) {
@@ -1089,7 +1108,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       try {
         const repairPrompt = prompt + '\n\nThe first generated version failed this structural validation for ' + target.path + ': ' + validation.message +
           '\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.';
-        const retry: any = await generateFile(repairPrompt, 5000);
+        const retry: any = await generateFile(repairPrompt, 3500, 25000);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || '')));
         const retryValidation = validateGeneratedFile(target.path, retryContent, packageType);

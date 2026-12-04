@@ -60,6 +60,72 @@ export async function codeBuilderWithPermission(action, payload = {}, onPermissi
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const waitForCodeTaskWorker = async (action, payload, onPermissionRequest) => {
+  let approvedToolCalls = [];
+  for (let permissionAttempt = 0; permissionAttempt < 6; permissionAttempt++) {
+    await codeBuilder(action + "_async", { ...payload, approved_tool_calls: approvedToolCalls });
+    const deadline = Date.now() + 165000;
+    let permissionRequest = null;
+    while (Date.now() < deadline) {
+      await sleep(1800);
+      const response = await codeBuilder("get_task", {
+        project_id: payload.project_id,
+        task_id: payload.task_id,
+      });
+      const task = response?.task;
+      const worker = task?.plan?.__async_worker || {};
+      const workerState = String(worker.state || "");
+      if (workerState === "completed") return worker.result || { files: [], remaining: 0 };
+      if (workerState === "failed") {
+        if (worker.code === "connector_permission_required" && worker.permission_request) {
+          permissionRequest = worker.permission_request;
+          break;
+        }
+        throw Object.assign(new Error(worker.error || "The background Code Builder job failed. Saved checkpoints are preserved; click Continue to resume."), {
+          // This is a completed worker failure, not a transport failure. Do not
+          // retry the entire generation automatically: a provider may have
+          // reported billable usage even if it returned no usable file.
+          code: worker.code || "builder_continue",
+          status: 400,
+          retryable: false,
+        });
+      }
+    }
+    if (!permissionRequest) {
+      throw Object.assign(new Error("The Code Builder worker is still running. Your task and file checkpoints are saved; click Continue to reconnect to its status instead of starting a duplicate generation."), {
+        code: "builder_continue",
+      });
+    }
+    if (typeof onPermissionRequest !== "function") {
+      throw Object.assign(new Error("This integration action needs your approval. Retry it from the App Builder to review the permission request."), {
+        code: "connector_permission_required",
+        permission_request: permissionRequest,
+      });
+    }
+    const decision = await onPermissionRequest(permissionRequest);
+    if (!decision || decision === "deny") {
+      throw Object.assign(new Error(`You denied ${permissionRequest.connector}'s ${permissionRequest.tool_name} action. No further action was taken.`), {
+        code: "connector_permission_denied",
+      });
+    }
+    if (decision === "always_allow") {
+      await codeBuilder("set_connector_tool_permission", {
+        connection_id: permissionRequest.connection_id,
+        tool_name: permissionRequest.tool_name,
+        permission: "allow",
+      });
+    } else {
+      approvedToolCalls = [...approvedToolCalls, {
+        connection_id: permissionRequest.connection_id,
+        tool_name: permissionRequest.tool_name,
+        arguments: permissionRequest.arguments || {},
+      }];
+    }
+  }
+  throw new Error("The integration requested approval too many times in one background build. Review its permissions and click Continue.");
+};
+
+
 export function sanitizeBuildLogs(value, maxLength = 9000) {
   const limit = Math.max(1, Math.min(20000, Math.floor(Number(maxLength) || 9000)));
   return String(value || "")
@@ -283,7 +349,7 @@ async function orchestrateLocalWorkspace({
     if (stopped()) return null;
     let result;
     try {
-      result = await retryWithBackoff(() => codeBuilderWithPermission("implement_local_all", {
+      result = await retryWithBackoff(() => waitForCodeTaskWorker("implement_local_all", {
         project_id: projectId,
         task_id: task.id,
         model,
@@ -495,7 +561,7 @@ ${latestLogs || "No provider logs were available."}`;
         if (stopped()) return null;
         let r;
         try {
-          r = await retryWithBackoff(() => codeBuilderWithPermission("implement_all", {
+          r = await retryWithBackoff(() => waitForCodeTaskWorker("implement_all", {
             project_id: projectId, task_id: task.id, model, cost_tier: costTier,
       cost_tier_explicit: costTierExplicit === true, active_connectors: taskConnectors, bot_id: botId, file_limit: 1,
           }, onPermissionRequest));

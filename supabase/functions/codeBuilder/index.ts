@@ -5398,6 +5398,10 @@ Current ${target.path}:
 ${current}
 ` : ""}
 ${fileSpecificRules}
+Source quality and syntax:
+- Keep generated TSX/JSX files concise and maintainable; avoid giant monolithic components and duplicated helpers. Reuse functions/components from other planned files when their purpose matches, and split independent UI/helper logic into planned modules.
+- Before returning source, verify JSX tags and fragments are properly paired, there are no stray angle brackets, all braces/parentheses/brackets and strings are closed, imports resolve to the planned paths, and the file is complete (not cut off).
+- Do not emit redundant helpers or unused parallel implementations when another planned module already owns that behavior.
 ${QUALITY_RULES}
 ${builderRules}
 ${designSources ? `
@@ -8163,6 +8167,57 @@ function validateGeneratedFile(path, content, packageType) {
       message: "An .mjs file must use ESM exports, not CommonJS module.exports."
     };
   }
+  if (/\.(?:tsx|jsx)$/i.test(filePath)) {
+    let quote2 = "";
+    let escaped2 = false;
+    let lineComment = false;
+    let blockComment = false;
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+      const next = source[i + 1];
+      if (lineComment) {
+        if (ch === "\n") lineComment = false;
+        continue;
+      }
+      if (blockComment) {
+        if (ch === "*" && next === "/") {
+          blockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (quote2) {
+        if (escaped2) escaped2 = false;
+        else if (ch === "\\") escaped2 = true;
+        else if (ch === quote2) quote2 = "";
+        continue;
+      }
+      if (ch === "/" && next === "/") {
+        lineComment = true;
+        i++;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        blockComment = true;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote2 = ch;
+        continue;
+      }
+      if (ch === "<") {
+        let cursor = i + 1;
+        while (cursor < source.length && /\s/.test(source[cursor])) cursor++;
+        if (source[cursor] === "<" && /[A-Za-z]/.test(source[cursor + 1] || "")) {
+          return {
+            valid: false,
+            message: "Malformed JSX: an extra opening angle bracket appears before a JSX tag at character " + i + "."
+          };
+        }
+      }
+    }
+  }
   if (/\.json$/i.test(filePath)) {
     try {
       JSON.parse(source);
@@ -8897,7 +8952,7 @@ Project: ${project.title}
 Repository files:
 ${source}`;
   try {
-    const result = await callDeepSeek(prompt, { model, maxTokens: 6e3, base44, userId, sessionId: project.id + ":pareto:" + String(costTier || "high"), source: "code", costTier });
+    const result = await callDeepSeek(prompt, { model, maxTokens: 6e3, continueOnLength: false, maxContinuations: 0, budgetMs: 65e3, base44, userId, sessionId: project.id + ":pareto:" + String(costTier || "high"), source: "code", costTier });
     const architecture = parseJsonContent(String(result.result || ""));
     await base44.entities.CodeProject.update(project.id, {
       architecture,
@@ -8966,11 +9021,11 @@ async function planTask(base44, project, userId, message, opts) {
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
       const connectorPromptContext = [context, documentation, setupContext].filter(Boolean).join("\n\n");
-      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix, workspaceContext) }], { tools: { dsTools, toolMap }, model: opts.model, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "high"), source: "code", costTier: opts.costTier });
+      const r = await deepSeekWithTools(base44, userId, [{ role: "user", content: taskPlanPrompt(planningProject, paths, message, history, connectorPromptContext, opts.botSuffix, workspaceContext) }], { tools: { dsTools, toolMap }, model: opts.model, maxTokens: 6e3, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 8e4, approved_tool_calls: opts.approvedToolCalls || [], sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "high"), source: "code", costTier: opts.costTier });
       plan = parseJsonContent(r.content);
       usage = addUsage(usage, r.usage);
     } else {
-      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix, workspaceContext), { model: opts.model, base44, userId, sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "high"), source: "code", costTier: opts.costTier });
+      const r = await callDeepSeek(taskPlanPrompt(planningProject, paths, message, history, "", opts.botSuffix, workspaceContext), { model: opts.model, maxTokens: 6e3, continueOnLength: false, maxContinuations: 0, budgetMs: 8e4, base44, userId, sessionId: (opts.requestId || project.id) + ":pareto:" + String(opts.costTier || "high"), source: "code", costTier: opts.costTier });
       plan = parseJsonContent(String(r.result || ""));
       usage = addUsage(usage, r.usage);
     }
@@ -9036,13 +9091,13 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 65e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
+      { model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, budgetMs: 65e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
     );
     raw = res.result;
     usage = res.usage;
@@ -9312,9 +9367,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           executeTool: localTools.executeTool,
           model,
           maxTokens,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125e3,
+          continueOnLength: false,
+          maxContinuations: 0,
+          throwOnLength: true,
+          budgetMs: 7e4,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -9328,18 +9384,31 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
     try {
       if (useDirectLocalFileGeneration) {
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        const result = await callDeepSeek(directPrompt, {
+        const directGenerationOptions = {
           model,
-          maxTokens: 12e3,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125e3,
+          maxTokens: 6500,
+          continueOnLength: false,
+          maxContinuations: 0,
+          budgetMs: 65e3,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
           source: "code",
           costTier
-        });
+        };
+        let result;
+        try {
+          result = await callDeepSeek(directPrompt, directGenerationOptions);
+        } catch (error) {
+          if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
+          const compactPrompt = directPrompt + "\n\nThe previous source exceeded the output limit. Write a smaller, complete implementation of ONLY this file, reuse existing modules and keep it under about 180 lines where practical. Preserve all required behavior and return raw source only.";
+          result = await callDeepSeek(compactPrompt, {
+            ...directGenerationOptions,
+            maxTokens: 4e3,
+            budgetMs: 3e4,
+            sessionId: String(task.id) + ":compact-file:" + String(target.path).slice(0, 100)
+          });
+        }
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
@@ -9359,7 +9428,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
             }
           ];
         }
-        const result = await runAgent(agentMessages, 12e3);
+        const result = await runAgent(agentMessages, 6500);
         fileUsage = result.usage;
         toolActivity = (result.tool_results || []).filter((item) => item.kind === "local_code").map((item) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
         if (result.pending_tool_call) {
@@ -9407,10 +9476,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
       const repairPrompt = prompt + "\\n\\nThe complete file failed HUDBY structural validation: " + fileValidation.message + "\\n\\nPrevious source:\\n" + content + "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 12e3,
-        continueOnLength: true,
-        maxContinuations: 1,
-        budgetMs: 125e3,
+        maxTokens: 3500,
+        continueOnLength: false,
+        maxContinuations: 0,
+        budgetMs: 25e3,
         base44,
         userId: task.user_id,
         sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
@@ -9727,7 +9796,10 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
       connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : ""
     });
-    const generateFile = async (filePrompt, maxTokens) => {
+    const fileGenerationDeadline = Date.now() + 1e5;
+    const generateFile = async (filePrompt, maxTokens, requestedBudgetMs = 65e3) => {
+      const budgetMs = Math.min(requestedBudgetMs, fileGenerationDeadline - Date.now());
+      if (budgetMs < 5e3) throw new Error("The file generation reached its safe time limit. Earlier checkpoints are saved; click Continue to resume.");
       if (activeConnectors?.length) {
         const { dsTools, toolMap, context } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
         const connectorContext = [context, String(task.connector_documentation || "").slice(0, 9e3), integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
@@ -9735,23 +9807,23 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, budgetMs, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
     };
     let raw;
     let fileUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result = await generateFile(promptWithConnectorSlot, 12e3);
+      const result = await generateFile(promptWithConnectorSlot, 6500, 65e3);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error) {
       if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
       try {
         const compactPrompt = prompt + "\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.";
-        const result = await generateFile(compactPrompt, 6e3);
+        const result = await generateFile(compactPrompt, 4e3, 3e4);
         raw = activeConnectors?.length ? result.content : result.result;
         fileUsage = result.usage;
       } catch (fallbackError) {
@@ -9767,7 +9839,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     if (!validation.valid) {
       try {
         const repairPrompt = prompt + "\n\nThe first generated version failed this structural validation for " + target.path + ": " + validation.message + "\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.";
-        const retry = await generateFile(repairPrompt, 5e3);
+        const retry = await generateFile(repairPrompt, 3500, 25e3);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || "")));
         const retryValidation = validateGeneratedFile(target.path, retryContent, packageType);
@@ -10699,6 +10771,107 @@ async function getBotSuffix(base44, botId, userId) {
   }
 }
 var fail = (error, status = 400, code) => Response.json({ error, code }, { status });
+async function queueCodeTaskWorker(base44, task, worker, project) {
+  const readCurrentTask = async () => {
+    const page = await base44.asServiceRole.entities.CodeTask.filter(
+      { id: task.id, user_id: task.user_id, project_id: task.project_id },
+      { limit: 1 }
+    );
+    return page.items?.[0] || task;
+  };
+  const writeWorkerState = async (patch) => {
+    const current = await readCurrentTask();
+    const currentPlan = current.plan && typeof current.plan === "object" ? current.plan : {};
+    const currentWorker = currentPlan.__async_worker && typeof currentPlan.__async_worker === "object" ? currentPlan.__async_worker : {};
+    const nextPlan = {
+      ...currentPlan,
+      __async_worker: { ...currentWorker, ...patch }
+    };
+    await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: nextPlan });
+    task.plan = nextPlan;
+  };
+  const initialWorker = task.plan?.__async_worker || {};
+  const existingState = String(initialWorker.state || "");
+  const startedAt = new Date(String(initialWorker.started_at || "")).getTime();
+  const workerAgeMs = Number.isFinite(startedAt) ? Date.now() - startedAt : Number.POSITIVE_INFINITY;
+  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 16e4;
+  if (workerLeaseActive) {
+    return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
+  }
+  if (existingState === "completed" && initialWorker.result && Number(initialWorker.result.remaining || 0) <= 0) {
+    return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
+  }
+  const runtime = globalThis.EdgeRuntime;
+  if (typeof runtime?.waitUntil !== "function") {
+    return fail("Background Code Builder execution is unavailable in this Edge runtime. No generation was started; please retry.", 503, "async_worker_unavailable");
+  }
+  const startedAtIso = (/* @__PURE__ */ new Date()).toISOString();
+  await writeWorkerState({
+    state: "queued",
+    started_at: startedAtIso,
+    result: null,
+    error: "",
+    code: "",
+    permission_request: null
+  });
+  const jobStartedAt = Date.now();
+  const job = (async () => {
+    try {
+      console.info("[codeBuilder] async generation worker started", { taskId: task.id });
+      await writeWorkerState({ state: "running" });
+      const result = await worker();
+      const safeResult = {
+        files: Array.isArray(result?.files) ? result.files : [],
+        remaining: Number(result?.remaining || 0),
+        done: result?.done === true,
+        committed: result?.committed === true,
+        recovered: result?.recovered === true,
+        local: result?.local === true,
+        tool_activity: Array.isArray(result?.tool_activity) ? result.tool_activity : []
+      };
+      await writeWorkerState({
+        state: "completed",
+        result: safeResult,
+        error: "",
+        code: "",
+        permission_request: null
+      });
+      console.info("[codeBuilder] async generation worker completed", {
+        taskId: task.id,
+        elapsedMs: Date.now() - jobStartedAt,
+        files: safeResult.files.length,
+        remaining: safeResult.remaining
+      });
+    } catch (error) {
+      const message = String(error?.message || "The background Code Builder job failed. Saved file checkpoints are preserved.").slice(0, 5e3);
+      console.error("[codeBuilder] async generation worker failed", {
+        taskId: task.id,
+        elapsedMs: Date.now() - jobStartedAt,
+        code: String(error?.code || "").slice(0, 100),
+        message
+      });
+      await writeWorkerState({
+        state: "failed",
+        error: message,
+        code: String(error?.code || "").slice(0, 100),
+        permission_request: error?.permission_request || null
+      }).catch((checkpointError) => {
+        console.error("[codeBuilder] Background worker failure could not be checkpointed:", checkpointError?.message || checkpointError);
+      });
+      await base44.entities.CodeTask.update(task.id, { status: "error", error: message }).catch((checkpointError) => {
+        console.error("[codeBuilder] Background worker task error could not be saved:", checkpointError?.message || checkpointError);
+      });
+      await base44.entities.CodeProject.update(project.id, {
+        status: "error",
+        error_message: message
+      }).catch((projectError) => {
+        console.error("[codeBuilder] Background worker project error could not be saved:", projectError?.message || projectError);
+      });
+    }
+  })();
+  runtime.waitUntil(job);
+  return Response.json({ accepted: true, task_id: task.id, worker_state: "queued" }, { status: 202 });
+}
 var insufficient = (balance = 0) => Response.json({ error: "You need credits to build. Add credits to continue.", code: "insufficient_credits", balance_cents: balance }, { status: 402 });
 async function chargeCodeBuilderUsage(base44, userId, wallet, model, usage, description) {
   if (!usage || !hasTokens(usage)) return;
@@ -11380,6 +11553,48 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code file \u2014 ${body.path}`);
         return Response.json(result);
       }
+      case "implement_all_async": {
+        const project = await loadProject();
+        if (!project) return fail("Project not found", 404);
+        const task = await loadTask();
+        if (!task) return fail("Task not found", 404);
+        const { token } = await githubAuth(base44, user.id);
+        if (!token) return fail("Connect GitHub first.", 400, "github_reconnect");
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try {
+          await checkRpm(base44, user.id);
+        } catch (e) {
+          if (e.code === "rate_limit") return fail(e.message, 429, "rate_limit");
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
+        const supabaseConnections = await userConnections(base44, user.id, "supabase");
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ""));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        return await queueCodeTaskWorker(base44, task, async () => {
+          const result = await implementAllFiles(
+            base44,
+            task,
+            project,
+            token,
+            modelKey,
+            activeIds,
+            botSuffix,
+            1,
+            Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+            costTier
+          );
+          await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Code build \u2014 " + project.title);
+          return result;
+        }, project);
+      }
       // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
       case "implement_all": {
         const project = await loadProject();
@@ -11409,6 +11624,47 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
         const result = await implementAllFiles(base44, task, project, token, modelKey, activeIds, botSuffix, Number(body.file_limit) || 1, Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
         await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, `Code build \u2014 ${project.title}`);
         return Response.json(result);
+      }
+      case "implement_local_all_async": {
+        const project = await loadProject();
+        if (!project) return fail("Project not found", 404);
+        const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
+        if (!isLocalWorkspace) return fail("This project is connected to GitHub; use implement_all_async.", 409);
+        const task = await loadTask();
+        if (!task) return fail("Task not found", 404);
+        const wallet = await getWallet(base44, user.id);
+        if (!wallet || wallet.balance <= 0) return insufficient(wallet?.balance || 0);
+        try {
+          await checkRpm(base44, user.id);
+        } catch (e) {
+          if (e.code === "rate_limit") return fail(e.message, 429, "rate_limit");
+          throw e;
+        }
+        const modelKey = PARETO_CODE_MODEL;
+        const costTier = resolveParetoCodingTier(body.cost_tier, body.cost_tier_explicit === true);
+        const supabaseConnections = await userConnections(base44, user.id, "supabase");
+        const supabaseId = supabaseConnections[0]?.id;
+        const requestedIds = Array.isArray(body.active_connectors) ? body.active_connectors : [];
+        const savedIds = Array.isArray(project.active_connectors) ? project.active_connectors : [];
+        const supabaseConfig = supabaseId ? project.integration_config?.[supabaseId] : null;
+        const supabaseReady = supabaseConfig?.resource_status === "ready" && /^[a-z0-9]{10,40}$/i.test(String(supabaseConfig?.resource_id || ""));
+        const activeIds = supabaseReady && supabaseId && (requestedIds.includes(supabaseId) || savedIds.includes(supabaseId)) ? [supabaseId] : [];
+        const botSuffix = await getBotSuffix(base44, body.bot_id, user.id);
+        return await queueCodeTaskWorker(base44, task, async () => {
+          const result = await implementLocalAllFiles(
+            base44,
+            task,
+            project,
+            modelKey,
+            activeIds,
+            botSuffix,
+            1,
+            Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [],
+            costTier
+          );
+          await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Local workspace build \u2014 " + project.title);
+          return result;
+        }, project);
       }
       // Generates and checkpoints local workspace files without requiring GitHub.
       case "implement_local_all": {
