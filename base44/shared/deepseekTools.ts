@@ -338,7 +338,7 @@ export async function deepSeekWithTools(
   } else {
     ({ dsTools, toolMap } = await buildConnectorContext(base44, userId, opts.active_connectors || null));
   }
-  const model = opts.model || 'deepseek-flash';
+  let model = opts.model || 'deepseek-flash';
   const maxTokens = opts.maxTokens || 32768;
   const msgs = [{ role: 'system', content: hudbyIdentityForModel(model) }, ...messages];
   let toolsOn = dsTools.length > 0;
@@ -348,8 +348,8 @@ export async function deepSeekWithTools(
   let assembledContent = '';
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const defaultBudgetMs = opts.source === 'code' ? 95000 : 100000;
-  const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
+  const defaultBudgetMs = opts.source === 'code' ? 125000 : 100000;
+  const generationDeadline = Date.now() + Math.min(130000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let depth = 0; depth < 16; depth++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -429,6 +429,7 @@ export async function deepSeekWithTools(
               : undefined,
             budgetMs: retryBudgetMs,
           });
+          if (r.ok) model = fallbackModel;
         } else {
           console.warn('[codeBuilder] confirmed zero-usage response; no paid fallback route is allowed for the selected free model', {
             selectedModel,
