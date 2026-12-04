@@ -9386,9 +9386,12 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
         const directGenerationOptions = {
           model,
-          maxTokens: 6500,
-          continueOnLength: false,
-          maxContinuations: 0,
+          maxTokens: 8192,
+          // Continue the same file response when the provider reaches its per-response
+          // output cap. Each continuation is independently usage-settled by the shared
+          // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
+          continueOnLength: true,
+          maxContinuations: 2,
           budgetMs: 65e3,
           base44,
           userId: task.user_id,
@@ -9396,19 +9399,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           source: "code",
           costTier
         };
-        let result;
-        try {
-          result = await callDeepSeek(directPrompt, directGenerationOptions);
-        } catch (error) {
-          if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
-          const compactPrompt = directPrompt + "\n\nThe previous source exceeded the output limit. Write a smaller, complete implementation of ONLY this file, reuse existing modules and keep it under about 180 lines where practical. Preserve all required behavior and return raw source only.";
-          result = await callDeepSeek(compactPrompt, {
-            ...directGenerationOptions,
-            maxTokens: 4e3,
-            budgetMs: 3e4,
-            sessionId: String(task.id) + ":compact-file:" + String(target.path).slice(0, 100)
-          });
-        }
+        const result = await callDeepSeek(directPrompt, directGenerationOptions);
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
