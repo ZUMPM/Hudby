@@ -191,7 +191,7 @@ test("hoists static imports emitted after bundled module sections before preview
   ].join("\n");
   const deferred = deferBrowserModuleExecution(source);
   assert.match(deferred, /^import \{ StrictMode \} from "react";\nimport \{ jsx as jsx2 \} from "react\/jsx-runtime";\n/);
-  assert.doesNotMatch(deferred, /__HUDBY_PREVIEW_MOUNT__ = async \(\) => \{[\s\\S]*\nimport \{/);
+  assert.doesNotMatch(deferred, /__HUDBY_PREVIEW_MOUNT__ = async \(\) => \{[\s\S]*\nimport \{/);
   assert.match(deferred, /globalThis\.mount = jsx2;/);
 });
 
