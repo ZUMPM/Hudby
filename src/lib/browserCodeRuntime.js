@@ -371,9 +371,9 @@ export function rewriteReactRouterImports(source) {
     (_statement, prefix, bindings, suffix) => {
       const rewritten = bindings
         .replace(/\bBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "MemoryRouter as $1")
-        .replace(/\bBrowserRouter\b(?=\s*(?:,|\\}))/g, "MemoryRouter as BrowserRouter")
+        .replace(/\bBrowserRouter\b(?=\s*(?:,|\}))/g, "MemoryRouter as BrowserRouter")
         .replace(/\bcreateBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "createMemoryRouter as $1")
-        .replace(/\bcreateBrowserRouter\b(?=\s*(?:,|\\}))/g, "createMemoryRouter as createBrowserRouter");
+        .replace(/\bcreateBrowserRouter\b(?=\s*(?:,|\}))/g, "createMemoryRouter as createBrowserRouter");
       return prefix + rewritten + suffix;
     },
   );
