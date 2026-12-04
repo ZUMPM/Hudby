@@ -48,6 +48,31 @@ function findWorkspaceFile(path, files) {
   return candidates.find((candidate) => files.has(candidate)) || null;
 }
 
+export function resolvePreviewPagePath(requestedPath, files) {
+  const raw = String(requestedPath || "").trim();
+  const pathPart = raw.split(/[?#]/, 1)[0];
+  let decoded = pathPart;
+  try { decoded = decodeURIComponent(pathPart); } catch {}
+  const normalized = cleanPath(decoded.replace(/^\/+/, ""));
+  const candidates = [];
+  if (!normalized) candidates.push("index.html");
+  else if (/\.html?$/i.test(normalized)) candidates.push(normalized);
+  else candidates.push(normalized + ".html", normalized + "/index.html", normalized + "/index.htm");
+  return candidates.find((candidate) => files.has(candidate) && /\.html?$/i.test(candidate)) || null;
+}
+
+export function resolveHtmlPageLink(fromPath, href, files) {
+  const value = String(href || "").trim();
+  if (!value || value.startsWith("?") || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(value)) return null;
+  try {
+    const target = new URL(value, "https://hudby-preview.invalid/" + cleanPath(fromPath));
+    if (target.origin !== "https://hudby-preview.invalid") return null;
+    return resolvePreviewPagePath(target.pathname, files);
+  } catch {
+    return null;
+  }
+}
+
 export function resolveWorkspaceImport(importer, specifier, files) {
   const request = String(specifier || "");
   if (!request || /^(?:https?:|data:|blob:|#)/i.test(request)) return null;
@@ -275,16 +300,21 @@ function resolveHtmlFile(fromPath, href, files) {
   return resolveWorkspaceImport(fromPath, relative, files);
 }
 
-function prepareStaticHtml(files) {
-  const htmlFile = files.get("index.html")?.content ||
-    "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head><body><main id='app'></main></body></html>";
+function prepareStaticHtml(files, htmlPath = "index.html") {
+  const htmlFile = files.get(htmlPath)?.content;
+  if (typeof htmlFile !== "string") throw new Error("The preview page could not be found in the workspace: " + htmlPath);
   const document = new DOMParser().parseFromString(htmlFile, "text/html");
   const styles = [];
   const scripts = [];
   const externalScripts = [];
 
+  for (const anchor of Array.from(document.querySelectorAll("a[href]"))) {
+    const routePath = resolveHtmlPageLink(htmlPath, anchor.getAttribute("href"), files);
+    if (routePath && routePath !== htmlPath) anchor.setAttribute("data-hudby-route", routePath);
+  }
+
   for (const link of Array.from(document.querySelectorAll("link[rel='stylesheet']"))) {
-    const path = resolveHtmlFile("index.html", link.getAttribute("href"), files);
+    const path = resolveHtmlFile(htmlPath, link.getAttribute("href"), files);
     if (path) {
       styles.push(`@import "./${path}";`);
       link.remove();
@@ -296,7 +326,7 @@ function prepareStaticHtml(files) {
   for (const script of Array.from(document.querySelectorAll("script"))) {
     const src = script.getAttribute("src");
     if (src) {
-      const path = resolveHtmlFile("index.html", src, files);
+      const path = resolveHtmlFile(htmlPath, src, files);
       if (path) {
         scripts.push(files.get(path).content);
         script.remove();
@@ -550,7 +580,7 @@ export function deferBrowserModuleExecution(source) {
   return imports + (imports ? "\n" : "") + "globalThis.__HUDBY_PREVIEW_MOUNT__ = async () => {\n" + body + "\n};";
 }
 
-export async function buildBrowserPreview(project, sourceFiles) {
+export async function buildBrowserPreview(project, sourceFiles, requestedPage = "index.html") {
   const files = normalizeFiles(sourceFiles);
   const manifest = parseManifest(files);
   const framework = String(project?.framework || "").toLowerCase();
@@ -561,6 +591,7 @@ export async function buildBrowserPreview(project, sourceFiles) {
   let entryPoint = reactEntry;
   let html;
   let externalScripts = [];
+  let previewPage = "index.html";
   let tailwind = false;
 
   for (const file of files.values()) {
@@ -602,7 +633,9 @@ root.render(React.createElement(App));`,
       });
     }
   } else {
-    const prepared = prepareStaticHtml(files);
+    previewPage = resolvePreviewPagePath(requestedPage, files);
+    if (!previewPage) throw new Error("The requested preview page does not exist in this workspace: " + String(requestedPage || "/"));
+    const prepared = prepareStaticHtml(files, previewPage);
     html = prepared.html;
     externalScripts = prepared.externalScripts;
     entryPoint = "__hudby_preview_entry__.js";
@@ -681,5 +714,7 @@ root.render(React.createElement(App));`,
     fileCount: files.size,
     buildMs: Math.round(performance.now() - startedAt),
     entryPoint,
+    routePath: previewPage,
+    pages: isReact ? [] : [...files.keys()].filter((path) => /\.html?$/i.test(path)).sort(),
   };
 }
