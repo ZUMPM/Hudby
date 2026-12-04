@@ -714,15 +714,15 @@ root.render(React.createElement(App));`,
   const jsFile = result.outputFiles.find((file) => file.path.endsWith(".js"));
   const cssFile = result.outputFiles.find((file) => file.path.endsWith(".css"));
   if (!jsFile) throw new Error("The browser compiler did not produce a JavaScript entry bundle.");
-  const reactVendor = isReact ? await loadPreviewReactVendor() : "";
-  const previewJs = isReact && reactVendor ? rewriteReactCoreImports(jsFile.text) : jsFile.text;
-  const deferredPreviewJs = deferBrowserModuleExecution(previewJs);
+  // Keep React and ReactDOM on the versions declared by the generated workspace
+  // manifest. Rewriting these imports to HUDBY's bundled React 18 vendor caused
+  // React 19 projects to run against a mismatched renderer/runtime in preview.
+  const deferredPreviewJs = deferBrowserModuleExecution(jsFile.text);
   return {
     html,
     js: deferredPreviewJs,
     css: cssFile?.text || "",
     importMap,
-    reactVendor,
     externalScripts,
     tailwind,
     env: publicEnv,
