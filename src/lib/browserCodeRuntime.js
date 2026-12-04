@@ -545,7 +545,7 @@ function findStaticImportEnd(source, start) {
 export function deferBrowserModuleExecution(source) {
   const code = String(source || "");
   const importRanges = [];
-  const importPattern = /^import\\s+/gm;
+  const importPattern = /^import\s+/gm;
   let match;
 
   // esbuild can emit external static imports between bundled module sections,
