@@ -78,7 +78,7 @@ try {
   const runtimeSmoke = await page.evaluate(async (moduleUrl) => {
     const runtime = await import(moduleUrl);
     const files = [
-      { path: "package.json", content: JSON.stringify({ dependencies: { react: "^18.2.0", "react-dom": "^18.2.0" } }) },
+      { path: "package.json", content: JSON.stringify({ dependencies: { react: "19.1.0", "react-dom": "19.1.0" } }) },
       { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title><link rel='stylesheet' href='/src/index.css'></head><body><div id='root'></div></body></html>" },
       { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; createRoot(document.getElementById('root')!).render(<App />);" },
       { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
@@ -96,9 +96,16 @@ try {
       { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
       { path: "styles.css", content: "main { padding: 24px; color: #123456; }" },
       { path: "script.js", content: "document.querySelector('h1').dataset.preview = 'ready';" },
+      { path: "about.html", content: "<!doctype html><html><head><title>About page smoke</title><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Distinct about page</h1></main><script src='script.js'></script></body></html>" },
     ]);
-    if (!staticBuild.js || !staticBuild.css.includes("padding") || !staticBuild.html.includes("Static smoke")) {
-      throw new Error("Browser compiler did not build the static HTML/CSS/JS workspace.");
+    const aboutBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
+      { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
+      { path: "styles.css", content: "main { padding: 24px; color: #123456; }" },
+      { path: "script.js", content: "document.querySelector('h1').dataset.preview = 'ready';" },
+      { path: "about.html", content: "<!doctype html><html><head><title>About page smoke</title><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Distinct about page</h1></main><script src='script.js'></script></body></html>" },
+    ], "about.html");
+    if (!staticBuild.js || !staticBuild.css.includes("padding") || !staticBuild.html.includes("Static smoke") || aboutBuild.routePath !== "about.html" || !aboutBuild.html.includes("Distinct about page") || !aboutBuild.css.includes("padding")) {
+      throw new Error("Browser compiler did not build static HTML/CSS/JS and resolve a distinct multi-page route.");
     }
 
     const iframe = document.createElement("iframe");
@@ -127,30 +134,6 @@ try {
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
-          if (data.reactVendor) {
-            reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], { type: "text/javascript" }));
-          }
-          if (reactVendorUrl && data.importMap?.imports) {
-            for (const specifier of Object.keys(data.importMap.imports)) {
-              if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) {
-                data.importMap.imports[specifier] = reactVendorUrl;
-              }
-            }
-          }
-          if (reactVendorUrl) {
-            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-start", ok: false }, "*");
-            globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
-              const timeout = window.setTimeout(() => reject(new Error("Local React vendor import timed out after 15 seconds.")), 15000);
-              import(reactVendorUrl).then((module) => {
-                window.clearTimeout(timeout);
-                resolve(module);
-              }).catch((error) => {
-                window.clearTimeout(timeout);
-                reject(error);
-              });
-            });
-            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
-          }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           const moduleSource = String(data.js || "");
           const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
