@@ -367,7 +367,7 @@ function chooseReactEntry(files) {
 
 export function rewriteReactRouterImports(source) {
   return String(source || "").replace(
-    /(\bimport\s*\{)([^}]*)($\s*from\s*["']react-router-dom["'])/g,
+    /(\bimport\s*\{)([^}]*)((\}\s*from\s*["']react-router-dom["'])/g,
     (_statement, prefix, bindings, suffix) => {
       const rewritten = bindings
         .replace(/\bBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "MemoryRouter as $1")
