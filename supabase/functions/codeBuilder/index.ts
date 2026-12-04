@@ -8154,6 +8154,12 @@ function stripGeneratedTransportArtifacts(content) {
 function validateGeneratedFile(path, content, packageType) {
   const filePath = String(path || "").toLowerCase();
   const source = String(content || "").replace(/^\uFEFF/, "");
+  if (/\.(?:css|scss|sass|less|html?|[cm]?[jt]sx?|vue|svelte)$/i.test(filePath) && /^\s*```(?:[a-z0-9_+.-]+)?[ \t]*(?:\r?\n|$)/i.test(source)) {
+    return {
+      valid: false,
+      message: "Generated source contains an opening Markdown code fence. Return the complete file contents without Markdown fences."
+    };
+  }
   if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
     return {
       valid: false,
