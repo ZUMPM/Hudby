@@ -28,7 +28,7 @@ function canRetryCodeError(message, project) {
 }
 
 export default function CodeChatPanel({
-  messages, input, setInput, onSubmit, onStop, busy, costTier = "low", onCostTierChange,
+  messages, input, setInput, onSubmit, onStop, busy, costTier = "high", onCostTierChange,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
   botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,

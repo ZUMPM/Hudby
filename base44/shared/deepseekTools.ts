@@ -361,7 +361,7 @@ export async function deepSeekWithTools(
       tools: toolsOn ? dsTools : [],
       maxTokens,
       reasoning: opts.source === 'code' && model === PARETO_CODE_MODEL
-        ? { max_tokens: 4096 }
+        ? { effort: 'low' }
         : undefined,
       json: opts.json,
       budgetMs: remainingBudgetMs,
@@ -385,13 +385,13 @@ export async function deepSeekWithTools(
     if (reasoningDisabledRejected) {
       const reasoningRetryBudgetMs = generationDeadline - Date.now();
       if (reasoningRetryBudgetMs >= 15000) {
-        console.warn('[codeBuilder] Pareto candidate requires reasoning; retrying with a bounded reasoning budget', {
+        console.warn('[codeBuilder] Pareto candidate requires reasoning; retrying with low reasoning effort', {
           reasoningRetryBudgetMs,
           sessionId: opts.sessionId || null,
         });
         effectiveRequestOptions = {
           ...requestOptions,
-          reasoning: { max_tokens: 4096 },
+          reasoning: { effort: 'low' },
           budgetMs: reasoningRetryBudgetMs,
         };
         r = await chatCompletion(msgs, effectiveRequestOptions);

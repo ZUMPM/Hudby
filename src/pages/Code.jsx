@@ -615,6 +615,10 @@ export default function Code() {
       });
       setAllProjects((current) => sortCodeProjects([created, ...current.filter((item) => item.id !== created.id)]));
       if (projectSelectionRef.current === selectionId) {
+        // Every new workspace starts on the High coding tier, regardless of
+        // the previous project's explicit tier choice.
+        setCostTier("high");
+        setCostTierExplicit(false);
         setActiveProject(created);
         setCodeFiles([]);
         setCodeMessages([]);
