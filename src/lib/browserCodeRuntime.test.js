@@ -153,7 +153,7 @@ test("legacy React core import helper rewrites supported default and namespace i
     'import React from "react";',
     'import * as ReactDOMClient from "react-dom/client";',
     'import * as ReactDOM from "react-dom";',
-  ].join("\\n");
+  ].join("\n");
   const output = rewriteReactCoreImports(source);
   assert.equal(output.includes('from "react"'), false);
   assert.equal(output.includes('from "react-dom/client"'), false);
