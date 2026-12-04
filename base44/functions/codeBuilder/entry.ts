@@ -48,10 +48,16 @@ const fail = (error: string, status = 400, code?: string) => Response.json({ err
 // model request itself is still allowed to run for 125s.
 async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise<any>) {
   const existingState = String(task.async_worker_state || "");
-  if (existingState === "running" || existingState === "queued") {
+  const startedAt = new Date(String(task.async_worker_started_at || "")).getTime();
+  const workerAgeMs = Number.isFinite(startedAt) ? Date.now() - startedAt : Number.POSITIVE_INFINITY;
+  // Supabase Edge workers have a hard wall-clock ceiling. If a worker died before
+  // checkpointing its final result, permit a safe checkpoint-based resume after its
+  // lease expires instead of leaving the task stuck in "running" forever.
+  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 170000;
+  if (workerLeaseActive) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
-  if (existingState === "completed" && Number(task.async_worker_result?.remaining || 0) <= 0) {
+  if (existingState === "completed" && task.async_worker_result && Number(task.async_worker_result.remaining || 0) <= 0) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
   const runtime = (globalThis as any).EdgeRuntime;
