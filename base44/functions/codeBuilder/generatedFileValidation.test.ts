@@ -170,7 +170,6 @@ Deno.test("malformed JSX weekday tag from real workspace is rejected before prev
   }
 });
 
-
 Deno.test("opening Markdown fence in generated CSS is rejected before preview", () => {
   const result = validateGeneratedFile(
     "src/styles.css",
