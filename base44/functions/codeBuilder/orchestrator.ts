@@ -227,13 +227,13 @@ export async function implementFile(base44: any, task: any, project: any, ghToke
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12000, continueOnLength: true, maxContinuations: 1, budgetMs: 125000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: 'user', content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 65000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12000, continueOnLength: true, maxContinuations: 1, budgetMs: 125000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
+      { model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, budgetMs: 65000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier },
     );
     raw = res.result;
     usage = res.usage;
@@ -1044,22 +1044,28 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       project, target, targets, allPaths, current, written,
       instruction: task.request, botSuffix, designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : '', connectorContext: activeConnectors?.length ? '[[CONNECTOR_CONTEXT]]' : '',
     });
-    const generateFile = async (filePrompt: string, maxTokens: number) => {
+    // Keep all provider retries/repair calls for one file under a 100s budget.
+    // Supabase's worker wall clock is 150s on the current project; 125s model
+    // continuation plus repository/validation/billing overhead previously hit it.
+    const fileGenerationDeadline = Date.now() + 100000;
+    const generateFile = async (filePrompt: string, maxTokens: number, requestedBudgetMs = 65000) => {
+      const budgetMs = Math.min(requestedBudgetMs, fileGenerationDeadline - Date.now());
+      if (budgetMs < 5000) throw new Error('The file generation reached its safe time limit. Earlier checkpoints are saved; click Continue to resume.');
       if (activeConnectors?.length) {
         const { dsTools, toolMap, context } = await buildConnectorContext(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
         const connectorContext = [context, String(task.connector_documentation || '').slice(0, 9000), integrationSetupContext(project, activeConnectors)].filter(Boolean).join('\n\n');
         return await deepSeekWithTools(
           base44, task.user_id, [{ role: 'user', content: filePrompt.replace('[[CONNECTOR_CONTEXT]]', connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 1, budgetMs: 125000, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: 'code', costTier },
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12000), continueOnLength: true, maxContinuations: 1, budgetMs: 125000, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, budgetMs, base44, userId: task.user_id, sessionId: task.id, source: 'code', costTier });
     };
     let raw: any;
     let fileUsage: TokenUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result: any = await generateFile(promptWithConnectorSlot, 12000);
+      const result: any = await generateFile(promptWithConnectorSlot, 6500, 65000);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error: any) {
@@ -1067,7 +1073,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       // One compact fallback is cheaper and safer than retrying the same oversized response.
       try {
         const compactPrompt = prompt + '\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.';
-        const result: any = await generateFile(compactPrompt, 6000);
+        const result: any = await generateFile(compactPrompt, 4000, 30000);
         raw = activeConnectors?.length ? result.content : result.result;
         fileUsage = result.usage;
       } catch (fallbackError: any) {
@@ -1089,7 +1095,7 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       try {
         const repairPrompt = prompt + '\n\nThe first generated version failed this structural validation for ' + target.path + ': ' + validation.message +
           '\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.';
-        const retry: any = await generateFile(repairPrompt, 5000);
+        const retry: any = await generateFile(repairPrompt, 3500, 25000);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || '')));
         const retryValidation = validateGeneratedFile(target.path, retryContent, packageType);
