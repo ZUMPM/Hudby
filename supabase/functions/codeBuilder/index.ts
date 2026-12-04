@@ -9275,7 +9275,9 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
     }
   }
   let designSourcePending = Boolean(designSources);
-  const hasConnectorContext = Boolean(activeConnectors?.length || String(task.connector_documentation || "").trim());
+  const hasConnectorContext = Boolean(
+    activeConnectors?.length || String(task.connector_documentation || "").trim()
+  );
   const useDirectLocalFileGeneration = isLocalWorkspace && !hasConnectorContext;
   if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
     task.plan = { ...task.plan || {}, __generation_mode: "direct_local" };
@@ -9395,7 +9397,8 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
           continueOnLength: true,
           maxContinuations: 2,
-          budgetMs: 105000,
+          // Keep enough wall-clock headroom for a confirmed zero-usage OpenRouter fallback.
+          budgetMs: 105e3,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
