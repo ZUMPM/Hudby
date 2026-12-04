@@ -176,6 +176,11 @@ All project files: ${allPaths.join(', ')}
 ${current}
 ${QUALITY_RULES}\n${APP_BUILDER_RULES}
 
+Source quality and syntax:
+- Keep generated TSX/JSX files concise and maintainable; avoid giant monolithic components and duplicated helpers. Reuse functions/components from other planned files when their purpose matches, and split independent UI/helper logic into planned modules.
+- Before returning source, verify JSX tags and fragments are properly paired, there are no stray angle brackets, all braces/parentheses/brackets and strings are closed, imports resolve to the planned paths, and the file is complete (not cut off).
+- Do not emit redundant helpers or unused parallel implementations when another planned module already owns that behavior.
+
 File rules:
 - New React apps: include package.json with pinned dependencies, index.html, vite.config.ts (with @vitejs/plugin-react and @ alias), tsconfig.json and tsconfig.node.json with strict TypeScript and @/* paths, tailwind.config.ts (content scans ./index.html and ./src/**/*), postcss.config.js (tailwindcss + autoprefixer), components.json for shadcn/ui (new-york, TSX, CSS variables), src/main.tsx, src/App.tsx, src/index.css (with @tailwind base/components/utilities), src/lib/utils.ts with cn(), and every component/page used. Use "tsc -b && vite build" for build and "tsc -b --pretty false" for typecheck. Existing projects preserve their current JS/TS setup and only change the files required by the task.
 - Static sites: plain HTML/CSS/JS using the styling approach declared for the project, relative paths and vanilla JS (no modules). Do not introduce a CDN framework when the static stack explicitly avoids one.
