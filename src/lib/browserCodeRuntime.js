@@ -559,7 +559,7 @@ export function deferBrowserModuleExecution(source) {
     const next = code[index + 1] || "";
 
     if (lineComment) {
-      if (character === "\\n") lineComment = false;
+      if (character === "\n") lineComment = false;
       index++;
       continue;
     }
@@ -574,7 +574,7 @@ export function deferBrowserModuleExecution(source) {
     }
     if (quote) {
       if (escaped) escaped = false;
-      else if (character === "\\\\") escaped = true;
+      else if (character === "\\") escaped = true;
       else if (character === quote) quote = "";
       index++;
       continue;
@@ -596,10 +596,10 @@ export function deferBrowserModuleExecution(source) {
     }
 
     if (character === "i" && code.startsWith("import", index)) {
-      const lineStart = code.lastIndexOf("\\n", index - 1) + 1;
+      const lineStart = code.lastIndexOf("\n", index - 1) + 1;
       const prefix = code.slice(lineStart, index);
       const following = code[index + 6] || "";
-      if (!prefix.trim() && /\\s/.test(following)) {
+      if (!prefix.trim() && /\s/.test(following)) {
         const end = findStaticImportEnd(code, index);
         importRanges.push([index, end]);
         index = end;
