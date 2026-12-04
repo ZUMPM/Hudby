@@ -9036,13 +9036,13 @@ async function implementFile(base44, task, project, ghToken, path, model, active
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
-    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
+    const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 65e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
     raw = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
-      { model, maxTokens: 12e3, continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
+      { model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, budgetMs: 65e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
     );
     raw = res.result;
     usage = res.usage;
@@ -9312,9 +9312,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           executeTool: localTools.executeTool,
           model,
           maxTokens,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125e3,
+          continueOnLength: false,
+          maxContinuations: 0,
+          throwOnLength: true,
+          budgetMs: 7e4,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -9328,18 +9329,31 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
     try {
       if (useDirectLocalFileGeneration) {
         const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        const result = await callDeepSeek(directPrompt, {
+        const directGenerationOptions = {
           model,
-          maxTokens: 12e3,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125e3,
+          maxTokens: 6500,
+          continueOnLength: false,
+          maxContinuations: 0,
+          budgetMs: 65e3,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
           source: "code",
           costTier
-        });
+        };
+        let result;
+        try {
+          result = await callDeepSeek(directPrompt, directGenerationOptions);
+        } catch (error) {
+          if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
+          const compactPrompt = directPrompt + "\n\nThe previous source exceeded the output limit. Write a smaller, complete implementation of ONLY this file, reuse existing modules and keep it under about 180 lines where practical. Preserve all required behavior and return raw source only.";
+          result = await callDeepSeek(compactPrompt, {
+            ...directGenerationOptions,
+            maxTokens: 4e3,
+            budgetMs: 3e4,
+            sessionId: String(task.id) + ":compact-file:" + String(target.path).slice(0, 100)
+          });
+        }
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
@@ -9359,7 +9373,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
             }
           ];
         }
-        const result = await runAgent(agentMessages, 12e3);
+        const result = await runAgent(agentMessages, 6500);
         fileUsage = result.usage;
         toolActivity = (result.tool_results || []).filter((item) => item.kind === "local_code").map((item) => ({ tool_name: String(item.tool_name || ""), ok: !String(item.result || "").startsWith("Error:") }));
         if (result.pending_tool_call) {
@@ -9407,10 +9421,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
       const repairPrompt = prompt + "\\n\\nThe complete file failed HUDBY structural validation: " + fileValidation.message + "\\n\\nPrevious source:\\n" + content + "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 12e3,
-        continueOnLength: true,
-        maxContinuations: 1,
-        budgetMs: 125e3,
+        maxTokens: 3500,
+        continueOnLength: false,
+        maxContinuations: 0,
+        budgetMs: 25e3,
         base44,
         userId: task.user_id,
         sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
@@ -9727,7 +9741,10 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
       connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : ""
     });
-    const generateFile = async (filePrompt, maxTokens) => {
+    const fileGenerationDeadline = Date.now() + 1e5;
+    const generateFile = async (filePrompt, maxTokens, requestedBudgetMs = 65e3) => {
+      const budgetMs = Math.min(requestedBudgetMs, fileGenerationDeadline - Date.now());
+      if (budgetMs < 5e3) throw new Error("The file generation reached its safe time limit. Earlier checkpoints are saved; click Continue to resume.");
       if (activeConnectors?.length) {
         const { dsTools, toolMap, context } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
         const connectorContext = [context, String(task.connector_documentation || "").slice(0, 9e3), integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
@@ -9735,23 +9752,23 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
           base44,
           task.user_id,
           [{ role: "user", content: filePrompt.replace("[[CONNECTOR_CONTEXT]]", connectorContext) }],
-          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
+          { tools: { dsTools, toolMap }, model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier }
         );
       }
-      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 12e3), continueOnLength: true, maxContinuations: 1, budgetMs: 125e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
+      return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, budgetMs, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
     };
     let raw;
     let fileUsage;
     try {
       const promptWithConnectorSlot = prompt;
-      const result = await generateFile(promptWithConnectorSlot, 12e3);
+      const result = await generateFile(promptWithConnectorSlot, 6500, 65e3);
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error) {
       if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
       try {
         const compactPrompt = prompt + "\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.";
-        const result = await generateFile(compactPrompt, 6e3);
+        const result = await generateFile(compactPrompt, 4e3, 3e4);
         raw = activeConnectors?.length ? result.content : result.result;
         fileUsage = result.usage;
       } catch (fallbackError) {
@@ -9767,7 +9784,7 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
     if (!validation.valid) {
       try {
         const repairPrompt = prompt + "\n\nThe first generated version failed this structural validation for " + target.path + ": " + validation.message + "\nReturn the complete corrected file only. Fix the reported syntax/structure issue, preserve the existing requested behavior and do not add unrelated changes.";
-        const retry = await generateFile(repairPrompt, 5e3);
+        const retry = await generateFile(repairPrompt, 3500, 25e3);
         const retryRaw = activeConnectors?.length ? retry.content : retry.result;
         const retryContent = stripFences(stripGeneratedTransportArtifacts(String(retryRaw || "")));
         const retryValidation = validateGeneratedFile(target.path, retryContent, packageType);
@@ -10699,32 +10716,54 @@ async function getBotSuffix(base44, botId, userId) {
   }
 }
 var fail = (error, status = 400, code) => Response.json({ error, code }, { status });
-async function queueCodeTaskWorker(base44, task, worker) {
-  const existingState = String(task.async_worker_state || "");
-  const startedAt = new Date(String(task.async_worker_started_at || "")).getTime();
+async function queueCodeTaskWorker(base44, task, worker, project) {
+  const readCurrentTask = async () => {
+    const page = await base44.asServiceRole.entities.CodeTask.filter(
+      { id: task.id, user_id: task.user_id, project_id: task.project_id },
+      { limit: 1 }
+    );
+    return page.items?.[0] || task;
+  };
+  const writeWorkerState = async (patch) => {
+    const current = await readCurrentTask();
+    const currentPlan = current.plan && typeof current.plan === "object" ? current.plan : {};
+    const currentWorker = currentPlan.__async_worker && typeof currentPlan.__async_worker === "object" ? currentPlan.__async_worker : {};
+    const nextPlan = {
+      ...currentPlan,
+      __async_worker: { ...currentWorker, ...patch }
+    };
+    await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: nextPlan });
+    task.plan = nextPlan;
+  };
+  const initialWorker = task.plan?.__async_worker || {};
+  const existingState = String(initialWorker.state || "");
+  const startedAt = new Date(String(initialWorker.started_at || "")).getTime();
   const workerAgeMs = Number.isFinite(startedAt) ? Date.now() - startedAt : Number.POSITIVE_INFINITY;
   const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 17e4;
   if (workerLeaseActive) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
-  if (existingState === "completed" && task.async_worker_result && Number(task.async_worker_result.remaining || 0) <= 0) {
+  if (existingState === "completed" && initialWorker.result && Number(initialWorker.result.remaining || 0) <= 0) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
   const runtime = globalThis.EdgeRuntime;
   if (typeof runtime?.waitUntil !== "function") {
     return fail("Background Code Builder execution is unavailable in this Edge runtime. No generation was started; please retry.", 503, "async_worker_unavailable");
   }
-  await base44.asServiceRole.entities.CodeTask.update(task.id, {
-    async_worker_state: "queued",
-    async_worker_started_at: (/* @__PURE__ */ new Date()).toISOString(),
-    async_worker_result: null,
-    async_worker_error: "",
-    async_worker_code: "",
-    async_permission_request: null
+  const startedAtIso = (/* @__PURE__ */ new Date()).toISOString();
+  await writeWorkerState({
+    state: "queued",
+    started_at: startedAtIso,
+    result: null,
+    error: "",
+    code: "",
+    permission_request: null
   });
+  const jobStartedAt = Date.now();
   const job = (async () => {
     try {
-      await base44.asServiceRole.entities.CodeTask.update(task.id, { async_worker_state: "running" });
+      console.info("[codeBuilder] async generation worker started", { taskId: task.id });
+      await writeWorkerState({ state: "running" });
       const result = await worker();
       const safeResult = {
         files: Array.isArray(result?.files) ? result.files : [],
@@ -10735,24 +10774,43 @@ async function queueCodeTaskWorker(base44, task, worker) {
         local: result?.local === true,
         tool_activity: Array.isArray(result?.tool_activity) ? result.tool_activity : []
       };
-      await base44.asServiceRole.entities.CodeTask.update(task.id, {
-        async_worker_state: "completed",
-        async_worker_result: safeResult,
-        async_worker_error: "",
-        async_worker_code: "",
-        async_permission_request: null
+      await writeWorkerState({
+        state: "completed",
+        result: safeResult,
+        error: "",
+        code: "",
+        permission_request: null
+      });
+      console.info("[codeBuilder] async generation worker completed", {
+        taskId: task.id,
+        elapsedMs: Date.now() - jobStartedAt,
+        files: safeResult.files.length,
+        remaining: safeResult.remaining
       });
     } catch (error) {
       const message = String(error?.message || "The background Code Builder job failed. Saved file checkpoints are preserved.").slice(0, 5e3);
-      await base44.asServiceRole.entities.CodeTask.update(task.id, {
-        async_worker_state: "failed",
-        async_worker_error: message,
-        async_worker_code: String(error?.code || "").slice(0, 100),
-        async_permission_request: error?.permission_request || null,
-        status: "error",
-        error: message
+      console.error("[codeBuilder] async generation worker failed", {
+        taskId: task.id,
+        elapsedMs: Date.now() - jobStartedAt,
+        code: String(error?.code || "").slice(0, 100),
+        message
+      });
+      await writeWorkerState({
+        state: "failed",
+        error: message,
+        code: String(error?.code || "").slice(0, 100),
+        permission_request: error?.permission_request || null
       }).catch((checkpointError) => {
         console.error("[codeBuilder] Background worker failure could not be checkpointed:", checkpointError?.message || checkpointError);
+      });
+      await base44.entities.CodeTask.update(task.id, { status: "error", error: message }).catch((checkpointError) => {
+        console.error("[codeBuilder] Background worker task error could not be saved:", checkpointError?.message || checkpointError);
+      });
+      await base44.entities.CodeProject.update(project.id, {
+        status: "error",
+        error_message: message
+      }).catch((projectError) => {
+        console.error("[codeBuilder] Background worker project error could not be saved:", projectError?.message || projectError);
       });
     }
   })();
@@ -11480,7 +11538,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           );
           await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Code build \u2014 " + project.title);
           return result;
-        });
+        }, project);
       }
       // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
       case "implement_all": {
@@ -11551,7 +11609,7 @@ ${file.content.slice(0, 5e3)}`).join("\n\n").slice(0, 3e4);
           );
           await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, "Local workspace build \u2014 " + project.title);
           return result;
-        });
+        }, project);
       }
       // Generates and checkpoints local workspace files without requiring GitHub.
       case "implement_local_all": {
