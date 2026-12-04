@@ -626,7 +626,7 @@ export async function implementLocalAllFiles(
           continueOnLength: true,
           maxContinuations: 2,
           // Keep enough wall-clock headroom for a confirmed zero-usage OpenRouter fallback.
-          budgetMs: 90000,
+          budgetMs: 105000,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
