@@ -46,9 +46,33 @@ const fail = (error: string, status = 400, code?: string) => Response.json({ err
 // client-facing Edge Function response open. Supabase's gateway can terminate long
 // synchronous requests (~88s observed in production logs) with HTTP 546 while the
 // model request itself is still allowed to run for 125s.
-async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise<any>) {
-  const existingState = String(task.async_worker_state || "");
-  const startedAt = new Date(String(task.async_worker_started_at || "")).getTime();
+async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise<any>, project: any) {
+  // Store worker metadata inside CodeTask.plan (an existing JSONB column) rather
+  // than adding un-migrated top-level entity fields. Preserve the agent's resume
+  // state and any plan edits made while the worker is active.
+  const readCurrentTask = async () => {
+    const page = await base44.asServiceRole.entities.CodeTask.filter(
+      { id: task.id, user_id: task.user_id, project_id: task.project_id },
+      { limit: 1 },
+    );
+    return page.items?.[0] || task;
+  };
+  const writeWorkerState = async (patch: any) => {
+    const current = await readCurrentTask();
+    const currentPlan = current.plan && typeof current.plan === "object" ? current.plan : {};
+    const currentWorker = currentPlan.__async_worker && typeof currentPlan.__async_worker === "object"
+      ? currentPlan.__async_worker
+      : {};
+    await base44.asServiceRole.entities.CodeTask.update(task.id, {
+      plan: {
+        ...currentPlan,
+        __async_worker: { ...currentWorker, ...patch },
+      },
+    });
+  };
+  const initialWorker = task.plan?.__async_worker || {};
+  const existingState = String(initialWorker.state || "");
+  const startedAt = new Date(String(initialWorker.started_at || "")).getTime();
   const workerAgeMs = Number.isFinite(startedAt) ? Date.now() - startedAt : Number.POSITIVE_INFINITY;
   // Supabase Edge workers have a hard wall-clock ceiling. If a worker died before
   // checkpointing its final result, permit a safe checkpoint-based resume after its
@@ -57,26 +81,27 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
   if (workerLeaseActive) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
-  if (existingState === "completed" && task.async_worker_result && Number(task.async_worker_result.remaining || 0) <= 0) {
+  if (existingState === "completed" && initialWorker.result && Number(initialWorker.result.remaining || 0) <= 0) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
   const runtime = (globalThis as any).EdgeRuntime;
   if (typeof runtime?.waitUntil !== "function") {
     return fail("Background Code Builder execution is unavailable in this Edge runtime. No generation was started; please retry.", 503, "async_worker_unavailable");
   }
-  await base44.asServiceRole.entities.CodeTask.update(task.id, {
-    async_worker_state: "queued",
-    async_worker_started_at: new Date().toISOString(),
-    async_worker_result: null,
-    async_worker_error: "",
-    async_worker_code: "",
-    async_permission_request: null,
+  const startedAtIso = new Date().toISOString();
+  await writeWorkerState({
+    state: "queued",
+    started_at: startedAtIso,
+    result: null,
+    error: "",
+    code: "",
+    permission_request: null,
   });
   const jobStartedAt = Date.now();
   const job = (async () => {
     try {
       console.info("[codeBuilder] async generation worker started", { taskId: task.id });
-      await base44.asServiceRole.entities.CodeTask.update(task.id, { async_worker_state: "running" });
+      await writeWorkerState({ state: "running" });
       const result = await worker();
       const safeResult = {
         files: Array.isArray(result?.files) ? result.files : [],
@@ -87,12 +112,12 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
         local: result?.local === true,
         tool_activity: Array.isArray(result?.tool_activity) ? result.tool_activity : [],
       };
-      await base44.asServiceRole.entities.CodeTask.update(task.id, {
-        async_worker_state: "completed",
-        async_worker_result: safeResult,
-        async_worker_error: "",
-        async_worker_code: "",
-        async_permission_request: null,
+      await writeWorkerState({
+        state: "completed",
+        result: safeResult,
+        error: "",
+        code: "",
+        permission_request: null,
       });
       console.info("[codeBuilder] async generation worker completed", {
         taskId: task.id,
@@ -108,15 +133,16 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
         code: String(error?.code || "").slice(0, 100),
         message,
       });
-      await base44.asServiceRole.entities.CodeTask.update(task.id, {
-        async_worker_state: "failed",
-        async_worker_error: message,
-        async_worker_code: String(error?.code || "").slice(0, 100),
-        async_permission_request: error?.permission_request || null,
-        status: "error",
+      await writeWorkerState({
+        state: "failed",
         error: message,
+        code: String(error?.code || "").slice(0, 100),
+        permission_request: error?.permission_request || null,
       }).catch((checkpointError: any) => {
         console.error("[codeBuilder] Background worker failure could not be checkpointed:", checkpointError?.message || checkpointError);
+      });
+      await base44.entities.CodeTask.update(task.id, { status: "error", error: message }).catch((checkpointError: any) => {
+        console.error("[codeBuilder] Background worker task error could not be saved:", checkpointError?.message || checkpointError);
       });
       await base44.entities.CodeProject.update(project.id, {
         status: "error",
@@ -934,7 +960,7 @@ export default async function(req) {
             Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
           await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, 'Code build — ' + project.title);
           return result;
-        });
+        }, project);
       }
 
       // Generates one complete file per call, checkpoints it, then commits the complete task atomically.
@@ -996,7 +1022,7 @@ export default async function(req) {
             Array.isArray(body.approved_tool_calls) ? body.approved_tool_calls : [], costTier);
           await chargeCodeBuilderUsage(base44, user.id, wallet, modelKey, result.usage, 'Local workspace build — ' + project.title);
           return result;
-        });
+        }, project);
       }
 
       // Generates and checkpoints local workspace files without requiring GitHub.
