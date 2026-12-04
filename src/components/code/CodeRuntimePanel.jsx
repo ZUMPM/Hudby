@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Monitor, RefreshCw } from "lucide-react";
+import { getLocalWorkspaceGenerationPause } from "@/lib/codeProjectWorkspace";
 
 const PREVIEW_DOCUMENT = `<!doctype html>
 <html lang="en">
@@ -240,8 +241,21 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     }
   }, [files, previewPath]);
 
+  const generationPauseMessage = getLocalWorkspaceGenerationPause(project, busy);
+
   useEffect(() => {
-    if (busy) return undefined;
+    if (busy) {
+      setBuildState((current) => current.status === "paused"
+        ? { status: "building", result: null, error: "" }
+        : current);
+      return undefined;
+    }
+    if (generationPauseMessage) {
+      setBuildState({ status: "paused", result: null, error: "" });
+      setRuntimeError("");
+      setRuntimeStatus("loading");
+      return undefined;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setBuildState({ status: "building", result: null, error: "" });
@@ -264,7 +278,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [busy, refreshKey, project, files, previewPath]);
+  }, [busy, refreshKey, project, files, previewPath, generationPauseMessage]);
 
   useEffect(() => {
     const handleMessage = (event) => {
@@ -304,7 +318,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     }, "*");
   }, [iframeLoaded, iframeLoadVersion, buildState]);
 
-  const status = buildState.status === "error" || runtimeError || runtimeStatus === "error"
+  const status = buildState.status === "paused"
+    ? "paused"
+    : buildState.status === "error" || runtimeError || runtimeStatus === "error"
     ? "error"
     : buildState.status !== "ready"
       ? "building"
@@ -330,7 +346,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setIframeLoaded(false);
     setRefreshKey((value) => value + 1);
   };
-  const error = buildState.error || runtimeError;
+  const error = buildState.error || runtimeError || generationPauseMessage;
   const previewPages = buildState.result?.pages || [];
 
   return (
@@ -339,7 +355,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {status === "error" ? <AlertCircle size={13} className="text-red-400" /> : status === "running" ? <CheckCircle2 size={13} className="text-emerald-400" /> : <Loader2 size={13} className="hudby-accent animate-spin" />}
           <span className="hudby-text truncate text-[12px] font-medium">
-            {status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : status === "loading" ? "Starting browser preview" : busy ? "AI editing workspace…" : "Building preview"}
+            {status === "paused" ? "Build paused" : status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : status === "loading" ? "Starting browser preview" : busy ? "AI editing workspace…" : "Building preview"}
           </span>
           <span className="hudby-muted hidden text-[10px] sm:inline">
             {status === "running" ? `Built in ${buildState.result?.buildMs ?? 0} ms · compiled in browser` : "Private workspace · no hosted sandbox"}
@@ -375,7 +391,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         <div role="alert" className="hudby-border flex max-h-32 shrink-0 items-start gap-2 overflow-auto border-b px-3 py-2 text-[11px] text-red-300">
           <AlertCircle size={13} className="mt-0.5 shrink-0" />
           <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-sans">{error}</pre>
-          {onFixPreview && (
+          {onFixPreview && buildState.status !== "paused" && (
             <button
               type="button"
               disabled={busy}
@@ -393,7 +409,15 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
             <Loader2 size={16} className="animate-spin" /> {busy ? "Saving AI changes…" : buildState.status === "building" ? "Compiling project in your browser…" : "Starting the isolated preview…"}
           </div>
         )}
-        {buildState.status === "error" ? (
+        {buildState.status === "paused" ? (
+          <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
+            <div className="max-w-md">
+              <Monitor size={24} className="mx-auto mb-3 opacity-50" />
+              <p className="font-medium text-slate-700">The app build has not finished yet.</p>
+              <p className="mt-2">Your saved files are safe. Resolve the issue shown above, then select Continue in chat to finish the remaining files.</p>
+            </div>
+          </div>
+        ) : buildState.status === "error" ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
             <div>
               <Monitor size={24} className="mx-auto mb-3 opacity-50" />
