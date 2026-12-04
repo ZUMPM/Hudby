@@ -153,7 +153,7 @@ test("legacy React core import helper rewrites supported core imports only", () 
     'import React from "react";',
     'import { createRoot } from "react-dom/client";',
     'import * as ReactDOM from "react-dom";',
-  ].join("\\n");
+  ].join("\n");
   const output = rewriteReactCoreImports(source);
   assert.equal(output.includes('from "react"'), false);
   assert.equal(output.includes('from "react-dom/client"'), false);
@@ -226,7 +226,7 @@ test("rewrites standalone BrowserRouter and createBrowserRouter imports before t
   const source = [
     'import { BrowserRouter } from "react-router-dom";',
     'import { createBrowserRouter } from "react-router-dom";',
-  ].join("\\n");
+  ].join("\n");
   const rewritten = rewriteReactRouterImports(source);
   assert.match(rewritten, /MemoryRouter as BrowserRouter/);
   assert.match(rewritten, /createMemoryRouter as createBrowserRouter/);
