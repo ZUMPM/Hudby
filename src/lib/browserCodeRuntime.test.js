@@ -212,13 +212,13 @@ test("static preview resolves relative internal page links without capturing ext
 });
 
 
-test("isolated React preview maps browser history routers to hash routers", () => {
+test("isolated React preview maps browser history routers to memory routers", () => {
   const source = [
     'import { BrowserRouter, Routes, Route, createBrowserRouter as makeRouter } from "react-router-dom";',
     'import { BrowserRouter as Router } from "react-router-dom";',
   ].join("\n");
   const rewritten = rewriteReactRouterImports(source);
-  assert.match(rewritten, /HashRouter as BrowserRouter/);
-  assert.match(rewritten, /createHashRouter as makeRouter/);
-  assert.match(rewritten, /HashRouter as Router/);
+  assert.match(rewritten, /MemoryRouter as BrowserRouter/);
+  assert.match(rewritten, /createMemoryRouter as makeRouter/);
+  assert.match(rewritten, /MemoryRouter as Router/);
 });
