@@ -348,8 +348,8 @@ export async function deepSeekWithTools(
   let assembledContent = '';
   let continuations = 0;
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
-  const defaultBudgetMs = opts.source === 'code' ? 95000 : 100000;
-  const generationDeadline = Date.now() + Math.min(100000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
+  const defaultBudgetMs = opts.source === 'code' ? 125000 : 100000;
+  const generationDeadline = Date.now() + Math.min(130000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
 
   for (let depth = 0; depth < 16; depth++) {
     const remainingBudgetMs = generationDeadline - Date.now();
