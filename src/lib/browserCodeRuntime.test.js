@@ -7,6 +7,8 @@ import {
   deferBrowserModuleExecution,
   getSupabasePublicEnvironment,
   resolveWorkspaceImport,
+  resolvePreviewPagePath,
+  resolveHtmlPageLink,
 } from "./browserCodeRuntime.js";
 
 test("workspace preview resolves extensionless relative TypeScript and JSX imports", () => {
@@ -178,4 +180,32 @@ test("defers browser entry execution until after static module imports resolve",
   assert.ok(output.includes('createRoot(document.getElementById("root")).render(motion.div);'));
   assert.equal(output.includes("export { motion };"), false);
   assert.ok(output.indexOf("import { motion }") < output.indexOf("__HUDBY_PREVIEW_MOUNT__"));
+});
+
+
+test("static preview resolves root, named and nested HTML pages", () => {
+  const files = new Map([
+    ["index.html", { path: "index.html", content: "" }],
+    ["about.html", { path: "about.html", content: "" }],
+    ["services/index.html", { path: "services/index.html", content: "" }],
+  ]);
+  assert.equal(resolvePreviewPagePath("/", files), "index.html");
+  assert.equal(resolvePreviewPagePath("/about", files), "about.html");
+  assert.equal(resolvePreviewPagePath("/about.html", files), "about.html");
+  assert.equal(resolvePreviewPagePath("/services/", files), "services/index.html");
+  assert.equal(resolvePreviewPagePath("/missing", files), null);
+});
+
+test("static preview resolves relative internal page links without capturing external or hash links", () => {
+  const files = new Map([
+    ["index.html", { path: "index.html", content: "" }],
+    ["pages/home.html", { path: "pages/home.html", content: "" }],
+    ["pages/about.html", { path: "pages/about.html", content: "" }],
+    ["contact.html", { path: "contact.html", content: "" }],
+  ]);
+  assert.equal(resolveHtmlPageLink("pages/home.html", "about.html", files), "pages/about.html");
+  assert.equal(resolveHtmlPageLink("pages/home.html", "../contact.html", files), "contact.html");
+  assert.equal(resolveHtmlPageLink("index.html", "/pages/about", files), "pages/about.html");
+  assert.equal(resolveHtmlPageLink("index.html", "#features", files), null);
+  assert.equal(resolveHtmlPageLink("index.html", "https://example.com/about", files), null);
 });
