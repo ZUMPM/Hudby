@@ -365,6 +365,20 @@ function chooseReactEntry(files) {
   ].find((path) => files.has(path)) || null;
 }
 
+export function rewriteReactRouterImports(source) {
+  return String(source || "").replace(
+    /(\bimport\s*\{)([^}]*)(\}\s*from\s*["']react-router-dom["'])/g,
+    (_statement, prefix, bindings, suffix) => {
+      const rewritten = bindings
+        .replace(/\bBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "HashRouter as $1")
+        .replace(/\bBrowserRouter\b(?=\s*(?:,|$))/g, "HashRouter as BrowserRouter")
+        .replace(/\bcreateBrowserRouter\s+as\s+([A-Za-z_$][\w$]*)/g, "createHashRouter as $1")
+        .replace(/\bcreateBrowserRouter\b(?=\s*(?:,|$))/g, "createHashRouter as createBrowserRouter");
+      return prefix + rewritten + suffix;
+    },
+  );
+}
+
 function makePlugin(files, manifest) {
   return {
     name: "hudby-browser-workspace",
@@ -412,6 +426,7 @@ function makePlugin(files, manifest) {
           if (/\bimport\.meta\.glob\s*\(/.test(contents)) {
             return { errors: [{ text: "Vite import.meta.glob is not supported in the browser preview yet. Replace it with explicit imports so the project remains portable." }] };
           }
+          contents = rewriteReactRouterImports(contents);
           contents = contents.replace(/\bimport\.meta\.env\b/g, "globalThis.__HUDBY_ENV__");
         }
         if (/\.css$/i.test(path)) {
