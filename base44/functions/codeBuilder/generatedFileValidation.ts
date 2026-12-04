@@ -32,7 +32,8 @@ export function validateGeneratedFile(
   ) {
     return {
       valid: false,
-      message: "Generated source contains an opening Markdown code fence. Return the complete file contents without Markdown fences.",
+      message:
+        "Generated source contains an opening Markdown code fence. Return the complete file contents without Markdown fences.",
     };
   }
   if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
