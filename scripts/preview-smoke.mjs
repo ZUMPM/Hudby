@@ -78,10 +78,10 @@ try {
   const runtimeSmoke = await page.evaluate(async (moduleUrl) => {
     const runtime = await import(moduleUrl);
     const files = [
-      { path: "package.json", content: JSON.stringify({ dependencies: { react: "19.1.0", "react-dom": "19.1.0" } }) },
+      { path: "package.json", content: JSON.stringify({ dependencies: { react: "19.1.0", "react-dom": "19.1.0", "react-router-dom": "7.6.0" } }) },
       { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title><link rel='stylesheet' href='/src/index.css'></head><body><div id='root'></div></body></html>" },
-      { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; createRoot(document.getElementById('root')!).render(<App />);" },
-      { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
+      { path: "src/main.tsx", content: "import { StrictMode } from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter } from 'react-router-dom'; import App from './App'; createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);" },
+      { path: "src/App.tsx", content: "import { Link, Route, Routes } from 'react-router-dom'; export default function App(){ return <main><h1>HUDBY browser runtime works</h1><Link data-testid='about-link' to='/about'>About</Link><Routes><Route path='/' element={<p>Home route rendered</p>} /><Route path='/about' element={<p>About route navigation works</p>} /></Routes></main>; }" },
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
     const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
@@ -170,17 +170,39 @@ try {
           await new Promise((resolve, reject) => {
             const timeout = window.setTimeout(() => {
               observer.disconnect();
-              reject(new Error("React root did not commit the expected preview content within 10 seconds."));
+              reject(new Error("React root did not commit the expected home route within 10 seconds."));
             }, 10000);
             const observer = new MutationObserver(() => {
-              if (document.body.innerText.includes("HUDBY browser runtime works")) {
+              if (document.body.innerText.includes("HUDBY browser runtime works") && document.body.innerText.includes("Home route rendered")) {
                 window.clearTimeout(timeout);
                 observer.disconnect();
                 resolve();
               }
             });
             observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-            if (document.body.innerText.includes("HUDBY browser runtime works")) {
+            if (document.body.innerText.includes("HUDBY browser runtime works") && document.body.innerText.includes("Home route rendered")) {
+              window.clearTimeout(timeout);
+              observer.disconnect();
+              resolve();
+            }
+          });
+          const aboutLink = document.querySelector('[data-testid="about-link"]');
+          if (!aboutLink) throw new Error("The generated multi-page React app did not render its internal navigation link.");
+          aboutLink.click();
+          await new Promise((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+              observer.disconnect();
+              reject(new Error("React Router did not navigate to the About route within 10 seconds."));
+            }, 10000);
+            const observer = new MutationObserver(() => {
+              if (document.body.innerText.includes("About route navigation works")) {
+                window.clearTimeout(timeout);
+                observer.disconnect();
+                resolve();
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            if (document.body.innerText.includes("About route navigation works")) {
               window.clearTimeout(timeout);
               observer.disconnect();
               resolve();
