@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Monitor, RefreshCw } from "lucide-react";
+import { getLocalWorkspaceGenerationPause } from "@/lib/codeProjectWorkspace";
 
 const PREVIEW_DOCUMENT = `<!doctype html>
 <html lang="en">
@@ -19,7 +20,6 @@ body{min-height:100%;overflow:auto}
 <script id="hudby-preview-bootstrap">
 (() => {
   let activeModuleUrl = null;
-  let reactVendorUrl = null;
   let startupTimer = null;
   const report = (status, detail) => parent.postMessage({
     type: "hudby-browser-preview-status",
@@ -43,6 +43,13 @@ body{min-height:100%;overflow:auto}
   } catch {}
   window.addEventListener("error", (event) => report("error", event.message || "A preview script failed."));
   window.addEventListener("unhandledrejection", (event) => report("error", event.reason?.message || event.reason || "An unhandled preview promise failed."));
+  document.addEventListener("click", (event) => {
+    const link = event.target?.closest?.("a[data-hudby-route]");
+    if (!link) return;
+    event.preventDefault();
+    const path = link.getAttribute("data-hudby-route");
+    if (path) parent.postMessage({ type: "hudby-browser-preview-navigate", path }, "*");
+  });
 
   window.addEventListener("message", async (event) => {
     if (event.source !== parent || event.data?.type !== "hudby-browser-preview") return;
@@ -60,41 +67,11 @@ body{min-height:100%;overflow:auto}
       if (bootstrap) document.body.appendChild(bootstrap);
 
       globalThis.__HUDBY_ENV__ = data.env || {};
-      if (data.reactVendor && !reactVendorUrl) {
-        reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], {
-          type: "text/javascript",
-        }));
-      }
-      if (reactVendorUrl && data.importMap?.imports) {
-        for (const specifier of Object.keys(data.importMap.imports)) {
-          if (
-            specifier === "react" ||
-            specifier.startsWith("react/") ||
-            specifier === "react-dom" ||
-            specifier.startsWith("react-dom/")
-          ) {
-            data.importMap.imports[specifier] = reactVendorUrl;
-          }
-        }
-      }
       if (data.importMap) {
         const map = document.createElement("script");
         map.type = "importmap";
         map.textContent = JSON.stringify(data.importMap);
         document.head.appendChild(map);
-      }
-      if (reactVendorUrl) {
-        report("loading", "Loading HUDBY's local React runtime in the isolated preview.");
-        globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
-          const timeout = window.setTimeout(() => reject(new Error("HUDBY's local React runtime did not initialize within 15 seconds.")), 15000);
-          import(reactVendorUrl).then((module) => {
-            window.clearTimeout(timeout);
-            resolve(module);
-          }).catch((error) => {
-            window.clearTimeout(timeout);
-            reject(error);
-          });
-        });
       }
 
       if (data.tailwind) {
@@ -222,16 +199,39 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const [buildState, setBuildState] = useState({ status: "idle", result: null, error: "" });
   const [runtimeError, setRuntimeError] = useState("");
   const [runtimeStatus, setRuntimeStatus] = useState("loading");
+  const [previewPath, setPreviewPath] = useState("index.html");
 
   useEffect(() => {
-    if (busy) return undefined;
+    const htmlPages = (Array.isArray(files) ? files : [])
+      .map((file) => String(file?.path || ""))
+      .filter((path) => /\.html?$/i.test(path));
+    if (htmlPages.length && !htmlPages.includes(previewPath)) {
+      setPreviewPath(htmlPages.includes("index.html") ? "index.html" : htmlPages[0]);
+    }
+  }, [files, previewPath]);
+
+  const generationPauseMessage = getLocalWorkspaceGenerationPause(project, busy);
+
+  useEffect(() => {
+    if (busy) {
+      setBuildState((current) => current.status === "paused"
+        ? { status: "building", result: null, error: "" }
+        : current);
+      return undefined;
+    }
+    if (generationPauseMessage) {
+      setBuildState({ status: "paused", result: null, error: "" });
+      setRuntimeError("");
+      setRuntimeStatus("loading");
+      return undefined;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setBuildState({ status: "building", result: null, error: "" });
       setRuntimeError("");
       setRuntimeStatus("loading");
       import("@/lib/browserCodeRuntime")
-        .then(({ buildBrowserPreview }) => buildBrowserPreview(project, files))
+        .then(({ buildBrowserPreview }) => buildBrowserPreview(project, files, previewPath))
         .then((result) => {
           if (!cancelled) setBuildState({ status: "ready", result, error: "" });
         })
@@ -247,13 +247,22 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [busy, refreshKey, project, files]);
+  }, [busy, refreshKey, project, files, previewPath, generationPauseMessage]);
 
   useEffect(() => {
     const handleMessage = (event) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
-      if (!data || data.type !== "hudby-browser-preview-status") return;
+      if (!data) return;
+      if (data.type === "hudby-browser-preview-navigate") {
+        const path = String(data.path || "");
+        if (!path || path.startsWith("/") || path.split("/").includes("..")) return;
+        setRuntimeError("");
+        setRuntimeStatus("loading");
+        setPreviewPath(path);
+        return;
+      }
+      if (data.type !== "hudby-browser-preview-status") return;
       if (data.status === "error") {
         setRuntimeError(String(data.detail || "A preview runtime error occurred."));
         setRuntimeStatus("error");
@@ -278,7 +287,9 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     }, "*");
   }, [iframeLoaded, iframeLoadVersion, buildState]);
 
-  const status = buildState.status === "error" || runtimeError || runtimeStatus === "error"
+  const status = buildState.status === "paused"
+    ? "paused"
+    : buildState.status === "error" || runtimeError || runtimeStatus === "error"
     ? "error"
     : buildState.status !== "ready"
       ? "building"
@@ -304,7 +315,8 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
     setIframeLoaded(false);
     setRefreshKey((value) => value + 1);
   };
-  const error = buildState.error || runtimeError;
+  const error = buildState.error || runtimeError || generationPauseMessage;
+  const previewPages = buildState.result?.pages || [];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -312,12 +324,27 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {status === "error" ? <AlertCircle size={13} className="text-red-400" /> : status === "running" ? <CheckCircle2 size={13} className="text-emerald-400" /> : <Loader2 size={13} className="hudby-accent animate-spin" />}
           <span className="hudby-text truncate text-[12px] font-medium">
-            {status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : status === "loading" ? "Starting browser preview" : busy ? "AI editing workspace…" : "Building preview"}
+            {status === "paused" ? "Build paused" : status === "error" ? "Preview error" : status === "running" ? "Browser preview running" : status === "loading" ? "Starting browser preview" : busy ? "AI editing workspace…" : "Building preview"}
           </span>
           <span className="hudby-muted hidden text-[10px] sm:inline">
             {status === "running" ? `Built in ${buildState.result?.buildMs ?? 0} ms · compiled in browser` : "Private workspace · no hosted sandbox"}
           </span>
         </div>
+        {previewPages.length > 1 && (
+          <select
+            aria-label="Preview page"
+            title="Switch preview page"
+            value={previewPath}
+            onChange={(event) => {
+              setRuntimeError("");
+              setRuntimeStatus("loading");
+              setPreviewPath(event.target.value);
+            }}
+            className="hudby-surface-2 hudby-border hudby-text max-w-[150px] rounded-lg border px-2 py-1 text-[11px]"
+          >
+            {previewPages.map((path) => <option key={path} value={path}>{path}</option>)}
+          </select>
+        )}
         {busy && <span className="hudby-accent text-[10px]">AI editing…</span>}
         <button
           type="button"
@@ -333,7 +360,7 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
         <div role="alert" className="hudby-border flex max-h-32 shrink-0 items-start gap-2 overflow-auto border-b px-3 py-2 text-[11px] text-red-300">
           <AlertCircle size={13} className="mt-0.5 shrink-0" />
           <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-sans">{error}</pre>
-          {onFixPreview && (
+          {onFixPreview && buildState.status !== "paused" && (
             <button
               type="button"
               disabled={busy}
@@ -351,7 +378,15 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
             <Loader2 size={16} className="animate-spin" /> {busy ? "Saving AI changes…" : buildState.status === "building" ? "Compiling project in your browser…" : "Starting the isolated preview…"}
           </div>
         )}
-        {buildState.status === "error" ? (
+        {buildState.status === "paused" ? (
+          <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
+            <div className="max-w-md">
+              <Monitor size={24} className="mx-auto mb-3 opacity-50" />
+              <p className="font-medium text-slate-700">The app build has not finished yet.</p>
+              <p className="mt-2">Your saved files are safe. Resolve the issue shown above, then select Continue in chat to finish the remaining files.</p>
+            </div>
+          </div>
+        ) : buildState.status === "error" ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
             <div>
               <Monitor size={24} className="mx-auto mb-3 opacity-50" />

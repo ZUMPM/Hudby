@@ -14,7 +14,6 @@ import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
 import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
-import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import { useT } from "@/lib/i18n";
 import { getProjectMode, isLocalWorkspaceProject, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
 import { loadCodeProjectFiles, saveCodeProjectFiles } from "@/lib/codeProjectFiles";
@@ -717,6 +716,20 @@ export default function Code() {
   const handleFailure = async (err, projectId, isCurrent) => {
     if (!isCurrent()) return;
     const message = String(err?.message || "Something went wrong.");
+    const isLocalProject = activeProject?.id === projectId && isLocalWorkspaceProject(activeProject);
+    if (isLocalProject && (err?.code === "insufficient_credits" || Number(err?.status) === 402)) {
+      const updated = await base44.entities.CodeProject.update(projectId, {
+        status: "generating",
+        error_message: message,
+      }).catch(() => null);
+      if (updated) setActiveProject(updated);
+      addMessage(
+        "progress",
+        "This build is paused because there are not enough available Hudby credits to safely continue. Your completed files are saved. Add credits, then click Continue to finish the remaining files; the blocked request was not sent to OpenRouter.",
+        "resume",
+      );
+      return;
+    }
     const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout", "user_concurrency", "openrouter_free_queue_timeout", "ai_busy"].includes(err?.code) ||
       Number(err?.status) === 429 ||
       /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated|maximum number of AI requests running|another AI request is still running|processing earlier requests/i.test(message);
@@ -730,7 +743,7 @@ export default function Code() {
       if (projectId) {
         const updated = await base44.entities.CodeProject.update(projectId, {
           status: "generating",
-          error_message: "",
+          error_message: isLocalProject ? message : "",
         }).catch(() => null);
         if (updated) setActiveProject(updated);
       }
@@ -830,48 +843,6 @@ export default function Code() {
     }
   };
 
-  const handleSupabaseConnected = async () => {
-    setSupabaseRequested(false);
-    const next = await loadConnections();
-    const connection = (next.connected_connectors || []).find((item) => item.provider_id === "supabase");
-    if (activeProject && connection) await saveBuilderIntegration({ ...connection, provider_name: connection.name }, { mode: "create" }, activeProject);
-  };
-  const saveSupabaseProductionConfig = async (connection, values, project = activeProject) => {
-    if (!connection?.id || connection.provider_id !== "supabase" || !project?.id) return false;
-    const url = String(values?.production_project_url || "").trim().replace(/\/$/, "");
-    const key = String(values?.production_publishable_key || "").trim();
-    const validUrl = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url);
-    let validKey = /^sb_publishable_[a-z0-9_-]{12,}$/i.test(key);
-    if (!validKey && key.split(".").length === 3 && key.startsWith("eyJ")) {
-      try {
-        const encoded = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
-        validKey = payload?.role === "anon";
-      } catch { validKey = false; }
-    }
-    if (!validUrl || !validKey) return false;
-    const existing = project.integration_config || {};
-    const nextConfig = {
-      ...existing,
-      [connection.id]: {
-        ...(existing[connection.id] || {}),
-        provider_id: "supabase",
-        production_project_url: url,
-        production_publishable_key: key,
-        production_project_ref: url.replace(/^https:\/\//i, "").split(".")[0],
-        production_configured_at: new Date().toISOString(),
-      },
-    };
-    try {
-      await base44.entities.CodeProject.update(project.id, { integration_config: nextConfig });
-      setActiveProject((current) => current?.id === project.id ? { ...current, integration_config: nextConfig } : current);
-      addMessage("assistant", "Production Supabase settings saved. The next build can use this separate project for visitor-facing app traffic. Apply the migration files under supabase/migrations and deploy the Supabase Edge Functions to the production project before sending live traffic; MCP remains connected only to the development project.");
-      return true;
-    } catch (error) {
-      addMessage("error", error?.message || "Could not save production Supabase settings. No project files were changed.");
-      return false;
-    }
-  };
   // ─── Main build flow ───
   // New project: plan → create record → pipeline. Existing project: the pipeline inspects the repo,
   // plans the task, writes the files one by one, reviews, and deploys.
@@ -1436,34 +1407,10 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
                 <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Push to GitHub" />
               )
             ) : null}
-            supabaseControl={
-              <CodeSupabaseButton
-                project={activeProject}
-                connections={connections?.connected_connectors || []}
-                integrationConfig={activeProject?.integration_config || {}}
-                enabled={supabaseRequested}
-                onEnable={() => setSupabaseRequested(true)}
-                onSetup={saveBuilderIntegration}
-                onSaveProduction={saveSupabaseProductionConfig}
-                onConnected={handleSupabaseConnected}
-                disabled={busy}
-              />
-            }
+
           />
         )}
-        {mode === "builder" && !activeProject && (
-          <CodeSupabaseButton
-            project={null}
-            connections={connections?.connected_connectors || []}
-            integrationConfig={{}}
-            enabled={supabaseRequested}
-            onEnable={() => setSupabaseRequested(true)}
-            onSetup={saveBuilderIntegration}
-            onSaveProduction={saveSupabaseProductionConfig}
-            onConnected={handleSupabaseConnected}
-            disabled={busy}
-          />
-        )}
+
         <div className="w-2" />
         {mode === "code" && (
           <>

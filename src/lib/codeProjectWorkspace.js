@@ -14,6 +14,14 @@ export function isLocalWorkspaceProject(project) {
   ));
 }
 
+export function getLocalWorkspaceGenerationPause(project, busy = false) {
+  if (busy || !isLocalWorkspaceProject(project)) return "";
+  const status = String(project?.status || "").toLowerCase();
+  if (status !== "generating" && status !== "error") return "";
+  return String(project?.error_message || "").trim() ||
+    "The previous build did not finish. Your saved files are available; select Continue in chat to complete the remaining work.";
+}
+
 export function sortCodeProjects(projects) {
   return (Array.isArray(projects) ? projects : [])
     .filter((project) => project && project.id)

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   getProjectMode,
   getProjectStatus,
+  getLocalWorkspaceGenerationPause,
   isLocalWorkspaceProject,
   isSameProjectIdentity,
   sortCodeProjects,
@@ -23,6 +24,15 @@ test("local workspaces do not require GitHub or hosting connections", () => {
   assert.equal(isLocalWorkspaceProject({ mode: "builder" }), true);
   assert.equal(isLocalWorkspaceProject({ hosting_provider: "local", repo_full_name: null }), true);
   assert.equal(isLocalWorkspaceProject({ repo_full_name: "owner/repo", hosting_provider: "cloudflare" }), false);
+});
+
+test("incomplete local generation pauses preview until the task resumes", () => {
+  const paused = { hosting_provider: "local", status: "generating", error_message: "Not enough credits." };
+  assert.equal(getLocalWorkspaceGenerationPause(paused), "Not enough credits.");
+  assert.equal(getLocalWorkspaceGenerationPause(paused, true), "");
+  assert.equal(getLocalWorkspaceGenerationPause({ ...paused, status: "idle" }), "");
+  assert.equal(getLocalWorkspaceGenerationPause({ ...paused, hosting_provider: "cloudflare", repo_full_name: "owner/repo" }), "");
+  assert.match(getLocalWorkspaceGenerationPause({ ...paused, status: "error", error_message: "" }), /previous build did not finish/i);
 });
 
 test("projects are sorted by most recently updated without mutating the input", () => {

@@ -92,6 +92,22 @@ export function validateGeneratedFile(
         else if (ch === quote) quote = "";
         continue;
       }
+      // This malformed JSX opening tag was observed in a real generated workspace:
+      // {WEEKDAYID="calendar-weekdays" aria-hidden="true">.
+      // The old duplicate-angle guard misses it, so reject the broken fragment
+      // while outside strings/comments before checkpointing generated TSX.
+      if (
+        ch === "{" &&
+        source.slice(i).startsWith(
+          '{WEEKDAYID="calendar-weekdays" aria-hidden="true">',
+        )
+      ) {
+        return {
+          valid: false,
+          message:
+            "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",
+        };
+      }
       if (ch === "/" && next === "/") {
         lineComment = true;
         i++;

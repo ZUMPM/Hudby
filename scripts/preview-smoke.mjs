@@ -78,27 +78,31 @@ try {
   const runtimeSmoke = await page.evaluate(async (moduleUrl) => {
     const runtime = await import(moduleUrl);
     const files = [
-      { path: "package.json", content: JSON.stringify({ dependencies: { react: "^18.2.0", "react-dom": "^18.2.0" } }) },
+      { path: "package.json", content: JSON.stringify({ dependencies: { react: "19.1.0", "react-dom": "19.1.0", "react-router-dom": "7.6.0" } }) },
       { path: "index.html", content: "<!doctype html><html><head><title>Runtime smoke</title><link rel='stylesheet' href='/src/index.css'></head><body><div id='root'></div></body></html>" },
-      { path: "src/main.tsx", content: "import React from 'react'; import { createRoot } from 'react-dom/client'; import App from './App'; createRoot(document.getElementById('root')!).render(<App />);" },
-      { path: "src/App.tsx", content: "export default function App(){ return <main><h1>HUDBY browser runtime works</h1></main>; }" },
+      { path: "src/main.tsx", content: "import { StrictMode } from 'react'; import { createRoot } from 'react-dom/client'; import { BrowserRouter } from 'react-router-dom'; import App from './App'; createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);" },
+      { path: "src/App.tsx", content: "import { Link, Route, Routes } from 'react-router-dom'; export default function App(){ return <main><h1>HUDBY browser runtime works</h1><Link data-testid='about-link' to='/about'>About</Link><Routes><Route path='/' element={<p>Home route rendered</p>} /><Route path='/about' element={<p>About route navigation works</p>} /></Routes></main>; }" },
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
     const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
-    const unresolvedReactImports = [...reactBuild.reactVendor.matchAll(/\bfrom\s*["']([^"']+)["']/g)]
-      .map((match) => match[1])
-      .filter((specifier) => specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/"));
-    const appReactImports = [...reactBuild.js.matchAll(/\b(?:from|import)\s*["'](react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["']/g)];
-    if (!reactBuild.js || !reactBuild.reactVendor || unresolvedReactImports.length || appReactImports.length || !reactBuild.importMap?.imports?.react || !reactBuild.css.includes("margin")) {
-      throw new Error("Browser compiler did not emit a self-contained React runtime, rewritten JavaScript, import map and CSS. Vendor imports: " + unresolvedReactImports.join(", ") + "; app imports: " + appReactImports.map((match) => match[1]).join(", "));
+    const appReactImports = [...reactBuild.js.matchAll(/\b(?:from|import)\s*["'](react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["']/g)].map((match) => match[1]);
+    if (!reactBuild.js || !reactBuild.importMap?.imports?.react || !reactBuild.importMap?.imports?.["react-dom/client"] || !reactBuild.importMap.imports.react.includes("react@19.1.0") || !reactBuild.importMap.imports["react-dom/client"].includes("react-dom@19.1.0/client") || !appReactImports.includes("react/jsx-runtime") || !appReactImports.includes("react-dom/client") || !reactBuild.css.includes("margin")) {
+      throw new Error("Browser compiler did not emit app-version-pinned React/ReactDOM import maps, external core imports, compiled JS and CSS. Imports: " + appReactImports.join(", "));
     }
     const staticBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
       { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
       { path: "styles.css", content: "main { padding: 24px; color: #123456; }" },
       { path: "script.js", content: "document.querySelector('h1').dataset.preview = 'ready';" },
+      { path: "about.html", content: "<!doctype html><html><head><title>About page smoke</title><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Distinct about page</h1></main><script src='script.js'></script></body></html>" },
     ]);
-    if (!staticBuild.js || !staticBuild.css.includes("padding") || !staticBuild.html.includes("Static smoke")) {
-      throw new Error("Browser compiler did not build the static HTML/CSS/JS workspace.");
+    const aboutBuild = await runtime.buildBrowserPreview({ framework: "Static HTML/CSS/JS" }, [
+      { path: "index.html", content: "<!doctype html><html><head><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Static smoke</h1></main><script src='script.js'></script></body></html>" },
+      { path: "styles.css", content: "main { padding: 24px; color: #123456; }" },
+      { path: "script.js", content: "document.querySelector('h1').dataset.preview = 'ready';" },
+      { path: "about.html", content: "<!doctype html><html><head><title>About page smoke</title><link rel='stylesheet' href='styles.css'></head><body><main id='app'><h1>Distinct about page</h1></main><script src='script.js'></script></body></html>" },
+    ], "about.html");
+    if (!staticBuild.js || !staticBuild.css.includes("padding") || !staticBuild.html.includes("Static smoke") || aboutBuild.routePath !== "about.html" || !aboutBuild.html.includes("Distinct about page") || !aboutBuild.css.includes("padding")) {
+      throw new Error("Browser compiler did not build static HTML/CSS/JS and resolve a distinct multi-page route.");
     }
 
     const iframe = document.createElement("iframe");
@@ -124,33 +128,14 @@ try {
           map.textContent = JSON.stringify(data.importMap);
           document.head.appendChild(map);
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "importmap-ready", ok: false }, "*");
+          for (const specifier of ["react", "react/jsx-runtime", "react-dom/client", "react-router-dom"]) {
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "package-import-start:" + specifier, ok: false }, "*");
+            await import(specifier);
+            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "package-import-ready:" + specifier, ok: false }, "*");
+          }
           const style = document.createElement("style");
           style.textContent = data.css || "";
           document.head.appendChild(style);
-          if (data.reactVendor) {
-            reactVendorUrl = URL.createObjectURL(new Blob([String(data.reactVendor)], { type: "text/javascript" }));
-          }
-          if (reactVendorUrl && data.importMap?.imports) {
-            for (const specifier of Object.keys(data.importMap.imports)) {
-              if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) {
-                data.importMap.imports[specifier] = reactVendorUrl;
-              }
-            }
-          }
-          if (reactVendorUrl) {
-            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-start", ok: false }, "*");
-            globalThis.__HUDBY_REACT_VENDOR__ = await new Promise((resolve, reject) => {
-              const timeout = window.setTimeout(() => reject(new Error("Local React vendor import timed out after 15 seconds.")), 15000);
-              import(reactVendorUrl).then((module) => {
-                window.clearTimeout(timeout);
-                resolve(module);
-              }).catch((error) => {
-                window.clearTimeout(timeout);
-                reject(error);
-              });
-            });
-            parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "react-vendor-import-ready", ok: false }, "*");
-          }
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "module-import-start", ok: false }, "*");
           const moduleSource = String(data.js || "");
           const moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: "text/javascript" }));
@@ -190,17 +175,39 @@ try {
           await new Promise((resolve, reject) => {
             const timeout = window.setTimeout(() => {
               observer.disconnect();
-              reject(new Error("React root did not commit the expected preview content within 10 seconds."));
+              reject(new Error("React root did not commit the expected home route within 10 seconds."));
             }, 10000);
             const observer = new MutationObserver(() => {
-              if (document.body.innerText.includes("HUDBY browser runtime works")) {
+              if (document.body.innerText.includes("HUDBY browser runtime works") && document.body.innerText.includes("Home route rendered")) {
                 window.clearTimeout(timeout);
                 observer.disconnect();
                 resolve();
               }
             });
             observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-            if (document.body.innerText.includes("HUDBY browser runtime works")) {
+            if (document.body.innerText.includes("HUDBY browser runtime works") && document.body.innerText.includes("Home route rendered")) {
+              window.clearTimeout(timeout);
+              observer.disconnect();
+              resolve();
+            }
+          });
+          const aboutLink = document.querySelector('[data-testid="about-link"]');
+          if (!aboutLink) throw new Error("The generated multi-page React app did not render its internal navigation link.");
+          aboutLink.click();
+          await new Promise((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+              observer.disconnect();
+              reject(new Error("React Router did not navigate to the About route within 10 seconds."));
+            }, 10000);
+            const observer = new MutationObserver(() => {
+              if (document.body.innerText.includes("About route navigation works")) {
+                window.clearTimeout(timeout);
+                observer.disconnect();
+                resolve();
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+            if (document.body.innerText.includes("About route navigation works")) {
               window.clearTimeout(timeout);
               observer.disconnect();
               resolve();
@@ -208,7 +215,7 @@ try {
           });
           parent.postMessage({ type: "hudby-runtime-smoke-result", phase: "rendered", ok: true, text: document.body.innerText }, "*");
         } catch (error) {
-          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error) }, "*");
+          parent.postMessage({ type: "hudby-runtime-smoke-result", ok: false, error: error?.message || String(error), stack: String(error?.stack || "").slice(0, 5000) }, "*");
         }
       });
     <\/script></body></html>`;
@@ -231,7 +238,7 @@ try {
         if (event.data.ok || event.data.error) {
           clearTimeout(timeout);
           window.removeEventListener("message", handleMessage);
-          resolve(event.data);
+          resolve({ ...event.data, phase: lastPhase, diagnostics: lastDiagnostics });
         }
       };
       window.addEventListener("message", handleMessage);
@@ -249,7 +256,7 @@ try {
     const outcome = await completed;
     iframe.remove();
     if (!outcome.ok || !String(outcome.text || "").includes("HUDBY browser runtime works")) {
-      throw new Error(outcome.error || "Browser preview did not render the generated React project.");
+      throw new Error((outcome.error || "Browser preview did not render the generated React project.") + (outcome.stack ? "\\n" + outcome.stack : "") + (outcome.diagnostics ? "\\nphase: " + outcome.phase + "\\ndiagnostics: " + JSON.stringify(outcome.diagnostics).slice(0, 5000) : ""));
     }
     return {
       text: outcome.text,

@@ -7,6 +7,9 @@ import {
   deferBrowserModuleExecution,
   getSupabasePublicEnvironment,
   resolveWorkspaceImport,
+  resolvePreviewPagePath,
+  resolveHtmlPageLink,
+  rewriteReactRouterImports,
 } from "./browserCodeRuntime.js";
 
 test("workspace preview resolves extensionless relative TypeScript and JSX imports", () => {
@@ -145,20 +148,18 @@ test("browser preview ignores inactive Supabase connector configurations", () =>
 });
 
 
-test("rewrites React core imports to the local isolated vendor module", () => {
+test("legacy React core import helper rewrites supported default and namespace imports", () => {
   const source = [
     'import React from "react";',
-    'import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";',
-    'import { createRoot } from "react-dom/client";',
+    'import * as ReactDOMClient from "react-dom/client";',
     'import * as ReactDOM from "react-dom";',
   ].join("\n");
   const output = rewriteReactCoreImports(source);
   assert.equal(output.includes('from "react"'), false);
-  assert.equal(output.includes('from "react/jsx-runtime"'), false);
   assert.equal(output.includes('from "react-dom/client"'), false);
+  assert.equal(output.includes('from "react-dom"'), false);
   assert.match(output, /const React = globalThis\.__HUDBY_REACT_VENDOR__\.default/);
-  assert.match(output, /const \{ jsx: _jsx, jsxs: _jsxs \} = globalThis\.__HUDBY_REACT_VENDOR__/);
-  assert.match(output, /const \{ createRoot \} = globalThis\.__HUDBY_REACT_VENDOR__/);
+  assert.match(output, /const ReactDOMClient = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOMClient/);
   assert.match(output, /const ReactDOM = globalThis\.__HUDBY_REACT_VENDOR__\.ReactDOM/);
 });
 
@@ -178,4 +179,97 @@ test("defers browser entry execution until after static module imports resolve",
   assert.ok(output.includes('createRoot(document.getElementById("root")).render(motion.div);'));
   assert.equal(output.includes("export { motion };"), false);
   assert.ok(output.indexOf("import { motion }") < output.indexOf("__HUDBY_PREVIEW_MOUNT__"));
+});
+
+
+test("hoists static imports emitted after bundled module sections before preview mount wrapping", () => {
+  const source = [
+    'import { StrictMode } from "react";',
+    "function App() { return StrictMode; }",
+    'import { jsx as jsx2 } from "react/jsx-runtime";',
+    "const example = `",
+    'import { fake } from "template";',
+    "`;",
+    "/*",
+    'import { fakeComment } from "comment";',
+    "*/",
+    "globalThis.mount = jsx2;",
+  ].join("\n");
+  const deferred = deferBrowserModuleExecution(source);
+  assert.match(deferred, /^import \{ StrictMode \} from "react";\nimport \{ jsx as jsx2 \} from "react\/jsx-runtime";\n/);
+  assert.equal(deferred.split('import { jsx as jsx2 } from "react/jsx-runtime";').length - 1, 1);
+  assert.ok(deferred.includes('const example = `\nimport { fake } from "template";\n`;'));
+  assert.ok(deferred.includes('/*\nimport { fakeComment } from "comment";\n*/'));
+  assert.match(deferred, /globalThis\.mount = jsx2;/);
+});
+
+test("static preview resolves root, named and nested HTML pages", () => {
+  const files = new Map([
+    ["index.html", { path: "index.html", content: "" }],
+    ["about.html", { path: "about.html", content: "" }],
+    ["services/index.html", { path: "services/index.html", content: "" }],
+  ]);
+  assert.equal(resolvePreviewPagePath("/", files), "index.html");
+  assert.equal(resolvePreviewPagePath("/about", files), "about.html");
+  assert.equal(resolvePreviewPagePath("/about.html", files), "about.html");
+  assert.equal(resolvePreviewPagePath("/services/", files), "services/index.html");
+  assert.equal(resolvePreviewPagePath("/missing", files), null);
+});
+
+test("static preview resolves relative internal page links without capturing external or hash links", () => {
+  const files = new Map([
+    ["index.html", { path: "index.html", content: "" }],
+    ["pages/home.html", { path: "pages/home.html", content: "" }],
+    ["pages/about.html", { path: "pages/about.html", content: "" }],
+    ["contact.html", { path: "contact.html", content: "" }],
+  ]);
+  assert.equal(resolveHtmlPageLink("pages/home.html", "about.html", files), "pages/about.html");
+  assert.equal(resolveHtmlPageLink("pages/home.html", "../contact.html", files), "contact.html");
+  assert.equal(resolveHtmlPageLink("index.html", "/pages/about", files), "pages/about.html");
+  assert.equal(resolveHtmlPageLink("index.html", "#features", files), null);
+  assert.equal(resolveHtmlPageLink("index.html", "https://example.com/about", files), null);
+});
+
+
+test("isolated React preview maps browser history routers to memory routers", () => {
+  const source = [
+    'import { BrowserRouter, Routes, Route, createBrowserRouter as makeRouter } from "react-router-dom";',
+    'import { BrowserRouter as Router } from "react-router-dom";',
+  ].join("\n");
+  const rewritten = rewriteReactRouterImports(source);
+  assert.match(rewritten, /MemoryRouter as BrowserRouter/);
+  assert.match(rewritten, /createMemoryRouter as makeRouter/);
+  assert.match(rewritten, /MemoryRouter as Router/);
+});
+
+
+test("rewrites standalone BrowserRouter and createBrowserRouter imports before the closing brace", () => {
+  const source = [
+    'import { BrowserRouter } from "react-router-dom";',
+    'import { createBrowserRouter } from "react-router-dom";',
+  ].join("\n");
+  const rewritten = rewriteReactRouterImports(source);
+  assert.match(rewritten, /MemoryRouter as BrowserRouter/);
+  assert.match(rewritten, /createMemoryRouter as createBrowserRouter/);
+  assert.doesNotMatch(rewritten, /import \{ BrowserRouter \}/);
+  assert.doesNotMatch(rewritten, /import \{ createBrowserRouter \}/);
+});
+
+test("isolated preview import map pins React and ReactDOM to the generated workspace version", () => {
+  const files = new Map([
+    ["src/main.tsx", {
+      path: "src/main.tsx",
+      content: 'import { jsx as _jsx } from "react/jsx-runtime"; import { createRoot } from "react-dom/client";',
+    }],
+  ]);
+  const manifest = {
+    dependencies: {
+      react: "19.1.0",
+      "react-dom": "19.1.0",
+    },
+  };
+  const imports = createImportMap(files, manifest).imports;
+  assert.match(imports.react, /react@19\.1\.0/);
+  assert.match(imports["react/jsx-runtime"], /react@19\.1\.0\/jsx-runtime/);
+  assert.match(imports["react-dom/client"], /react-dom@19\.1\.0\/client/);
 });

@@ -461,13 +461,13 @@ export async function implementLocalAllFiles(
     }
   }
   let designSourcePending = Boolean(designSources);
-  // A new local project has no repository architecture to inspect and no
-  // connector tools to orchestrate. Generate one complete file directly in
-  // one paid model call, then use HUDBY's normal validation/checkpoint path.
-  // Existing projects and connector-backed builds keep the tool-agent workflow.
-  const useDirectLocalFileGeneration = isLocalWorkspace &&
-    (task.plan?.__generation_mode === "direct_local" || task.plan?.task_type === "build" || localFiles.length === 0) &&
-    !activeConnectors?.length && !String(task.connector_documentation || "").trim();
+  // Keep local projects on the same bounded direct-file path for both initial
+  // builds and follow-up edits. Only connector-backed tasks need the tool agent.
+  // Every file still passes the existing validation and durable checkpoint path.
+  const hasConnectorContext = Boolean(
+    activeConnectors?.length || String(task.connector_documentation || "").trim(),
+  );
+  const useDirectLocalFileGeneration = isLocalWorkspace && !hasConnectorContext;
   if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
     task.plan = { ...(task.plan || {}), __generation_mode: "direct_local" };
     await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: task.plan });
@@ -614,18 +614,16 @@ export async function implementLocalAllFiles(
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
           "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
           "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        // Bound the request so a single generation cannot consume the Edge
-        // worker's entire wall-clock allowance. If output is cut off, one compact
-        // fallback gets a separate short budget; no long continuation is allowed.
+        // Match the known-working PR #86 generation limits. A larger single response
+        // avoids paying for a second request merely to continue a normal source file.
+        // Keep one bounded continuation for genuinely long files and stay within the
+        // Edge worker's execution budget.
         const directGenerationOptions = {
           model,
-          maxTokens: 8192,
-          // Continue the same file response when the provider reaches its per-response
-          // output cap. Each continuation is independently usage-settled by the shared
-          // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
+          maxTokens: 12000,
           continueOnLength: true,
-          maxContinuations: 2,
-          budgetMs: 65000,
+          maxContinuations: 1,
+          budgetMs: 90000,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),

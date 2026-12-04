@@ -146,3 +146,26 @@ Deno.test("JSX validator ignores angle brackets inside strings and comments", ()
   );
   if (!result.valid) throw new Error(result.message);
 });
+
+Deno.test("malformed JSX weekday tag from real workspace is rejected before preview", () => {
+  const result = validateGeneratedFile(
+    "src/components/BookingFlow.tsx",
+    `function Calendar() {
+      return (
+        <section>
+          {WEEKDAYID="calendar-weekdays" aria-hidden="true">
+            {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
+          </div>
+        </section>
+      );
+    }`,
+  );
+  if (result.valid) {
+    throw new Error(
+      "The malformed weekday JSX fragment must not be checkpointed.",
+    );
+  }
+  if (!result.message.includes("Malformed JSX")) {
+    throw new Error("The diagnostic must identify malformed JSX.");
+  }
+});
