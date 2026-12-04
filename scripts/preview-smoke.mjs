@@ -85,7 +85,7 @@ try {
       { path: "src/index.css", content: "body { margin: 0; color: #111827; }" },
     ];
     const reactBuild = await runtime.buildBrowserPreview({ framework: "React + Vite + TypeScript" }, files);
-    const appReactImports = [...reactBuild.js.matchAll(/\\b(?:from|import)\\s*["'](react(?:\\/[^"']*)?|react-dom(?:\\/[^"']*)?)["']/g)].map((match) => match[1]);
+    const appReactImports = [...reactBuild.js.matchAll(/\b(?:from|import)\s*["'](react(?:\/[^"']*)?|react-dom(?:\/[^"']*)?)["']/g)].map((match) => match[1]);
     if (!reactBuild.js || !reactBuild.importMap?.imports?.react || !reactBuild.importMap?.imports?.["react-dom/client"] || !reactBuild.importMap.imports.react.includes("react@19.1.0") || !reactBuild.importMap.imports["react-dom/client"].includes("react-dom@19.1.0/client") || !appReactImports.includes("react/jsx-runtime") || !appReactImports.includes("react-dom/client") || !reactBuild.css.includes("margin")) {
       throw new Error("Browser compiler did not emit app-version-pinned React/ReactDOM import maps, external core imports, compiled JS and CSS. Imports: " + appReactImports.join(", "));
     }
