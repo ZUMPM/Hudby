@@ -232,8 +232,8 @@ test("rewrites standalone BrowserRouter and createBrowserRouter imports before t
   const rewritten = rewriteReactRouterImports(source);
   assert.match(rewritten, /MemoryRouter as BrowserRouter/);
   assert.match(rewritten, /createMemoryRouter as createBrowserRouter/);
-  assert.doesNotMatch(rewritten, /import \\{ BrowserRouter \\}/);
-  assert.doesNotMatch(rewritten, /import \\{ createBrowserRouter \\}/);
+  assert.doesNotMatch(rewritten, /import \{ BrowserRouter \}/);
+  assert.doesNotMatch(rewritten, /import \{ createBrowserRouter \}/);
 });
 
 test("isolated preview import map pins React and ReactDOM to the generated workspace version", () => {
