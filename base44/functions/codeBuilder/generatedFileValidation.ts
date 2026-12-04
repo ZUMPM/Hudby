@@ -63,6 +63,61 @@ export function validateGeneratedFile(
         "An .mjs file must use ESM exports, not CommonJS module.exports.",
     };
   }
+  // AI sometimes emits a stray opening angle bracket before a JSX tag
+  // (for example: "<     <p>"). The browser esbuild preview rejects this, but
+  // the previous server-side validator let TSX/JSX pass through unparsed.
+  // Ignore comments and quoted/template strings to avoid flagging literal text.
+  if (/\.(?:tsx|jsx)$/i.test(filePath)) {
+    let quote = "";
+    let escaped = false;
+    let lineComment = false;
+    let blockComment = false;
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+      const next = source[i + 1];
+      if (lineComment) {
+        if (ch === "\n") lineComment = false;
+        continue;
+      }
+      if (blockComment) {
+        if (ch === "*" && next === "/") {
+          blockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === quote) quote = "";
+        continue;
+      }
+      if (ch === "/" && next === "/") {
+        lineComment = true;
+        i++;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        blockComment = true;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+        continue;
+      }
+      if (ch === "<") {
+        let cursor = i + 1;
+        while (cursor < source.length && /\s/.test(source[cursor])) cursor++;
+        if (source[cursor] === "<" && /[A-Za-z]/.test(source[cursor + 1] || "")) {
+          return {
+            valid: false,
+            message: "Malformed JSX: an extra opening angle bracket appears before a JSX tag at character " + i + ".",
+          };
+        }
+      }
+    }
+  }
   if (/\.json$/i.test(filePath)) {
     try {
       JSON.parse(source);
