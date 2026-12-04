@@ -101,7 +101,8 @@ export function validateGeneratedFile(
           valid: false,
           message: "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",
         };
-      }\n      if (ch === "/" && next === "/") {
+      }
+      if (ch === "/" && next === "/") {
         lineComment = true;
         i++;
         continue;
