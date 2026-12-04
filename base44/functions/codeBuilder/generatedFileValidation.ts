@@ -1,3 +1,5 @@
+import { parse } from "npm:@babel/parser@7.27.0";
+
 /**
  * Remove only known model/transport terminators accidentally appended after
  * a complete generated file. Markers anywhere else are rejected by
@@ -63,79 +65,32 @@ export function validateGeneratedFile(
         "An .mjs file must use ESM exports, not CommonJS module.exports.",
     };
   }
-  // AI sometimes emits a stray opening angle bracket before a JSX tag
-  // (for example: "<     <p>"). The browser esbuild preview rejects this, but
-  // the previous server-side validator let TSX/JSX pass through unparsed.
-  // Ignore comments and quoted/template strings to avoid flagging literal text.
-  if (/\.(?:tsx|jsx)$/i.test(filePath)) {
-    let quote = "";
-    let escaped = false;
-    let lineComment = false;
-    let blockComment = false;
-    for (let i = 0; i < source.length; i++) {
-      const ch = source[i];
-      const next = source[i + 1];
-      if (lineComment) {
-        if (ch === "\n") lineComment = false;
-        continue;
-      }
-      if (blockComment) {
-        if (ch === "*" && next === "/") {
-          blockComment = false;
-          i++;
-        }
-        continue;
-      }
-      if (quote) {
-        if (escaped) escaped = false;
-        else if (ch === "\\") escaped = true;
-        else if (ch === quote) quote = "";
-        continue;
-      }
-      // This malformed JSX opening tag was observed in a real generated workspace:
-      // {WEEKDAYID="calendar-weekdays" aria-hidden="true">.
-      // The old duplicate-angle guard misses it, so reject the broken fragment
-      // while outside strings/comments before checkpointing generated TSX.
-      if (
-        ch === "{" &&
-        source.slice(i).startsWith(
-          '{WEEKDAYID="calendar-weekdays" aria-hidden="true">',
-        )
-      ) {
-        return {
-          valid: false,
-          message:
-            "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",
-        };
-      }
-      if (ch === "/" && next === "/") {
-        lineComment = true;
-        i++;
-        continue;
-      }
-      if (ch === "/" && next === "*") {
-        blockComment = true;
-        i++;
-        continue;
-      }
-      if (ch === "'" || ch === '"' || ch === "`") {
-        quote = ch;
-        continue;
-      }
-      if (ch === "<") {
-        let cursor = i + 1;
-        while (cursor < source.length && /\s/.test(source[cursor])) cursor++;
-        if (
-          source[cursor] === "<" && /[A-Za-z]/.test(source[cursor + 1] || "")
-        ) {
-          return {
-            valid: false,
-            message:
-              "Malformed JSX: an extra opening angle bracket appears before a JSX tag at character " +
-              i + ".",
-          };
-        }
-      }
+  // Parse generated source instead of relying on a few hand-written JSX patterns.
+  // This catches real syntax errors (including malformed JSX attributes) before
+  // the file is checkpointed, while never executing user-generated code.
+  const extension = filePath.split(".").pop() || "";
+  if (["ts", "tsx", "js", "jsx", "mjs", "cjs"].includes(extension)) {
+    const plugins = extension === "tsx"
+      ? ["typescript", "jsx", "decorators-legacy"]
+      : extension === "jsx"
+      ? ["jsx", "decorators-legacy"]
+      : extension === "ts"
+      ? ["typescript", "decorators-legacy"]
+      : [];
+    try {
+      parse(source, { sourceType: "unambiguous", plugins });
+    } catch (error) {
+      const location = error && typeof error === "object" && "loc" in error
+        ? error.loc as { line?: number; column?: number } | null
+        : null;
+      const detail = error instanceof Error ? error.message : String(error);
+      const line = typeof location?.line === "number" ? location.line : null;
+      const column = typeof location?.column === "number" ? location.column + 1 : null;
+      const position = line === null ? "" : " at line " + line + (column === null ? "" : ", column " + column);
+      return {
+        valid: false,
+        message: "Syntax error in " + path + position + ": " + detail.slice(0, 400),
+      };
     }
   }
   if (/\.json$/i.test(filePath)) {
