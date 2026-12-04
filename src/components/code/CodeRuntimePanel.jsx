@@ -232,6 +232,15 @@ export default function CodeRuntimePanel({ project, files = [], busy = false, on
   const [previewPath, setPreviewPath] = useState("index.html");
 
   useEffect(() => {
+    const htmlPages = (Array.isArray(files) ? files : [])
+      .map((file) => String(file?.path || ""))
+      .filter((path) => /\.html?$/i.test(path));
+    if (htmlPages.length && !htmlPages.includes(previewPath)) {
+      setPreviewPath(htmlPages.includes("index.html") ? "index.html" : htmlPages[0]);
+    }
+  }, [files, previewPath]);
+
+  useEffect(() => {
     if (busy) return undefined;
     let cancelled = false;
     const timer = window.setTimeout(() => {
