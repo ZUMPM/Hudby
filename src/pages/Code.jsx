@@ -717,6 +717,19 @@ export default function Code() {
     if (!isCurrent()) return;
     const message = String(err?.message || "Something went wrong.");
     const isLocalProject = activeProject?.id === projectId && isLocalWorkspaceProject(activeProject);
+    if (isLocalProject && (err?.code === "insufficient_credits" || Number(err?.status) === 402)) {
+      const updated = await base44.entities.CodeProject.update(projectId, {
+        status: "generating",
+        error_message: message,
+      }).catch(() => null);
+      if (updated) setActiveProject(updated);
+      addMessage(
+        "progress",
+        "This build is paused because there are not enough available Hudby credits to safely continue. Your completed files are saved. Add credits, then click Continue to finish the remaining files; the blocked request was not sent to OpenRouter.",
+        "resume",
+      );
+      return;
+    }
     const resumable = ["builder_continue", "output_limit", "timeout", "request_timeout", "user_concurrency", "openrouter_free_queue_timeout", "ai_busy"].includes(err?.code) ||
       Number(err?.status) === 429 ||
       /earlier files are safely saved|previous completed files are saved|click continue to retry|response was too long|got cut off|output limit|timed? out|truncated|maximum number of AI requests running|another AI request is still running|processing earlier requests/i.test(message);
@@ -734,19 +747,6 @@ export default function Code() {
         }).catch(() => null);
         if (updated) setActiveProject(updated);
       }
-      return;
-    }
-    if (isLocalProject && (err?.code === "insufficient_credits" || Number(err?.status) === 402)) {
-      const updated = await base44.entities.CodeProject.update(projectId, {
-        status: "generating",
-        error_message: message,
-      }).catch(() => null);
-      if (updated) setActiveProject(updated);
-      addMessage(
-        "progress",
-        "This build is paused because there are not enough available Hudby credits to safely continue. Your completed files are saved. Add credits, then click Continue to finish the remaining files; the blocked request was not sent to OpenRouter.",
-        "resume",
-      );
       return;
     }
     addMessage("error", message, err.code);
