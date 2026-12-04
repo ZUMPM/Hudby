@@ -182,6 +182,19 @@ test("defers browser entry execution until after static module imports resolve",
 });
 
 
+test("hoists static imports emitted after bundled module sections before preview mount wrapping", () => {
+  const source = [
+    'import { StrictMode } from "react";',
+    "function App() { return StrictMode; }",
+    'import { jsx as jsx2 } from "react/jsx-runtime";',
+    "globalThis.mount = jsx2;",
+  ].join("\n");
+  const deferred = deferBrowserModuleExecution(source);
+  assert.match(deferred, /^import \{ StrictMode \} from "react";\nimport \{ jsx as jsx2 \} from "react\/jsx-runtime";\n/);
+  assert.doesNotMatch(deferred, /__HUDBY_PREVIEW_MOUNT__ = async \(\) => \{[\s\\S]*\nimport \{/);
+  assert.match(deferred, /globalThis\.mount = jsx2;/);
+});
+
 test("static preview resolves root, named and nested HTML pages", () => {
   const files = new Map([
     ["index.html", { path: "index.html", content: "" }],
