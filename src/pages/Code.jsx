@@ -14,7 +14,6 @@ import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
 import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
-import CodeSupabaseButton from "@/components/code/CodeSupabaseButton";
 import { useT } from "@/lib/i18n";
 import { getProjectMode, isLocalWorkspaceProject, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
 import { loadCodeProjectFiles, saveCodeProjectFiles } from "@/lib/codeProjectFiles";
@@ -1436,34 +1435,10 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
                 <CodeConnectButton providerId="github" connected={false} onConnected={loadConnections} label="Push to GitHub" />
               )
             ) : null}
-            supabaseControl={
-              <CodeSupabaseButton
-                project={activeProject}
-                connections={connections?.connected_connectors || []}
-                integrationConfig={activeProject?.integration_config || {}}
-                enabled={supabaseRequested}
-                onEnable={() => setSupabaseRequested(true)}
-                onSetup={saveBuilderIntegration}
-                onSaveProduction={saveSupabaseProductionConfig}
-                onConnected={handleSupabaseConnected}
-                disabled={busy}
-              />
-            }
+
           />
         )}
-        {mode === "builder" && !activeProject && (
-          <CodeSupabaseButton
-            project={null}
-            connections={connections?.connected_connectors || []}
-            integrationConfig={{}}
-            enabled={supabaseRequested}
-            onEnable={() => setSupabaseRequested(true)}
-            onSetup={saveBuilderIntegration}
-            onSaveProduction={saveSupabaseProductionConfig}
-            onConnected={handleSupabaseConnected}
-            disabled={busy}
-          />
-        )}
+
         <div className="w-2" />
         {mode === "code" && (
           <>
