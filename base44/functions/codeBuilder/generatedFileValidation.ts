@@ -27,7 +27,7 @@ export function validateGeneratedFile(
   // source file. Browsers may silently discard the entire stylesheet while the
   // preview still reports a successful compile, so reject it before checkpointing.
   if (
-    /\\.(?:css|scss|sass|less|html?|[cm]?[jt]sx?|vue|svelte)$/i.test(filePath) &&
+    /\.(?:css|scss|sass|less|html?|[cm]?[jt]sx?|vue|svelte)$/i.test(filePath) &&
     /^\s*```(?:[a-z0-9_+.-]+)?[ \t]*(?:\r?\n|$)/i.test(source)
   ) {
     return {
