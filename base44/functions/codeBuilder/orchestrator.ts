@@ -461,13 +461,13 @@ export async function implementLocalAllFiles(
     }
   }
   let designSourcePending = Boolean(designSources);
-  // A new local project has no repository architecture to inspect and no
-  // connector tools to orchestrate. Generate one complete file directly in
-  // one paid model call, then use HUDBY's normal validation/checkpoint path.
-  // Existing projects and connector-backed builds keep the tool-agent workflow.
-  const useDirectLocalFileGeneration = isLocalWorkspace &&
-    (task.plan?.__generation_mode === "direct_local" || task.plan?.task_type === "build" || localFiles.length === 0) &&
-    !activeConnectors?.length && !String(task.connector_documentation || "").trim();
+  // Keep local projects on the same bounded direct-file path for both initial
+  // builds and follow-up edits. Only connector-backed tasks need the tool agent.
+  // Every file still passes the existing validation and durable checkpoint path.
+  const hasConnectorContext = Boolean(
+    activeConnectors?.length || String(task.connector_documentation || "").trim(),
+  );
+  const useDirectLocalFileGeneration = isLocalWorkspace && !hasConnectorContext;
   if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
     task.plan = { ...(task.plan || {}), __generation_mode: "direct_local" };
     await base44.asServiceRole.entities.CodeTask.update(task.id, { plan: task.plan });
