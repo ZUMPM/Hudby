@@ -177,7 +177,9 @@ Deno.test("opening Markdown fence in generated CSS is rejected before preview", 
     "\x60\x60\x60css\n:root { color-scheme: dark; }",
   );
   if (result.valid) {
-    throw new Error("A stylesheet beginning with a Markdown fence must be rejected.");
+    throw new Error(
+      "A stylesheet beginning with a Markdown fence must be rejected.",
+    );
   }
   if (!result.message.includes("Markdown code fence")) {
     throw new Error("The diagnostic should identify the Markdown fence.");
