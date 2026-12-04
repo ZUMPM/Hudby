@@ -2,7 +2,7 @@
 import { addUsage, extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
-import { toInternalModel } from './modelMapping.ts';
+import { toInternalModel, getZeroUsageCodeFallbackModel, PARETO_CODE_MODEL } from './modelMapping.ts';
 
 // Internal provider model IDs — never exposed to users.
 export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
@@ -14,14 +14,14 @@ export async function callDeepSeek(
   opts: { json?: boolean; deferJsonParsing?: boolean; model?: string; maxTokens?: number; base44?: any; userId?: string; continueOnLength?: boolean; maxContinuations?: number; budgetMs?: number; sessionId?: string; source?: string; costTier?: string } = {},
 ): Promise<{ result: any; usage: TokenUsage }> {
   const internalModel = toInternalModel(opts.model);
-  const model = CODE_MODELS.includes(internalModel) ? internalModel : (internalModel.startsWith('deepseek-') ? 'deepseek-flash' : internalModel);
+  let model = CODE_MODELS.includes(internalModel) ? internalModel : (internalModel.startsWith('deepseek-') ? 'deepseek-flash' : internalModel);
   const messages: any[] = [{ role: 'system', content: hudbyIdentityForModel(model) }, { role: 'user', content: prompt }];
   let total: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   const maxContinuations = Math.max(0, Math.min(8, Number(opts.maxContinuations ?? 5)));
   let output = '';
   let choice: any = null;
   const defaultBudgetMs = opts.source === 'code' ? 95000 : 100000;
-  const generationDeadline = Date.now() + Math.min(130000, Math.max(5000, Number(opts.budgetMs) || defaultBudgetMs));
+  const generationDeadline = Date.now() + Math.min(130000, Math.max(5000, Number(opts.budgetMs) || (opts.source === 'code' ? 125000 : defaultBudgetMs)));
 
   for (let continuation = 0; continuation <= maxContinuations; continuation++) {
     const remainingBudgetMs = generationDeadline - Date.now();
@@ -38,18 +38,23 @@ export async function callDeepSeek(
       ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}),
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
-    // A Pareto request can occasionally return HTTP 200 with no completion
-    // and zero billable usage. Its reservation has already been released; retry
-    // once with a fresh reservation and the remaining deadline.
+    // A zero-usage OpenRouter response is safe to fail over only after
+    // deepseekRequest has released its reservation. Do not replay billable or
+    // ambiguous requests. Use OpenRouter Auto as the single backup route.
     if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
       const retryBudgetMs = generationDeadline - Date.now();
-      if (retryBudgetMs >= 15000) {
-        console.warn('[codeBuilder] retrying generation after confirmed zero-usage provider response', {
-          continuation,
+      const fallbackModel = getZeroUsageCodeFallbackModel(model);
+      if (retryBudgetMs >= 15000 && fallbackModel && fallbackModel !== model) {
+        console.warn('[codeBuilder] confirmed zero-usage response; switching to backup coding route', {
+          primaryModel: model,
+          fallbackModel,
           retryBudgetMs,
           sessionId: opts.sessionId || null,
         });
-        r = await deepseekRequest(requestPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
+        const fallbackPayload = { ...requestPayload, model: fallbackModel };
+        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: 'low' };
+        r = await deepseekRequest(fallbackPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
+        if (r.ok) model = fallbackModel;
       }
     }
     // Many OpenRouter models support normal text generation but not the optional
