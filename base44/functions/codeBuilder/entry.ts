@@ -77,7 +77,7 @@ async function queueCodeTaskWorker(base44: any, task: any, worker: () => Promise
   // Supabase Edge workers have a hard wall-clock ceiling. If a worker died before
   // checkpointing its final result, permit a safe checkpoint-based resume after its
   // lease expires instead of leaving the task stuck in "running" forever.
-  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 170000;
+  const workerLeaseActive = (existingState === "running" || existingState === "queued") && workerAgeMs < 160000;
   if (workerLeaseActive) {
     return Response.json({ accepted: true, task_id: task.id, worker_state: existingState });
   }
