@@ -619,9 +619,12 @@ export async function implementLocalAllFiles(
         // fallback gets a separate short budget; no long continuation is allowed.
         const directGenerationOptions = {
           model,
-          maxTokens: 6500,
-          continueOnLength: false,
-          maxContinuations: 0,
+          maxTokens: 8192,
+          // Continue the same file response when the provider reaches its per-response
+          // output cap. Each continuation is independently usage-settled by the shared
+          // OpenRouter client; do not launch a second compact rewrite after a paid cutoff.
+          continueOnLength: true,
+          maxContinuations: 2,
           budgetMs: 65000,
           base44,
           userId: task.user_id,
@@ -629,20 +632,7 @@ export async function implementLocalAllFiles(
           source: "code",
           costTier,
         };
-        let result: any;
-        try {
-          result = await callDeepSeek(directPrompt, directGenerationOptions);
-        } catch (error: any) {
-          if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
-          const compactPrompt = directPrompt +
-            "\n\nThe previous source exceeded the output limit. Write a smaller, complete implementation of ONLY this file, reuse existing modules and keep it under about 180 lines where practical. Preserve all required behavior and return raw source only.";
-          result = await callDeepSeek(compactPrompt, {
-            ...directGenerationOptions,
-            maxTokens: 4000,
-            budgetMs: 30000,
-            sessionId: String(task.id) + ":compact-file:" + String(target.path).slice(0, 100),
-          });
-        }
+        const result: any = await callDeepSeek(directPrompt, directGenerationOptions);
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
