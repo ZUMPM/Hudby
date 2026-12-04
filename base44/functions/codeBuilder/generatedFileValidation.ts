@@ -109,10 +109,14 @@ export function validateGeneratedFile(
       if (ch === "<") {
         let cursor = i + 1;
         while (cursor < source.length && /\s/.test(source[cursor])) cursor++;
-        if (source[cursor] === "<" && /[A-Za-z]/.test(source[cursor + 1] || "")) {
+        if (
+          source[cursor] === "<" && /[A-Za-z]/.test(source[cursor + 1] || "")
+        ) {
           return {
             valid: false,
-            message: "Malformed JSX: an extra opening angle bracket appears before a JSX tag at character " + i + ".",
+            message:
+              "Malformed JSX: an extra opening angle bracket appears before a JSX tag at character " +
+              i + ".",
           };
         }
       }
