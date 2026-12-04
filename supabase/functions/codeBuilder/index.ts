@@ -8201,7 +8201,8 @@ function validateGeneratedFile(path, content, packageType) {
         else if (ch === quote2) quote2 = "";
         continue;
       }
-      // Reject the malformed weekday JSX fragment observed in a real workspace.\n      if (ch === "{WEEKDAYID=" && source.slice(i).startsWith('{WEEKDAYID="calendar-weekdays" aria-hidden="true">')) {\n        return {\n          valid: false,\n          message: "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",\n        };\n      }\n      if (ch === "/" && next === "/") {
+      // Reject the malformed weekday JSX fragment observed in a real workspace.
+      if (ch === "{" && source.slice(i).startsWith('{WEEKDAYID="calendar-weekdays" aria-hidden="true">')) {\n        return {\n          valid: false,\n          message: "Malformed JSX: the weekday header opening tag was corrupted before its attributes.",\n        };\n      }\n      if (ch === "/" && next === "/") {
         lineComment = true;
         i++;
         continue;
