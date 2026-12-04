@@ -73,15 +73,16 @@ const waitForCodeTaskWorker = async (action, payload, onPermissionRequest) => {
         task_id: payload.task_id,
       });
       const task = response?.task;
-      const workerState = String(task?.async_worker_state || "");
-      if (workerState === "completed") return task.async_worker_result || { files: [], remaining: 0 };
+      const worker = task?.plan?.__async_worker || {};
+      const workerState = String(worker.state || "");
+      if (workerState === "completed") return worker.result || { files: [], remaining: 0 };
       if (workerState === "failed") {
-        if (task?.async_worker_code === "connector_permission_required" && task?.async_permission_request) {
-          permissionRequest = task.async_permission_request;
+        if (worker.code === "connector_permission_required" && worker.permission_request) {
+          permissionRequest = worker.permission_request;
           break;
         }
-        throw Object.assign(new Error(task?.async_worker_error || "The background Code Builder job failed. Saved checkpoints are preserved; click Continue to resume."), {
-          code: task?.async_worker_code || "builder_continue",
+        throw Object.assign(new Error(worker.error || "The background Code Builder job failed. Saved checkpoints are preserved; click Continue to resume."), {
+          code: worker.code || "builder_continue",
           status: 500,
         });
       }
