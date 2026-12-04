@@ -224,6 +224,18 @@ test("isolated React preview maps browser history routers to memory routers", ()
 });
 
 
+test("rewrites standalone BrowserRouter and createBrowserRouter imports before the closing brace", () => {
+  const source = [
+    'import { BrowserRouter } from "react-router-dom";',
+    'import { createBrowserRouter } from "react-router-dom";',
+  ].join("\\n");
+  const rewritten = rewriteReactRouterImports(source);
+  assert.match(rewritten, /MemoryRouter as BrowserRouter/);
+  assert.match(rewritten, /createMemoryRouter as createBrowserRouter/);
+  assert.doesNotMatch(rewritten, /import \\{ BrowserRouter \\}/);
+  assert.doesNotMatch(rewritten, /import \\{ createBrowserRouter \\}/);
+});
+
 test("isolated preview import map pins React and ReactDOM to the generated workspace version", () => {
   const files = new Map([
     ["src/main.tsx", {
