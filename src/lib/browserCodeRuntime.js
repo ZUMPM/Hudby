@@ -545,17 +545,68 @@ function findStaticImportEnd(source, start) {
 export function deferBrowserModuleExecution(source) {
   const code = String(source || "");
   const importRanges = [];
-  const importPattern = /^import\s+/gm;
-  let match;
+  let index = 0;
+  let quote = "";
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
 
   // esbuild can emit external static imports between bundled module sections,
-  // not only at the beginning of the output. Pull every emitted top-level
-  // import out before wrapping the entry body in an async mount function.
-  while ((match = importPattern.exec(code))) {
-    const start = match.index;
-    const end = findStaticImportEnd(code, start);
-    importRanges.push([start, end]);
-    importPattern.lastIndex = end;
+  // not only at the beginning. Scan line-start imports while skipping strings
+  // and comments so examples inside user code aren't accidentally extracted.
+  while (index < code.length) {
+    const character = code[index];
+    const next = code[index + 1] || "";
+
+    if (lineComment) {
+      if (character === "\\n") lineComment = false;
+      index++;
+      continue;
+    }
+    if (blockComment) {
+      if (character === "*" && next === "/") {
+        blockComment = false;
+        index += 2;
+      } else {
+        index++;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\\\") escaped = true;
+      else if (character === quote) quote = "";
+      index++;
+      continue;
+    }
+    if (character === "/" && next === "/") {
+      lineComment = true;
+      index += 2;
+      continue;
+    }
+    if (character === "/" && next === "*") {
+      blockComment = true;
+      index += 2;
+      continue;
+    }
+    if (character === "'" || character === '"' || character === "`") {
+      quote = character;
+      index++;
+      continue;
+    }
+
+    if (character === "i" && code.startsWith("import", index)) {
+      const lineStart = code.lastIndexOf("\\n", index - 1) + 1;
+      const prefix = code.slice(lineStart, index);
+      const following = code[index + 6] || "";
+      if (!prefix.trim() && /\\s/.test(following)) {
+        const end = findStaticImportEnd(code, index);
+        importRanges.push([index, end]);
+        index = end;
+        continue;
+      }
+    }
+    index++;
   }
 
   let body = code;
