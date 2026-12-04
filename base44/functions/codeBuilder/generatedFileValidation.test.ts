@@ -134,3 +134,11 @@ Deno.test("normal nested JSX remains valid", () => {
   );
   if (!result.valid) throw new Error(result.message);
 });
+
+Deno.test("JSX validator ignores angle brackets inside strings and comments", () => {
+  const result = validateGeneratedFile(
+    "src/App.tsx",
+    'const example = "<     <p>"; // <     <p>\\nfunction App() { return <p>ok</p>; }',
+  );
+  if (!result.valid) throw new Error(result.message);
+});
