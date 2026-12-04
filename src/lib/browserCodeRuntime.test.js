@@ -222,3 +222,23 @@ test("isolated React preview maps browser history routers to memory routers", ()
   assert.match(rewritten, /createMemoryRouter as makeRouter/);
   assert.match(rewritten, /MemoryRouter as Router/);
 });
+
+
+test("isolated preview import map pins React and ReactDOM to the generated workspace version", () => {
+  const files = new Map([
+    ["src/main.tsx", {
+      path: "src/main.tsx",
+      content: 'import { jsx as _jsx } from "react/jsx-runtime"; import { createRoot } from "react-dom/client";',
+    }],
+  ]);
+  const manifest = {
+    dependencies: {
+      react: "19.1.0",
+      "react-dom": "19.1.0",
+    },
+  };
+  const imports = createImportMap(files, manifest).imports;
+  assert.match(imports.react, /react@19\.1\.0/);
+  assert.match(imports["react/jsx-runtime"], /react@19\.1\.0\/jsx-runtime/);
+  assert.match(imports["react-dom/client"], /react-dom@19\.1\.0\/client/);
+});
