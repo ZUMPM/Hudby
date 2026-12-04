@@ -614,11 +614,9 @@ export async function implementLocalAllFiles(
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
           "- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n" +
           "- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
-        // Leave enough output capacity for both reasoning and source code.
-        // OpenRouter can spend the entire max_tokens budget on reasoning and
-        // return finish_reason=length with empty content when this is too small.
-        // If the source itself reaches the limit, explicitly enable one
-        // continuation; maxContinuations alone does not enable continuation.
+        // Bound the request so a single generation cannot consume the Edge
+        // worker's entire wall-clock allowance. If output is cut off, one compact
+        // fallback gets a separate short budget; no long continuation is allowed.
         const directGenerationOptions = {
           model,
           maxTokens: 6500,
