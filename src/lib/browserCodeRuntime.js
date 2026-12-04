@@ -310,7 +310,7 @@ function prepareStaticHtml(files, htmlPath = "index.html") {
 
   for (const anchor of Array.from(document.querySelectorAll("a[href]"))) {
     const routePath = resolveHtmlPageLink(htmlPath, anchor.getAttribute("href"), files);
-    if (routePath && routePath !== htmlPath) anchor.setAttribute("data-hudby-route", routePath);
+    if (routePath) anchor.setAttribute("data-hudby-route", routePath);
   }
 
   for (const link of Array.from(document.querySelectorAll("link[rel='stylesheet']"))) {
