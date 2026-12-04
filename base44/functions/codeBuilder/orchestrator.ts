@@ -591,9 +591,10 @@ export async function implementLocalAllFiles(
           executeTool: localTools.executeTool,
           model,
           maxTokens,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125000,
+          continueOnLength: false,
+          maxContinuations: 0,
+          throwOnLength: true,
+          budgetMs: 70000,
           approved_tool_calls: approvedToolCalls || [],
           sessionId: task.id,
           source: "code",
@@ -618,18 +619,32 @@ export async function implementLocalAllFiles(
         // return finish_reason=length with empty content when this is too small.
         // If the source itself reaches the limit, explicitly enable one
         // continuation; maxContinuations alone does not enable continuation.
-        const result = await callDeepSeek(directPrompt, {
+        const directGenerationOptions = {
           model,
-          maxTokens: 12000,
-          continueOnLength: true,
-          maxContinuations: 1,
-          budgetMs: 125000,
+          maxTokens: 6500,
+          continueOnLength: false,
+          maxContinuations: 0,
+          budgetMs: 65000,
           base44,
           userId: task.user_id,
           sessionId: String(task.id) + ":file:" + String(target.path).slice(0, 100),
           source: "code",
           costTier,
-        });
+        };
+        let result: any;
+        try {
+          result = await callDeepSeek(directPrompt, directGenerationOptions);
+        } catch (error: any) {
+          if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
+          const compactPrompt = directPrompt +
+            "\n\nThe previous source exceeded the output limit. Write a smaller, complete implementation of ONLY this file, reuse existing modules and keep it under about 180 lines where practical. Preserve all required behavior and return raw source only.";
+          result = await callDeepSeek(compactPrompt, {
+            ...directGenerationOptions,
+            maxTokens: 4000,
+            budgetMs: 30000,
+            sessionId: String(task.id) + ":compact-file:" + String(target.path).slice(0, 100),
+          });
+        }
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
@@ -651,7 +666,7 @@ export async function implementLocalAllFiles(
             },
           ];
         }
-        const result = await runAgent(agentMessages, 12000);
+        const result = await runAgent(agentMessages, 6500);
         fileUsage = result.usage;
         toolActivity = (result.tool_results || [])
           .filter((item: any) => item.kind === "local_code")
@@ -713,10 +728,10 @@ export async function implementLocalAllFiles(
         "\\n\\nReturn ONLY the corrected complete file source. No markdown, JSON, explanations, or other files. Fix the exact validation issue and preserve the intended implementation.";
       const retry = await callDeepSeek(repairPrompt, {
         model,
-        maxTokens: 12000,
-        continueOnLength: true,
-        maxContinuations: 1,
-        budgetMs: 125000,
+        maxTokens: 3500,
+        continueOnLength: false,
+        maxContinuations: 0,
+        budgetMs: 25000,
         base44,
         userId: task.user_id,
         sessionId: String(task.id) + ":repair:" + String(target.path).slice(0, 100),
