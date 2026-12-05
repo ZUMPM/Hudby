@@ -23,6 +23,19 @@ export function validateGeneratedFile(
 ): { valid: boolean; message: string } {
   const filePath = String(path || "").toLowerCase();
   const source = String(content || "").replace(/^\uFEFF/, "");
+  // A truncated model response can leave an opening Markdown fence inside a
+  // source file. Browsers may silently discard the entire stylesheet while the
+  // preview still reports a successful compile, so reject it before checkpointing.
+  if (
+    /\.(?:css|scss|sass|less|html?|[cm]?[jt]sx?|vue|svelte)$/i.test(filePath) &&
+    /^\s*```(?:[a-z0-9_+.-]+)?[ \t]*(?:\r?\n|$)/i.test(source)
+  ) {
+    return {
+      valid: false,
+      message:
+        "Generated source contains an opening Markdown code fence. Return the complete file contents without Markdown fences.",
+    };
+  }
   if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
     return {
       valid: false,

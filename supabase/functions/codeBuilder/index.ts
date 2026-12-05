@@ -6457,7 +6457,7 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "low" };
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "minimal" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format || body.reasoning) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -6505,8 +6505,11 @@ async function deepseekRequest(payload, opts = {}) {
             }
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
-              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, requestedMaxTokens: body.max_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
-              return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
+              const reasoningTokens = Number(data?.usage?.completion_tokens_details?.reasoning_tokens ?? data?.usage?.reasoning_tokens ?? 0);
+              const visibleCompletionTokens = Math.max(0, record.usage.completion_tokens - (Number.isFinite(reasoningTokens) ? reasoningTokens : 0));
+              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, reasoningTokens: Number.isFinite(reasoningTokens) ? reasoningTokens : null, visibleCompletionTokens, requestedMaxTokens: body.max_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
+              const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
+              return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: outputBudgetExhausted ? "The selected model used its full output-token budget for reasoning and returned no code. Any reported provider usage has been recorded. Hudby did not repeat the paid generation." : `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
             }
             console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
@@ -6686,7 +6689,7 @@ async function callDeepSeek(prompt, opts = {}) {
           sessionId: opts.sessionId || null
         });
         const fallbackPayload = { ...requestPayload, model: fallbackModel };
-        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: "low" };
+        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: "minimal" };
         r = await deepseekRequest(fallbackPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
         if (r.ok) model = fallbackModel;
       }
@@ -8151,6 +8154,12 @@ function stripGeneratedTransportArtifacts(content) {
 function validateGeneratedFile(path, content, packageType) {
   const filePath = String(path || "").toLowerCase();
   const source = String(content || "").replace(/^\uFEFF/, "");
+  if (/\.(?:css|scss|sass|less|html?|[cm]?[jt]sx?|vue|svelte)$/i.test(filePath) && /^\s*```(?:[a-z0-9_+.-]+)?[ \t]*(?:\r?\n|$)/i.test(source)) {
+    return {
+      valid: false,
+      message: "Generated source contains an opening Markdown code fence. Return the complete file contents without Markdown fences."
+    };
+  }
   if (/<\/(?:content|parameter)>|<\/｜｜DSML｜｜ parameter>/u.test(source)) {
     return {
       valid: false,

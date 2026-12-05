@@ -169,3 +169,26 @@ Deno.test("malformed JSX weekday tag from real workspace is rejected before prev
     throw new Error("The diagnostic must identify malformed JSX.");
   }
 });
+
+Deno.test("opening Markdown fence in generated CSS is rejected before preview", () => {
+  const result = validateGeneratedFile(
+    "src/styles.css",
+    "\x60\x60\x60css\n:root { color-scheme: dark; }",
+  );
+  if (result.valid) {
+    throw new Error(
+      "A stylesheet beginning with a Markdown fence must be rejected.",
+    );
+  }
+  if (!result.message.includes("Markdown code fence")) {
+    throw new Error("The diagnostic should identify the Markdown fence.");
+  }
+});
+
+Deno.test("normal CSS without Markdown fences remains valid", () => {
+  const result = validateGeneratedFile(
+    "src/styles.css",
+    ":root { color-scheme: dark; }\nbody { margin: 0; }",
+  );
+  if (!result.valid) throw new Error(result.message);
+});
