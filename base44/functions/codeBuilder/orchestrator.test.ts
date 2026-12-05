@@ -276,7 +276,7 @@ Deno.test("local frontend prompt prioritizes polished websites and avoids full-s
     current: "export default function App() { return <main />; }",
   });
   for (
-      const required of [
+    const required of [
       "exceptionally polished",
       "browser-only website frontend",
       "Never invent or import new local files",
