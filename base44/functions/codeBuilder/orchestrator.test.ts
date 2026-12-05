@@ -277,15 +277,15 @@ Deno.test("local frontend prompt prioritizes polished websites and avoids full-s
   });
   for (
     const required of [
-    "exceptionally polished",
-    "browser-only website frontend",
-    "Never invent or import new local files",
-    "backend endpoints",
-    "tiny client-side page switcher",
-    "distinct page content/layout",
-    "VISUAL DESIGN PRIORITY",
-    "initial viewport visually impressive",
-    "complete file source only",
+      "exceptionally polished",
+      "browser-only website frontend",
+      "Never invent or import new local files",
+      "backend endpoints",
+      "tiny client-side page switcher",
+      "distinct page content/layout",
+      "VISUAL DESIGN PRIORITY",
+      "initial viewport visually impressive",
+      "complete file source only",
     ]
   ) {
     if (!prompt.includes(required)) {
@@ -294,8 +294,13 @@ Deno.test("local frontend prompt prioritizes polished websites and avoids full-s
       );
     }
   }
-  if (/production-grade app architecture|real data flow|Supabase Edge Function/.test(prompt)) {
-    throw new Error("Local frontend generation must not inherit full-stack implementation requirements.");
+  if (
+    /production-grade app architecture|real data flow|Supabase Edge Function/
+      .test(prompt)
+  ) {
+    throw new Error(
+      "Local frontend generation must not inherit full-stack implementation requirements.",
+    );
   }
 });
 
