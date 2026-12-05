@@ -267,11 +267,16 @@ Deno.test(
 Deno.test("local frontend prompt prioritizes polished websites and avoids full-stack overbuilding", () => {
   const prompt = createLocalFrontendPrompt({
     project: { title: "Studio site", framework: "React + Vite + TypeScript" },
-    target: { path: "src/App.tsx", summary: "Build landing page and simple pages" },
-    instruction: "Build a premium studio website with Home, Work and Contact pages.",
+    target: {
+      path: "src/App.tsx",
+      summary: "Build landing page and simple pages",
+    },
+    instruction:
+      "Build a premium studio website with Home, Work and Contact pages.",
     current: "export default function App() { return <main />; }",
   });
-  for (const required of [
+  for (
+    const required of [
     "exceptionally polished",
     "browser-only website frontend",
     "Never invent or import new local files",
@@ -281,9 +286,12 @@ Deno.test("local frontend prompt prioritizes polished websites and avoids full-s
     "VISUAL DESIGN PRIORITY",
     "initial viewport visually impressive",
     "complete file source only",
-  ]) {
+    ]
+  ) {
     if (!prompt.includes(required)) {
-      throw new Error("Frontend prompt is missing its scope guard: " + required);
+      throw new Error(
+        "Frontend prompt is missing its scope guard: " + required,
+      );
     }
   }
   if (/production-grade app architecture|real data flow|Supabase Edge Function/.test(prompt)) {
