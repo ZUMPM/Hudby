@@ -128,6 +128,9 @@ export function createLocalFrontendPrompt({
     ? `Existing target file to improve (preserve useful work, replace starter placeholder):\n${String(current).slice(0, 9000)}`
     : "This target is a new file.";
   const appTarget = target.path === "src/App.tsx";
+  // Keep visual polish isolated to the first stylesheet generated for a blank local workspace.
+  const firstGenerationStyles =
+    target.path === "src/styles.css" && current === null && relatedFiles.length === 0;
   return `You are HUDBY's frontend website designer and implementation model. Create an exceptionally polished, visually distinctive, browser-only website frontend. This is NOT a full-stack app-building or architecture task.
 
 USER BRIEF:
@@ -158,16 +161,6 @@ VISUAL DESIGN PRIORITY:
 - Use varied section composition, contrast, editorial rhythm, layered surfaces, subtle texture, dimensional details, polished buttons, deliberate hover/focus/active states and purposeful motion. Keep it fast and responsive.
 - Design for mobile, tablet and desktop from the beginning; prevent clipping, overlaps, tiny text, overflow and awkward stacking.
 
-READABILITY AND SPACING PRIORITY:
-- Preserve the chosen art direction, page structure, header, footer, navigation and working interactions. Improve only how clearly the content is presented; do not redesign the site into a different template.
-- Establish a clear, consistent type hierarchy: distinct page titles, section headings, subheadings, body copy, labels and metadata. Avoid giving every text element similar size or weight.
-- Keep body text comfortably readable (normally at least 16px on desktop and mobile) with relaxed line-height around 1.5–1.75. Use shorter line lengths for paragraphs (roughly 55–75 characters where practical) instead of stretching copy across the entire screen.
-- Give headings, paragraphs, lists and adjacent content deliberate vertical spacing. Separate paragraphs and content groups; do not cram multiple ideas into one dense text block or stack headings directly against body copy.
-- Use consistent spacing between sections and inside content areas. Preserve intentional whitespace, align text to a clear grid, and provide enough padding around cards, panels and buttons.
-- Break long explanations into short paragraphs, concise lists or clearly labeled groups when that improves scanning. Keep copy readable without arbitrarily deleting or rewriting the user's requested content.
-- Check contrast, font weight, text wrapping and mobile line lengths. Prevent overlapping text, clipped headings, narrow columns, cramped cards and oversized uninterrupted text walls.
-- These are readability guardrails, not a new visual theme: keep distinctive typography, colors, imagery, composition and decorative details appropriate to the brief.
-
 ${appTarget
     ? `APP.TSX CONTRACT:
 - Implement one default-exported App component in this file.
@@ -180,9 +173,11 @@ ${appTarget
 - Define reset, design tokens, typography, page layout, all components, visual treatments, hover/focus/active states and responsive breakpoints.
 - Include mobile navigation styling, mobile/tablet/desktop layout rules and prefers-reduced-motion handling when relevant.
 - Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.
-- Explicitly style readable type sizes and line heights, a sensible max-width for prose, paragraph/list spacing, heading margins, section rhythm and comfortable card/panel padding.
-- Use responsive type sizing and spacing that scale smoothly; keep body copy readable on small screens and avoid dense, edge-to-edge text blocks.
-- Keep these adjustments consistent with the existing page art direction rather than imposing a generic design system.`}
+${firstGenerationStyles ? `FIRST-GENERATION HEADER/FOOTER POLISH (CSS ONLY):
+- Style only the existing header and footer elements/classes already present in the supplied App.tsx; do not ask for or imply any App.tsx, route, component or interaction changes.
+- Give the header and footer a more deliberate finish with consistent container alignment, balanced vertical padding, clear brand/navigation hierarchy and comfortable spacing.
+- Group footer content cleanly, keep its text readable, and make navigation wrap naturally on mobile without crowding.
+- Keep the adjustment restrained and consistent with the site's existing art direction; leave the rest of the layout and all working behaviour alone.` : ""}`}
 `;
 }
 
