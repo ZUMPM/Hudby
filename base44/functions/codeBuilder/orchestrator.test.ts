@@ -263,8 +263,8 @@ Deno.test(
   },
 );
 
-Deno.test("local frontend prompt prioritizes polished, readable websites without changing scope", () => {
-  const prompt = createLocalFrontendPrompt({
+Deno.test("local frontend prompt keeps architecture stable and limits first-generation polish to CSS", () => {
+  const appPrompt = createLocalFrontendPrompt({
     project: { title: "Studio site", framework: "React + Vite + TypeScript" },
     target: {
       path: "src/App.tsx",
@@ -272,7 +272,7 @@ Deno.test("local frontend prompt prioritizes polished, readable websites without
     },
     instruction:
       "Build a premium studio website with Home, Work and Contact pages.",
-    current: "export default function App() { return <main />; }",
+    current: null,
   });
   for (
     const required of [
@@ -284,21 +284,21 @@ Deno.test("local frontend prompt prioritizes polished, readable websites without
       "distinct page content/layout",
       "VISUAL DESIGN PRIORITY",
       "initial viewport visually impressive",
-      "READABILITY AND SPACING PRIORITY",
-      "Preserve the chosen art direction",
-      "line-height around 1.5–1.75",
-      "55–75 characters",
       "complete file source only",
     ]
   ) {
-    if (!prompt.includes(required)) {
-      throw new Error(
-        "Frontend prompt is missing its scope or readability guard: " +
-          required,
-      );
+    if (!appPrompt.includes(required)) {
+      throw new Error("App prompt is missing its established contract: " + required);
     }
   }
-  const stylePrompt = createLocalFrontendPrompt({
+  if (
+    appPrompt.includes("FIRST-GENERATION HEADER/FOOTER POLISH") ||
+    appPrompt.includes("READABILITY AND SPACING PRIORITY")
+  ) {
+    throw new Error("Visual polish must not alter the App.tsx generation prompt.");
+  }
+
+  const firstStylesPrompt = createLocalFrontendPrompt({
     project: { title: "Studio site", framework: "React + Vite + TypeScript" },
     target: { path: "src/styles.css", summary: "Style the website" },
     instruction: "Build a premium studio website.",
@@ -306,28 +306,37 @@ Deno.test("local frontend prompt prioritizes polished, readable websites without
   });
   for (
     const required of [
-      "readable type sizes and line heights",
-      "sensible max-width for prose",
-      "comfortable card/panel padding",
-      "rather than imposing a generic design system",
+      "FIRST-GENERATION HEADER/FOOTER POLISH (CSS ONLY)",
+      "existing header and footer elements/classes",
+      "consistent container alignment",
+      "navigation wrap naturally on mobile",
+      "leave the rest of the layout and all working behaviour alone",
     ]
   ) {
-    if (!stylePrompt.includes(required)) {
-      throw new Error(
-        "Styles prompt is missing its readability guard: " + required,
-      );
+    if (!firstStylesPrompt.includes(required)) {
+      throw new Error("First-generation CSS prompt is missing its narrow visual guard: " + required);
     }
   }
+
+  const followUpStylesPrompt = createLocalFrontendPrompt({
+    project: { title: "Studio site", framework: "React + Vite + TypeScript" },
+    target: { path: "src/styles.css", summary: "Refine the existing website" },
+    instruction: "Improve the existing site's layout.",
+    current: ":root { --space: 1rem; }",
+  });
+  if (followUpStylesPrompt.includes("FIRST-GENERATION HEADER/FOOTER POLISH")) {
+    throw new Error("Follow-up edits must retain the unchanged #90 prompt.");
+  }
+
   if (
     /production-grade app architecture|real data flow|Supabase Edge Function/
-      .test(prompt)
+      .test(appPrompt)
   ) {
     throw new Error(
       "Local frontend generation must not inherit full-stack implementation requirements.",
     );
   }
 });
-
 Deno.test("generated CSS accepts balanced rules and ignores delimiters in strings/comments", () => {
   const css = `
     /* a comment with } ) ] */
