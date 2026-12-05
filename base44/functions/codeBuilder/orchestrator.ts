@@ -480,12 +480,6 @@ export async function implementLocalAllFiles(
     }
   }
   let designSourcePending = Boolean(designSources);
-  // Keep local projects on the same bounded direct-file path for both initial
-  // builds and follow-up edits. Only connector-backed tasks need the tool agent.
-  // Every file still passes the existing validation and durable checkpoint path.
-  const hasConnectorContext = Boolean(
-    activeConnectors?.length || String(task.connector_documentation || "").trim(),
-  );
   const useDirectLocalFileGeneration = isLocalWorkspace && !hasConnectorContext;
   if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
     task.plan = { ...(task.plan || {}), __generation_mode: "direct_local" };
@@ -511,17 +505,6 @@ export async function implementLocalAllFiles(
         .map((file: any) => ({ path: file.path, content: String(file.content || "").slice(0, 6000) }))
       : [];
     const written = [...relatedExistingFiles, ...generatedByPath.values()].slice(-3);
-    const prompt = implementFilePrompt({
-      project,
-      target,
-      targets,
-      allPaths,
-      current,
-      written,
-      instruction: String(task.request || "") + (botSuffix ? "\n\n" + botSuffix : ""),
-      designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
-      connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : "",
-    });
     const prompt = implementFilePrompt({
       project,
       target,
