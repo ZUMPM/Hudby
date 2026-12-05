@@ -311,7 +311,7 @@ Deno.test("local frontend prompt keeps architecture stable and limits first-gene
   for (
     const required of [
       "FIRST-GENERATION HEADER/FOOTER POLISH (CSS ONLY)",
-      "existing header and footer elements/classes",
+      "Target the header, navigation and footer using semantic element selectors where available",
       "consistent container alignment",
       "navigation wrap naturally on mobile",
       "leave the rest of the layout and all working behaviour alone",
