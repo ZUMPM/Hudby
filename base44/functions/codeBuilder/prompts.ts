@@ -105,6 +105,74 @@ Otherwise reply with JSON:
 task_type is one of build, modify, fix, feature. List ONLY files that must change — if a file works and the request doesn't touch it, do NOT list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 14 files when genuinely needed. Organize code into focused, complete components and stylesheets; do not impose arbitrary line-count limits or compress a rich interface into oversized files.${botSuffix ? `\n\n${botSuffix}` : ''}`;
 }
 
+// Local workspace builds are frontend-first by design. Keep this prompt isolated
+// from the full production-app/integration instructions above so a simple website
+// does not trigger an oversized app architecture or speculative backend work.
+export function createLocalFrontendPrompt({
+  project,
+  target,
+  instruction,
+  current,
+  relatedFiles = [],
+}: {
+  project: any;
+  target: { path: string; summary?: string };
+  instruction: string;
+  current: string | null;
+  relatedFiles?: { path: string; content: string }[];
+}) {
+  const fileContext = relatedFiles
+    .map((file) => `--- Existing ${file.path} (reference only) ---\n${String(file.content || "").slice(0, 3500)}`)
+    .join("\n\n");
+  const currentContext = current
+    ? `Existing target file to improve (preserve useful work, replace starter placeholder):\n${String(current).slice(0, 9000)}`
+    : "This target is a new file.";
+  const appTarget = target.path === "src/App.tsx";
+  return `You are HUDBY's frontend website designer and implementation model. Create an exceptionally polished, visually distinctive, browser-only website frontend. This is NOT a full-stack app-building or architecture task.
+
+USER BRIEF:
+${String(instruction || "").slice(0, 12000)}
+
+PROJECT: ${String(project?.title || "Website")}
+ASSIGNED FILE: ${target.path}
+${currentContext}
+${fileContext}
+
+SCOPE AND RELIABILITY RULES:
+- Generate only the assigned file. The workspace already has a working React + Vite + TypeScript starter and a known entry point.
+- Only edit src/App.tsx and src/styles.css. Never invent or import new local files, new packages, backend endpoints, database schemas, authentication, API clients, server functions, or build tools.
+- Keep all visible content, layout and simple interactions in App.tsx; all visual styling belongs in src/styles.css. Use only React and browser-native features already available.
+- This is a frontend prototype. Use clear, realistic demo content and lightweight local React state where interactions need it. Never claim forms, accounts, payments, data or actions are connected to a real backend or persist remotely.
+- All visible navigation must work. For a multi-page request, implement a tiny client-side page switcher with React state and distinct page content/layout for each requested page; do not use a router, server routes or complicated URL logic. For a one-page site, use real section anchors and functional mobile navigation.
+- Every button, tab, menu, carousel, FAQ toggle and form control shown must have a sensible frontend-only behavior. Avoid controls that look interactive but do nothing.
+- Do not add setup/configuration, tests, API logic, extra abstraction, generic component libraries, excessive component splitting or explanatory text. Make the smallest frontend that fully expresses the visual brief.
+- Use semantic JSX, valid React hooks, accessible labels, keyboard-friendly controls, responsive markup and reduced-motion support. Avoid hydration/server assumptions and browser APIs that require unavailable permissions.
+- Never leave the screen blank, show a loading skeleton forever, hide essential content behind animation, or depend on a network request for the initial render. All core content must render immediately.
+- Images may use stable, direct image URLs from images.unsplash.com when suitable; include descriptive alt text and graceful CSS sizing. Prefer curated image URLs and composed visual elements over broken placeholder links. Do not use picsum or random image endpoints.
+- Do not return markdown fences, JSON, explanations, commentary, or multiple files. Return the complete file source only.
+
+VISUAL DESIGN PRIORITY:
+- Spend the effort on art direction and visual craft, not app logic. Deliver a premium, memorable, brief-specific design with a deliberate palette, type pairing, strong hierarchy, sophisticated composition, rich sections, bespoke details, high-quality imagery or CSS/SVG artwork, and refined responsive behavior.
+- Avoid generic AI landing-page templates: no default purple gradient, repetitive rounded-card grids, plain centered hero plus feature cards, empty whitespace, or same-layout sections unless the brief explicitly asks for that look.
+- Make the initial viewport visually impressive and immediately complete. Include a coherent header/navigation, distinctive hero, clear CTA, and substantial below-the-fold content appropriate to the brief.
+- Use varied section composition, contrast, editorial rhythm, layered surfaces, subtle texture, dimensional details, polished buttons, deliberate hover/focus/active states and purposeful motion. Keep it fast and responsive.
+- Design for mobile, tablet and desktop from the beginning; prevent clipping, overlaps, tiny text, overflow and awkward stacking.
+
+${appTarget
+    ? `APP.TSX CONTRACT:
+- Implement one default-exported App component in this file.
+- Keep the implementation self-contained and around 200 lines or fewer. Use small inline components only when they improve clarity.
+- Do not import local components or CSS; the starter entry already imports src/styles.css.
+- For multi-page briefs, use a simple activePage state and a compact page switcher. Each page must have its own tailored headline, content and sections while sharing the design system/header. For a site, prefer a single long landing page with real section anchors.
+- Initial render must show the complete polished homepage, not a generic placeholder or blank shell.`
+    : `STYLES.CSS CONTRACT:
+- Keep the stylesheet self-contained, readable and around 420 lines or fewer.
+- Define reset, design tokens, typography, page layout, all components, visual treatments, hover/focus/active states and responsive breakpoints.
+- Include mobile navigation styling, mobile/tablet/desktop layout rules and prefers-reduced-motion handling when relevant.
+- Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.`}
+`;
+}
+
 // Writes one file. Files already written in this change are included so names and imports match.
 export function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction, connectorContext = '', botSuffix = '', designSources = '' }: {
   project: any;

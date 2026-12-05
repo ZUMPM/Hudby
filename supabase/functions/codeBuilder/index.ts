@@ -4125,9 +4125,9 @@ async function fetchDesignSources(request, framework = "", limit = 3) {
       const url = "https://velora.colorlib.com/r/" + item.slug + ".json";
       const response = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { Accept: "application/json" } });
       if (!response.ok) continue;
-      const raw = await response.text();
-      if (raw.length > 18e4) continue;
-      const registry = JSON.parse(raw);
+      const raw2 = await response.text();
+      if (raw2.length > 18e4) continue;
+      const registry = JSON.parse(raw2);
       const registryLicense = String(registry.license || item.license || "").toLowerCase();
       if (registryLicense !== "mit" && registryLicense !== "mit license") continue;
       const files = Array.isArray(registry.files) ? registry.files : [];
@@ -5128,9 +5128,9 @@ async function fetchOfficialDocPage(url, origin, redirects = 0, maxTextChars = 6
     if (!response.ok) return { text: "", links: [] };
     const type = response.headers.get("content-type") || "";
     if (!/text\/(html|plain|markdown)|application\/(xhtml\+xml|json|markdown)/i.test(type)) return { text: "", links: [] };
-    const raw = (await response.text()).slice(0, 1e5);
+    const raw2 = (await response.text()).slice(0, 1e5);
     const links = [];
-    for (const match of raw.matchAll(
+    for (const match of raw2.matchAll(
       /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi
     )) {
       try {
@@ -5142,7 +5142,7 @@ async function fetchOfficialDocPage(url, origin, redirects = 0, maxTextChars = 6
       } catch {
       }
     }
-    for (const match of raw.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)]+|[^)]+)\)/g)) {
+    for (const match of raw2.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)]+|[^)]+)\)/g)) {
       try {
         const href = new URL(match[2], parsed);
         if (trustedOrigins.has(href.origin) && href.protocol === "https:" && match[1].trim()) links.push(href.toString());
@@ -5150,7 +5150,7 @@ async function fetchOfficialDocPage(url, origin, redirects = 0, maxTextChars = 6
       }
     }
     return {
-      text: htmlToText(raw).slice(0, maxTextChars),
+      text: htmlToText(raw2).slice(0, maxTextChars),
       links: [...new Set(links)].slice(0, 80)
     };
   } catch {
@@ -5362,6 +5362,60 @@ Otherwise reply with JSON:
 task_type is one of build, modify, fix, feature. List ONLY files that must change \u2014 if a file works and the request doesn't touch it, do NOT list it. Never use action "delete" unless the user explicitly asks to remove a file. Max 14 files when genuinely needed. Organize code into focused, complete components and stylesheets; do not impose arbitrary line-count limits or compress a rich interface into oversized files.${botSuffix ? `
 
 ${botSuffix}` : ""}`;
+}
+function createLocalFrontendPrompt({
+  project,
+  target,
+  instruction,
+  current,
+  relatedFiles = []
+}) {
+  const fileContext = relatedFiles.map((file) => `--- Existing ${file.path} (reference only) ---
+${String(file.content || "").slice(0, 3500)}`).join("\n\n");
+  const currentContext = current ? `Existing target file to improve (preserve useful work, replace starter placeholder):
+${String(current).slice(0, 9e3)}` : "This target is a new file.";
+  const appTarget = target.path === "src/App.tsx";
+  return `You are HUDBY's frontend website designer and implementation model. Create an exceptionally polished, visually distinctive, browser-only website frontend. This is NOT a full-stack app-building or architecture task.
+
+USER BRIEF:
+${String(instruction || "").slice(0, 12e3)}
+
+PROJECT: ${String(project?.title || "Website")}
+ASSIGNED FILE: ${target.path}
+${currentContext}
+${fileContext}
+
+SCOPE AND RELIABILITY RULES:
+- Generate only the assigned file. The workspace already has a working React + Vite + TypeScript starter and a known entry point.
+- Only edit src/App.tsx and src/styles.css. Never invent or import new local files, new packages, backend endpoints, database schemas, authentication, API clients, server functions, or build tools.
+- Keep all visible content, layout and simple interactions in App.tsx; all visual styling belongs in src/styles.css. Use only React and browser-native features already available.
+- This is a frontend prototype. Use clear, realistic demo content and lightweight local React state where interactions need it. Never claim forms, accounts, payments, data or actions are connected to a real backend or persist remotely.
+- All visible navigation must work. For a multi-page request, implement a tiny client-side page switcher with React state and distinct page content/layout for each requested page; do not use a router, server routes or complicated URL logic. For a one-page site, use real section anchors and functional mobile navigation.
+- Every button, tab, menu, carousel, FAQ toggle and form control shown must have a sensible frontend-only behavior. Avoid controls that look interactive but do nothing.
+- Do not add setup/configuration, tests, API logic, extra abstraction, generic component libraries, excessive component splitting or explanatory text. Make the smallest frontend that fully expresses the visual brief.
+- Use semantic JSX, valid React hooks, accessible labels, keyboard-friendly controls, responsive markup and reduced-motion support. Avoid hydration/server assumptions and browser APIs that require unavailable permissions.
+- Never leave the screen blank, show a loading skeleton forever, hide essential content behind animation, or depend on a network request for the initial render. All core content must render immediately.
+- Images may use stable, direct image URLs from images.unsplash.com when suitable; include descriptive alt text and graceful CSS sizing. Prefer curated image URLs and composed visual elements over broken placeholder links. Do not use picsum or random image endpoints.
+- Do not return markdown fences, JSON, explanations, commentary, or multiple files. Return the complete file source only.
+
+VISUAL DESIGN PRIORITY:
+- Spend the effort on art direction and visual craft, not app logic. Deliver a premium, memorable, brief-specific design with a deliberate palette, type pairing, strong hierarchy, sophisticated composition, rich sections, bespoke details, high-quality imagery or CSS/SVG artwork, and refined responsive behavior.
+- Avoid generic AI landing-page templates: no default purple gradient, repetitive rounded-card grids, plain centered hero plus feature cards, empty whitespace, or same-layout sections unless the brief explicitly asks for that look.
+- Make the initial viewport visually impressive and immediately complete. Include a coherent header/navigation, distinctive hero, clear CTA, and substantial below-the-fold content appropriate to the brief.
+- Use varied section composition, contrast, editorial rhythm, layered surfaces, subtle texture, dimensional details, polished buttons, deliberate hover/focus/active states and purposeful motion. Keep it fast and responsive.
+- Design for mobile, tablet and desktop from the beginning; prevent clipping, overlaps, tiny text, overflow and awkward stacking.
+
+${appTarget ? `APP.TSX CONTRACT:
+- Implement one default-exported App component in this file.
+- Keep the implementation self-contained and around 200 lines or fewer. Use small inline components only when they improve clarity.
+- Do not import local components or CSS; the starter entry already imports src/styles.css.
+- For multi-page briefs, use a simple activePage state and a compact page switcher. Each page must have its own tailored headline, content and sections while sharing the design system/header. For a site, prefer a single long landing page with real section anchors.
+- Initial render must show the complete polished homepage, not a generic placeholder or blank shell.` : `STYLES.CSS CONTRACT:
+- Keep the stylesheet self-contained, readable and around 420 lines or fewer.
+- Define reset, design tokens, typography, page layout, all components, visual treatments, hover/focus/active states and responsive breakpoints.
+- Include mobile navigation styling, mobile/tablet/desktop layout rules and prefers-reduced-motion handling when relevant.
+- Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.`}
+`;
 }
 function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction, connectorContext = "", botSuffix = "", designSources = "" }) {
   const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
@@ -7564,8 +7618,8 @@ function cleanToolSchema(schema) {
   if (rest.properties && typeof rest.properties === "object") rest.properties = cleanSchemaProperties(rest.properties);
   return { type: "object", ...rest };
 }
-function sanitizeToolBase(raw) {
-  return String(raw || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "").slice(0, 55) || "tool";
+function sanitizeToolBase(raw2) {
+  return String(raw2 || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "").slice(0, 55) || "tool";
 }
 async function getCredentials(base44, connectionId) {
   const page = await base44.asServiceRole.entities.ConnectorCredentials.filter(
@@ -8142,6 +8196,164 @@ async function loadCodeProjectFiles(entities, project, legacyFiles = []) {
   }
   if (fallback.length) await saveCodeProjectFiles(entities, project, fallback);
   return fallback;
+}
+
+// base44/functions/codeBuilder/localWorkspaceScaffold.ts
+var raw = String.raw;
+function createLocalWorkspacePlan(request = "") {
+  const description = String(request || "").trim();
+  return {
+    task_type: "build",
+    __generation_mode: "direct_local",
+    summary: description ? "Build the requested app in the local workspace." : "Create a working local React application.",
+    acceptance_criteria: [
+      "The workspace has a valid React entry point before AI generation begins.",
+      "The generated application and styles compile in HUDBY's isolated browser preview.",
+      "All generated files are checkpointed before the task is marked complete."
+    ],
+    impacted_files: [
+      {
+        path: "src/App.tsx",
+        action: "modify",
+        summary: "Implement the requested application UI using the existing React starter."
+      },
+      {
+        path: "src/styles.css",
+        action: "modify",
+        summary: "Implement responsive application styling for the requested UI."
+      }
+    ]
+  };
+}
+function createLocalWorkspaceScaffold() {
+  return [
+    {
+      path: "package.json",
+      content: JSON.stringify(
+        {
+          name: "hudby-local-workspace",
+          private: true,
+          version: "1.0.0",
+          type: "module",
+          scripts: {
+            dev: "vite",
+            build: "vite build",
+            preview: "vite preview"
+          },
+          dependencies: {
+            react: "18.2.0",
+            "react-dom": "18.2.0",
+            "lucide-react": "^0.475.0"
+          },
+          devDependencies: {
+            "@vitejs/plugin-react": "4.3.4",
+            typescript: "5.8.2",
+            vite: "6.0.7"
+          }
+        },
+        null,
+        2
+      ) + "\n"
+    },
+    {
+      path: "index.html",
+      content: raw`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>New HUDBY App</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`
+    },
+    {
+      path: "vite.config.ts",
+      content: raw`import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({ plugins: [react()] });
+`
+    },
+    {
+      path: "tsconfig.json",
+      content: JSON.stringify(
+        {
+          compilerOptions: {
+            target: "ES2020",
+            useDefineForClassFields: true,
+            lib: ["ES2020", "DOM", "DOM.Iterable"],
+            allowJs: true,
+            skipLibCheck: true,
+            esModuleInterop: true,
+            allowSyntheticDefaultImports: true,
+            strict: true,
+            forceConsistentCasingInFileNames: true,
+            module: "ESNext",
+            moduleResolution: "Bundler",
+            resolveJsonModule: true,
+            isolatedModules: true,
+            noEmit: true,
+            jsx: "react-jsx"
+          },
+          include: ["src"]
+        },
+        null,
+        2
+      ) + "\n"
+    },
+    {
+      path: "src/main.tsx",
+      content: raw`import React from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./styles.css";
+
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("The app root element is missing.");
+
+createRoot(rootElement).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
+`
+    },
+    {
+      path: "src/App.tsx",
+      content: raw`export default function App() {
+  return (
+    <main className="starter-screen">
+      <section className="starter-card">
+        <span className="starter-eyebrow">HUDBY WORKSPACE</span>
+        <h1>Your app starts here.</h1>
+        <p>Your workspace is ready. HUDBY will build your requested experience here.</p>
+      </section>
+    </main>
+  );
+}
+`
+    },
+    {
+      path: "src/styles.css",
+      content: raw`:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172033; background: #f5f7fb; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+html, body, #root { min-height: 100%; margin: 0; }
+body { min-width: 320px; min-height: 100vh; }
+button, input, textarea, select { font: inherit; }
+.starter-screen { min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; }
+.starter-card { width: min(100%, 680px); padding: clamp(28px, 6vw, 56px); border: 1px solid #e5eaf2; border-radius: 24px; background: #fff; box-shadow: 0 24px 80px rgba(25, 42, 70, .08); }
+.starter-eyebrow { color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+.starter-card h1 { margin: 18px 0 12px; font-size: clamp(32px, 6vw, 52px); line-height: 1.05; letter-spacing: -.045em; }
+.starter-card p { max-width: 48ch; margin: 0; color: #64748b; font-size: 16px; line-height: 1.7; }
+`
+    }
+  ];
 }
 
 // base44/functions/codeBuilder/generatedFileValidation.ts
@@ -8809,8 +9021,8 @@ function safeText(value, max = 240) {
   return String(value ?? "").trim().slice(0, max);
 }
 function integrationConfig(project) {
-  const raw = project.integration_config;
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const raw2 = project.integration_config;
+  return raw2 && typeof raw2 === "object" && !Array.isArray(raw2) ? raw2 : {};
 }
 function selectedSupabaseIds(project, connectorIds) {
   const config2 = integrationConfig(project);
@@ -9042,7 +9254,10 @@ async function planTask(base44, project, userId, message, opts) {
       if (indexed.usage) usage = addUsage(usage, indexed.usage);
     }
     const history = (project.messages || []).filter((m) => m.role === "user" || m.role === "assistant").slice(-16).map((m) => `${m.role}: ${String(m.text || "").slice(0, 1200)}`).join("\n");
-    if (opts.activeConnectors?.length) {
+    const useDeterministicLocalPlan = isLocalWorkspace && localFiles.length === 0 && !opts.activeConnectors?.length;
+    if (useDeterministicLocalPlan) {
+      plan = createLocalWorkspacePlan(message);
+    } else if (opts.activeConnectors?.length) {
       const { dsTools, toolMap, context, documentation } = await buildConnectorContext2(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [], projectMode: true, projectRefs: projectScopedConnectorRefs(planningProject, opts.activeConnectors), requireProjectScope: true });
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
@@ -9055,7 +9270,9 @@ async function planTask(base44, project, userId, message, opts) {
       plan = parseJsonContent(String(r.result || ""));
       usage = addUsage(usage, r.usage);
     }
-    plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
+    if (!useDeterministicLocalPlan) {
+      plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
+    }
   }
   if (!plan.impacted_files.length) return { task: null, plan, usage };
   const task = await base44.asServiceRole.entities.CodeTask.create({
@@ -9065,6 +9282,8 @@ async function planTask(base44, project, userId, message, opts) {
     request_id: opts.requestId || "",
     type: ["build", "modify", "fix", "feature"].includes(plan.task_type) ? plan.task_type : "modify",
     plan: {
+      task_type: plan.task_type || "modify",
+      __generation_mode: plan.__generation_mode || "",
       summary: plan.summary || "",
       acceptance_criteria: Array.isArray(plan.acceptance_criteria) ? plan.acceptance_criteria.slice(0, 12) : [],
       steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 16) : [],
@@ -9112,23 +9331,23 @@ async function implementFile(base44, task, project, ghToken, path, model, active
     readFiles(ghToken, project.repo_full_name, branch, writtenPaths.slice(0, 8))
   ]);
   const allPaths = [.../* @__PURE__ */ new Set([...(project.files || []).map((f) => f.path), ...targets.map((t) => t.path)])];
-  let raw;
+  let raw2;
   let usage;
   if (activeConnectors?.length) {
     const { dsTools, toolMap, context: connCtx } = await buildConnectorContext2(base44, task.user_id, activeConnectors, { allowSelectedIds: task.approved_connectors || [], projectMode: true, request: task.request, projectRefs: projectScopedConnectorRefs(project, activeConnectors), requireProjectScope: true });
     const connectorContext = [connCtx, task.connector_documentation, integrationSetupContext(project, activeConnectors)].filter(Boolean).join("\n\n");
     const res = await deepSeekWithTools(base44, task.user_id, [{ role: "user", content: implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request, connectorContext }) }], { tools: { dsTools, toolMap }, model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, throwOnLength: true, budgetMs: 65e3, approved_tool_calls: approvedToolCalls || [], sessionId: task.id, source: "code", costTier });
-    raw = res.content;
+    raw2 = res.content;
     usage = res.usage;
   } else {
     const res = await callDeepSeek(
       implementFilePrompt({ project, target, targets, allPaths, current, written, instruction: task.request }),
       { model, maxTokens: 6500, continueOnLength: false, maxContinuations: 0, budgetMs: 65e3, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier }
     );
-    raw = res.result;
+    raw2 = res.result;
     usage = res.usage;
   }
-  const content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
+  const content = stripFences(stripGeneratedTransportArtifacts(String(raw2 || "")));
   if (!content.trim()) throw continuationError(`The AI returned an empty ${path}. Previous completed files are saved; click Continue to retry this file.`);
   const packageType = await getProjectPackageType(ghToken, project, branch, task.generated_files || []);
   const validation = validateGeneratedFile(path, content, packageType);
@@ -9232,7 +9451,11 @@ function localPackageType(files) {
 async function implementLocalAllFiles(base44, task, project, model, activeConnectors, botSuffix, fileLimit = 1, approvedToolCalls, costTier) {
   const isLocalWorkspace = !project.repo_full_name || project.hosting_provider === "local" || project.source_settings?.__execution_mode === "local";
   if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
-  const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
+  let localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
+  if (localFiles.length === 0) {
+    localFiles = createLocalWorkspaceScaffold();
+    await persistLocalWorkspaceFiles(base44, project, task.user_id, localFiles);
+  }
   const localByPath = new Map(localFiles.map((file) => [file.path, file]));
   const taskGeneratedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
   const validationFiles = [
@@ -9290,7 +9513,10 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
   const allPaths = [.../* @__PURE__ */ new Set([...localFiles.map((file) => file.path), ...targets.map((target) => target.path)])];
   let usage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let designSources = String(task.design_references || "");
-  if (!designSources) {
+  const hasConnectorContext = Boolean(
+    activeConnectors?.length || String(task.connector_documentation || "").trim()
+  );
+  if (!designSources && (!isLocalWorkspace || hasConnectorContext)) {
     try {
       designSources = await fetchDesignSources(task.request, project.framework, 3);
       if (designSources) await base44.asServiceRole.entities.CodeTask.update(task.id, { design_references: designSources });
@@ -9299,9 +9525,6 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
     }
   }
   let designSourcePending = Boolean(designSources);
-  const hasConnectorContext = Boolean(
-    activeConnectors?.length || String(task.connector_documentation || "").trim()
-  );
   const useDirectLocalFileGeneration = isLocalWorkspace && !hasConnectorContext;
   if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
     task.plan = { ...task.plan || {}, __generation_mode: "direct_local" };
@@ -9327,6 +9550,13 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
       designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
       connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : ""
     });
+    const generationPrompt = useDirectLocalFileGeneration ? createLocalFrontendPrompt({
+      project,
+      target,
+      instruction: String(task.request || "") + (botSuffix ? "\n\n" + botSuffix : ""),
+      current,
+      relatedFiles: relatedExistingFiles
+    }) : prompt;
     const localTools = createLocalAgentTools({
       target,
       project,
@@ -9412,7 +9642,7 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
     let fileUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
       if (useDirectLocalFileGeneration) {
-        const directPrompt = prompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
+        const directPrompt = generationPrompt + "\n\nLOCAL FILE OUTPUT CONTRACT:\n- Generate ONLY the assigned file using the planned path and supplied project context.\n- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n- Keep implementation focused. Use only dependencies declared in the supplied package.json; do not add speculative packages or boilerplate.\n- Preserve required imports and ensure this file works with the other planned/generated files. Do not leave TODOs, placeholders, or broken controls.\n";
         const directGenerationOptions = {
           model,
           maxTokens: 12e3,
@@ -9425,7 +9655,8 @@ async function implementLocalAllFiles(base44, task, project, model, activeConnec
           source: "code",
           costTier
         };
-        const result = await callDeepSeek(directPrompt, directGenerationOptions);
+        const boundedOutput = target.path === "src/App.tsx" ? "\n\nAPP FILE SIZE CONTRACT:\n- Keep this file around 200 lines or fewer; concise self-contained page markup is preferred over imported local modules.\n- Put all visual styling in src/styles.css.\n- Compose the screen from a small number of semantic sections; avoid giant inline datasets and repeated markup.\n- Split substantial reusable sections into small local components instead of creating one oversized App file.\n- Import new local components normally; HUDBY detects missing relative imports and schedules those files for generation automatically." : target.path === "src/styles.css" ? "\n\nSTYLESHEET SIZE CONTRACT:\n- Keep this stylesheet around 420 lines or fewer; use compact selectors without sacrificing the visual design.\n- Use concise reusable classes and responsive rules; do not repeat declarations." : "";
+        const result = await callDeepSeek(directPrompt + boundedOutput, directGenerationOptions);
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
@@ -9829,27 +10060,22 @@ async function implementAllFiles(base44, task, project, ghToken, model, activeCo
       }
       return await callDeepSeek(filePrompt, { model, maxTokens: Math.min(maxTokens, 6500), continueOnLength: false, maxContinuations: 0, budgetMs, base44, userId: task.user_id, sessionId: task.id, source: "code", costTier });
     };
-    let raw;
+    let raw2;
     let fileUsage;
     try {
       const promptWithConnectorSlot = prompt;
       const result = await generateFile(promptWithConnectorSlot, 6500, 65e3);
-      raw = activeConnectors?.length ? result.content : result.result;
+      raw2 = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error) {
-      if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
-      try {
-        const compactPrompt = prompt + "\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.";
-        const result = await generateFile(compactPrompt, 4e3, 3e4);
-        raw = activeConnectors?.length ? result.content : result.result;
-        fileUsage = result.usage;
-      } catch (fallbackError) {
-        const finalError = new Error("The AI hit the output limit while writing " + target.path + ". Earlier files are safely saved. Click Continue to retry this file with a smaller implementation.");
-        finalError.code = "output_limit";
-        throw finalError;
+      if (/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) {
+        throw continuationError(
+          "The AI output for " + target.path + " reached its limit. Your runnable starter and completed file checkpoints are safe; click Continue to retry this file."
+        );
       }
+      throw error;
     }
-    let content = stripFences(stripGeneratedTransportArtifacts(String(raw || "")));
+    let content = stripFences(stripGeneratedTransportArtifacts(String(raw2 || "")));
     if (!content.trim()) throw continuationError("The AI returned an empty " + target.path + ". Previous completed files are saved; click Continue to retry this file.");
     let validation = validateGeneratedFile(target.path, content, packageType);
     let corrected = false;
@@ -10229,16 +10455,16 @@ function isProvisioningToolAllowed(name, kind, mode) {
 }
 
 // base44/functions/codeBuilder/projectIntegrationProvisioning.ts
-function unwrapMcpPayload(raw) {
-  if (raw?.isError) {
+function unwrapMcpPayload(raw2) {
+  if (raw2?.isError) {
     throw new Error(
-      (Array.isArray(raw.content) ? raw.content.map((item) => item?.text || "").join("\n") : "") || "Supabase returned an MCP tool error."
+      (Array.isArray(raw2.content) ? raw2.content.map((item) => item?.text || "").join("\n") : "") || "Supabase returned an MCP tool error."
     );
   }
-  if (raw?.structuredContent && typeof raw.structuredContent === "object") {
-    return raw.structuredContent;
+  if (raw2?.structuredContent && typeof raw2.structuredContent === "object") {
+    return raw2.structuredContent;
   }
-  const texts = Array.isArray(raw?.content) ? raw.content.map((item) => String(item?.text || "")).filter(Boolean) : [typeof raw === "string" ? raw : ""];
+  const texts = Array.isArray(raw2?.content) ? raw2.content.map((item) => String(item?.text || "")).filter(Boolean) : [typeof raw2 === "string" ? raw2 : ""];
   for (const text of texts) {
     const cleaned = text.trim().replace(/^\uFEFF/, "");
     try {
@@ -10254,7 +10480,7 @@ function unwrapMcpPayload(raw) {
       }
     }
   }
-  return raw;
+  return raw2;
 }
 function findNestedValue(value, predicate, depth = 0) {
   if (depth > 6 || value == null) return null;
@@ -10445,8 +10671,8 @@ async function provisionProjectIntegration(base44, userId, project, connection, 
         "The connected Supabase account does not expose the required " + toolName + " tool. Reconnect Supabase and retry."
       );
     }
-    const raw = await callConnectorToolRaw(base44, entry[1], args);
-    return unwrapMcpPayload(raw);
+    const raw2 = await callConnectorToolRaw(base44, entry[1], args);
+    return unwrapMcpPayload(raw2);
   };
   if (mode === "existing") {
     const targetProjectId = previousResourceId || resourceReference;
@@ -10926,8 +11152,8 @@ function parseCodeJsonContent(value) {
   if (value && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.files)) {
     return value;
   }
-  const raw = String(value ?? "").replace(/^\uFEFF/, "").trim();
-  const candidates = [raw.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "").trim()];
+  const raw2 = String(value ?? "").replace(/^\uFEFF/, "").trim();
+  const candidates = [raw2.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "").trim()];
   const text = candidates[0];
   let depth = 0;
   let inString = false;

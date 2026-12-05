@@ -1,12 +1,13 @@
 // Code builder steps: plan a task, then write and commit one file per request.
 import { getFileTree, readFile, readFiles, selectArchitectureFiles, type FileEntry } from './repoIntelligence.ts';
 import { commitFiles, getRepoHeadSha, findTaskCommit } from './github.ts';
-import { taskPlanPrompt, implementFilePrompt, implementAllPrompt } from './prompts.ts';
+import { taskPlanPrompt, implementFilePrompt, implementAllPrompt, createLocalFrontendPrompt } from './prompts.ts';
 import { fetchDesignSources } from './designLibrary.ts';
 import { callDeepSeek } from '../../shared/deepseek.ts';
 import { deepSeekWithTools, parseJsonContent, buildConnectorContext } from '../../shared/deepseekTools.ts';
 import { addUsage, type TokenUsage } from '../../shared/billing.ts';
 import { loadCodeProjectFiles, mergeCodeProjectCheckpointFiles, normalizeCodeProjectFiles, saveCodeProjectFiles } from "../../../src/lib/codeProjectFiles.js";
+import { createLocalWorkspaceScaffold, createLocalWorkspacePlan } from "./localWorkspaceScaffold.ts";
 import {
   stripGeneratedTransportArtifacts,
   validateGeneratedFile,
@@ -142,7 +143,12 @@ export async function planTask(base44: any, project: any, userId: string, messag
       .slice(-16)
       .map((m: any) => `${m.role}: ${String(m.text || '').slice(0, 1200)}`)
       .join('\n');
-    if (opts.activeConnectors?.length) {
+    const useDeterministicLocalPlan = isLocalWorkspace && localFiles.length === 0 && !opts.activeConnectors?.length;
+    if (useDeterministicLocalPlan) {
+      // A blank local workspace needs no paid planning call. Its known starter
+      // contract is deterministic; only the requested UI and styles use AI.
+      plan = createLocalWorkspacePlan(message);
+    } else if (opts.activeConnectors?.length) {
       const { dsTools, toolMap, context, documentation } = await buildConnectorContext(base44, userId, opts.activeConnectors, { includeDocumentation: true, request: message, allowSelectedIds: opts.approvedConnectors || [], projectMode: true, projectRefs: projectScopedConnectorRefs(planningProject, opts.activeConnectors), requireProjectScope: true });
       connectorDocumentation = documentation;
       const setupContext = integrationSetupContext(planningProject, opts.activeConnectors);
@@ -155,7 +161,9 @@ export async function planTask(base44: any, project: any, userId: string, messag
       plan = parseJsonContent(String(r.result || ''));
       usage = addUsage(usage, r.usage);
     }
-    plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
+    if (!useDeterministicLocalPlan) {
+      plan.impacted_files = normalizeFiles(plan.impacted_files).slice(0, 8);
+    }
   }
   if (!plan.impacted_files.length) return { task: null, plan, usage };
 
@@ -166,6 +174,8 @@ export async function planTask(base44: any, project: any, userId: string, messag
     request_id: opts.requestId || '',
     type: ['build', 'modify', 'fix', 'feature'].includes(plan.task_type) ? plan.task_type : 'modify',
     plan: {
+      task_type: plan.task_type || 'modify',
+      __generation_mode: plan.__generation_mode || '',
       summary: plan.summary || '',
       acceptance_criteria: Array.isArray(plan.acceptance_criteria) ? plan.acceptance_criteria.slice(0, 12) : [],
       steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 16) : [],
@@ -384,7 +394,13 @@ export async function implementLocalAllFiles(
     project.hosting_provider === "local" ||
     project.source_settings?.__execution_mode === "local";
   if (!isLocalWorkspace) throw new Error("This task belongs to a GitHub-backed project.");
-  const localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
+  let localFiles = await readLocalWorkspaceFiles(base44, project, task.user_id);
+  if (localFiles.length === 0) {
+    // Persist a complete runnable app shell before the first provider request.
+    // If generation is interrupted, the preview remains usable and the task can resume.
+    localFiles = createLocalWorkspaceScaffold();
+    await persistLocalWorkspaceFiles(base44, project, task.user_id, localFiles);
+  }
   const localByPath = new Map<string, LocalWorkspaceFile>(localFiles.map((file: LocalWorkspaceFile): [string, LocalWorkspaceFile] => [file.path, file]));
   const taskGeneratedFiles = Array.isArray(task.generated_files) ? task.generated_files : [];
   const validationFiles = [
@@ -452,7 +468,10 @@ export async function implementLocalAllFiles(
   const allPaths = [...new Set([...localFiles.map((file: any) => file.path), ...targets.map((target: any) => target.path)])];
   let usage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
   let designSources = String(task.design_references || "");
-  if (!designSources) {
+  const hasConnectorContext = Boolean(
+    activeConnectors?.length || String(task.connector_documentation || "").trim()
+  );
+  if (!designSources && (!isLocalWorkspace || hasConnectorContext)) {
     try {
       designSources = await fetchDesignSources(task.request, project.framework, 3);
       if (designSources) await base44.asServiceRole.entities.CodeTask.update(task.id, { design_references: designSources });
@@ -461,12 +480,6 @@ export async function implementLocalAllFiles(
     }
   }
   let designSourcePending = Boolean(designSources);
-  // Keep local projects on the same bounded direct-file path for both initial
-  // builds and follow-up edits. Only connector-backed tasks need the tool agent.
-  // Every file still passes the existing validation and durable checkpoint path.
-  const hasConnectorContext = Boolean(
-    activeConnectors?.length || String(task.connector_documentation || "").trim(),
-  );
   const useDirectLocalFileGeneration = isLocalWorkspace && !hasConnectorContext;
   if (useDirectLocalFileGeneration && task.plan?.__generation_mode !== "direct_local") {
     task.plan = { ...(task.plan || {}), __generation_mode: "direct_local" };
@@ -503,6 +516,16 @@ export async function implementLocalAllFiles(
       designSources: designSourcePending && /\.(jsx|tsx|html|css)$/i.test(target.path) ? designSources : "",
       connectorContext: activeConnectors?.length ? "[[CONNECTOR_CONTEXT]]" : "",
     });
+    const generationPrompt = useDirectLocalFileGeneration
+      ? createLocalFrontendPrompt({
+        project,
+        target,
+        instruction: String(task.request || "") + (botSuffix ? "\n\n" + botSuffix : ""),
+        current,
+        relatedFiles: relatedExistingFiles,
+      })
+      : prompt;
+
     const localTools = createLocalAgentTools({
       target,
       project,
@@ -608,7 +631,7 @@ export async function implementLocalAllFiles(
     let fileUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     try {
       if (useDirectLocalFileGeneration) {
-        const directPrompt = prompt +
+        const directPrompt = generationPrompt +
           "\n\nLOCAL FILE OUTPUT CONTRACT:\n" +
           "- Generate ONLY the assigned file using the planned path and supplied project context.\n" +
           "- Return complete final source as raw text only: no markdown fences, JSON wrapper, explanations, tool calls, or other files.\n" +
@@ -630,7 +653,12 @@ export async function implementLocalAllFiles(
           source: "code",
           costTier,
         };
-        const result: any = await callDeepSeek(directPrompt, directGenerationOptions);
+        const boundedOutput = target.path === "src/App.tsx"
+          ? "\n\nAPP FILE SIZE CONTRACT:\n- Keep this file around 200 lines or fewer; concise self-contained page markup is preferred over imported local modules.\n- Put all visual styling in src/styles.css.\n- Compose the screen from a small number of semantic sections; avoid giant inline datasets and repeated markup.\n- Split substantial reusable sections into small local components instead of creating one oversized App file.\n- Import new local components normally; HUDBY detects missing relative imports and schedules those files for generation automatically."
+          : target.path === "src/styles.css"
+            ? "\n\nSTYLESHEET SIZE CONTRACT:\n- Keep this stylesheet around 420 lines or fewer; use compact selectors without sacrificing the visual design.\n- Use concise reusable classes and responsive rules; do not repeat declarations."
+            : "";
+        const result: any = await callDeepSeek(directPrompt + boundedOutput, directGenerationOptions);
         fileUsage = result.usage;
         content = stripFences(stripGeneratedTransportArtifacts(String(result.result || "")));
         if (!content.trim()) {
@@ -1070,18 +1098,15 @@ export async function implementAllFiles(base44: any, task: any, project: any, gh
       raw = activeConnectors?.length ? result.content : result.result;
       fileUsage = result.usage;
     } catch (error: any) {
-      if (!/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) throw error;
-      // One compact fallback is cheaper and safer than retrying the same oversized response.
-      try {
-        const compactPrompt = prompt + '\n\nThe previous response exceeded the output limit even with continuation. Write a substantially smaller but complete implementation of ONLY this file. Prefer concise functions and reuse existing modules/components. Keep this file under roughly 250 lines where practical, preserve required functionality, and avoid duplicating code already in other project files.';
-        const result: any = await generateFile(compactPrompt, 4000, 30000);
-        raw = activeConnectors?.length ? result.content : result.result;
-        fileUsage = result.usage;
-      } catch (fallbackError: any) {
-        const finalError: any = new Error('The AI hit the output limit while writing ' + target.path + '. Earlier files are safely saved. Click Continue to retry this file with a smaller implementation.');
-        finalError.code = 'output_limit';
-        throw finalError;
+      if (/response was too long|got cut off|finish_reason.*length/i.test(String(error?.message || error))) {
+        // A truncated response may already have incurred provider usage. Never
+        // launch a second paid completion automatically; keep prior checkpoints
+        // and let the user explicitly resume the unfinished file.
+        throw continuationError(
+          "The AI output for " + target.path + " reached its limit. Your runnable starter and completed file checkpoints are safe; click Continue to retry this file."
+        );
       }
+      throw error;
     }
 
     let content = stripFences(stripGeneratedTransportArtifacts(String(raw || '')));
