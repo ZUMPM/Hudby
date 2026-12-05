@@ -278,7 +278,7 @@ Deno.test("local frontend prompt prioritizes polished websites and avoids full-s
     "backend endpoints",
     "tiny client-side page switcher",
     "distinct page content/layout",
-    "visual design priority",
+    "VISUAL DESIGN PRIORITY",
     "initial viewport visually impressive",
     "complete file source only",
   ]) {
