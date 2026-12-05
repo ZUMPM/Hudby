@@ -263,7 +263,7 @@ Deno.test(
   },
 );
 
-Deno.test("local frontend prompt prioritizes polished websites and avoids full-stack overbuilding", () => {
+Deno.test("local frontend prompt prioritizes polished, readable websites without changing scope", () => {
   const prompt = createLocalFrontendPrompt({
     project: { title: "Studio site", framework: "React + Vite + TypeScript" },
     target: {
@@ -284,12 +284,37 @@ Deno.test("local frontend prompt prioritizes polished websites and avoids full-s
       "distinct page content/layout",
       "VISUAL DESIGN PRIORITY",
       "initial viewport visually impressive",
+      "READABILITY AND SPACING PRIORITY",
+      "Preserve the chosen art direction",
+      "line-height around 1.5–1.75",
+      "55–75 characters",
       "complete file source only",
     ]
   ) {
     if (!prompt.includes(required)) {
       throw new Error(
-        "Frontend prompt is missing its scope guard: " + required,
+        "Frontend prompt is missing its scope or readability guard: " +
+          required,
+      );
+    }
+  }
+  const stylePrompt = createLocalFrontendPrompt({
+    project: { title: "Studio site", framework: "React + Vite + TypeScript" },
+    target: { path: "src/styles.css", summary: "Style the website" },
+    instruction: "Build a premium studio website.",
+    current: null,
+  });
+  for (
+    const required of [
+      "readable type sizes and line heights",
+      "sensible max-width for prose",
+      "comfortable card/panel padding",
+      "rather than imposing a generic design system",
+    ]
+  ) {
+    if (!stylePrompt.includes(required)) {
+      throw new Error(
+        "Styles prompt is missing its readability guard: " + required,
       );
     }
   }
