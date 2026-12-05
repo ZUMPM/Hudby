@@ -288,14 +288,18 @@ Deno.test("local frontend prompt keeps architecture stable and limits first-gene
     ]
   ) {
     if (!appPrompt.includes(required)) {
-      throw new Error("App prompt is missing its established contract: " + required);
+      throw new Error(
+        "App prompt is missing its established contract: " + required,
+      );
     }
   }
   if (
     appPrompt.includes("FIRST-GENERATION HEADER/FOOTER POLISH") ||
     appPrompt.includes("READABILITY AND SPACING PRIORITY")
   ) {
-    throw new Error("Visual polish must not alter the App.tsx generation prompt.");
+    throw new Error(
+      "Visual polish must not alter the App.tsx generation prompt.",
+    );
   }
 
   const firstStylesPrompt = createLocalFrontendPrompt({
@@ -314,7 +318,10 @@ Deno.test("local frontend prompt keeps architecture stable and limits first-gene
     ]
   ) {
     if (!firstStylesPrompt.includes(required)) {
-      throw new Error("First-generation CSS prompt is missing its narrow visual guard: " + required);
+      throw new Error(
+        "First-generation CSS prompt is missing its narrow visual guard: " +
+          required,
+      );
     }
   }
 
