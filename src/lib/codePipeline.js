@@ -3,7 +3,8 @@ import { base44 } from "@/api/base44Client";
 // Calls the Code builder backend and turns failures into readable errors.
 export async function codeBuilder(action, payload = {}) {
   try {
-    const res = await base44.functions.invoke("codeBuilder", { action, ...payload });
+    const functionName = String(import.meta.env.VITE_CODEBUILDER_FUNCTION_NAME || "codeBuilder").trim() || "codeBuilder";
+    const res = await base44.functions.invoke(functionName, { action, ...payload });
     return res.data;
   } catch (e) {
     const status = Number(e?.response?.status || e?.status || 0);
