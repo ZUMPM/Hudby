@@ -1,9 +1,15 @@
 import { base44 } from "@/api/base44Client";
 
+// Route preview builds to their isolated Edge Function while production keeps the default endpoint.
+export async function invokeCodeBuilder(payload = {}) {
+  const functionName = String(import.meta.env.VITE_CODEBUILDER_FUNCTION_NAME || "codeBuilder").trim() || "codeBuilder";
+  return base44.functions.invoke(functionName, payload);
+}
+
 // Calls the Code builder backend and turns failures into readable errors.
 export async function codeBuilder(action, payload = {}) {
   try {
-    const res = await base44.functions.invoke("codeBuilder", { action, ...payload });
+    const res = await invokeCodeBuilder({ action, ...payload });
     return res.data;
   } catch (e) {
     const status = Number(e?.response?.status || e?.status || 0);

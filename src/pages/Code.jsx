@@ -12,7 +12,7 @@ import CodeRepositoryPicker from "@/components/code/CodeRepositoryPicker";
 import CodeGitHubPushButton from "@/components/code/CodeGitHubPushButton";
 import CodeConnectButton from "@/components/code/CodeConnectButton";
 import CodeRepoWorkspacePanel from "@/components/code/CodeRepoWorkspacePanel";
-import { codeBuilder, codeBuilderWithPermission, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
+import { codeBuilder, codeBuilderWithPermission, invokeCodeBuilder, orchestrate, deployExistingRepository, sanitizeBuildLogs } from "@/lib/codePipeline";
 import CodeProjectToolbar from "@/components/code/CodeProjectToolbar";
 import { useT } from "@/lib/i18n";
 import { getProjectMode, isLocalWorkspaceProject, isSameProjectIdentity, sortCodeProjects, updateProjectCollection } from "@/lib/codeProjectWorkspace";
@@ -217,7 +217,7 @@ export default function Code() {
 
   const loadConnections = async () => {
     try {
-      const res = await base44.functions.invoke("codeBuilder", { action: "get_state" });
+      const res = await invokeCodeBuilder({ action: "get_state" });
       const next = { ...(res.data?.connections || {}), connected_connectors: res.data?.connected_connectors || [] };
       setConnections(next);
       setSelectedHosting((current) => {
@@ -254,7 +254,7 @@ export default function Code() {
     setLoadingProjects(true);
     const pending = (async () => {
       try {
-        const res = await base44.functions.invoke("codeBuilder", { action: "list_projects", mode: "all" });
+        const res = await invokeCodeBuilder({ action: "list_projects", mode: "all" });
         const all = sortCodeProjects(res.data?.projects || []);
         setAllProjects(all);
         return all;

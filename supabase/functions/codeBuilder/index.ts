@@ -5375,6 +5375,7 @@ ${String(file.content || "").slice(0, 3500)}`).join("\n\n");
   const currentContext = current ? `Existing target file to improve (preserve useful work, replace starter placeholder):
 ${String(current).slice(0, 9e3)}` : "This target is a new file.";
   const appTarget = target.path === "src/App.tsx";
+  const firstGenerationStyles = target.path === "src/styles.css" && current === null && relatedFiles.length === 0;
   return `You are HUDBY's frontend website designer and implementation model. Create an exceptionally polished, visually distinctive, browser-only website frontend. This is NOT a full-stack app-building or architecture task.
 
 USER BRIEF:
@@ -5414,7 +5415,12 @@ ${appTarget ? `APP.TSX CONTRACT:
 - Keep the stylesheet self-contained, readable and around 420 lines or fewer.
 - Define reset, design tokens, typography, page layout, all components, visual treatments, hover/focus/active states and responsive breakpoints.
 - Include mobile navigation styling, mobile/tablet/desktop layout rules and prefers-reduced-motion handling when relevant.
-- Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.`}
+- Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.
+${firstGenerationStyles ? `FIRST-GENERATION HEADER/FOOTER POLISH (CSS ONLY):
+- Target the header, navigation and footer using semantic element selectors where available; do not ask for or imply any App.tsx, route, component or interaction changes.
+- Give the header and footer a more deliberate finish with consistent container alignment, balanced vertical padding, clear brand/navigation hierarchy and comfortable spacing.
+- Group footer content cleanly, keep its text readable, and make navigation wrap naturally on mobile without crowding.
+- Keep the adjustment restrained and consistent with the site's existing art direction; leave the rest of the layout and all working behaviour alone.` : ""}`}
 `;
 }
 function implementFilePrompt({ project, target, targets, allPaths, current, written, instruction, connectorContext = "", botSuffix = "", designSources = "" }) {
