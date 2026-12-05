@@ -3,8 +3,13 @@ import {
   validateGeneratedFile,
   validateLocalImports,
 } from "./generatedFileValidation.ts";
-import { validateLocalWorkspacePath } from "./orchestrator.ts";
+import { planTask, validateLocalWorkspacePath } from "./orchestrator.ts";
 import { createLocalAgentTools } from "./localAgentTools.ts";
+import { createLocalFrontendPrompt } from "./prompts.ts";
+import {
+  createLocalWorkspacePlan,
+  createLocalWorkspaceScaffold,
+} from "./localWorkspaceScaffold.ts";
 
 Deno.test("local workspace path validation blocks traversal, secrets, and generated directories", () => {
   for (
@@ -143,6 +148,146 @@ Deno.test("local agent tools inspect the workspace and write only the assigned f
     throw new Error(
       "The agent should validate its generated file and local imports.",
     );
+  }
+});
+
+Deno.test(
+  "new local workspaces get a deterministic plan and a runnable React scaffold",
+  () => {
+    const plan = createLocalWorkspacePlan("Build a booking dashboard");
+    if (plan.task_type !== "build") {
+      throw new Error("Expected a new local build task.");
+    }
+    if (
+      plan.impacted_files.map((file) => file.path).join(",") !==
+        "src/App.tsx,src/styles.css"
+    ) {
+      throw new Error(
+        "The first AI generation should be bounded to the app and its stylesheet.",
+      );
+    }
+
+    const files = createLocalWorkspaceScaffold();
+    const byPath = new Map<string, string>(
+      files.map((file): [string, string] => [file.path, file.content]),
+    );
+    for (
+      const path of [
+        "package.json",
+        "index.html",
+        "vite.config.ts",
+        "tsconfig.json",
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/styles.css",
+      ]
+    ) {
+      if (!byPath.has(path)) {
+        throw new Error("Missing starter file: " + path);
+      }
+    }
+    if (!String(byPath.get("index.html")).includes("/src/main.tsx")) {
+      throw new Error("The starter HTML must load its React entry point.");
+    }
+    if (!String(byPath.get("src/main.tsx")).includes("./App")) {
+      throw new Error("The React entry point must import the starter App.");
+    }
+    JSON.parse(String(byPath.get("package.json")));
+  },
+);
+
+Deno.test(
+  "blank local builds create a deterministic task without calling the AI planner",
+  async () => {
+    const createdTasks: unknown[] = [];
+    const base44 = {
+      entities: {
+        CodeProjectFile: {
+          filter: () => Promise.resolve({ items: [] }),
+        },
+        CodeProject: {
+          update: (_id: string, patch: Record<string, unknown>) =>
+            Promise.resolve(patch),
+        },
+      },
+      asServiceRole: {
+        entities: {
+          CodeTask: {
+            create: (task: Record<string, unknown>) => {
+              const created = { id: "task-local-1", ...task };
+              createdTasks.push(created);
+              return Promise.resolve(created);
+            },
+          },
+        },
+      },
+    };
+    const project = {
+      id: "project-local-1",
+      title: "Test local project",
+      description: "Build a booking dashboard",
+      hosting_provider: "local",
+      created_by_id: "user-local-1",
+      code_files: [],
+      messages: [],
+      plan: {},
+    };
+
+    const result = await planTask(
+      base44,
+      project,
+      "user-local-1",
+      "Build a booking dashboard",
+      {},
+    );
+    if (createdTasks.length !== 1 || result.task?.id !== "task-local-1") {
+      throw new Error("Expected the deterministic local task to be persisted.");
+    }
+    if (result.usage.completion_tokens !== 0) {
+      throw new Error(
+        "A blank local workspace must not spend tokens on a separate planning call.",
+      );
+    }
+    if (result.task.plan.__generation_mode !== "direct_local") {
+      throw new Error(
+        "The direct-local generation mode must survive task persistence.",
+      );
+    }
+    if (
+      result.task.plan.impacted_files
+        .map((file: { path: string }) => file.path)
+        .join(",") !== "src/App.tsx,src/styles.css"
+    ) {
+      throw new Error("Expected the bounded app and stylesheet task plan.");
+    }
+  },
+);
+
+
+Deno.test("local frontend prompt prioritizes polished websites and avoids full-stack overbuilding", () => {
+  const prompt = createLocalFrontendPrompt({
+    project: { title: "Studio site", framework: "React + Vite + TypeScript" },
+    target: { path: "src/App.tsx", summary: "Build landing page and simple pages" },
+    instruction: "Build a premium studio website with Home, Work and Contact pages.",
+    current: "export default function App() { return <main />; }",
+  });
+  for (const required of [
+    "exceptionally polished",
+    "browser-only website frontend",
+    "Never invent or import new local files",
+    "backend endpoints",
+    "tiny client-side page switcher",
+    "distinct page content/layout",
+    "visual design priority",
+    "initial viewport visually impressive",
+    "complete file source only",
+  ]) {
+    if (!prompt.includes(required)) {
+      throw new Error("Frontend prompt is missing its scope guard: " + required);
+    }
+  }
+  if (/production-grade app architecture|real data flow|Supabase Edge Function/.test(prompt)) {
+    throw new Error("Local frontend generation must not inherit full-stack implementation requirements.");
   }
 });
 
