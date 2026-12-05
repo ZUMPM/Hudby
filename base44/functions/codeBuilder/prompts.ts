@@ -182,7 +182,7 @@ ${appTarget
 - Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.
 - Explicitly style readable type sizes and line heights, a sensible max-width for prose, paragraph/list spacing, heading margins, section rhythm and comfortable card/panel padding.
 - Use responsive type sizing and spacing that scale smoothly; keep body copy readable on small screens and avoid dense, edge-to-edge text blocks.
-- Keep these adjustments consistent with the existing page art direction rather than imposing a generic design system.}
+- Keep these adjustments consistent with the existing page art direction rather than imposing a generic design system.`}
 `;
 }
 
