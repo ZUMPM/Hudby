@@ -174,7 +174,7 @@ ${appTarget
 - Include mobile navigation styling, mobile/tablet/desktop layout rules and prefers-reduced-motion handling when relevant.
 - Avoid unsupported CSS frameworks, @apply, external stylesheet imports and syntax that requires PostCSS plugins.
 ${firstGenerationStyles ? `FIRST-GENERATION HEADER/FOOTER POLISH (CSS ONLY):
-- Style only the existing header and footer elements/classes already present in the supplied App.tsx; do not ask for or imply any App.tsx, route, component or interaction changes.
+- Target the header, navigation and footer using semantic element selectors where available; do not ask for or imply any App.tsx, route, component or interaction changes.
 - Give the header and footer a more deliberate finish with consistent container alignment, balanced vertical padding, clear brand/navigation hierarchy and comfortable spacing.
 - Group footer content cleanly, keep its text readable, and make navigation wrap naturally on mobile without crowding.
 - Keep the adjustment restrained and consistent with the site's existing art direction; leave the rest of the layout and all working behaviour alone.` : ""}`}
