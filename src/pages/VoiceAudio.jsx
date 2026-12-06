@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
-  Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
+  Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2, Pause, Play,
   Podcast, RefreshCw, Search, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -296,6 +296,12 @@ export default function VoiceAudio() {
   const [draggingFile, setDraggingFile] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [libraryAudioUrl, setLibraryAudioUrl] = useState("");
+  const [libraryPlayingId, setLibraryPlayingId] = useState(null);
+  const [libraryIsPlaying, setLibraryIsPlaying] = useState(false);
+  const [libraryLoadingId, setLibraryLoadingId] = useState(null);
+  const [libraryDownloadingId, setLibraryDownloadingId] = useState(null);
+  const libraryAudioRef = useRef(null);
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
   const handoffHandledRef = useRef(false);
@@ -705,6 +711,81 @@ export default function VoiceAudio() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
+  const fetchLibraryAudioUrl = useCallback(async (generation) => {
+    if (!generation?.output_bytes || !["completed", "completed_settlement_pending"].includes(generation.status)) {
+      throw new Error("This audio output is unavailable or has expired.");
+    }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error("Please sign in again to access this audio.");
+    const endpoint = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/audioStudio?action=content&id=${encodeURIComponent(generation.id)}`;
+    const response = await fetch(endpoint, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+      },
+    });
+    const signedPayload = await response.json().catch(() => ({}));
+    if (!response.ok || !signedPayload.signed_url) {
+      throw new Error(signedPayload.error || "This audio output is no longer available.");
+    }
+    const audioResponse = await fetch(signedPayload.signed_url, { cache: "no-store" });
+    if (!audioResponse.ok) throw new Error("The secure audio link expired. Refresh the library and try again.");
+    return URL.createObjectURL(await audioResponse.blob());
+  }, []);
+
+  const playLibraryGeneration = async (generation) => {
+    const player = libraryAudioRef.current;
+    if (libraryPlayingId === generation.id && player?.src) {
+      if (player.paused) player.play().catch(() => toast.error("Could not play this audio."));
+      else player.pause();
+      return;
+    }
+    setLibraryLoadingId(generation.id);
+    try {
+      const nextUrl = await fetchLibraryAudioUrl(generation);
+      setLibraryPlayingId(generation.id);
+      setLibraryAudioUrl(nextUrl);
+    } catch (error) {
+      toast.error(error.message || "Could not load this audio.");
+    } finally {
+      setLibraryLoadingId(null);
+    }
+  };
+
+  const downloadLibraryGeneration = async (generation) => {
+    setLibraryDownloadingId(generation.id);
+    let objectUrl = "";
+    try {
+      objectUrl = await fetchLibraryAudioUrl(generation);
+      const extension = String(generation.output_mime_type || "audio/mpeg").split("/")[1] || "mp3";
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `hudby-audio-${generation.id}.${extension}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch (error) {
+      toast.error(error.message || "Could not download this audio.");
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setLibraryDownloadingId(null);
+    }
+  };
+
+  useEffect(() => {
+    const player = libraryAudioRef.current;
+    if (!libraryAudioUrl || !player) return;
+    player.src = libraryAudioUrl;
+    player.play().catch(() => toast.error("Could not start audio playback."));
+    return () => {
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      URL.revokeObjectURL(libraryAudioUrl);
+    };
+  }, [libraryAudioUrl]);
+
   const chooseCategory = (nextCategory) => {
     const category = categories.find((item) => item.id === nextCategory);
     if (!category) return;
@@ -1061,7 +1142,7 @@ export default function VoiceAudio() {
             </div>
 
             {categoryId!=="creation" && <div className="composer" id="cbot">
-              <div className="pre">{categoryId==="voice"?<><span className="prel">Quick add</span>{["[pause]","[whispers]","[excited]","[slowly]","[laughs]","[sighs]"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setPrompt((current)=>current.trim()?current.replace(/[\s,]+$/,"")+" "+value:value)}>{value}</button>)}</>:categoryId==="understanding"&&toolId==="audio-understanding"?<><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</>:null}</div>
+              {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
               <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
                 {(categoryId==="processing"||categoryId==="understanding")&&<div className="slots"><button type="button" className={audioFile?"slot has":"slot"} onClick={()=>!audioFile&&fileInputRef.current?.click()}>{audioFile?<><FileAudio size={17}/><span className="nm">{audioFile.name}</span><span className="sx" role="button" tabIndex={0} onClick={(event)=>{event.stopPropagation();setAudioFile(null);setSourceVideoGenerationId(null);setTranscriptResult(null);setUnderstandingResult(null);}}>×</span></>:<><FileAudio size={17}/><span>Audio file</span><i className="rq">required</i></>}</button><input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden onChange={(event)=>{chooseAudioFile(event.target.files?.[0]);event.target.value="";}}/></div>}
                 {categoryId==="voice"&&<textarea className="pr" id="pr" rows={3} value={prompt} onChange={(event)=>setPrompt(event.target.value)} maxLength={isLongFormTool?200000:isScriptedTool?2000:selectedModel?.max_input_characters||2000} placeholder={isScriptedTool?"Describe the topic, key points and direction for the episode or conversation…":toolId==="audiobook"?"Paste your manuscript. Chapter headings are detected automatically…":toolId==="narrator"?"Paste the long-form text you want narrated…":"Write or paste the text you want to turn into speech…"} disabled={submitting}/>}
@@ -1103,7 +1184,25 @@ export default function VoiceAudio() {
                 {categoryId==="creation"&&<div className="empty2"><b>Settings are in the workspace</b>This workflow manages its own model and generation controls.</div>}
               </>:<>
                 <div className="lh"><b>Your creations</b><span>{generations.length} · private history</span></div>
-                {generations.length?<div className="history-grid">{generations.map((item)=><button type="button" key={item.id} className={activeId===item.id?"history-card on":"history-card"} onClick={()=>setActiveId(item.id)}><span className="history-thumb"><AudioLines size={17}/></span><span className="history-copy"><b>{toolName(item.tool)}</b><small>{item.actual_model||item.model}</small><small>{statusLabels[item.status]||item.status} · {new Date(item.created_at).toLocaleDateString()}</small></span></button>)}</div>:<div className="empty2"><b>Nothing here yet</b>Everything you create appears here in your private HUDBY library.</div>}
+                {generations.length?<div className="history-grid">{generations.map((item)=>{
+                  const itemIsAudio = audioOutputTools.includes(item.tool);
+                  const itemCanPlay = itemIsAudio && Number(item.output_bytes)>0 && ["completed","completed_settlement_pending"].includes(item.status);
+                  return <div key={item.id} className={activeId===item.id?"history-card on":"history-card"}>
+                    <button type="button" className="history-select" onClick={()=>setActiveId(item.id)} aria-label={`Open ${toolName(item.tool)} generation`}>
+                      <span className="history-thumb"><AudioLines size={17}/></span>
+                      <span className="history-copy"><b>{toolName(item.tool)}</b><small>{item.actual_model||item.model}</small><small>{statusLabels[item.status]||item.status} · {new Date(item.created_at).toLocaleDateString()}</small></span>
+                    </button>
+                    {itemCanPlay&&<div className="history-actions">
+                      <button type="button" className="history-action" title={libraryPlayingId===item.id&&libraryIsPlaying?"Pause audio":"Play audio"} aria-label={libraryPlayingId===item.id&&libraryIsPlaying?"Pause audio":"Play audio"} disabled={libraryLoadingId===item.id} onClick={()=>playLibraryGeneration(item)}>
+                        {libraryLoadingId===item.id?<Loader2 size={14} className="spin"/>:libraryPlayingId===item.id&&libraryIsPlaying?<Pause size={14}/>:<Play size={14}/>}
+                      </button>
+                      <button type="button" className="history-action" title="Download audio" aria-label="Download audio" disabled={libraryDownloadingId===item.id} onClick={()=>downloadLibraryGeneration(item)}>
+                        {libraryDownloadingId===item.id?<Loader2 size={14} className="spin"/>:<ArrowDownToLine size={14}/>}
+                      </button>
+                    </div>}
+                  </div>;
+                })}</div>:<div className="empty2"><b>Nothing here yet</b>Everything you create appears here in your private HUDBY library.</div>}
+                <audio ref={libraryAudioRef} className="library-audio-hidden" onPlay={()=>setLibraryIsPlaying(true)} onPause={()=>setLibraryIsPlaying(false)} onEnded={()=>setLibraryIsPlaying(false)}/>
                 <button type="button" className="ab" onClick={()=>loadHistory().catch((error)=>toast.error(error.message))}><RefreshCw size={13}/>Refresh library</button>
               </>}
             </div>
