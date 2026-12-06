@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, AudioLines, Loader2, Music2, RefreshCw, Sparkles, Upload, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -113,7 +114,7 @@ async function enhanceSpeechLocally(file) {
   }
 }
 
-export default function AudioCreationTools({ toolId, onGeneration }) {
+export default function AudioCreationTools({ toolId, onGeneration, settingsTarget }) {
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState("");
   const [modelsLoading, setModelsLoading] = useState(true);
@@ -248,45 +249,55 @@ export default function AudioCreationTools({ toolId, onGeneration }) {
       ? "Describe the background track, for example: warm ambient piano and soft strings, calm, minimal, no vocals, suitable under narration."
       : "Describe the music, genre, mood, instruments, tempo and whether vocals or lyrics should be included.";
 
-  return (
-    <div className="voice-audio__composer">
-      {modelsLoading ? <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading verified audio generation models…</div>
-        : modelsError ? <div className="voice-audio__error"><AlertCircle size={15} /> <span>{modelsError}</span><button type="button" onClick={loadModels} disabled={modelsLoading}><RefreshCw size={13} /> Retry</button></div>
-          : (
-            <>
-              <div className="voice-audio__control-grid">
-                <div className="voice-audio__field voice-audio__field--model">
-                  <span>MODEL</span>
-                  <ModelPicker kind="audio" models={allowedModels} value={modelId} onChange={setModelId} disabled={submitting || modelsLoading} loading={modelsLoading} error={modelsError} onRetry={loadModels} />
-                </div>
+  const settingsPortal = settingsTarget ? createPortal(
+    <div className="voice-audio__creation-settings">
+      {modelsLoading
+        ? <div className="voice-audio__loading"><Loader2 className="animate-spin" size={16} /> Loading verified models…</div>
+        : modelsError
+          ? <div className="voice-audio__error"><AlertCircle size={14} /><span>{modelsError}</span><button type="button" onClick={loadModels} disabled={modelsLoading}><RefreshCw size={13} /> Retry</button></div>
+          : <>
+              <div className="sec" data-sec="model">
+                <div className="lab">Model <span>{allowedModels.length} available</span></div>
+                <ModelPicker kind="audio" models={allowedModels} value={modelId} onChange={setModelId} disabled={submitting || modelsLoading} loading={modelsLoading} error={modelsError} onRetry={loadModels} />
+              </div>
+              <div className="sec">
+                <div className="lab">Output profile</div>
                 <div className="voice-audio__processing-model-note">
-                  <span>OUTPUT PROFILE</span>
                   <strong>{modelId.endsWith("clip-preview") ? "30-second audio clip" : "Full-length song"}</strong>
                   <small>Private WAV output · 24-hour retention</small>
                 </div>
               </div>
-              <section className="voice-audio__creation-prompt">
-              <div className="voice-audio__section-heading"><span>01</span><div><strong>{toolId === "sound-effects" ? "Design your sound effect" : toolId === "background-music" ? "Set the musical atmosphere" : "Describe your music"}</strong><small>{toolId === "sound-effects" ? "Focus on one clear sound, its texture and environment" : toolId === "background-music" ? "Describe mood, energy and how the track should sit under other content" : "Shape genre, mood, instruments, tempo and vocal direction"}</small></div></div>
-              <label className="voice-audio__field voice-audio__script-field">
-                <span>DESCRIBE YOUR AUDIO <small>{prompt.length.toLocaleString()} / 3,000</small></span>
-                <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} rows={7} disabled={submitting} placeholder={placeholder} />
-              </label>
-              <div className="voice-audio__inline-note"><AudioLines size={13} /> {toolId === "sound-effects" ? "Use a focused prompt for one distinct effect. The selected clip model may still introduce musical texture." : toolId === "background-music" ? "The clip model creates a short background bed; describe the mood and keep the arrangement unobtrusive." : "Lyria 3 generates original 48 kHz audio from your text prompt."}</div>
-              </section>
-              <div className="voice-audio__generate-row">
-                <div className="voice-audio__estimate">
-                  <span>ESTIMATED COST</span>
-                  {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
-                    : estimate?.estimate_available ? <strong>{(Number(estimate.customer_charge_cents) / 100).toFixed(2)} credits</strong>
-                      : <strong className="is-muted">Pricing unavailable</strong>}
-                  <small>{estimate?.estimate_available ? "Fixed published per-song or per-clip rate, multiplied by HUDBY's current pricing factor. No request is sent until credits are reserved." : "Generation stays disabled until a safe estimate is available."}</small>
-                </div>
-                <button type="button" className="voice-audio__generate" onClick={generate} disabled={!selectedModel || !prompt.trim() || !estimate?.estimate_available || estimateLoading || submitting}>
-                  {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Wand2 size={15} /> Generate {title.toLowerCase()}</>}
-                </button>
-              </div>
             </>
-          )}
-    </div>
+      }
+    </div>,
+    settingsTarget
+  ) : null;
+
+  return (
+    <>
+      {settingsPortal}
+      <div className="voice-audio__composer">
+        <section className="voice-audio__creation-prompt">
+          <div className="voice-audio__section-heading"><span>01</span><div><strong>{toolId === "sound-effects" ? "Design your sound effect" : toolId === "background-music" ? "Set the musical atmosphere" : "Describe your music"}</strong><small>{toolId === "sound-effects" ? "Focus on one clear sound, its texture and environment" : toolId === "background-music" ? "Describe mood, energy and how the track should sit under other content" : "Shape genre, mood, instruments, tempo and vocal direction"}</small></div></div>
+          <label className="voice-audio__field voice-audio__script-field">
+            <span>DESCRIBE YOUR AUDIO <small>{prompt.length.toLocaleString()} / 3,000</small></span>
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} rows={7} disabled={submitting} placeholder={placeholder} />
+          </label>
+          <div className="voice-audio__inline-note"><AudioLines size={13} /> {toolId === "sound-effects" ? "Use a focused prompt for one distinct effect. The selected clip model may still introduce musical texture." : toolId === "background-music" ? "The clip model creates a short background bed; describe the mood and keep the arrangement unobtrusive." : "Lyria 3 generates original 48 kHz audio from your text prompt."}</div>
+        </section>
+        <div className="voice-audio__generate-row">
+          <div className="voice-audio__estimate">
+            <span>ESTIMATED COST</span>
+            {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
+              : estimate?.estimate_available ? <strong>{(Number(estimate.customer_charge_cents) / 100).toFixed(2)} credits</strong>
+                : <strong className="is-muted">Pricing unavailable</strong>}
+            <small>{estimate?.estimate_available ? "Fixed published per-song or per-clip rate, multiplied by HUDBY's current pricing factor. No request is sent until credits are reserved." : "Generation stays disabled until a safe estimate is available."}</small>
+          </div>
+          <button type="button" className="voice-audio__generate" onClick={generate} disabled={!selectedModel || !prompt.trim() || !estimate?.estimate_available || estimateLoading || submitting}>
+            {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Wand2 size={15} /> Generate {title.toLowerCase()}</>}
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
