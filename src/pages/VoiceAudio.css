@@ -459,3 +459,6 @@
 .voice-audio-scope .voice-audio__creation-settings .voice-audio__processing-model-note{margin-top:7px;}
 .voice-audio-scope .voice-audio__creation-settings .voice-audio__loading{min-height:64px;justify-content:flex-start;font-size:11px;}
 .voice-audio-scope .voice-audio__creation-settings .voice-audio__error{margin-top:7px;}
+/* Keep the output-format choices stable inside the narrow settings sidebar. */
+.voice-audio-scope .voice-audio__format-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));grid-auto-flow:row;grid-auto-columns:unset;gap:5px;min-width:0}
+.voice-audio-scope .voice-audio__format-options button{width:100%;min-width:0;padding:0 8px;white-space:nowrap}
