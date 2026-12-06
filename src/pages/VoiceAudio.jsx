@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
-  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Upload, Users, Wand2, X,
+  Podcast, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -234,6 +234,7 @@ export default function VoiceAudio() {
   const location = useLocation();
   const navigate = useNavigate();
   const [categoryId, setCategoryId] = useState("voice");
+  const [toolSearch, setToolSearch] = useState("");
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
@@ -993,6 +994,10 @@ export default function VoiceAudio() {
   };
 
   const selectedCategoryTools = activeCategory.tools;
+  const normalizedToolSearch = toolSearch.trim().toLowerCase();
+  const visibleCategoryTools = normalizedToolSearch
+    ? selectedCategoryTools.filter((tool) => `${tool.label} ${tool.description}`.toLowerCase().includes(normalizedToolSearch))
+    : selectedCategoryTools;
   const currentToolIsReady = activeTool.ready;
   const ActiveToolIcon = activeTool.icon;
 
@@ -1042,8 +1047,12 @@ export default function VoiceAudio() {
             <span>WORKFLOWS</span>
             <span>{selectedCategoryTools.length.toString().padStart(2, "0")}</span>
           </div>
+          <label className="voice-audio__tool-search">
+            <Search size={14} aria-hidden="true" />
+            <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder={`Search ${selectedCategoryTools.length} workflows…`} aria-label="Search audio workflows" />
+          </label>
           <div className="voice-audio__tool-list">
-            {selectedCategoryTools.map((tool) => {
+            {visibleCategoryTools.length ? visibleCategoryTools.map((tool) => {
               const Icon = tool.icon;
               return (
                 <button key={tool.id} type="button" aria-pressed={toolId === tool.id} className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
@@ -1056,7 +1065,7 @@ export default function VoiceAudio() {
                   {tool.ready ? <span className="voice-audio__tool-dot" /> : <span className="voice-audio__soon">SOON</span>}
                 </button>
               );
-            })}
+            }) : <div className="voice-audio__tool-empty">No workflows match your search.</div>}
           </div>
           <div className="voice-audio__tool-footer">
             <span className="voice-audio__live-dot" />
