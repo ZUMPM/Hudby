@@ -302,6 +302,7 @@ export default function VoiceAudio() {
   const [libraryLoadingId, setLibraryLoadingId] = useState(null);
   const [libraryDownloadingId, setLibraryDownloadingId] = useState(null);
   const libraryAudioRef = useRef(null);
+  const libraryPlayRequestRef = useRef(0);
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
   const handoffHandledRef = useRef(false);
@@ -741,15 +742,20 @@ export default function VoiceAudio() {
       else player.pause();
       return;
     }
+    const request = ++libraryPlayRequestRef.current;
     setLibraryLoadingId(generation.id);
     try {
       const nextUrl = await fetchLibraryAudioUrl(generation);
+      if (request !== libraryPlayRequestRef.current) {
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
       setLibraryPlayingId(generation.id);
       setLibraryAudioUrl(nextUrl);
     } catch (error) {
-      toast.error(error.message || "Could not load this audio.");
+      if (request === libraryPlayRequestRef.current) toast.error(error.message || "Could not load this audio.");
     } finally {
-      setLibraryLoadingId(null);
+      if (request === libraryPlayRequestRef.current) setLibraryLoadingId(null);
     }
   };
 
@@ -768,7 +774,7 @@ export default function VoiceAudio() {
     } catch (error) {
       toast.error(error.message || "Could not download this audio.");
     } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
       setLibraryDownloadingId(null);
     }
   };
