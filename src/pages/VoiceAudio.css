@@ -447,3 +447,15 @@
 .voice-audio-scope .history-action:hover:not(:disabled){border-color:rgb(var(--hudby-accent-rgb)/.55);background:rgb(var(--hudby-accent-rgb)/.1);color:rgb(var(--hudby-text-rgb))}
 .voice-audio-scope .history-action:disabled{opacity:.45;cursor:wait}
 .voice-audio-scope .library-audio-hidden{display:none}
+
+
+/* Keep model-specific output formats readable at every sidebar width. */
+.voice-audio-scope .sec .seg{display:flex;flex-wrap:wrap;align-items:stretch;gap:5px;min-width:0;}
+.voice-audio-scope .sec .seg button{flex:1 1 64px;min-width:0;padding:0 9px;white-space:nowrap;}
+/* The creation model controls live in the same right-hand settings column as other tools. */
+.voice-audio-scope .voice-audio__creation-settings{display:grid;gap:0;min-width:0;}
+.voice-audio-scope .voice-audio__creation-settings .sec{min-width:0;}
+.voice-audio-scope .voice-audio__creation-settings .hudby-studio-model-picker{margin-top:7px;}
+.voice-audio-scope .voice-audio__creation-settings .voice-audio__processing-model-note{margin-top:7px;}
+.voice-audio-scope .voice-audio__creation-settings .voice-audio__loading{min-height:64px;justify-content:flex-start;font-size:11px;}
+.voice-audio-scope .voice-audio__creation-settings .voice-audio__error{margin-top:7px;}
