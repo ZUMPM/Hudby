@@ -236,6 +236,7 @@ export default function VoiceAudio() {
   const [categoryId, setCategoryId] = useState("voice");
   const [toolSearch, setToolSearch] = useState("");
   const [settingsTab, setSettingsTab] = useState("set");
+  const [creationSettingsTarget, setCreationSettingsTarget] = useState(null);
   const [toolGuideOpen, setToolGuideOpen] = useState(false);
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
@@ -1131,7 +1132,7 @@ export default function VoiceAudio() {
                 {categoryId==="processing" && <div className="exh">Upload a recording. HUDBY checks supported formats, duration limits and pricing before processing.</div>}
                 {categoryId==="understanding" && <div className="exh">Upload a recording and use a native audio-input model to ask a question or request a summary.</div>}
               </div>
-              {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
+              {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
               <div id="feed" aria-live="polite">
                 {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
                 {catalogLoading && categoryId!=="creation" && <div className="none"><Loader2 size={16} className="spin"/>Loading live {categoryId==="voice"?"speech":categoryId==="processing"?"transcription":"audio-input"} models…</div>}
@@ -1187,7 +1188,7 @@ export default function VoiceAudio() {
                   {toolId==="captioning"&&!transcriptionCapabilities?.supports_timestamps&&<p className="hint">This model does not have verified timestamp support for captions.</p>}
                 </>}
                 {categoryId==="understanding"&&<div className="sec" data-sec="model"><div className="lab">Audio-input model <span>{understandingModels.length} live</span></div><ModelPicker kind="audio" models={understandingModels} value={understandingModelId} onChange={setUnderstandingModelId} disabled={understandingSubmitting} loading={understandingCapabilityLoading} onRetry={retryModelCatalog}/><p className="hint">Native audio understanding through OpenRouter Chat Completions, not a text-only model.</p></div>}
-                {categoryId==="creation"&&<div className="empty2"><b>Settings are in the workspace</b>This workflow manages its own model and generation controls.</div>}
+                {categoryId==="creation"&&toolId!=="audio-enhancement"&&<div ref={setCreationSettingsTarget} className="voice-audio__creation-settings-target"/>}{categoryId==="creation"&&toolId==="audio-enhancement"&&<div className="empty2"><b>No additional settings</b>Speech cleanup runs locally in your workspace.</div>}
               </>:<>
                 <div className="lh"><b>Your creations</b><span>{generations.length} · private history</span></div>
                 {generations.length?<div className="history-grid">{generations.map((item)=>{
