@@ -441,7 +441,7 @@
 
 /* Compact actions for private audio generations in the Library panel. */
 .voice-audio-scope .history-card{display:flex;align-items:center;gap:7px;min-width:0}
-.voice-audio-scope .history-select{display:flex;flex:1;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left}
+.voice-audio-scope .history-select{display:flex;flex:1;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .voice-audio-scope .history-actions{display:flex;flex:0 0 auto;align-items:center;gap:4px}
 .voice-audio-scope .history-action{display:grid;place-items:center;width:29px;height:29px;border:1px solid rgb(var(--hudby-border-rgb));border-radius:8px;background:rgb(var(--hudby-surface-2-rgb)/.55);color:rgb(var(--hudby-muted-rgb));transition:background .15s ease,border-color .15s ease,color .15s ease}
 .voice-audio-scope .history-action:hover:not(:disabled){border-color:rgb(var(--hudby-accent-rgb)/.55);background:rgb(var(--hudby-accent-rgb)/.1);color:rgb(var(--hudby-text-rgb))}
