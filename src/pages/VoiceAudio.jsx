@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
   Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
-  Podcast, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, Upload, Users, Wand2, X,
+  Podcast, RefreshCw, Search, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -1038,7 +1038,7 @@ export default function VoiceAudio() {
             <div className="steps" role="list" aria-label="Workflow steps">{(categoryId==="voice"?["Write","Choose settings","Generate"]:categoryId==="processing"?["Upload audio","Configure","Process"]:categoryId==="understanding"?["Upload audio","Ask a question","Analyze"]:["Describe","Choose settings","Create"]).map((step,index)=><button key={step} type="button" className={"stp1 "+(stepDone(index)?"done":index===0?"cur":"")} role="listitem" onClick={()=>focusStep(index)}><span className="stn">{stepDone(index)?<Check size={12}/>:index+1}</span><span className="stt"><b>{step}</b></span></button>)}</div>
             <div className="stage" id="stage">
               <div id="intro">
-                <div className="banner"><div className="bn"><span className="bn-ic"><ActiveToolIcon size={22}/></span><div><span className="eyebrow">{activeCategory.label}</span><h3>{categoryId==="voice"?"Give your words a voice":categoryId==="processing"?"Turn audio into text":categoryId==="understanding"?"Understand any recording":"Create original sound"}</h3><p>{activeTool.description}</p></div></div></div>
+                <div className="banner" style={{backgroundImage:categoryId==="voice"?"linear-gradient(125deg,#1b1b3a,#693668)":categoryId==="processing"?"linear-gradient(125deg,#0b1d3a,#1f5f8b)":categoryId==="understanding"?"linear-gradient(125deg,#0d2b2b,#2f7f79)":"linear-gradient(125deg,#1a1033,#3d2f8f)"}}><div className="bn"><span className="bn-ic"><ActiveToolIcon size={22}/></span><div><span className="eyebrow">{activeCategory.label}</span><h3>{categoryId==="voice"?"Give your words a voice":categoryId==="processing"?"Turn audio into text":categoryId==="understanding"?"Understand any recording":"Create original sound"}</h3><p>{activeTool.description}</p></div></div></div>
                 {toolGuideOpen && <div className="guide"><div className="exh">How this workflow works</div><p>HUDBY loads live model information, verifies provider capabilities and checks a safe credit estimate before enabling generation.</p><p>Your generated outputs are saved to your private history where supported. Temporary audio expires after 24 hours.</p></div>}
                 {categoryId==="voice" && <><div className="exh">Start from an example</div><div className="exl col">{["Welcome back to the show. Today we’re talking about how small design choices add up to products people love.","Introducing Aurora — the fastest way to turn ideas into finished videos. Available today.","Chapter one. The lighthouse keeper woke before dawn, as he always did, and listened for the sea."].map((example,index)=><button key={index} type="button" className="exr" onClick={()=>setPrompt(example)}><span>{example}</span></button>)}</div></>}
                 {categoryId==="processing" && <div className="exh">Upload a recording. HUDBY checks supported formats, duration limits and pricing before processing.</div>}
