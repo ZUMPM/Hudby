@@ -1056,6 +1056,7 @@ export default function ImageStudio() {
                   <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
+                <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
                 {activeImages.length > 0 && activeGeneration && (
                   <div className="image-studio__quick-actions" aria-label="Image actions">
                     <button type="button" title="Use as reference" aria-label="Use as reference" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
@@ -1075,7 +1076,6 @@ export default function ImageStudio() {
                       <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
                   </div>
                 )}
-                <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
                 <div className="crow">
                   <div className="sum">
                     {canSubmit
@@ -1162,7 +1162,7 @@ export default function ImageStudio() {
                       <span className="history-tile__image">
                         {imageAvailable ? <img src={image.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="history-tile__icon"><ImageIcon size={18} /></span>}
                       </span>
-                      <b>{item.prompt || "Untitled image"}</b><small>{item.actual_model || item.model}</small><em>{expired ? "Expired" : statusLabels[item.status] || item.status}</em>
+                      <b>{item.prompt || "Untitled image"}</b><small>{item.created_at ? new Date(item.created_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "Saved image"}</small><em>{expired ? "Expired" : statusLabels[item.status] || item.status}</em>
                     </button>
                     <div className="history-tile__actions" aria-label="Library image actions">
                       <button type="button" title="Use as reference" aria-label="Use as reference" disabled={!canUseAsReference}
