@@ -1126,7 +1126,24 @@ export default function ImageStudio() {
                 <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
                 <div className="crow">
                 {activeImages.length > 0 && activeGeneration && (
-                  <div className="image-studio__quick-actions" aria-label="Image actions">
+                  <div
+                    className="image-studio__quick-actions"
+                    aria-label="Image actions"
+                    onMouseOver={(event) => {
+                      const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
+                      if (!trigger) return;
+                      const rect = trigger.getBoundingClientRect();
+                      trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
+                      trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
+                    }}
+                    onFocus={(event) => {
+                      const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
+                      if (!trigger) return;
+                      const rect = trigger.getBoundingClientRect();
+                      trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
+                      trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
+                    }}
+                  >
                     <button type="button" title="Use as reference" aria-label="Use as reference" data-tooltip="Use as reference" aria-pressed={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0))} className={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0)) ? "is-active" : ""} onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
                     <button type="button" title="Edit image" aria-label="Edit image" data-tooltip="Edit image" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-editing"} className={activeWorkspace === "EDIT" && selectedTool === "image-editing" ? "is-active" : ""} onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")} disabled={activeImageExpired || !activeImage?.url}><Pencil size={15} /></button>
                     <button type="button" title="Download image" aria-label="Download image" data-tooltip="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={15} /></button>
