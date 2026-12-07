@@ -405,6 +405,7 @@ export default function Video() {
     }
     setActiveWorkspace(tool.workspace);
     setActiveToolId(tool.id);
+    setSettingsTab("settings");
     setMode(tool.mode || "text");
     setPrompt("");
     setParentGenerationId("");
