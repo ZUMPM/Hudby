@@ -2,8 +2,8 @@ import React from "react";
 import "./StarBorder.css";
 
 /**
- * Thin animated light trace around the auth card.
- * Pure SVG/CSS animation: no canvas, frame loop, observers, or per-frame JS.
+ * Lightweight animated perimeter highlight.
+ * One SVG stroke and transform-free CSS dash animation; no canvas or JS loop.
  */
 export default function StarBorder({
   as: Component = "div",
@@ -11,7 +11,7 @@ export default function StarBorder({
   className = "",
   color = "#e9ddff",
   trailColor = "#9875ff",
-  duration = 5.8,
+  duration = 7,
   thickness = 1,
   radius = 26,
   trailLength = 0.13,
@@ -23,15 +23,6 @@ export default function StarBorder({
   return (
     <Component className={`star-border ${className}`} {...props}>
       <svg className="star-border__svg" aria-hidden="true" focusable="false">
-        <rect
-          className="star-border__track"
-          x={thickness / 2}
-          y={thickness / 2}
-          width="calc(100% - 1px)"
-          height="calc(100% - 1px)"
-          rx={radius}
-          ry={radius}
-        />
         <rect
           className="star-border__trail"
           x={thickness / 2}
