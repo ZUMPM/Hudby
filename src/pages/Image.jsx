@@ -960,35 +960,39 @@ export default function ImageStudio() {
                     <p className="mt-1 line-clamp-2 text-[10px] hudby-muted">{activeGeneration?.prompt}</p>
                     <p className="mt-1 text-[9px] hudby-muted">{activeGeneration?.settings?.tool || "Text to Image"} · {new Date(activeGeneration?.created_at).toLocaleString()}</p>
                   </div>
-                  <div className="image-studio__result-actions shrink-0">
+                </div>
+                <div className="image-studio__action-panel" aria-label="Image actions">
+                  <div className="image-studio__primary-actions">
                     <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}
-                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImagePlus size={12} /> Use as reference</button>
+                      className="image-studio__action image-studio__action--reference"><ImagePlus size={15} /> Use as reference</button>
                     <button type="button" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Pencil size={12} /> Edit image</button>
+                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><Pencil size={15} /> Edit image</button>
+                    <button type="button" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
+                      className="image-studio__action image-studio__action--download"><Download size={15} /> Download</button>
+                  </div>
+                  <div className="image-studio__secondary-actions" aria-label="More image actions">
                     <button type="button" onClick={animateImageInVideo}
                       disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}
                       title="Send this private HUDBY image to Video Studio as a temporary reference"
-                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Film size={12} /> Animate in Video</button>
+                      className="image-studio__action"><Film size={14} /> Animate in Video</button>
                     <button type="button" onClick={() => {
                       startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
                       if (outputRange && Number(outputRange.max) >= 2) {
                         setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
                       }
                     }} disabled={activeImageExpired || !activeImage?.url}
-                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Images size={12} /> {outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"}</button>
+                      className="image-studio__action"><Images size={14} /> {outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"}</button>
                     <button type="button" onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Sparkles size={12} /> Change style</button>
+                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><Sparkles size={14} /> Change style</button>
                     <button type="button" onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ImageIcon size={12} /> Change background</button>
+                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><ImageIcon size={14} /> Change background</button>
                     <button type="button" onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><WandSparkles size={12} /> Improve lighting</button>
+                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><WandSparkles size={14} /> Improve lighting</button>
                     <button type="button" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
-                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Eye size={12} /> Analyze</button>
-                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><ExternalLink size={12} /> Open image</a>}
-                    <button type="button" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
-                      className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Download size={12} /> Download</button>
+                      className="image-studio__action"><Eye size={14} /> Analyze</button>
+                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="image-studio__action"><ExternalLink size={14} /> Open image</a>}
                     {activeGeneration && (["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status)) &&
-                      <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-2.5 text-[10px]"><Trash2 size={12} /> Remove</button>}
+                      <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="image-studio__action image-studio__action--remove"><Trash2 size={14} /> Remove</button>}
                   </div>
                 </div>
                 {activeImage?.expires_at && (
