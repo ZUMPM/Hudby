@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
-  ImagePlus, Images, Loader2, Plus, SlidersHorizontal,
+  ImagePlus, Images, Loader2, Plus,
   Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil, Film,
   UserRound, Package, PenTool, Smile, Palette, Paintbrush, Expand, Layers, SwatchBook, FileText, ScanSearch,
 } from "lucide-react";
@@ -795,6 +795,7 @@ export default function ImageStudio() {
   const compressionRange = supported.output_compression?.type === "range" ? supported.output_compression : null;
   const seedSupported = supported.seed?.type === "boolean";
   const gifEnabled = settings.output_format === "gif";
+  const currentSettings = settings as Record<string, any>;
   const allowedPassthrough = selectedEndpoint?.allowed_passthrough_parameters || [];
   const imageToolGroups = Object.entries(TOOL_CATALOG).map(([workspace, tools]) => ({
     workspace,
@@ -1074,7 +1075,7 @@ export default function ImageStudio() {
                 <div className="crow">
                   <div className="sum">
                     {canSubmit
-                      ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{isAnalyze && <span className="sc">{visionModels.find((item) => item.id === visionModelId)?.name || "Vision model"}</span>}{settings.resolution && <span className="sc">{settings.resolution}</span>}{settings.aspect_ratio && <span className="sc">{settings.aspect_ratio}</span>}{settings.output_format && <span className="sc">{String(settings.output_format).toUpperCase()}</span>}</>
+                      ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{isAnalyze && <span className="sc">{visionModels.find((item) => item.id === visionModelId)?.name || "Vision model"}</span>}{currentSettings.resolution && <span className="sc">{currentSettings.resolution}</span>}{currentSettings.aspect_ratio && <span className="sc">{currentSettings.aspect_ratio}</span>}{currentSettings.output_format && <span className="sc">{String(currentSettings.output_format).toUpperCase()}</span>}</>
                       : <span className="why">{loading ? "Loading verified models…" : isAnalyze && !references.length ? "Add an image to analyze." : !isAnalyze && selectedToolConfig?.requiresReference && !references.length ? "Add a reference image to continue." : !isAnalyze && !selectedModel ? "No verified image model is available." : !prompt.trim() && !isAnalyze ? "Describe the image you want to create." : "Choose valid settings to continue."}</span>}
                   </div>
                   <span className="cnt">{prompt.length}/{isAnalyze ? 3000 : 4000}</span>
