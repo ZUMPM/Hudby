@@ -688,6 +688,19 @@ export default function ImageStudio() {
 
   const analyzeThisImage = (image) => {
     if (!image?.url || !activeGeneration) return;
+    const selectedOutputReference = references.find((item) =>
+      item.generation_id === activeGeneration.id &&
+      Number(item.image_index || 0) === Number(activeImageIndex || 0)
+    );
+    if (activeWorkspace === "ANALYZE" && selectedTool === "understanding" && selectedOutputReference) {
+      replaceReferences(references.filter((item) => item !== selectedOutputReference));
+      setAnalysisResult(null);
+      setActiveWorkspace("CREATE");
+      setSelectedTool("text-to-image");
+      setPrompt("");
+      setShowReferences(references.some((item) => item !== selectedOutputReference));
+      return;
+    }
     replaceReferences([{
       generation_id: activeGeneration.id,
       image_index: activeImageIndex,
@@ -1125,7 +1138,7 @@ export default function ImageStudio() {
                     <button type="button" title="Change style" aria-label="Change style" data-tooltip="Change style" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "style-transfer"} className={activeWorkspace === "EDIT" && selectedTool === "style-transfer" ? "is-active" : ""} onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")} disabled={activeImageExpired || !activeImage?.url}><Sparkles size={15} /></button>
                     <button type="button" title="Change background" aria-label="Change background" data-tooltip="Change background" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "background"} className={activeWorkspace === "EDIT" && selectedTool === "background" ? "is-active" : ""} onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")} disabled={activeImageExpired || !activeImage?.url}><ImageIcon size={15} /></button>
                     <button type="button" title="Improve lighting" aria-label="Improve lighting" data-tooltip="Improve lighting" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "enhancer"} className={activeWorkspace === "EDIT" && selectedTool === "enhancer" ? "is-active" : ""} onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")} disabled={activeImageExpired || !activeImage?.url}><WandSparkles size={15} /></button>
-                    <button type="button" title="Analyze image" aria-label="Analyze image" data-tooltip="Analyze image" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
+                    <button type="button" title="Analyze image" aria-label="Analyze image" data-tooltip="Analyze image" aria-pressed={activeWorkspace === "ANALYZE" && selectedTool === "understanding"} className={activeWorkspace === "ANALYZE" && selectedTool === "understanding" ? "is-active" : ""} onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
                     {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" title="Open image in new tab" aria-label="Open image in new tab"><ExternalLink size={15} /></a>}
                     {["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status) &&
                       <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
