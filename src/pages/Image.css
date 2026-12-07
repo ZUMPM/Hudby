@@ -3449,3 +3449,139 @@
     transition: none !important;
   }
 }
+
+
+/* Image Studio middle canvas: generation attribution, integrated composer surfaces and reference chips. */
+.image-studio--reference .stage { padding: 10px 12px 8px; }
+.image-studio--reference .image-studio__result-wrap { gap: 7px; }
+.image-studio--reference .image-studio__main-image { padding: 0; border-radius: 7px; }
+.image-studio--reference .image-studio__main-image img {
+  width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+  object-fit: contain; object-position: center; border-radius: 6px;
+}
+.image-studio--reference .image-studio__result-meta {
+  min-height: 32px; display: flex; flex-wrap: nowrap; align-items: center;
+  gap: 7px; padding: 6px 1px 1px; border-top: 1px solid rgb(var(--hudby-border-rgb)/.42);
+}
+.image-studio--reference .image-studio__model-mark {
+  width: 19px; height: 19px; flex: 0 0 19px; border: 0; border-radius: 5px;
+  background: transparent;
+}
+.image-studio--reference .image-studio__model-mark img { width: 18px; height: 18px; object-fit: contain; }
+.image-studio--reference .image-studio__model-mark-fallback {
+  color: rgb(var(--hudby-muted-rgb)); font-size: 8px; font-weight: 700;
+}
+.image-studio--reference .image-studio__model-name {
+  max-width: min(230px, 34%); font-size: 11px; font-weight: 600; line-height: 1.25;
+}
+.image-studio--reference .image-studio__meta-dot { font-size: 10px; opacity: .65; }
+.image-studio--reference .image-studio__timestamp {
+  font-size: 9px; line-height: 1.2; color: rgb(var(--hudby-muted-rgb)); opacity: .88;
+}
+.image-studio--reference .image-studio__icon-action {
+  width: 24px; height: 24px; flex: 0 0 24px; border: 0; background: transparent;
+}
+.image-studio--reference .image-studio__icon-action svg { width: 12px; height: 12px; }
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice {
+  min-height: 22px; margin-left: auto; padding: 2px 0 2px 8px; gap: 5px;
+  border: 0; border-left: 1px solid rgb(var(--hudby-border-rgb)/.48);
+  border-radius: 0; background: transparent;
+}
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice__icon svg { width: 11px; height: 11px; }
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice__countdown {
+  font-size: 9px; line-height: 1.2; white-space: nowrap;
+}
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice__copy { display: none !important; }
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice.is-expired .hudby-retention-notice__copy { display: none !important; }
+
+/* Keep quick-add, reference previews, prompt, utility actions and submit controls on one chat surface. */
+.image-studio--reference .composer .cbox {
+  background: rgb(var(--hudby-bg-rgb)/.24);
+  border-color: rgb(var(--hudby-border-rgb)/.72);
+}
+.image-studio--reference .composer .pre,
+.image-studio--reference .composer .slots,
+.image-studio--reference .composer .crow,
+.image-studio--reference .composer .image-studio__markup {
+  background: transparent; border-color: rgb(var(--hudby-border-rgb)/.35);
+}
+.image-studio--reference .composer .pre { padding: 7px 12px 6px; min-height: 39px; }
+.image-studio--reference .composer .pp {
+  min-height: 26px; height: 26px; padding-inline: 10px; border-radius: 8px;
+  background: rgb(var(--hudby-surface-2-rgb)/.48);
+}
+.image-studio--reference .composer .pp:hover { background: rgb(var(--hudby-surface-2-rgb)/.9); }
+.image-studio--reference .composer .slots {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 10px 13px 2px;
+}
+.image-studio--reference .composer .slot {
+  position: relative; width: 64px; height: 64px; flex: 0 0 64px;
+  overflow: visible; border: 1px solid rgb(var(--hudby-border-rgb)/.7);
+  border-radius: 10px; background: rgb(var(--hudby-surface-2-rgb)/.42);
+  box-shadow: 0 2px 8px rgb(0 0 0/.12);
+}
+.image-studio--reference .composer .slot img {
+  display: block; width: 100%; height: 100%; border-radius: 9px; object-fit: cover;
+}
+.image-studio--reference .composer .slot .nm {
+  position: absolute; left: 4px; right: 4px; bottom: 4px; overflow: hidden;
+  padding: 2px 4px; border-radius: 4px; background: rgb(0 0 0/.62);
+  color: white; font-size: 8px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap;
+}
+.image-studio--reference .composer .slot .sx {
+  position: absolute; z-index: 2; top: -7px; right: -7px;
+  display: grid; width: 22px; height: 22px; place-items: center;
+  padding: 0; border: 2px solid rgb(var(--hudby-surface-rgb));
+  border-radius: 50%; background: rgb(var(--hudby-surface-2-rgb));
+  color: rgb(var(--hudby-text-bright-rgb)); box-shadow: 0 2px 7px rgb(0 0 0/.28);
+  transition: background .14s ease, color .14s ease, transform .14s ease;
+}
+.image-studio--reference .composer .slot .sx svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.image-studio--reference .composer .slot .sx:hover { background: rgb(var(--hudby-danger-rgb)); color: white; transform: scale(1.06); }
+.image-studio--reference .composer .slot>button {
+  display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px; padding: 5px; border-radius: 9px;
+  color: rgb(var(--hudby-muted-rgb)); font-size: 9px;
+}
+.image-studio--reference .composer .slot>button i { font-size: 8px; font-style: normal; opacity: .72; }
+.image-studio--reference .composer .crow {
+  min-height: 45px; padding: 6px 10px 8px; border-top: 1px solid rgb(var(--hudby-border-rgb)/.35);
+  background: transparent;
+}
+.image-studio--reference .composer .image-studio__quick-actions { background: transparent; }
+.image-studio--reference .composer .image-studio__quick-actions button,
+.image-studio--reference .composer .image-studio__quick-actions a {
+  width: 30px; height: 30px; flex-basis: 30px; border-radius: 8px;
+}
+.image-studio--reference .composer .gen { min-height: 36px; height: 36px; padding-inline: 13px; border-radius: 9px; }
+
+/* Hover and keyboard-focus descriptions for the compact workflow rail. */
+.image-studio--reference .tools .ti { position: relative; }
+.image-studio--reference .tools .ti[data-tooltip]::after {
+  content: attr(data-tooltip); position: absolute; z-index: 30; left: calc(100% + 9px); top: 50%;
+  width: max-content; max-width: 230px; padding: 8px 10px; border: 1px solid rgb(var(--hudby-border-rgb));
+  border-radius: 8px; background: rgb(var(--hudby-surface-rgb)); color: rgb(var(--hudby-text-bright-rgb));
+  box-shadow: 0 8px 24px rgb(0 0 0/.24); font-size: 11px; font-weight: 450; line-height: 1.4;
+  white-space: normal; pointer-events: none; opacity: 0; visibility: hidden;
+  transform: translate(0, -46%); transition: opacity .12s ease, transform .12s ease, visibility .12s;
+}
+.image-studio--reference .tools .ti[data-tooltip]:hover::after,
+.image-studio--reference .tools .ti[data-tooltip]:focus-visible::after {
+  opacity: 1; visibility: visible; transform: translate(2px, -46%);
+}
+@media (max-width: 900px) {
+  .image-studio--reference .tools .ti[data-tooltip]::after { left: auto; right: 0; top: calc(100% + 4px); transform: translateY(-2px); }
+  .image-studio--reference .tools .ti[data-tooltip]:hover::after,
+  .image-studio--reference .tools .ti[data-tooltip]:focus-visible::after { transform: translateY(0); }
+}
+@media (max-width: 560px) {
+  .image-studio--reference .image-studio__result-meta { gap: 5px; }
+  .image-studio--reference .image-studio__model-name { max-width: 34%; font-size: 10px; }
+  .image-studio--reference .image-studio__timestamp { font-size: 8px; }
+  .image-studio--reference .image-studio__result-meta .hudby-retention-notice { padding-left: 5px; }
+  .image-studio--reference .composer .slot { width: 58px; height: 58px; flex-basis: 58px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-studio--reference .tools .ti[data-tooltip]::after,
+  .image-studio--reference .composer .slot .sx { transition: none; }
+}
