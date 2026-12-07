@@ -1,0 +1,2 @@
+.star-border{position:relative;display:block;isolation:isolate}
+.star-border__light{position:absolute;inset:0;z-index:5;display:block;pointer-events:none;overflow:visible}
