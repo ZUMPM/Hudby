@@ -139,41 +139,19 @@ export default function Login() {
         </form>
       ) : (
         <div>
-          <div
-            className="mb-5 rounded-xl border p-4"
-            style={{
-              background: "linear-gradient(145deg, rgba(30,35,49,0.98), rgba(22,27,39,0.98))",
-              borderColor: "rgba(148,163,184,0.22)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.045), 0 8px 24px -18px rgba(0,0,0,0.7)",
-            }}
-          >
-            <div className="flex items-center gap-2.5">
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
-                style={{ color: "#c4b5fd", borderColor: "rgba(167,139,250,0.25)", background: "rgba(139,92,246,0.13)" }}
-              >
-                <MailCheck className="h-4 w-4" />
-              </span>
-              <span className="text-sm font-semibold tracking-tight" style={{ color: "#f1f5f9" }}>
-                Check your inbox
-              </span>
+          <div className="mb-4 rounded-lg border px-3.5 py-3" style={{ background: "rgba(255,255,255,0.025)", borderColor: "rgba(255,255,255,0.09)" }}>
+            <div className="flex items-center gap-2">
+              <MailCheck className="h-4 w-4 shrink-0" style={{ color: "#b9a3ff" }} />
+              <span className="text-[13px] font-semibold tracking-tight" style={{ color: "#f1f5f9" }}>Check your inbox</span>
             </div>
-            <p className="mt-3 text-[13px] leading-[1.65]" style={{ color: "#cbd5e1" }}>
-              We sent a one-time sign-in code to{" "}
-              <span className="font-semibold break-all" style={{ color: "#ffffff" }}>{email.trim()}</span>.
-              Enter the 8-digit code below to continue.
+            <p className="mt-2 text-xs leading-relaxed" style={{ color: "#b5b2c2" }}>
+              We sent a sign-in code to <span className="font-medium break-all" style={{ color: "#fff" }}>{email.trim()}</span>. Enter it below to continue.
             </p>
-            <div className="mt-3 flex items-start gap-2 border-t pt-3" style={{ borderColor: "rgba(148,163,184,0.15)" }}>
-              <span className="mt-px text-xs" style={{ color: "#a78bfa" }}>•</span>
-              <p className="text-xs leading-relaxed" style={{ color: "#aeb8c8" }}>
-                No email yet? Check your spam or trash folder.
-              </p>
-            </div>
           </div>
           <form onSubmit={(event) => { event.preventDefault(); verifyCode(); }} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email-otp">One-time code</Label>
-              <CodeSlots value={code} onChange={setCode} length={8} disabled={loading || verifying} autoFocus id="email-otp" ariaLabel="8-digit email one-time code" />
+              <CodeSlots value={code} onChange={setCode} length={8} disabled={loading || verifying} autoFocus id="email-otp" ariaLabel="8-digit email one-time code" slotSize={32} gap={6} radius={9} bounce={0.12} settle={0.22} rise={4} cascade={12} />
             </div>
             <button type="submit" className="hudby-glass-btn h-12 w-full font-medium" disabled={loading || verifying || !code.trim()}>
               {verifying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verifying code...</> : "Verify and continue"}
