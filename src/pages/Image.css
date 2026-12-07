@@ -3848,10 +3848,11 @@
 }
 .image-studio--reference .composer .image-studio__quick-actions [data-tooltip]::after {
   content: attr(data-tooltip);
-  position: absolute;
-  z-index: 40;
-  left: 50%;
-  bottom: calc(100% + 7px);
+  position: fixed;
+  z-index: 9999;
+  left: var(--quick-tooltip-x, 50vw);
+  top: var(--quick-tooltip-y, 12px);
+  bottom: auto;
   width: max-content;
   max-width: 190px;
   padding: 6px 8px;
@@ -3867,14 +3868,14 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transform: translate(-50%, 3px);
+  transform: translate(-50%, -3px);
   transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
 }
 .image-studio--reference .composer .image-studio__quick-actions [data-tooltip]:hover::after,
 .image-studio--reference .composer .image-studio__quick-actions [data-tooltip]:focus-visible::after {
   opacity: 1;
   visibility: visible;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, -100%);
 }
 .image-studio--reference .composer .image-studio__quick-actions button.is-active,
 .image-studio--reference .composer .image-studio__quick-actions button[aria-pressed="true"] {
