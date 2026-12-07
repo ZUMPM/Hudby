@@ -3780,130 +3780,35 @@
 }
 
 
-/* Last alignment pass: keep the expanded composer visually continuous, with its toggle integrated. */
-.image-studio--reference .composer {
-  padding: 0 0 5px !important;
-  background: rgb(var(--hudby-surface-rgb)) !important;
-}
-.image-studio--reference .composer__handle-row {
-  position: absolute;
-  z-index: 3;
-  top: 8px;
-  right: 10px;
-  display: flex;
-  width: auto;
-  min-height: 0;
-  justify-content: flex-end;
-  padding: 0;
-  pointer-events: none;
-}
-.image-studio--reference .composer__handle-line {
-  display: none !important;
-}
-.image-studio--reference .composer__toggle {
-  min-height: 23px;
-  height: 23px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 9px;
-  pointer-events: auto;
-}
-.image-studio--reference .composer__toggle:hover {
-  background: rgb(var(--hudby-surface-2-rgb) / .62);
-}
+/* Keep the composer as one surface while retaining an obvious, accessible collapse control. */
 .image-studio--reference .composer .pre {
-  min-height: 39px;
-  padding: 5px 112px 5px 12px;
-  border: 0;
+  border-bottom: 0 !important;
 }
 .image-studio--reference .composer .crow {
-  border: 0;
-  padding-top: 3px;
-  padding-bottom: 6px;
+  border-top: 0 !important;
 }
-.image-studio--reference .composer .slots {
-  padding-top: 5px;
+.image-studio--reference .composer__handle-row {
+  position: static;
+  display: flex;
+  width: 100%;
+  min-height: 31px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: auto;
 }
-.image-studio--reference .composer textarea.pr {
-  padding-top: 9px;
-  padding-bottom: 8px;
+.image-studio--reference .composer__handle-line {
+  display: block;
+  max-width: 110px;
 }
-.image-studio--reference .composer.is-collapsed {
-  min-height: 34px;
-  padding: 0 !important;
+.image-studio--reference .composer__toggle {
+  position: relative;
+  z-index: 1;
+  min-height: 28px;
+  height: auto;
+  padding: 0 10px;
+  pointer-events: auto;
 }
 .image-studio--reference .composer.is-collapsed .composer__handle-row {
-  position: static;
-  width: 100%;
   min-height: 34px;
-  justify-content: center;
-  padding: 0 10px;
-}
-.image-studio--reference .composer.is-collapsed .composer__toggle {
-  height: 26px;
-  min-height: 26px;
-}
-.image-studio--reference .image-studio__result-meta {
-  min-height: 28px;
-  height: 28px;
-  align-items: center !important;
-  gap: 7px;
-  padding-top: 2px;
-}
-.image-studio--reference .image-studio__model-mark,
-.image-studio--reference .image-studio__model-name,
-.image-studio--reference .image-studio__meta-dot,
-.image-studio--reference .image-studio__timestamp,
-.image-studio--reference .image-studio__icon-action,
-.image-studio--reference .image-studio__result-meta .hudby-retention-notice {
-  align-self: center !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-  transform: none !important;
-}
-.image-studio--reference .image-studio__model-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.image-studio--reference .image-studio__model-name,
-.image-studio--reference .image-studio__timestamp {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-}
-.image-studio--reference .image-studio__meta-dot {
-  line-height: 24px;
-}
-.image-studio--reference .image-studio__icon-action {
-  height: 24px;
-  min-height: 24px;
-  line-height: 1;
-}
-.image-studio--reference .image-studio__result-meta .hudby-retention-notice {
-  display: inline-flex !important;
-  height: 24px;
-  min-height: 24px;
-  line-height: 1;
-}
-.image-studio--reference .image-studio__result-meta .hudby-retention-notice__icon,
-.image-studio--reference .image-studio__result-meta .hudby-retention-notice__countdown {
-  display: inline-flex;
-  align-items: center;
-  line-height: 1;
-}
-@media (max-width: 640px) {
-  .image-studio--reference .composer__handle-row {
-    top: 7px;
-    right: 7px;
-  }
-  .image-studio--reference .composer .pre {
-    padding-right: 105px;
-  }
-  .image-studio--reference .image-studio__result-meta {
-    height: auto;
-    min-height: 28px;
-  }
 }
