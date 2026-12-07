@@ -397,15 +397,15 @@ export default function VoiceAudio() {
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   const isCloningTool = toolId === "voice-cloning";
   const isScriptedTool = ["podcast", "conversation"].includes(toolId);
+  const outputFormats = (isCloningTool ? capabilities?.voice_cloning_formats || [] : isScriptedTool ? capabilities?.multi_speaker_formats || [] : capabilities?.supported_formats || [])
+    .filter((item) => (!isLongFormTool && !isCloningTool && !isScriptedTool) || !isLongFormTool || ["mp3", "wav"].includes(item));
   const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
   const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
   useEffect(() => {
     if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
-    const source = isCloningTool ? capabilities?.voice_cloning_formats : isScriptedTool ? capabilities?.multi_speaker_formats : capabilities?.supported_formats;
-    if (!source?.length) return;
-    const available = source.filter((item) => ["mp3", "wav"].includes(item));
-    if (available.length && !available.includes(format)) setFormat(available[0]);
+    if (!outputFormats.length) return;
+    if (!outputFormats.includes(format)) setFormat(outputFormats[0]);
   }, [isLongFormTool, isCloningTool, isScriptedTool, capabilities, format]);
 
   useEffect(() => {
@@ -417,7 +417,7 @@ export default function VoiceAudio() {
   }, [isScriptedTool, scriptedVoiceChoiceKey]);
 
   const activeSpeakers = speakerConfigs.slice(0, speakerCount);
-  const cloneReady = !isCloningTool || (capabilities?.supports_voice_cloning === true && Boolean(voiceReferenceFile) && voiceCloneConsent && ["mp3", "wav"].includes(format));
+  const cloneReady = !isCloningTool || (capabilities?.supports_voice_cloning === true && Boolean(voiceReferenceFile) && voiceCloneConsent && outputFormats.includes(format));
   const scriptedReady = !isScriptedTool || (
     Boolean(selectedMultiSpeakerProvider) && capabilities?.supports_multi_speaker === true &&
     capabilities?.multi_speaker_formats?.includes(format) &&
@@ -1168,7 +1168,7 @@ export default function VoiceAudio() {
                 {categoryId==="voice"&&<>
                   <div className="sec" data-sec="model"><div className="lab">Model <span>{models.length} via OpenRouter</span></div><ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog}/></div>
                   {!isCloningTool&&!isScriptedTool&&<div className="sec"><div className="lab">Voice</div>{capabilities?.voices?.length?<select className="fi" value={voice} onChange={(event)=>setVoice(event.target.value)} disabled={submitting}>{capabilities.voices.map((item)=><option key={item} value={item}>{item}</option>)}</select>:<p className="hint">{capabilityLoading?"Checking voice support…":"No verified voice list for this model."}</p>}</div>}
-                  <div className="sec"><div className="lab">Output format</div><div className={`seg voice-audio__format-options${isCloningTool||isScriptedTool?" voice-audio__format-options--special":""}`}>{(isCloningTool?capabilities?.voice_cloning_formats||[]:isScriptedTool?capabilities?.multi_speaker_formats||[]:capabilities?.supported_formats||[]).filter((item)=>(!isLongFormTool&&!isCloningTool&&!isScriptedTool)||["mp3","wav"].includes(item)).map((item)=><button key={item} type="button" className={format===item?"on":""} onClick={()=>setFormat(item)} disabled={submitting}>{item.toUpperCase()}</button>)}</div></div>
+                  <div className="sec"><div className="lab">Output format</div>{outputFormats.length===1&&(isCloningTool||isScriptedTool)?<div className="voice-audio__format-single" aria-label={`Output format: ${outputFormats[0].toUpperCase()}`}>{outputFormats[0].toUpperCase()}</div>:outputFormats.length>0?<div className={`seg voice-audio__format-options${isCloningTool||isScriptedTool?" voice-audio__format-options--special":""}`}>{outputFormats.map((item)=><button key={item} type="button" className={format===item?"on":""} onClick={()=>setFormat(item)} disabled={submitting}>{item.toUpperCase()}</button>)}</div>:<p className="hint">{capabilityLoading?"Checking supported formats…":"No verified output format is available for this model and workflow."}</p>}</div>
                   {!isCloningTool&&!isScriptedTool&&capabilities?.supports_language&&capabilities.languages?.length>0&&<div className="sec"><div className="lab">Language</div><select className="fi" value={language} onChange={(event)=>setLanguage(event.target.value)} disabled={submitting}>{capabilities.languages.map((item)=><option key={item} value={item}>{item}</option>)}</select></div>}
                   {!isCloningTool&&!isScriptedTool&&capabilities?.supports_speed&&capabilities.speed_range&&<div className="sec"><div className="lab">Speaking speed <b>{Number(speed).toFixed(2)}×</b></div><input type="range" min={capabilities.speed_range.min} max={capabilities.speed_range.max} step="0.05" value={speed} onChange={(event)=>setSpeed(Number(event.target.value))} disabled={submitting}/><div className="rngl"><span>{capabilities.speed_range.min}×</span><span>{capabilities.speed_range.max}×</span></div></div>}
                   {toolId==="voice-emotion"&&capabilities?.supports_instructions&&<div className="sec"><div className="lab">Delivery style</div><select className="fi" value={emotion} onChange={(event)=>setEmotion(event.target.value)}>{voicePresets.map((preset)=><option key={preset.value} value={preset.value}>{preset.label}</option>)}</select></div>}
