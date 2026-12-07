@@ -5,7 +5,8 @@ import {
   KeyRound, Link2, MessageSquare, Plug, Radio, Sparkles, Workflow, Zap
 } from "lucide-react";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
-import GhostFibers from "@/components/effects/GhostFibers";\nimport StarBorder from "@/components/effects/StarBorder";
+import GhostFibers from "@/components/effects/GhostFibers";
+import StarBorder from "@/components/effects/StarBorder";
 
 const FEATURES = [
 {id:"workspace",label:"AI workspace",eyebrow:"ONE PLACE FOR YOUR WORK",title:"Less juggling. More getting done.",body:"Bring your thinking, tools and everyday work together. Get from a rough idea to a clear next step without the busywork.",icon:Sparkles},
