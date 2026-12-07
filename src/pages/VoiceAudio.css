@@ -465,3 +465,7 @@
 /* Specialized cloning and multi-speaker formats need to override the generic segmented-control layout. */
 .voice-audio-scope .sec .voice-audio__format-options--special{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));grid-auto-flow:row;grid-auto-columns:unset;align-items:stretch;gap:5px;min-width:0}
 .voice-audio-scope .sec .voice-audio__format-options--special button{flex:initial;width:100%;min-width:0;padding:0 8px;white-space:nowrap}
+
+
+/* A single verified format is informational, not a one-option segmented control. */
+.voice-audio-scope .voice-audio__format-single{display:inline-flex;min-height:34px;align-items:center;justify-content:center;padding:0 13px;border:1px solid rgb(var(--hudby-accent-rgb)/.32);border-radius:8px;background:rgb(var(--hudby-accent-rgb)/.09);color:rgb(var(--hudby-text-bright-rgb));font-size:11px;font-weight:700;letter-spacing:.035em}
