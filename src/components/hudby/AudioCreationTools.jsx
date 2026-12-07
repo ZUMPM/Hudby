@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, AudioLines, Loader2, Music2, RefreshCw, Sparkles, Upload, Wand2 } from "lucide-react";
+import { AlertCircle, Loader2, Music2, RefreshCw, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
