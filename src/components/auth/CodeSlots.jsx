@@ -15,7 +15,7 @@ export default function CodeSlots({ value = "", onChange, length = 8, disabled =
 
   return (
     <div className="hudby-code-slots" data-disabled={disabled || undefined}>
-      <div className="hudby-code-slots-row" aria-hidden="true">
+      <div className="hudby-code-slots-row" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
         {Array.from({ length }, (_, index) => {
           const digit = digits[index] || "";
           const active = !disabled && index === digits.length;
