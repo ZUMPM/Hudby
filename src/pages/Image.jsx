@@ -927,7 +927,7 @@ export default function ImageStudio() {
                   <div className="image-studio__notice"><AlertCircle size={14} /><span>Analysis is ready. Token-based credit settlement is still being reconciled; reserved credits remain held.</span></div>
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => { setPrompt(analysisResult.result || ""); setActiveWorkspace("CREATE"); setSelectedTool("text-to-image"); }}
+                  <button type="button" onClick={() => { setPrompt(analysisResult.result || ""); setActiveWorkspace("CREATE"); setSelectedTool("text-to-image"); setAnalysisResult(null); }}
                     className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-3 text-[10px]"><Sparkles size={12} /> Turn analysis into a prompt</button>
                   <button type="button" onClick={() => { setAnalysisResult(null); setPrompt(""); }}
                     className="hudby-glass-btn inline-flex h-8 items-center gap-1.5 px-3 text-[10px]"><Plus size={12} /> New analysis</button>
