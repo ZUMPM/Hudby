@@ -47,7 +47,7 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
   return (
     <main className="auth-experience">
       <div className="auth-backdrop" aria-hidden="true"><div className="auth-backdrop-grid" /><div className="auth-backdrop-fiber" /><div className="auth-backdrop-orb auth-orb-one" /><div className="auth-backdrop-orb auth-orb-two" /></div>
-      <StarBorder as="div" className="auth-shell-border" color="#c4b5fd" trailColor="#8b5cf6" duration={7} thickness={1.5} radius={26} trailLength={0.22} stars={1} glow={0.45} sparkle hover="none" clickPulse={false} backgroundColor="transparent" borderColor="transparent"><div className="auth-shell">
+      <StarBorder as="div" className="auth-shell-border" color="#c4b5fd" trailColor="#8b5cf6" duration={7} thickness={1.5} radius={26} trailLength={0.22} stars={1} glow={0.45} sparkle hover="none" clickPulse={false} ><div className="auth-shell">
         <section className="auth-showcase" aria-label="Discover Hudby">
           <div className="auth-showcase-brand"><HudbyLogo size={34} /><span>hudby</span><span className="auth-brand-divider">/</span><span className="auth-brand-caption">YOUR AI WORKSPACE</span></div>
           <div className="auth-showcase-copy">
@@ -76,7 +76,7 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
           </div>
           <div className="auth-form-bottom"><span>By continuing, you agree to our policies.</span><span className="auth-form-lock"><KeyRound size={12} /> Secure sign-in</span></div>
         </aside>
-      </div>
+      </div></StarBorder>
       <style>{`
         .auth-shell-border{position:relative;width:min(1320px,100%);border-radius:26px;overflow:visible}.auth-shell-border>.star-border__light{z-index:5}\n        .auth-experience{--auth-accent:#a78bfa;position:relative;isolation:isolate;min-height:100svh;height:100svh;overflow:hidden;display:grid;place-items:center;padding:clamp(14px,2.8vw,42px);background:#08090d;color:#f7f7fb;font-family:var(--font-body,Inter,system-ui,sans-serif)}
         .auth-backdrop{position:absolute;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 20% 8%,rgba(93,59,170,.22),transparent 42%),radial-gradient(ellipse at 85% 90%,rgba(49,70,133,.18),transparent 40%),#08090d}
