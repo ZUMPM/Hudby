@@ -3812,3 +3812,84 @@
 .image-studio--reference .composer.is-collapsed .composer__handle-row {
   min-height: 34px;
 }
+
+
+/* Image composer: the body itself is the input surface; do not nest a second card. */
+.image-studio--reference .composer__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.image-studio--reference .composer__body > .pre,
+.image-studio--reference .composer__body > .slots,
+.image-studio--reference .composer__body > .image-studio__markup,
+.image-studio--reference .composer__body > textarea.pr,
+.image-studio--reference .composer__body > .image-studio__notice,
+.image-studio--reference .composer__body > .crow,
+.image-studio--reference .composer__body > .hint {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* Compact tooltips and persistent selected states, matching the Chat composer. */
+.image-studio--reference .composer .image-studio__quick-actions {
+  position: relative;
+  z-index: 8;
+  overflow: visible;
+  flex-wrap: wrap;
+}
+.image-studio--reference .composer .image-studio__quick-actions button,
+.image-studio--reference .composer .image-studio__quick-actions a {
+  position: relative;
+}
+.image-studio--reference .composer .image-studio__quick-actions [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  width: max-content;
+  max-width: 190px;
+  padding: 6px 8px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .95);
+  border-radius: 7px;
+  background: rgb(var(--hudby-surface-rgb));
+  color: rgb(var(--hudby-text-bright-rgb));
+  box-shadow: 0 7px 20px rgb(0 0 0 / .28);
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 3px);
+  transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
+}
+.image-studio--reference .composer .image-studio__quick-actions [data-tooltip]:hover::after,
+.image-studio--reference .composer .image-studio__quick-actions [data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.image-studio--reference .composer .image-studio__quick-actions button.is-active,
+.image-studio--reference .composer .image-studio__quick-actions button[aria-pressed="true"] {
+  border-color: rgb(var(--hudby-accent-rgb) / .48);
+  background: rgb(var(--hudby-accent-rgb) / .13);
+  color: rgb(var(--hudby-accent-bright-rgb));
+}
+.image-studio--reference .composer .image-studio__quick-actions button.is-active:hover:not(:disabled),
+.image-studio--reference .composer .image-studio__quick-actions button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: rgb(var(--hudby-accent-bright-rgb) / .62);
+  background: rgb(var(--hudby-accent-rgb) / .19);
+  color: rgb(var(--hudby-accent-bright-rgb));
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-studio--reference .composer .image-studio__quick-actions [data-tooltip]::after {
+    transition: none;
+  }
+}
