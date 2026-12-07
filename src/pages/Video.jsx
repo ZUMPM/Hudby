@@ -684,9 +684,6 @@ export default function Video() {
     if (!toolSearch.trim()) return tool.workspace === activeWorkspace;
     return (tool.label + " " + tool.description + " " + tool.workspace).toLowerCase().includes(toolSearch.trim().toLowerCase());
   });
-  const quickPrompts = activeTool.analysis
-    ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
-    : ["Slow dolly in", "Orbit shot", "Handheld camera", "Drone flyover", "Tilt up", "Slow motion"];
   const canSubmit = !loading && !submitting && Boolean(selectedModel) &&
     !(activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) &&
     !(activeTool.requiresParent && !parentGenerationId) &&
