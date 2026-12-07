@@ -146,6 +146,8 @@ export default function ImageStudio() {
   const [submitting, setSubmitting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showReferences, setShowReferences] = useState(true);
+  const [settingsTab, setSettingsTab] = useState("set");
+  const [toolSearch, setToolSearch] = useState("");
   const [activeWorkspace, setActiveWorkspace] = useState("CREATE");
   const [selectedTool, setSelectedTool] = useState("text-to-image");
   const [visionModels, setVisionModels] = useState([]);
@@ -796,7 +798,7 @@ export default function ImageStudio() {
   const allowedPassthrough = selectedEndpoint?.allowed_passthrough_parameters || [];
 
   return (
-    <div className="image-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden" data-workspace={activeWorkspace.toLowerCase()} data-tool-id={selectedTool}>
+    <div className="image-studio image-studio--reference h-full min-h-0 flex flex-col" data-workspace={activeWorkspace.toLowerCase()} data-tool-id={selectedTool}>
       <div className="image-studio__workspaces">
         <div className="image-studio__workspace-heading">
           <div>
@@ -812,6 +814,7 @@ export default function ImageStudio() {
                   setSelectedTool(TOOL_CATALOG[workspace][0].id);
                   if (workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
                   setAnalysisResult(null);
+                  setToolSearch("");
                 }}>
                 {workspace === "CREATE" ? <Sparkles size={13} /> : workspace === "EDIT" ? <Pencil size={13} /> : <Eye size={13} />}
                 {workspace}
@@ -820,45 +823,67 @@ export default function ImageStudio() {
           </div>
         </div>
       </div>
-      <div className="image-studio__layout grid min-h-0 flex-1 gap-4">
-        <aside className="image-studio__history hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3">
-          <div className="image-studio__history-heading">
-            <div><span>YOUR LIBRARY</span><strong>Recent images</strong><small>{generations.length} creations</small></div>
-            <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
-              className="image-studio__icon-button image-studio__new-button"><Plus size={15} /></button>
-          </div>
-          <div className="image-studio__history-list hudby-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-            {loading && <div className="hudby-muted p-3 text-xs">Loading your gallery…</div>}
-            {!loading && historyError && <div className="image-studio__error">{historyError}</div>}
-            {!loading && !generations.length && (
-              <div className="image-studio__empty-history">
-                <Images size={23} />
-                <p>Your generated images will appear here.</p>
-              </div>
-            )}
-            {generations.map((item) => (
-              <button type="button" key={item.id} onClick={() => { setActiveId(item.id); setActiveImageIndex(0); }}
-                className={activeGeneration?.id === item.id ? "image-studio__history-item is-active" : "image-studio__history-item"}>
-                <span className="image-studio__history-thumb">
-                  {item.images?.[0]?.url && (!item.images[0].expires_at || Date.parse(item.images[0].expires_at) > now)
-                    ? <img src={item.images[0].url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
-                    : <ImageIcon size={19} />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-medium hudby-text-bright">{item.prompt || "Untitled image"}</span>
-                  <span className="mt-1 block truncate text-[9px] hudby-muted">{item.settings?.tool || "Text to Image"} · {item.actual_model || item.model}</span>
-                  <span className="mt-1 block text-[9px] hudby-muted">
-                    {["completed", "completed_settlement_pending"].includes(item.status) && item.images?.[0]?.expires_at && Date.parse(item.images[0].expires_at) <= now ? "Output expired" : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
-                      ? formatRemaining(item.images[0].expires_at, now)
-                      : item.images?.[0] ? "Legacy saved" : "No output"}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
 
-        <section className="image-studio__workspace hudby-glass-card flex min-h-0 flex-col overflow-hidden rounded-2xl p-3 sm:p-4">
+      <div className="image-studio__layout image-studio__reference-layout">
+        <nav className="image-studio__tools card" aria-label="Image tools">
+          <label className="image-studio__tool-search">
+            <ScanSearch size={14} />
+            <input value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder={`Search ${workspaceTools.length} tools…`} aria-label="Search image tools" />
+          </label>
+          <div className="image-studio__tool-list">
+            <div className="image-studio__tool-group">
+              <span>{activeWorkspace === "CREATE" ? "CREATE" : activeWorkspace === "EDIT" ? "EDIT" : "ANALYZE"}</span>
+              <span>{workspaceTools.length}</span>
+            </div>
+            {workspaceTools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase())).map((tool) => {
+              const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
+              return (
+                <button key={tool.id} type="button" aria-pressed={selectedTool === tool.id}
+                  className={selectedTool === tool.id ? "image-studio__tool-item is-active" : "image-studio__tool-item"}
+                  onClick={() => {
+                    setSelectedTool(tool.id);
+                    setAnalysisResult(null);
+                    if (tool.id === "logo") {
+                      const vectorModel = availableImageModels.find((item) =>
+                        item.supported_parameters?.output_format?.type === "enum" &&
+                        item.supported_parameters.output_format.values?.includes("svg")
+                      );
+                      if (vectorModel) setModelId(vectorModel.id);
+                    }
+                  }}>
+                  <span className="image-studio__tool-icon"><ToolIcon size={15} strokeWidth={1.8} /></span>
+                  <span className="image-studio__tool-copy"><strong>{tool.label}</strong><small>{tool.description}</small></span>
+                </button>
+              );
+            })}
+            {workspaceTools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase())).length === 0 &&
+              <div className="image-studio__tool-empty">No tools match your search.</div>}
+            {activeWorkspace === "CREATE" && selectedTool === "logo" && (
+              <p className="image-studio__capability-note">
+                {availableImageModels.some((item) => item.supported_parameters?.output_format?.type === "enum" && item.supported_parameters.output_format.values?.includes("svg"))
+                  ? "Vector-capable models are prioritized. SVG output is shown only when the selected endpoint supports it."
+                  : "No discovered image model currently advertises SVG output; available raster formats remain usable."}
+              </p>
+            )}
+          </div>
+        </nav>
+
+        <section className="image-studio__workspace card">
+          <div className="image-studio__canvas-header">
+            <span className="image-studio__canvas-icon">{isAnalyze ? <Eye size={17} /> : activeWorkspace === "EDIT" ? <Pencil size={17} /> : <WandSparkles size={17} />}</span>
+            <div className="min-w-0">
+              <h2>{selectedToolConfig?.label || "Image Studio"}</h2>
+              <p>{selectedToolConfig?.description || "Create, edit and understand images."}</p>
+            </div>
+            <span className="image-studio__canvas-spacer" />
+            {activeGeneration && <span className="image-studio__status">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+          </div>
+          <div className="image-studio__steps" aria-label="Image workflow">
+            <div className="image-studio__step is-complete"><span>1</span><b>Choose a tool</b></div>
+            <div className="image-studio__step is-current"><span>2</span><b>Configure</b></div>
+            <div className="image-studio__step"><span>3</span><b>Create</b></div>
+          </div>
+          <div className="image-studio__stage">
           {activeGeneration && <span className="image-studio__status image-studio__floating-status">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
           <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
             {isAnalyze && analysisResult ? (
@@ -1005,65 +1030,9 @@ export default function ImageStudio() {
               </div>
             )}
           </div>
-        </section>
 
-        <aside className="image-studio__composer hudby-glass-card flex min-h-0 flex-col overflow-y-auto rounded-2xl p-4">
-          <section className="image-studio__setup-section image-studio__tool-picker">
-            <div className="image-studio__section-heading"><span>01</span><div><strong>Choose your workflow</strong><small>Select the image task you want to complete</small></div></div>
-            <div className="image-studio__workflow-grid" role="group" aria-label="Image workflow">
-              {workspaceTools.map((tool) => {
-                const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                return (
-                <button key={tool.id} type="button" aria-pressed={selectedTool === tool.id}
-                  className={selectedTool === tool.id ? "image-studio__workflow-card is-active" : "image-studio__workflow-card"}
-                  onClick={() => {
-                    setSelectedTool(tool.id);
-                    setAnalysisResult(null);
-                    if (tool.id === "logo") {
-                      const vectorModel = availableImageModels.find((item) =>
-                        item.supported_parameters?.output_format?.type === "enum" &&
-                        item.supported_parameters.output_format.values?.includes("svg")
-                      );
-                      if (vectorModel) setModelId(vectorModel.id);
-                    }
-                  }}>
-                  <span className="image-studio__workflow-icon"><ToolIcon size={15} strokeWidth={1.8} /></span>
-                  <span className="image-studio__workflow-copy"><strong>{tool.label}</strong><small>{tool.description}</small></span>
-                </button>
-                );
-              })}
-            </div>
-             {activeWorkspace === "CREATE" && selectedTool === "logo" && (
-               <p className="mt-1 text-[9px] hudby-muted">
-                 {availableImageModels.some((item) => item.supported_parameters?.output_format?.type === "enum" && item.supported_parameters.output_format.values?.includes("svg"))
-                   ? "Vector-capable models are prioritized. SVG output is shown only when the selected endpoint supports it."
-                   : "No discovered image model currently advertises SVG output; available raster formats remain usable."}
-               </p>
-             )}
-          </section>
-
-          {!isAnalyze ? (
-            <section className="image-studio__setup-section image-studio__model-section">
-              <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a model</strong><small>Only compatible image models and routes are shown</small></div></div>
-              <label className="image-control-label mt-2">IMAGE MODEL</label>
-              <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || (activeWorkspace === "EDIT" && !availableImageModels.length)} loading={loading} error={modelsError} onRetry={loadModels} preferAbove />
-              {activeWorkspace === "EDIT" && !availableImageModels.length && <p className="mt-2 text-[10px] text-amber-500">No currently discovered image models advertise reference-image input.</p>}
-              {selectedModel?.description && <p className="image-studio__model-description mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
-            </section>
-          ) : (
-            <section className="image-studio__setup-section image-studio__model-section">
-              <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a vision model</strong><small>Models are filtered for image input, text output and published pricing</small></div></div>
-              <label className="image-control image-studio__vision-control">
-                <span>VISION MODEL</span>
-                <select className="image-studio__vision-select" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
-                  {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                </select>
-              </label>
-              <p className="mt-2 text-[9px] hudby-muted">{visionLoading ? "Discovering image-input models…" : visionModels.length ? "Live model discovery · image input · text output · published token pricing" : "No verified image-analysis models are currently available."}</p>
-              {!visionLoading && visionLoaded && !visionModels.length && <button type="button" onClick={() => setVisionLoaded(false)} className="mt-1 text-[10px] underline hudby-muted">Retry model discovery</button>}
-            </section>
-          )}
-
+          </div>
+          <div className="image-studio__composer">
           {activeWorkspace !== "EDIT" && (
             <section className="image-studio__setup-section image-studio__prompt-section">
           <div className="image-studio__section-heading"><span>03</span><div><strong>{isAnalyze ? "Ask about your image" : "Describe your image"}</strong><small>{isAnalyze ? "Ask a focused question or leave blank for a general visual analysis" : "Set the subject, composition and visual direction"}</small></div></div>
@@ -1182,6 +1151,63 @@ export default function ImageStudio() {
             </section>
           )}
 
+          <div className="image-studio__composer-footer mt-auto pt-4">
+            <button type="button" onClick={isAnalyze ? runAnalysis : createImage}
+              disabled={submitting || (isAnalyze
+                ? (!visionModelId || !references.length || visionLoading || analysisPendingId)
+                : (loading || loadingEndpoints || !selectedModel || !selectedEndpoint || !prompt.trim() ||
+                  references.length < minReferences || references.length > maxReferences ||
+                  (selectedToolConfig?.requiresReference && !references.length) ||
+                  (markupReference && (!supportsMarkup || references.length === 0)) || !!pendingRequestId))}
+              className="image-studio__generate hudby-glass-btn mt-3">
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : isAnalyze ? <Eye size={16} /> : <Sparkles size={16} />}
+              {submitting ? (isAnalyze ? "Analyzing image…" : "Generating image…") : isAnalyze ? "Analyze image" : "Generate image"}
+            </button>
+            <p className="mt-2 text-center text-[9px] hudby-muted">
+              {isAnalyze ? "Vision analysis is billed separately using actual token usage." : "Powered by OpenRouter · Final image charge uses actual provider usage."}
+            </p>
+            {pendingRequestId && <p className="mt-2 text-center text-[9px] text-amber-500">A previous submission is uncertain. Refresh history and reconcile before generating again.</p>}
+            {analysisPendingId && (
+              <div className="mt-2 text-center">
+                <p className="text-[9px] text-amber-500">Analysis submission is uncertain. It will not be automatically resubmitted.</p>
+                <button type="button" onClick={checkAnalysisRequest} className="mt-2 text-[10px] underline hudby-muted">Check analysis status</button>
+              </div>
+            )}
+          </div>
+
+          </div>
+        </section>
+
+        <aside className="image-studio__side card">
+          <div className="image-studio__side-tabs" role="tablist" aria-label="Image settings and library">
+            <button type="button" role="tab" aria-selected={settingsTab === "set"} className={settingsTab === "set" ? "is-active" : ""} onClick={() => setSettingsTab("set")}>Settings</button>
+            <button type="button" role="tab" aria-selected={settingsTab === "lib"} className={settingsTab === "lib" ? "is-active" : ""} onClick={() => setSettingsTab("lib")}>Library <span>{generations.length}</span></button>
+          </div>
+          <div className="image-studio__side-content">
+            {settingsTab === "set" ? (
+              <>
+          {!isAnalyze ? (
+            <section className="image-studio__setup-section image-studio__model-section">
+              <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a model</strong><small>Only compatible image models and routes are shown</small></div></div>
+              <label className="image-control-label mt-2">IMAGE MODEL</label>
+              <ModelPicker kind="image" models={availableImageModels} value={modelId} onChange={setModelId} disabled={loading || (activeWorkspace === "EDIT" && !availableImageModels.length)} loading={loading} error={modelsError} onRetry={loadModels} preferAbove />
+              {activeWorkspace === "EDIT" && !availableImageModels.length && <p className="mt-2 text-[10px] text-amber-500">No currently discovered image models advertise reference-image input.</p>}
+              {selectedModel?.description && <p className="image-studio__model-description mt-2 line-clamp-2 text-[10px] leading-relaxed hudby-muted">{selectedModel.description}</p>}
+            </section>
+          ) : (
+            <section className="image-studio__setup-section image-studio__model-section">
+              <div className="image-studio__section-heading"><span>02</span><div><strong>Choose a vision model</strong><small>Models are filtered for image input, text output and published pricing</small></div></div>
+              <label className="image-control image-studio__vision-control">
+                <span>VISION MODEL</span>
+                <select className="image-studio__vision-select" value={visionModelId} onChange={(event) => setVisionModelId(event.target.value)} disabled={visionLoading || !visionModels.length}>
+                  {visionModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                </select>
+              </label>
+              <p className="mt-2 text-[9px] hudby-muted">{visionLoading ? "Discovering image-input models…" : visionModels.length ? "Live model discovery · image input · text output · published token pricing" : "No verified image-analysis models are currently available."}</p>
+              {!visionLoading && visionLoaded && !visionModels.length && <button type="button" onClick={() => setVisionLoaded(false)} className="mt-1 text-[10px] underline hudby-muted">Retry model discovery</button>}
+            </section>
+          )}
+
           {!isAnalyze && <section className="image-studio__setup-section image-studio__output-settings">
             <div className="image-studio__section-heading"><span>05</span><div><strong>Output settings</strong><small>Available options depend on the selected model and provider</small></div></div>
             <label className="image-control-label mt-2">OUTPUT SETTINGS</label>
@@ -1259,29 +1285,57 @@ export default function ImageStudio() {
           )}
           </>}
 
-          <div className="image-studio__composer-footer mt-auto pt-4">
-            <button type="button" onClick={isAnalyze ? runAnalysis : createImage}
-              disabled={submitting || (isAnalyze
-                ? (!visionModelId || !references.length || visionLoading || analysisPendingId)
-                : (loading || loadingEndpoints || !selectedModel || !selectedEndpoint || !prompt.trim() ||
-                  references.length < minReferences || references.length > maxReferences ||
-                  (selectedToolConfig?.requiresReference && !references.length) ||
-                  (markupReference && (!supportsMarkup || references.length === 0)) || !!pendingRequestId))}
-              className="image-studio__generate hudby-glass-btn mt-3">
-              {submitting ? <Loader2 size={16} className="animate-spin" /> : isAnalyze ? <Eye size={16} /> : <Sparkles size={16} />}
-              {submitting ? (isAnalyze ? "Analyzing image…" : "Generating image…") : isAnalyze ? "Analyze image" : "Generate image"}
-            </button>
-            <p className="mt-2 text-center text-[9px] hudby-muted">
-              {isAnalyze ? "Vision analysis is billed separately using actual token usage." : "Powered by OpenRouter · Final image charge uses actual provider usage."}
-            </p>
-            {pendingRequestId && <p className="mt-2 text-center text-[9px] text-amber-500">A previous submission is uncertain. Refresh history and reconcile before generating again.</p>}
-            {analysisPendingId && (
-              <div className="mt-2 text-center">
-                <p className="text-[9px] text-amber-500">Analysis submission is uncertain. It will not be automatically resubmitted.</p>
-                <button type="button" onClick={checkAnalysisRequest} className="mt-2 text-[10px] underline hudby-muted">Check analysis status</button>
+
+              </>
+            ) : (
+              <>
+                <div className="image-studio__library-heading">
+                  <div><span>YOUR LIBRARY</span><strong>Recent images</strong><small>{generations.length} creations · private history</small></div>
+                  <button type="button" title="Refresh image history" aria-label="Refresh image history" onClick={() => loadHistory().catch(() => {})} className="image-studio__icon-button"><Clock3 size={14} /></button>
+                </div>
+          <div className="image-studio__history-heading">
+            <div><span>YOUR LIBRARY</span><strong>Recent images</strong><small>{generations.length} creations</small></div>
+            <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
+              className="image-studio__icon-button image-studio__new-button"><Plus size={15} /></button>
+          </div>
+          <div className="image-studio__history-list hudby-scroll min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+            {loading && <div className="hudby-muted p-3 text-xs">Loading your gallery…</div>}
+            {!loading && historyError && <div className="image-studio__error">{historyError}</div>}
+            {!loading && !generations.length && (
+              <div className="image-studio__empty-history">
+                <Images size={23} />
+                <p>Your generated images will appear here.</p>
               </div>
             )}
+            {generations.map((item) => (
+              <button type="button" key={item.id} onClick={() => { setActiveId(item.id); setActiveImageIndex(0); }}
+                className={activeGeneration?.id === item.id ? "image-studio__history-item is-active" : "image-studio__history-item"}>
+                <span className="image-studio__history-thumb">
+                  {item.images?.[0]?.url && (!item.images[0].expires_at || Date.parse(item.images[0].expires_at) > now)
+                    ? <img src={item.images[0].url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                    : <ImageIcon size={19} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] font-medium hudby-text-bright">{item.prompt || "Untitled image"}</span>
+                  <span className="mt-1 block truncate text-[9px] hudby-muted">{item.settings?.tool || "Text to Image"} · {item.actual_model || item.model}</span>
+                  <span className="mt-1 block text-[9px] hudby-muted">
+                    {["completed", "completed_settlement_pending"].includes(item.status) && item.images?.[0]?.expires_at && Date.parse(item.images[0].expires_at) <= now ? "Output expired" : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()} · {(item.images?.[0]?.hosted_by === "openrouter" || item.images?.[0]?.hosted_by === "supabase")
+                      ? formatRemaining(item.images[0].expires_at, now)
+                      : item.images?.[0] ? "Legacy saved" : "No output"}
+                  </span>
+                </span>
+              </button>
+            ))}
           </div>
+
+              </>
+            )}
+          </div>
+          <div className="image-studio__side-billing">
+            <div><small>Image Studio billing</small><strong>Usage-based credits</strong></div>
+            <span>{isAnalyze ? "Vision analysis is billed separately using actual token usage." : "Final image charges use actual provider-reported usage."}</span>
+          </div>
+          <div className="image-studio__side-note"><Clock3 size={13} /> Private outputs are temporary and retained for 24 hours.</div>
         </aside>
       </div>
     </div>
