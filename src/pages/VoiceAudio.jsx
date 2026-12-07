@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
-  Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2,
-  Podcast, RefreshCw, ShieldCheck, Sparkles, Trash2, Upload, Users, Wand2, X,
+  Clock3, FileAudio, Headphones, Languages, Loader2, Mic, Music2, Pause, Play,
+  Podcast, RefreshCw, Search, Sparkles, Trash2, Upload, Users, Wand2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -138,7 +138,7 @@ function captionRows(result) {
 const categories = [
   {
     id: "voice",
-    label: "Voice Generation",
+    label: "Audio Generation",
     icon: Mic,
     tools: [
       { id: "text-to-speech", label: "Text to Speech", icon: AudioLines, ready: true, description: "Turn text into natural speech." },
@@ -234,6 +234,10 @@ export default function VoiceAudio() {
   const location = useLocation();
   const navigate = useNavigate();
   const [categoryId, setCategoryId] = useState("voice");
+  const [toolSearch, setToolSearch] = useState("");
+  const [settingsTab, setSettingsTab] = useState("set");
+  const [creationSettingsTarget, setCreationSettingsTarget] = useState(null);
+  const [toolGuideOpen, setToolGuideOpen] = useState(false);
   const [toolId, setToolId] = useState("text-to-speech");
   const [models, setModels] = useState([]);
   const [transcriptionModels, setTranscriptionModels] = useState([]);
@@ -293,6 +297,13 @@ export default function VoiceAudio() {
   const [draggingFile, setDraggingFile] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [libraryAudioUrl, setLibraryAudioUrl] = useState("");
+  const [libraryPlayingId, setLibraryPlayingId] = useState(null);
+  const [libraryIsPlaying, setLibraryIsPlaying] = useState(false);
+  const [libraryLoadingId, setLibraryLoadingId] = useState(null);
+  const [libraryDownloadingId, setLibraryDownloadingId] = useState(null);
+  const libraryAudioRef = useRef(null);
+  const libraryPlayRequestRef = useRef(0);
   const [now, setNow] = useState(Date.now());
   const previewRequestRef = useRef(0);
   const handoffHandledRef = useRef(false);
@@ -386,15 +397,15 @@ export default function VoiceAudio() {
   const isLongFormTool = ["narrator", "audiobook"].includes(toolId);
   const isCloningTool = toolId === "voice-cloning";
   const isScriptedTool = ["podcast", "conversation"].includes(toolId);
+  const outputFormats = (isCloningTool ? capabilities?.voice_cloning_formats || [] : isScriptedTool ? capabilities?.multi_speaker_formats || [] : capabilities?.supported_formats || [])
+    .filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item));
   const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
   const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
   useEffect(() => {
     if (!isLongFormTool && !isCloningTool && !isScriptedTool) return;
-    const source = isCloningTool ? capabilities?.voice_cloning_formats : isScriptedTool ? capabilities?.multi_speaker_formats : capabilities?.supported_formats;
-    if (!source?.length) return;
-    const available = source.filter((item) => ["mp3", "wav"].includes(item));
-    if (available.length && !available.includes(format)) setFormat(available[0]);
+    if (!outputFormats.length) return;
+    if (!outputFormats.includes(format)) setFormat(outputFormats[0]);
   }, [isLongFormTool, isCloningTool, isScriptedTool, capabilities, format]);
 
   useEffect(() => {
@@ -406,7 +417,7 @@ export default function VoiceAudio() {
   }, [isScriptedTool, scriptedVoiceChoiceKey]);
 
   const activeSpeakers = speakerConfigs.slice(0, speakerCount);
-  const cloneReady = !isCloningTool || (capabilities?.supports_voice_cloning === true && Boolean(voiceReferenceFile) && voiceCloneConsent && ["mp3", "wav"].includes(format));
+  const cloneReady = !isCloningTool || (capabilities?.supports_voice_cloning === true && Boolean(voiceReferenceFile) && voiceCloneConsent && outputFormats.includes(format));
   const scriptedReady = !isScriptedTool || (
     Boolean(selectedMultiSpeakerProvider) && capabilities?.supports_multi_speaker === true &&
     capabilities?.multi_speaker_formats?.includes(format) &&
@@ -702,6 +713,86 @@ export default function VoiceAudio() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
+  const fetchLibraryAudioUrl = useCallback(async (generation) => {
+    if (!generation?.output_bytes || !["completed", "completed_settlement_pending"].includes(generation.status)) {
+      throw new Error("This audio output is unavailable or has expired.");
+    }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error("Please sign in again to access this audio.");
+    const endpoint = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/audioStudio?action=content&id=${encodeURIComponent(generation.id)}`;
+    const response = await fetch(endpoint, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+      },
+    });
+    const signedPayload = await response.json().catch(() => ({}));
+    if (!response.ok || !signedPayload.signed_url) {
+      throw new Error(signedPayload.error || "This audio output is no longer available.");
+    }
+    const audioResponse = await fetch(signedPayload.signed_url, { cache: "no-store" });
+    if (!audioResponse.ok) throw new Error("The secure audio link expired. Refresh the library and try again.");
+    return URL.createObjectURL(await audioResponse.blob());
+  }, []);
+
+  const playLibraryGeneration = async (generation) => {
+    const player = libraryAudioRef.current;
+    if (libraryPlayingId === generation.id && player?.src) {
+      if (player.paused) player.play().catch(() => toast.error("Could not play this audio."));
+      else player.pause();
+      return;
+    }
+    const request = ++libraryPlayRequestRef.current;
+    setLibraryLoadingId(generation.id);
+    try {
+      const nextUrl = await fetchLibraryAudioUrl(generation);
+      if (request !== libraryPlayRequestRef.current) {
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
+      setLibraryPlayingId(generation.id);
+      setLibraryAudioUrl(nextUrl);
+    } catch (error) {
+      if (request === libraryPlayRequestRef.current) toast.error(error.message || "Could not load this audio.");
+    } finally {
+      if (request === libraryPlayRequestRef.current) setLibraryLoadingId(null);
+    }
+  };
+
+  const downloadLibraryGeneration = async (generation) => {
+    setLibraryDownloadingId(generation.id);
+    let objectUrl = "";
+    try {
+      objectUrl = await fetchLibraryAudioUrl(generation);
+      const extension = String(generation.output_mime_type || "audio/mpeg").split("/")[1] || "mp3";
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `hudby-audio-${generation.id}.${extension}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch (error) {
+      toast.error(error.message || "Could not download this audio.");
+    } finally {
+      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      setLibraryDownloadingId(null);
+    }
+  };
+
+  useEffect(() => {
+    const player = libraryAudioRef.current;
+    if (!libraryAudioUrl || !player) return;
+    player.src = libraryAudioUrl;
+    player.play().catch(() => toast.error("Could not start audio playback."));
+    return () => {
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      URL.revokeObjectURL(libraryAudioUrl);
+    };
+  }, [libraryAudioUrl]);
+
   const chooseCategory = (nextCategory) => {
     const category = categories.find((item) => item.id === nextCategory);
     if (!category) return;
@@ -992,601 +1083,142 @@ export default function VoiceAudio() {
     anchor.remove();
   };
 
-  const selectedCategoryTools = activeCategory.tools;
   const currentToolIsReady = activeTool.ready;
   const ActiveToolIcon = activeTool.icon;
+  const modelCount = models.length + transcriptionModels.length + understandingModels.length + translationModels.length;
+  const audioOutputTools = ["text-to-speech","voice-generator","voiceover","voice-emotion","narrator","audiobook","voice-cloning","podcast","conversation","music-generation","sound-effects","background-music","audio-enhancement"];
+  const isAudioOutput = audioOutputTools.includes(activeGeneration?.tool);
+  const costEstimate = categoryId === "voice" ? estimate : categoryId === "processing" ? transcriptionEstimate : understandingCapabilities;
+  const estimatedCredits = costEstimate?.estimate_available ? formatCredits(costEstimate.customer_charge_cents) : "—";
+  const focusStep = (index) => {
+    if (index === 0) (categoryId === "processing" || categoryId === "understanding") ? fileInputRef.current?.click() : document.getElementById("pr")?.focus();
+    else if (index === 1) { setSettingsTab("set"); document.getElementById("settings-panel")?.scrollIntoView({block:"nearest",behavior:"smooth"}); }
+    else document.getElementById("gen")?.focus();
+  };
+  const stepDone = (index) => categoryId === "voice"
+    ? index === 0 ? Boolean(prompt.trim()) : index === 1 ? Boolean(selectedModel && (isCloningTool ? cloneReady : isScriptedTool ? scriptedReady : voice)) : Boolean(activeGeneration && isAudioOutput)
+    : categoryId === "processing" ? index === 0 ? Boolean(audioFile) : index === 1 ? Boolean(selectedTranscriptionModel && transcriptionCapabilities) : Boolean(transcriptResult)
+      : index === 0 ? Boolean(audioFile) : index === 1 ? Boolean(understandingQuestion.trim() || toolId === "audio-summary") : Boolean(understandingResult);
 
   return (
-    <div className="voice-audio h-full min-h-0 flex flex-col overflow-hidden" data-category-id={categoryId} data-tool-id={toolId}>
-      <header className="voice-audio__header">
-        <div className="voice-audio__brand">
-          <span className="voice-audio__brand-icon"><AudioLines size={21} /></span>
-          <div className="min-w-0">
-            <h1>Voice &amp; Audio Studio</h1>
-            <p>Generate speech, process recordings and understand audio with live OpenRouter models.</p>
-          </div>
-        </div>
-        <div className="voice-audio__header-meta">
-          <span><span className="voice-audio__live-dot" /> OpenRouter models</span>
-          <span>Private temporary outputs · 24-hour retention</span>
-        </div>
-      </header>
+    <div className="voice-audio-scope">
+      <div className="studio" data-category-id={categoryId} data-tool-id={toolId}>
+        <header className="top">
+          <div className="ttl"><span className="tmark"><AudioLines size={22} /></span><div><h1>Voice &amp; Audio Studio</h1><p className="sub">Natural speech, transcription, music and sound design with live OpenRouter models.</p></div></div>
+          <div className="live"><span className="dot" /><span>{modelCount} models live · OpenRouter</span></div>
+        </header>
+        {handoffNotice && <div className="voice-audio__handoff-note"><div className="voice-audio__handoff-copy"><strong>Context imported from Video Studio</strong><span>{handoffNotice}</span></div><button type="button" onClick={() => setHandoffNotice("")} aria-label="Dismiss notice"><X size={14} /></button></div>}
+        <div className="body">
+          <nav className="card tools" aria-label="Tools">
+            <label className="srch"><Search size={15} /><input id="tq" type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Search workflows…" aria-label="Search workflows" /></label>
+            <div className="tl" id="tl">
+              {categories.map((category) => {
+                const matches = category.tools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()));
+                if (!matches.length) return null;
+                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={15}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
+              })}
+              {categories.every((category) => !category.tools.some((tool) => !toolSearch.trim() || (tool.label+" "+tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()))) && <div className="none">No tools match your search.</div>}
+            </div>
+          </nav>
 
-      <nav className="voice-audio__categories" aria-label="Audio tool categories">
-        {categories.map((category) => {
-          const Icon = category.icon;
-          return (
-            <button key={category.id} type="button" role="tab" aria-selected={categoryId === category.id}
-              className={categoryId === category.id ? "voice-audio__category is-active" : "voice-audio__category"}
-              onClick={() => chooseCategory(category.id)}>
-              <Icon size={15} />
-              <span>{category.label}</span>
-              <small>{category.tools.length}</small>
-            </button>
-          );
-        })}
-      </nav>
-
-      {handoffNotice && (
-        <div className="voice-audio__handoff-note">
-          <div className="voice-audio__handoff-copy">
-            <strong>Context imported from Video Studio</strong>
-            <span>{handoffNotice}</span>
-          </div>
-          <button type="button" onClick={() => setHandoffNotice("")} aria-label="Dismiss video context notice" className="voice-audio__handoff-dismiss"><X size={14} /></button>
-        </div>
-      )}
-      <div className="voice-audio__layout">
-        <aside className="voice-audio__tools hudby-glass-card">
-          <div className="voice-audio__panel-heading">
-            <span>WORKFLOWS</span>
-            <span>{selectedCategoryTools.length.toString().padStart(2, "0")}</span>
-          </div>
-          <div className="voice-audio__tool-list">
-            {selectedCategoryTools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <button key={tool.id} type="button" aria-pressed={toolId === tool.id} className={toolId === tool.id ? "voice-audio__tool is-active" : "voice-audio__tool"}
-                  onClick={() => { setToolId(tool.id); setEstimate(null); }}>
-                  <span className="voice-audio__tool-icon"><Icon size={15} /></span>
-                  <span className="voice-audio__tool-copy">
-                    <span>{tool.label}</span>
-                    <small>{tool.description}</small>
-                  </span>
-                  {tool.ready ? <span className="voice-audio__tool-dot" /> : <span className="voice-audio__soon">SOON</span>}
-                </button>
-              );
-            })}
-          </div>
-          <div className="voice-audio__tool-footer">
-            <span className="voice-audio__live-dot" />
-            <span>Capabilities verified from live model metadata</span>
-          </div>
-        </aside>
-
-        <main className="voice-audio__workspace hudby-glass-card">
-          {currentToolIsReady ? (
-            <>
-              <div className="voice-audio__workspace-top">
-                <div>
-                  <div className="voice-audio__eyebrow">{activeCategory.label}</div>
-                  <h2>{activeTool.label}</h2>
-                  <p>{activeTool.description}</p>
-                </div>
-                <span className="voice-audio__status"><span className="voice-audio__live-dot" /> READY</span>
+          <section className="card canvas" data-component="Canvas">
+            <div className="chead" id="ch"><span className="hic"><ActiveToolIcon size={18}/></span><div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div><span className="sp"/><span className="need"><span className="dot"/>{currentToolIsReady?"READY":"UNAVAILABLE"}</span><button type="button" className="ab" onClick={() => setToolGuideOpen((value)=>!value)} aria-expanded={toolGuideOpen}><Sparkles size={14}/>Tool guide</button></div>
+            <div className="steps" role="list" aria-label="Workflow steps">{(categoryId==="voice"?["Write","Choose settings","Generate"]:categoryId==="processing"?["Upload audio","Configure","Process"]:categoryId==="understanding"?["Upload audio","Ask a question","Analyze"]:["Describe","Choose settings","Create"]).map((step,index)=><button key={step} type="button" className={"stp1 "+(stepDone(index)?"done":index===0?"cur":"")} role="listitem" onClick={()=>focusStep(index)}><span className="stn">{stepDone(index)?<Check size={12}/>:index+1}</span><span className="stt"><b>{step}</b></span></button>)}</div>
+            <div className="stage" id="stage">
+              <div id="intro">
+                <div className="banner" style={{backgroundImage:categoryId==="voice"?"linear-gradient(125deg,#1b1b3a,#693668)":categoryId==="processing"?"linear-gradient(125deg,#0b1d3a,#1f5f8b)":categoryId==="understanding"?"linear-gradient(125deg,#0d2b2b,#2f7f79)":"linear-gradient(125deg,#1a1033,#3d2f8f)"}}><div className="bn"><span className="bn-ic"><ActiveToolIcon size={22}/></span><div><span className="eyebrow">{activeCategory.label}</span><h3>{categoryId==="voice"?"Give your words a voice":categoryId==="processing"?"Turn audio into text":categoryId==="understanding"?"Understand any recording":"Create original sound"}</h3><p>{activeTool.description}</p></div></div></div>
+                {toolGuideOpen && <div className="guide"><div className="exh">How this workflow works</div><p>HUDBY loads live model information, verifies provider capabilities and checks a safe credit estimate before enabling generation.</p><p>Your generated outputs are saved to your private history where supported. Temporary audio expires after 24 hours.</p></div>}
+                {categoryId==="voice" && <><div className="exh">Start from an example</div><div className="exl col">{["Welcome back to the show. Today we’re talking about how small design choices add up to products people love.","Introducing Aurora — the fastest way to turn ideas into finished videos. Available today.","Chapter one. The lighthouse keeper woke before dawn, as he always did, and listened for the sea."].map((example,index)=><button key={index} type="button" className="exr" onClick={()=>setPrompt(example)}><span>{example}</span></button>)}</div></>}
+                {categoryId==="processing" && <div className="exh">Upload a recording. HUDBY checks supported formats, duration limits and pricing before processing.</div>}
+                {categoryId==="understanding" && <div className="exh">Upload a recording and use a native audio-input model to ask a question or request a summary.</div>}
               </div>
+              <div id="feed" aria-live="polite">
+                {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
+                {catalogLoading && categoryId!=="creation" && <div className="none"><Loader2 size={16} className="spin"/>Loading live {categoryId==="voice"?"speech":categoryId==="processing"?"transcription":"audio-input"} models…</div>}
+                {!catalogLoading && categoryId==="voice" && !models.length && <div className="none">No speech models are currently available.</div>}
+                {!catalogLoading && categoryId==="processing" && !transcriptionModels.length && <div className="none">No supported transcription models are currently available.</div>}
+                {!catalogLoading && categoryId==="understanding" && !understandingModels.length && <div className="none">No audio-input models are currently available.</div>}
 
-              {categoryId === "voice" ? (
-                catalogLoading ? (
-                  <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading live speech models…</div>
-                ) : catalogError ? (
-                  <div className="voice-audio__error"><AlertCircle size={16} /> {catalogError}<button type="button" onClick={() => { setCatalogLoading(true); Promise.all([loadModels(), loadHistory()]).finally(() => setCatalogLoading(false)); }}><RefreshCw size={13} /> Retry</button></div>
-                ) : !models.length ? (
-                  <div className="voice-audio__empty"><AudioLines size={28} /><strong>No speech models are currently available</strong><span>Refresh the model catalogue and try again.</span></div>
-                ) : (
-                <div className="voice-audio__composer">
-                  <div className="voice-audio__control-grid">
-                    <label className="voice-audio__field voice-audio__field--model">
-                      <span>MODEL</span>
-                      <ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog} />
-                    </label>
-                    {!isCloningTool && !isScriptedTool && <label className="voice-audio__field">
-                      <span>VOICE</span>
-                      <select className="voice-audio__select" value={voice} onChange={(event) => setVoice(event.target.value)} disabled={!capabilities?.voices?.length || submitting}>
-                        {(capabilities?.voices || []).map((item) => <option key={item} value={item}>{item}</option>)}
-                      </select>
-                    </label>}
-                    <label className="voice-audio__field">
-                      <span>OUTPUT FORMAT</span>
-                      <select className="voice-audio__select" value={format} onChange={(event) => setFormat(event.target.value)} disabled={!(isCloningTool ? capabilities?.voice_cloning_formats : isScriptedTool ? capabilities?.multi_speaker_formats : capabilities?.supported_formats)?.length || submitting}>
-                        {(isCloningTool ? (capabilities?.voice_cloning_formats || []) : isScriptedTool ? (capabilities?.multi_speaker_formats || []) : (capabilities?.supported_formats || [])).filter((item) => (!isLongFormTool && !isCloningTool && !isScriptedTool) || ["mp3", "wav"].includes(item)).map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
-                      </select>
-                    </label>
-                  </div>
+                {transcriptResult?.generationId===activeId && <article className="gcard fresh"><div className="gb"><div className="gh"><div className="gm"><b>{transcriptResult.tool==="translation"?"Translated text":"Transcript"}</b><small>{transcriptResult.language||"Language not detected"} · {formatDuration(transcriptResult.duration)}</small></div><span className="exp">{statusLabels[transcriptResult.status]||transcriptResult.status}</span></div><div className="gf"><button type="button" className="ab" onClick={copyTranscript} disabled={!transcriptResult.transcript}><Check size={13}/>Copy</button><button type="button" className="ab" onClick={()=>downloadTranscript("txt")} disabled={!transcriptResult.transcript}><ArrowDownToLine size={13}/>TXT</button>{transcriptResult.originalTranscript&&<button type="button" className="ab" onClick={()=>downloadTranscript("original")}>Original TXT</button>}{transcriptResult.tool!=="translation"&&captionRows(transcriptResult).length>0&&<><button type="button" className="ab" onClick={()=>downloadTranscript("srt")}>SRT</button><button type="button" className="ab" onClick={()=>downloadTranscript("vtt")}>VTT</button></>}</div>{transcriptResult.transcript?<div className="tx">{transcriptResult.tool!=="translation"&&captionRows(transcriptResult).length?captionRows(transcriptResult).map((segment,index)=><p key={index}><time>{formatDuration(segment.start)}</time><span>{segment.speaker!=null&&<b>Speaker {String(segment.speaker).replace(/^speaker[_ -]?/i,"")}: </b>}{segment.text}</span></p>):<p><span>{transcriptResult.transcript}</span></p>}</div>:<div className="none">{transcriptResult.error||"No transcript text was returned."}</div>}{transcriptResult.originalTranscript&&<details className="adv"><summary>View original transcript</summary><p>{transcriptResult.originalTranscript}</p></details>}<small className="hint">Transcripts and captions are saved to your private HUDBY history. Uploaded source audio is not retained.</small></div></article>}
 
-                  {!isCloningTool && !isScriptedTool && capabilities?.supports_language && capabilities.languages?.length > 0 && (
-                    <label className="voice-audio__field">
-                      <span>LANGUAGE</span>
-                      <select className="voice-audio__select" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={submitting}>
-                        {capabilities.languages.map((item) => <option key={item} value={item}>{item}</option>)}
-                      </select>
-                    </label>
-                  )}
+                {understandingResult?.generationId===activeId && <article className="gcard fresh"><div className="gb"><div className="gh"><div className="gm"><b>{toolId==="audio-summary"?"Audio summary":"Audio analysis"}</b><small>{statusLabels[understandingResult.status]||understandingResult.status}</small></div></div><div className="gf"><button type="button" className="ab" onClick={copyUnderstanding} disabled={!understandingResult.result}><Check size={13}/>Copy</button><button type="button" className="ab" onClick={downloadUnderstanding} disabled={!understandingResult.result}><ArrowDownToLine size={13}/>TXT</button></div>{understandingResult.result?<div className="tx"><p><span>{understandingResult.result}</span></p></div>:<div className="none">{understandingResult.error||"No analysis text was returned."}</div>}<small className="hint">Audio and analysis text remain in this session only and are not stored in HUDBY history.</small></div></article>}
 
-                  {capabilityLoading && <div className="voice-audio__inline-note"><Loader2 size={13} className="animate-spin" /> Checking model-specific voice and format support…</div>}
-                  {!capabilityLoading && capabilities && !isCloningTool && !isScriptedTool && !capabilities.voices?.length && (
-                    <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not publish a verified voice list. Select another model.</div>
-                  )}
+                {activeGeneration && isAudioOutput && <article className="gcard fresh"><div className="gmed">{(activeGeneration.settings?.long_form||activeGeneration.settings?.scripted_background)&&["processing","finalizing"].includes(activeGeneration.status)?<div className="voice-audio__long-form-progress"><div className="voice-audio__progress-track"><span style={{width:Math.min(100,Number(activeGeneration.settings.completed_chunks||0)/Math.max(1,Number(activeGeneration.settings.chunk_count||1))*100)+"%"}}/></div><small>{Number(activeGeneration.settings.completed_chunks||0)} of {Number(activeGeneration.settings.chunk_count||0)} audio segments completed. HUDBY assembles the final file automatically.</small></div>:previewLoading?<div className="none"><Loader2 size={16} className="spin"/>Loading secure audio preview…</div>:previewUrl?<audio className="voice-audio__player" controls src={previewUrl}/>:<div className="none"><AlertCircle size={15}/>{activeGeneration.error_message||"This output is unavailable or has expired."}</div>}</div><div className="gb"><div className="gh"><div className="gm"><b>{toolName(activeGeneration.tool)}</b><small>{activeGeneration.actual_model||activeGeneration.model} · {statusLabels[activeGeneration.status]||activeGeneration.status}</small></div><span className="exp">{activeGeneration.expires_at?formatRemaining(activeGeneration.expires_at,now):"Temporary output"}</span></div>{activeGeneration.expires_at&&<TemporaryOutputNotice expiresAt={activeGeneration.expires_at} isBillingPending={activeGeneration.status==="completed_settlement_pending"} onExpired={()=>{previewRequestRef.current+=1;setPreviewLoading(false);setPreviewUrl((current)=>{if(current)URL.revokeObjectURL(current);return "";});setGenerations((current)=>current.map((row)=>row.id===activeGeneration.id?{...row,status:row.status==="completed_settlement_pending"?row.status:"expired",error_message:"This temporary audio has expired and cannot be recovered."}:row));}}/>}{["podcast","conversation"].includes(activeGeneration.tool)&&generatedScriptGenerationId===activeGeneration.id&&generatedScript&&<div className="script"><div className="gh"><b>{generatedScriptTitle||"Generated dialogue"}</b><button type="button" className="ab" onClick={async()=>{try{await navigator.clipboard.writeText(generatedScript);toast.success("Script copied.");}catch{toast.error("Clipboard access is unavailable in this browser.");}}}><Check size={13}/>Copy script</button></div><pre>{generatedScript}</pre></div>}<div className="gf">{activeGeneration.status==="completed_settlement_pending"&&activeGeneration.openrouter_generation_id&&<button type="button" className="ab" onClick={()=>reconcile(activeGeneration)}><RefreshCw size={13}/>Reconcile billing</button>}{previewUrl&&<button type="button" className="ab" onClick={downloadAudio}><ArrowDownToLine size={13}/>Download</button>}{!["submitting","processing","finalizing","submission_unknown","completed_settlement_pending"].includes(activeGeneration.status)&&<button type="button" className="ab" onClick={()=>removeGeneration(activeGeneration)}><Trash2 size={13}/>Delete</button>}<button type="button" className="ab" onClick={()=>setActiveId(null)}><X size={13}/>Close</button></div><div className="output-meta"><span>Actual charge: {activeGeneration.customer_charge_cents==null?"Pending":formatCredits(activeGeneration.customer_charge_cents)+" credits"}</span><span>{statusLabels[activeGeneration.status]||activeGeneration.status}</span></div></div></article>}
+              </div>
+            </div>
 
-                  {isScriptedTool && (
-                    <section className="voice-audio__scripted-panel">
-                      <div className="voice-audio__section-heading"><span>01</span><div><strong>Build your cast</strong><small>Choose the script direction, speaker count and a distinct supported voice for each participant</small></div></div>
-                      <div className="voice-audio__control-grid">
-                        <label className="voice-audio__field">
-                          <span>SCRIPT MODEL</span>
-                          <select className="voice-audio__select" value={scriptModelId} onChange={(event) => setScriptModelId(event.target.value)} disabled={!translationModels.length || submitting}>
-                            {translationModels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                          </select>
-                        </label>
-                        <label className="voice-audio__field">
-                          <span>NUMBER OF SPEAKERS</span>
-                          <select className="voice-audio__select" value={speakerCount} onChange={(event) => setSpeakerCount(Number(event.target.value))} disabled={submitting}>
-                            {[2, 3, 4].map((count) => <option key={count} value={count}>{count} speakers</option>)}
-                          </select>
-                        </label>
-                        <label className="voice-audio__field">
-                          <span>SHOW STYLE</span>
-                          <select className="voice-audio__select" value={scriptStyle} onChange={(event) => setScriptStyle(event.target.value)} disabled={submitting}>
-                            {["Conversational", "Educational", "Interview", "Storytelling", "Professional", "Debate"].map((style) => <option key={style} value={style}>{style}</option>)}
-                          </select>
-                        </label>
-                      </div>
-                      <div className="voice-audio__speaker-grid">
-                        {activeSpeakers.map((speaker, index) => (
-                          <div className="voice-audio__speaker-card" key={index}>
-                            <div className="voice-audio__speaker-card-heading"><span>{String(index + 1).padStart(2, "0")}</span><strong>{speaker.name.trim() || `Speaker ${index + 1}`}</strong><small>VOICE ASSIGNMENT</small></div>
-                            <div className="voice-audio__speaker-row">
-                            <label className="voice-audio__field">
-                              <span>SPEAKER NAME</span>
-                              <input className="voice-audio__select" value={speaker.name} maxLength={32} onChange={(event) => setSpeakerConfigs((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} disabled={submitting} />
-                            </label>
-                            <label className="voice-audio__field">
-                              <span>ASSIGNED VOICE</span>
-                              <select className="voice-audio__select" value={speaker.voice} onChange={(event) => setSpeakerConfigs((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, voice: event.target.value } : item))} disabled={!scriptedVoiceChoices.length || submitting}>
-                                {scriptedVoiceChoices.map((item) => <option key={item} value={item}>{item}</option>)}
-                              </select>
-                            </label>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      {!capabilityLoading && !capabilities?.supports_multi_speaker && <div className="voice-audio__notice"><AlertCircle size={14} /> This model has no verified multi-speaker provider route. Select a compatible TTS model.</div>}
-                      <small className="voice-audio__hint">HUDBY generates the dialogue with your selected text model, then sends speaker-labelled turns to a provider-verified multi-speaker TTS route. The script is returned in this session and is not saved to history.</small>
-                    </section>
-                  )}
+            {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
+            {categoryId!=="creation" && <div className="composer" id="cbot">
+              {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
+              <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
+                {(categoryId==="processing"||categoryId==="understanding")&&<div className="slots"><button type="button" className={audioFile?"slot has":"slot"} onClick={()=>!audioFile&&fileInputRef.current?.click()}>{audioFile?<><FileAudio size={17}/><span className="nm">{audioFile.name}</span><span className="sx" role="button" tabIndex={0} onClick={(event)=>{event.stopPropagation();setAudioFile(null);setSourceVideoGenerationId(null);setTranscriptResult(null);setUnderstandingResult(null);}}>×</span></>:<><FileAudio size={17}/><span>Audio file</span><i className="rq">required</i></>}</button><input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden onChange={(event)=>{chooseAudioFile(event.target.files?.[0]);event.target.value="";}}/></div>}
+                {categoryId==="voice"&&<textarea className="pr" id="pr" rows={3} value={prompt} onChange={(event)=>setPrompt(event.target.value)} maxLength={isLongFormTool?200000:isScriptedTool?2000:selectedModel?.max_input_characters||2000} placeholder={isScriptedTool?"Describe the topic, key points and direction for the episode or conversation…":toolId==="audiobook"?"Paste your manuscript. Chapter headings are detected automatically…":toolId==="narrator"?"Paste the long-form text you want narrated…":"Write or paste the text you want to turn into speech…"} disabled={submitting}/>}
+                {categoryId==="understanding"&&toolId==="audio-understanding"&&<textarea className="pr" id="pr" rows={3} value={understandingQuestion} onChange={(event)=>setUnderstandingQuestion(event.target.value)} maxLength={3000} placeholder="Ask something about the recording…" disabled={understandingSubmitting}/>}
+                <div className="crow"><div className="sum">{categoryId==="voice"?<><span className="sc">{prompt.length.toLocaleString()} / {(isLongFormTool?200000:isScriptedTool?2000:selectedModel?.max_input_characters||2000).toLocaleString()} characters</span>{isLongFormTool&&<span className="sc">{prompt.trim()?prompt.trim().split(/\s+/).filter(Boolean).length.toLocaleString():0} words</span>}</>:categoryId==="processing"?<span className="sc">{audioFile?formatDuration(audioDuration):"WAV · MP3 · FLAC · M4A · OGG · WebM · AAC"}</span>:<span className="sc">{audioFile?"Recording attached":"Upload up to 5 MB"}</span>}</div><span className="cnt">{categoryId==="voice"?prompt.length.toLocaleString()+" chars":""}</span>
+                  {categoryId==="voice"?<button className="gen" id="gen" type="button" onClick={generate} disabled={!canGenerate}>{submitting?"Generating…":toolId==="audiobook"?"Create audiobook":toolId==="narrator"?"Generate narration":toolId==="podcast"?"Generate podcast":toolId==="conversation"?"Generate conversation":"Generate audio"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>:categoryId==="processing"?<button className="gen" id="gen" type="button" onClick={processAudio} disabled={!canTranscribe}>{transcriptionSubmitting?"Processing…":toolId==="captioning"?"Generate captions":toolId==="translation"?"Translate audio":"Transcribe audio"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>:<button className="gen" id="gen" type="button" onClick={processUnderstanding} disabled={!canUnderstand}>{understandingSubmitting?"Analyzing…":toolId==="audio-summary"?"Summarize audio":"Analyze recording"}<span className="gc2"><Sparkles size={13}/>{estimatedCredits}</span></button>}
+                </div>
+              </div>
+            </div>}
+          </section>
 
-                  {isCloningTool && (
-                    <div className="voice-audio__clone-panel">
-                      <div className="voice-audio__section-heading"><span>01</span><div><strong>Voice reference</strong><small>Use a recording you own or have permission to use · MP3 or WAV · 5 MB maximum</small></div></div>
-                      <label className="voice-audio__clone-upload" htmlFor="voice-clone-reference-file">
-                        <Upload size={18} />
-                        <strong>{voiceReferenceFile ? "Replace reference recording" : "Choose reference recording"}</strong>
-                        <small>{voiceReferenceFile ? `${voiceReferenceFile.name} · ${(voiceReferenceFile.size / (1024 * 1024)).toFixed(2)} MB` : "A clean, short recording works best"}</small>
-                        <input id="voice-clone-reference-file" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" disabled={submitting}
-                          onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { toast.error("Voice reference recordings are limited to 5 MB."); event.target.value = ""; return; } setVoiceReferenceFile(file); setVoiceCloneConsent(false); event.target.value = ""; }} />
-                      </label>
-                      {voiceReferenceFile && <button type="button" className="voice-audio__clone-remove" onClick={() => { setVoiceReferenceFile(null); setVoiceCloneConsent(false); }}>Remove reference recording</button> }
-                      <label className="voice-audio__consent">
-                        <input type="checkbox" checked={voiceCloneConsent} onChange={(event) => setVoiceCloneConsent(event.target.checked)} disabled={submitting} />
-                        <span>I own this voice or have explicit permission to use this recording. I will not use generated speech to impersonate, deceive, defraud, or misrepresent another person.</span>
-                      </label>
-                      <div className="voice-audio__notice"><ShieldCheck size={14} /> The reference recording is processed in memory for this request and is not saved to HUDBY storage or generation history.</div>
-                      {!capabilityLoading && !capabilities?.supports_voice_cloning && <div className="voice-audio__notice"><AlertCircle size={14} /> This model has no provider endpoint with verified voice-cloning support. Select a compatible model.</div>}
-                    </div>
-                  )}
-
-                  <section className="voice-audio__script-stage">
-                  <div className="voice-audio__section-heading"><span>02</span><div><strong>{isScriptedTool ? "Set the conversation direction" : toolId === "audiobook" ? "Prepare your manuscript" : toolId === "narrator" ? "Write your narration" : "Write your script"}</strong><small>{isLongFormTool ? "Long-form text is split at paragraph boundaries and assembled into one audio output" : isScriptedTool ? "Describe the episode or exchange; HUDBY creates the speaker-labelled dialogue" : "Enter the words you want spoken"}</small></div></div>
-                  <label className="voice-audio__field voice-audio__script-field">
-                    <span>{isScriptedTool ? (toolId === "podcast" ? "PODCAST TOPIC" : "CONVERSATION PROMPT") : toolId === "audiobook" ? "YOUR MANUSCRIPT" : toolId === "narrator" ? "NARRATION TEXT" : "YOUR SCRIPT"} <small>{prompt.length.toLocaleString()} / {(isLongFormTool ? 200000 : isScriptedTool ? 2000 : selectedModel?.max_input_characters || 2000).toLocaleString()}</small></span>
-                    <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={isLongFormTool ? 200000 : isScriptedTool ? 2000 : selectedModel?.max_input_characters || 2000}
-                      placeholder={isScriptedTool ? "Describe the topic, key points, and direction for the episode or conversation…" : toolId === "audiobook" ? "Paste your manuscript. Markdown headings or Chapter 1, Chapter 2 labels are detected as chapter boundaries…" : toolId === "narrator" ? "Paste the long-form text you want narrated…" : "Write or paste the text you want to turn into speech…"} rows={9} disabled={submitting} />
-                    {isScriptedTool && <small className="voice-audio__hint">The topic is used to generate a spoken dialogue. The script model and TTS model are billed together using a conservative maximum reservation.</small>}
-                    {isLongFormTool && <small className="voice-audio__hint">{capabilities?.supports_long_form ? "Text is split at paragraph boundaries into model-sized segments and combined into one audio file. Audiobooks also detect Markdown or Chapter headings." : "Select a speech model with a published input limit and MP3 or WAV support to enable long-form generation."}</small>}
-                  </label>
-                  {isLongFormTool && (
-                    <div className="voice-audio__manuscript-metrics" aria-live="polite">
-                      <div className="voice-audio__manuscript-metric"><strong>{prompt.trim() ? prompt.trim().split(/\s+/).filter(Boolean).length.toLocaleString() : "0"}</strong><span>Words</span></div>
-                      <div className="voice-audio__manuscript-metric"><strong>{prompt.split(/\n/).filter((line) => /^(?:#{1,6}\s+|chapter\s+\d+\b)/i.test(line.trim())).length.toLocaleString()}</strong><span>Chapter headings</span></div>
-                      <div className="voice-audio__manuscript-metric"><strong>{prompt.length.toLocaleString()}</strong><span>Characters</span></div>
-                    </div>
-                  )}
-                  </section>
-
-                  {toolId === "voice-emotion" && capabilities?.supports_instructions && (
-                    <label className="voice-audio__field">
-                      <span>DELIVERY STYLE</span>
-                      <select className="voice-audio__select" value={emotion} onChange={(event) => setEmotion(event.target.value)}>
-                        {voicePresets.map((preset) => <option key={preset.value} value={preset.value}>{preset.label}</option>)}
-                      </select>
-                      <small className="voice-audio__hint">Presets are translated into provider instructions. Actual expression depends on the selected model.</small>
-                    </label>
-                  )}
-
-                  {toolId !== "voice-emotion" && !isScriptedTool && capabilities?.supports_instructions && (
-                    <label className="voice-audio__field">
-                      <span>VOICE INSTRUCTIONS <small>OPTIONAL</small></span>
-                      <textarea className="voice-audio__instructions" value={instructions} onChange={(event) => setInstructions(event.target.value)}
-                        maxLength={2000} rows={2} placeholder="Describe tone, pacing and delivery…" disabled={submitting} />
-                    </label>
-                  )}
-
-                  {!isCloningTool && !isScriptedTool && capabilities?.supports_speed && capabilities.speed_range && (
-                    <div className="voice-audio__speed-row">
-                      <div><span>Speaking speed</span><small>{Number(speed).toFixed(2)}×</small></div>
-                      <input type="range" min={capabilities.speed_range.min} max={capabilities.speed_range.max} step="0.05"
-                        value={speed} onChange={(event) => setSpeed(Number(event.target.value))} disabled={submitting} />
-                      <div className="voice-audio__range-labels"><span>{capabilities.speed_range.min}×</span><span>{capabilities.speed_range.max}×</span></div>
-                    </div>
-                  )}
-
-                  {toolId === "voice-emotion" && !capabilities?.supports_instructions && (
-                    <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not expose expressive instructions. Choose a compatible model to use Voice Emotion.</div>
-                  )}
-
-                  <div className="voice-audio__generate-row">
-                    <div className="voice-audio__estimate">
-                      <span>{toolId === "translation" || ["token_maximum", "long_form_maximum", "script_and_audio_maximum"].includes(estimate?.estimate_kind) ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
-                      {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
-                        : estimate?.estimate_available ? <strong>{formatCredits(estimate.customer_charge_cents)} credits</strong>
-                        : <strong className="is-muted">Pricing unavailable</strong>}
-                      <small>{estimate?.estimate_available ? ["token_maximum", "long_form_maximum"].includes(estimate.estimate_kind) ? "Conservative maximum uses the model context and output limit; final billing uses actual provider usage." : estimate.estimate_kind === "script_and_audio_maximum" ? "Maximum reservation covers both script generation and multi-speaker audio. Final billing uses actual provider usage." : "Final charge is reconciled against OpenRouter usage." : "Generation stays disabled until a safe estimate is available."}</small>
-                    </div>
-                    <button type="button" className="voice-audio__generate" onClick={generate} disabled={!canGenerate}>
-                      {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Sparkles size={15} /> {toolId === "audiobook" ? "Create audiobook" : toolId === "narrator" ? "Generate narration" : toolId === "podcast" ? "Generate podcast" : toolId === "conversation" ? "Generate conversation" : "Generate audio"}</>}
+          <aside className="card side" id="settings-panel" data-component="SettingsPanel">
+            <div className="tabs" role="tablist"><button type="button" role="tab" aria-selected={settingsTab==="set"} className={settingsTab==="set"?"on":""} onClick={()=>setSettingsTab("set")}>Settings</button><button type="button" role="tab" aria-selected={settingsTab==="lib"} className={settingsTab==="lib"?"on":""} onClick={()=>setSettingsTab("lib")}>Library</button></div>
+            <div className="sb" id="sb">
+              {settingsTab==="set"?<>
+                {categoryId==="voice"&&<>
+                  <div className="sec" data-sec="model"><div className="lab">Model <span>{models.length} via OpenRouter</span></div><ModelPicker kind="audio" models={models} value={modelId} onChange={setModelId} disabled={submitting} loading={capabilityLoading} onRetry={retryModelCatalog}/></div>
+                  {!isCloningTool&&!isScriptedTool&&<div className="sec"><div className="lab">Voice</div>{capabilities?.voices?.length?<select className="fi" value={voice} onChange={(event)=>setVoice(event.target.value)} disabled={submitting}>{capabilities.voices.map((item)=><option key={item} value={item}>{item}</option>)}</select>:<p className="hint">{capabilityLoading?"Checking voice support…":"No verified voice list for this model."}</p>}</div>}
+                  <div className="sec"><div className="lab">Output format</div>{outputFormats.length===1&&(isCloningTool||isScriptedTool)?<div className="voice-audio__format-single" aria-label={`Output format: ${outputFormats[0].toUpperCase()}`}>{outputFormats[0].toUpperCase()}</div>:outputFormats.length>0?<div className={`seg voice-audio__format-options${isCloningTool||isScriptedTool?" voice-audio__format-options--special":""}`}>{outputFormats.map((item)=><button key={item} type="button" className={format===item?"on":""} onClick={()=>setFormat(item)} disabled={submitting}>{item.toUpperCase()}</button>)}</div>:<p className="hint">{capabilityLoading?"Checking supported formats…":"No verified output format is available for this model and workflow."}</p>}</div>
+                  {!isCloningTool&&!isScriptedTool&&capabilities?.supports_language&&capabilities.languages?.length>0&&<div className="sec"><div className="lab">Language</div><select className="fi" value={language} onChange={(event)=>setLanguage(event.target.value)} disabled={submitting}>{capabilities.languages.map((item)=><option key={item} value={item}>{item}</option>)}</select></div>}
+                  {!isCloningTool&&!isScriptedTool&&capabilities?.supports_speed&&capabilities.speed_range&&<div className="sec"><div className="lab">Speaking speed <b>{Number(speed).toFixed(2)}×</b></div><input type="range" min={capabilities.speed_range.min} max={capabilities.speed_range.max} step="0.05" value={speed} onChange={(event)=>setSpeed(Number(event.target.value))} disabled={submitting}/><div className="rngl"><span>{capabilities.speed_range.min}×</span><span>{capabilities.speed_range.max}×</span></div></div>}
+                  {toolId==="voice-emotion"&&capabilities?.supports_instructions&&<div className="sec"><div className="lab">Delivery style</div><select className="fi" value={emotion} onChange={(event)=>setEmotion(event.target.value)}>{voicePresets.map((preset)=><option key={preset.value} value={preset.value}>{preset.label}</option>)}</select></div>}
+                  {toolId!=="voice-emotion"&&!isScriptedTool&&capabilities?.supports_instructions&&<div className="sec"><div className="lab">Voice instructions <span>Optional</span></div><textarea className="fi" rows={3} value={instructions} onChange={(event)=>setInstructions(event.target.value)} maxLength={2000} placeholder="Tone, pacing, accent and delivery notes…" disabled={submitting}/></div>}
+                  {isScriptedTool&&<><div className="sec"><div className="lab">Script model</div><select className="fi" value={scriptModelId} onChange={(event)=>setScriptModelId(event.target.value)} disabled={!translationModels.length||submitting}>{translationModels.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="sec"><div className="lab">Speakers</div><div className="seg">{[2,3,4].map((count)=><button key={count} type="button" className={speakerCount===count?"on":""} onClick={()=>setSpeakerCount(count)}>{count}</button>)}</div></div><div className="sec"><div className="lab">Show style</div><select className="fi" value={scriptStyle} onChange={(event)=>setScriptStyle(event.target.value)}>{["Conversational","Educational","Interview","Storytelling","Professional","Debate"].map((style)=><option key={style} value={style}>{style}</option>)}</select></div>{activeSpeakers.map((speaker,index)=><div className="sec speaker-setting" key={index}><div className="lab">Speaker {index+1}</div><input className="fi" value={speaker.name} maxLength={32} onChange={(event)=>setSpeakerConfigs((current)=>current.map((item,itemIndex)=>itemIndex===index?{...item,name:event.target.value}:item))}/><select className="fi" value={speaker.voice} onChange={(event)=>setSpeakerConfigs((current)=>current.map((item,itemIndex)=>itemIndex===index?{...item,voice:event.target.value}:item))} disabled={!scriptedVoiceChoices.length||submitting}>{scriptedVoiceChoices.map((item)=><option key={item} value={item}>{item}</option>)}</select></div>)}</>}
+                  {isCloningTool&&<div className="sec"><div className="lab">Voice reference <span>MP3/WAV · 5 MB max</span></div><label className="drop clone-drop"><Upload size={18}/><b>{voiceReferenceFile?voiceReferenceFile.name:"Choose reference recording"}</b><small>Use a recording you own or have permission to use.</small><input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" hidden disabled={submitting} onChange={(event)=>{const file=event.target.files?.[0]||null;if(file&&file.size>5*1024*1024){toast.error("Voice reference recordings are limited to 5 MB.");event.target.value="";return;}setVoiceReferenceFile(file);setVoiceCloneConsent(false);event.target.value="";}}/></label>{voiceReferenceFile&&<button type="button" className="ab" onClick={()=>{setVoiceReferenceFile(null);setVoiceCloneConsent(false);}}>Remove recording</button>}<label className="cons"><input type="checkbox" checked={voiceCloneConsent} onChange={(event)=>setVoiceCloneConsent(event.target.checked)} disabled={submitting}/>I own this voice or have explicit permission to use this recording. I will not use generated speech to impersonate, deceive, defraud, or misrepresent another person.</label><p className="hint">The reference recording is processed in memory and is not saved to HUDBY storage or generation history.</p></div>}
+                </>}
+                {categoryId==="processing"&&<>
+                  <div className="sec" data-sec="model"><div className="lab">Transcription model <span>{transcriptionModels.length} live</span></div><ModelPicker kind="audio" models={transcriptionModels} value={transcriptionModelId} onChange={setTranscriptionModelId} disabled={transcriptionSubmitting} loading={transcriptionCapabilityLoading} onRetry={retryModelCatalog}/></div>
+                  {toolId==="translation"&&<><div className="sec"><div className="lab">Translation model</div><ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} onRetry={retryModelCatalog}/></div><div className="sec"><div className="lab">Translate into</div><input className="fi" value={translationTargetLanguage} onChange={(event)=>setTranslationTargetLanguage(event.target.value)} maxLength={50} placeholder="Spanish or Chinese (Traditional)"/></div></>}
+                  {transcriptionCapabilities?.supports_language&&<div className="sec"><div className="lab">Language hint <span>Optional · ISO-639-1</span></div><input className="fi" value={processingLanguage} onChange={(event)=>setProcessingLanguage(event.target.value.toLowerCase())} maxLength={2} placeholder="en"/></div>}
+                  {toolId!=="translation"&&transcriptionCapabilities?.supports_prompt&&<div className="sec"><div className="lab">Transcription hint <span>Optional</span></div><textarea className="fi" rows={3} value={processingPrompt} onChange={(event)=>setProcessingPrompt(event.target.value)} maxLength={1000} placeholder="Names, jargon or vocabulary…"/></div>}
+                  {toolId!=="translation"&&transcriptionCapabilities?.supports_timestamps&&!["speaker-identification","diarization"].includes(toolId)&&<div className="sec"><div className="sw"><div><b>Timestamps</b><small>Add start times to each segment.</small></div><button type="button" className={"tg "+(includeTimestamps||["transcription","captioning"].includes(toolId)?"on":"")} role="switch" aria-checked={includeTimestamps||["transcription","captioning"].includes(toolId)} onClick={()=>setIncludeTimestamps((value)=>!value)} disabled={["transcription","captioning"].includes(toolId)}/></div>{(includeTimestamps||["transcription","captioning"].includes(toolId))&&<select className="fi" value={timestampGranularity} onChange={(event)=>setTimestampGranularity(event.target.value)}><option value="segment">Segment timestamps</option>{transcriptionCapabilities.supports_word_timestamps&&<option value="word">Word timestamps</option>}</select>}</div>}
+                  {toolId!=="translation"&&transcriptionCapabilities?.supports_diarization&&<div className="sec"><div className="sw"><div><b>Separate speakers</b><small>Label who is talking.</small></div><button type="button" className={"tg "+(diarize||["speaker-identification","diarization"].includes(toolId)?"on":"")} role="switch" aria-checked={diarize||["speaker-identification","diarization"].includes(toolId)} onClick={()=>setDiarize((value)=>!value)} disabled={["speaker-identification","diarization"].includes(toolId)}/></div>{processingDiarizationRequired&&<label className="lab">Speaker count<input className="fi" type="number" min="2" max="10" value={numSpeakers} onChange={(event)=>setNumSpeakers(Number(event.target.value))}/></label>}</div>}
+                  {transcriptionCapabilityLoading&&<p className="hint"><Loader2 size={13} className="spin"/>Verifying provider capabilities…</p>}
+                  {["speaker-identification","diarization"].includes(toolId)&&!transcriptionCapabilities?.supports_diarization&&<p className="hint">This model does not have verified diarization support.</p>}
+                  {toolId==="captioning"&&!transcriptionCapabilities?.supports_timestamps&&<p className="hint">This model does not have verified timestamp support for captions.</p>}
+                </>}
+                {categoryId==="understanding"&&<div className="sec" data-sec="model"><div className="lab">Audio-input model <span>{understandingModels.length} live</span></div><ModelPicker kind="audio" models={understandingModels} value={understandingModelId} onChange={setUnderstandingModelId} disabled={understandingSubmitting} loading={understandingCapabilityLoading} onRetry={retryModelCatalog}/><p className="hint">Native audio understanding through OpenRouter Chat Completions, not a text-only model.</p></div>}
+                {categoryId==="creation"&&toolId!=="audio-enhancement"&&<div ref={setCreationSettingsTarget} className="voice-audio__creation-settings-target"/>}{categoryId==="creation"&&toolId==="audio-enhancement"&&<div className="empty2"><b>No additional settings</b>Speech cleanup runs locally in your workspace.</div>}
+              </>:<>
+                <div className="lh"><b>Your creations</b><span>{generations.length} · private history</span></div>
+                {generations.length?<div className="history-grid">{generations.map((item)=>{
+                  const itemIsAudio = audioOutputTools.includes(item.tool);
+                  const itemCanPlay = itemIsAudio && Number(item.output_bytes)>0 && ["completed","completed_settlement_pending"].includes(item.status);
+                  return <div key={item.id} className={activeId===item.id?"history-card on":"history-card"}>
+                    <button type="button" className="history-select" onClick={()=>setActiveId(item.id)} aria-label={`Open ${toolName(item.tool)} generation`}>
+                      <span className="history-thumb"><AudioLines size={17}/></span>
+                      <span className="history-copy"><b>{toolName(item.tool)}</b><small>{item.actual_model||item.model}</small><small>{statusLabels[item.status]||item.status} · {new Date(item.created_at).toLocaleDateString()}</small></span>
                     </button>
-                  </div>
-                </div>
-                )
-              ) : categoryId === "processing" ? (
-                catalogLoading ? (
-                  <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading transcription models…</div>
-                ) : !transcriptionModels.length ? (
-                  <div className="voice-audio__empty"><FileAudio size={28} /><strong>No supported transcription models are currently available</strong><span>Refresh the live model catalogue and try again.</span></div>
-                ) : (
-                  <div className="voice-audio__processing">
-                    <div className="voice-audio__control-grid voice-audio__processing-model">
-                      <label className="voice-audio__field voice-audio__field--model">
-                        <span>TRANSCRIPTION MODEL</span>
-                        <ModelPicker kind="audio" models={transcriptionModels} value={transcriptionModelId} onChange={setTranscriptionModelId} disabled={transcriptionSubmitting} loading={transcriptionCapabilityLoading} onRetry={retryModelCatalog} />
-                      </label>
-                      <div className="voice-audio__processing-model-note">
-                        <span>TRANSCRIPTION PRICING</span>
-                        <strong>{toolId === "translation" ? "Audio + language model" : "Per audio second"}</strong>
-                        <small>{toolId === "translation" ? "A maximum reservation covers both provider stages." : "Token-priced transcription routes are withheld until safe estimates are available."}</small>
-                      </div>
-                    </div>
-
-                    {toolId === "translation" && (
-                      <div className="voice-audio__translation-controls">
-                        <label className="voice-audio__field">
-                          <span>TRANSLATION MODEL</span>
-                          <ModelPicker kind="audio" models={translationModels} value={translationModelId} onChange={setTranslationModelId} disabled={transcriptionSubmitting} onRetry={retryModelCatalog} />
-                        </label>
-                        <label className="voice-audio__field">
-                          <span>TRANSLATE INTO</span>
-                          <input className="voice-audio__text-input" value={translationTargetLanguage} onChange={(event) => setTranslationTargetLanguage(event.target.value)} maxLength={50} placeholder="e.g. Spanish or Chinese (Traditional)" />
-                        </label>
-                      </div>
-                    )}
-
-                    <div className={draggingFile ? "voice-audio__dropzone is-dragging" : "voice-audio__dropzone"}
-                      onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }}
-                      onDragLeave={(event) => { event.preventDefault(); setDraggingFile(false); }}
-                      onDrop={(event) => { event.preventDefault(); setDraggingFile(false); chooseAudioFile(event.dataTransfer.files?.[0]); }}>
-                      <input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden
-                        onChange={(event) => chooseAudioFile(event.target.files?.[0])} />
-                      {audioFile ? (
-                        <div className="voice-audio__file-selected">
-                          <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
-                          <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {formatDuration(audioDuration)} · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setSourceVideoGenerationId(null); setTranscriptResult(null); setUnderstandingResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
-                        </div>
-                      ) : (
-                        <>
-                          <span className="voice-audio__drop-icon"><FileAudio size={22} /></span>
-                          <strong>Drop an audio file here</strong>
-                          <span>or <button type="button" onClick={() => fileInputRef.current?.click()}>browse files</button></span>
-                          <small>WAV · MP3 · FLAC · M4A · OGG · WebM · AAC · Up to 20 MB</small>
-                        </>
-                      )}
-                    </div>
-
-                    {audioFile && (
-                      <>
-                        <div className="voice-audio__processing-controls">
-                          {transcriptionCapabilities?.supports_language && (
-                            <label className="voice-audio__field">
-                              <span>LANGUAGE HINT <small>OPTIONAL · ISO-639-1</small></span>
-                              <input className="voice-audio__text-input" value={processingLanguage} onChange={(event) => setProcessingLanguage(event.target.value.toLowerCase())} maxLength={2} placeholder="e.g. en" />
-                            </label>
-                          )}
-                          {toolId !== "translation" && transcriptionCapabilities?.supports_prompt && (
-                            <label className="voice-audio__field voice-audio__field--wide">
-                              <span>TRANSCRIPTION HINT <small>OPTIONAL</small></span>
-                              <input className="voice-audio__text-input" value={processingPrompt} onChange={(event) => setProcessingPrompt(event.target.value)} maxLength={1000} placeholder="Names, technical terms or vocabulary to recognize…" />
-                            </label>
-                          )}
-                        </div>
-
-                        {toolId !== "translation" && transcriptionCapabilities?.supports_timestamps && !["speaker-identification", "diarization"].includes(toolId) && (
-                          <div className="voice-audio__option-row">
-                            <label className="voice-audio__check"><input type="checkbox" checked={includeTimestamps || ["transcription", "captioning"].includes(toolId)} onChange={(event) => setIncludeTimestamps(event.target.checked)} disabled={["transcription", "captioning"].includes(toolId)} /><span>Include timestamps</span></label>
-                            {(includeTimestamps || ["transcription", "captioning"].includes(toolId)) && (
-                              <select className="voice-audio__select voice-audio__granularity" value={timestampGranularity} onChange={(event) => setTimestampGranularity(event.target.value)}>
-                                <option value="segment">Segment timestamps</option>
-                                {transcriptionCapabilities.supports_word_timestamps && <option value="word">Word timestamps</option>}
-                              </select>
-                            )}
-                          </div>
-                        )}
-
-                        {toolId !== "translation" && transcriptionCapabilities?.supports_diarization && (
-                          <div className="voice-audio__option-row">
-                            <label className="voice-audio__check">
-                              <input type="checkbox" checked={diarize || ["speaker-identification", "diarization"].includes(toolId)}
-                                onChange={(event) => setDiarize(event.target.checked)} disabled={["speaker-identification", "diarization"].includes(toolId)} />
-                              <span>Separate speakers</span>
-                            </label>
-                            {processingDiarizationRequired && (
-                              <label className="voice-audio__speaker-count"><span>Speakers</span><input type="number" min="2" max="10" value={numSpeakers} onChange={(event) => setNumSpeakers(Number(event.target.value))} /></label>
-                            )}
-                          </div>
-                        )}
-
-                        {transcriptionCapabilityLoading && <div className="voice-audio__inline-note"><Loader2 size={13} className="animate-spin" /> Verifying provider capabilities…</div>}
-                        {["speaker-identification", "diarization"].includes(toolId) && !transcriptionCapabilities?.supports_diarization && (
-                          <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not have verified diarization support across its provider routes. Choose a compatible model.</div>
-                        )}
-                        {toolId === "captioning" && !transcriptionCapabilities?.supports_timestamps && (
-                          <div className="voice-audio__notice"><AlertCircle size={14} /> This model does not have verified timestamp support. Choose a compatible model for caption export.</div>
-                        )}
-                        {audioDuration && transcriptionCapabilities?.max_audio_seconds && audioDuration > transcriptionCapabilities.max_audio_seconds && (
-                          <div className="voice-audio__notice"><AlertCircle size={14} /> This model accepts up to {Math.floor(transcriptionCapabilities.max_audio_seconds / 60)} minutes per request.</div>
-                        )}
-
-                        <div className="voice-audio__generate-row">
-                          <div className="voice-audio__estimate">
-                            <span>{transcriptionEstimate?.estimate_kind === "token_maximum" ? "MAXIMUM RESERVATION" : "ESTIMATED COST"}</span>
-                            {transcriptionEstimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
-                              : transcriptionEstimate?.estimate_available ? <strong>{formatCredits(transcriptionEstimate.customer_charge_cents)} credits</strong>
-                              : <strong className="is-muted">Pricing unavailable</strong>}
-                            <small>{toolId === "translation" ? "Maximum reservation covers transcription and translation; final billing uses actual provider usage." : transcriptionEstimate?.estimate_kind === "token_maximum" ? "Conservative maximum uses the model context and output limit; final billing uses actual provider usage." : "Estimate uses detected audio duration. Final billing uses provider-reported usage."}</small>
-                          </div>
-                          <button type="button" className="voice-audio__generate" onClick={processAudio} disabled={!canTranscribe}>
-                            {transcriptionSubmitting ? <><Loader2 size={15} className="animate-spin" /> Processing…</> : <><Sparkles size={15} /> {toolId === "captioning" ? "Generate captions" : toolId === "translation" ? "Translate audio" : "Transcribe audio"}</>}
-                          </button>
-                        </div>
-                      </>
-                    )}
-
-                    {transcriptResult?.generationId === activeId && (
-                      <div className="voice-audio__transcript">
-                        <div className="voice-audio__transcript-heading">
-                          <div><span className="voice-audio__eyebrow">RESULT</span><strong>{transcriptResult.tool === "translation" ? "Translated text" : "Transcript"}</strong><small>{transcriptResult.language || "Language not detected"} · {formatDuration(transcriptResult.duration)}</small></div>
-                          <div className="voice-audio__transcript-actions">
-                            <button type="button" onClick={copyTranscript} disabled={!transcriptResult.transcript}><Check size={13} /> Copy</button>
-                            <button type="button" onClick={() => downloadTranscript("txt")} disabled={!transcriptResult.transcript}><ArrowDownToLine size={13} /> TXT</button>
-                            {transcriptResult.originalTranscript && <button type="button" onClick={() => downloadTranscript("original")}><ArrowDownToLine size={13} /> Original TXT</button>}
-                            {transcriptResult.tool !== "translation" && captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("srt")}><Captions size={13} /> SRT</button>}
-                            {transcriptResult.tool !== "translation" && captionRows(transcriptResult).length > 0 && <button type="button" onClick={() => downloadTranscript("vtt")}><Captions size={13} /> VTT</button>}
-                            {transcriptResult.status === "completed_settlement_pending" && canReconcileGeneration(activeGeneration) && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
-                          </div>
-                        </div>
-                        {transcriptResult.transcript ? (
-                          <div className="voice-audio__transcript-body">
-                            {transcriptResult.tool !== "translation" && captionRows(transcriptResult).length > 0 ? captionRows(transcriptResult).map((segment, index) => (
-                              <div className="voice-audio__transcript-segment" key={index}>
-                                <span>{formatDuration(segment.start)}</span>
-                                <p>{segment.speaker != null && <b>Speaker {String(segment.speaker).replace(/^speaker[_ -]?/i, "")}: </b>}{segment.text}</p>
-                              </div>
-                            )) : <p className="voice-audio__transcript-plain">{transcriptResult.transcript || "No speech was detected in this recording."}</p>}
-                          </div>
-                        ) : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {transcriptResult.error || "The provider did not return transcript text."}</div>}
-                        {transcriptResult.originalTranscript && <details className="voice-audio__original-transcript"><summary>View original transcript</summary><p>{transcriptResult.originalTranscript}</p></details>}
-                        {transcriptResult.error && <div className="voice-audio__notice"><AlertCircle size={14} /> {transcriptResult.error}</div>}
-                        <small className="voice-audio__retention-note">Transcripts and timestamped captions are saved to your private HUDBY history. Uploaded and extracted source audio is not retained.</small>
-                      </div>
-                    )}
-                  </div>
-                )
-              ) : categoryId === "understanding" ? (
-catalogLoading ? (
-                  <div className="voice-audio__loading"><Loader2 className="animate-spin" size={18} /> Loading audio-input models…</div>
-                ) : !understandingModels.length ? (
-                  <div className="voice-audio__empty"><Headphones size={28} /><strong>No audio-input models are currently available</strong><span>Choose another audio workflow or refresh the model catalogue.</span></div>
-                ) : (
-                  <div className="voice-audio__processing">
-                    <div className="voice-audio__control-grid voice-audio__processing-model">
-                      <label className="voice-audio__field voice-audio__field--model">
-                        <span>AUDIO-INPUT MODEL</span>
-                        <ModelPicker kind="audio" models={understandingModels} value={understandingModelId} onChange={setUnderstandingModelId} disabled={understandingSubmitting} loading={understandingCapabilityLoading} onRetry={retryModelCatalog} />
-                      </label>
-                      <div className="voice-audio__processing-model-note">
-                        <span>INPUT MODE</span>
-                        <strong>Native audio understanding</strong>
-                        <small>Uses an audio-input model through OpenRouter Chat Completions, not a text-only model.</small>
-                      </div>
-                    </div>
-
-                    <div className={draggingFile ? "voice-audio__dropzone is-dragging" : "voice-audio__dropzone"}
-                      onDragOver={(event) => { event.preventDefault(); setDraggingFile(true); }}
-                      onDragLeave={(event) => { event.preventDefault(); setDraggingFile(false); }}
-                      onDrop={(event) => { event.preventDefault(); setDraggingFile(false); chooseAudioFile(event.dataTransfer.files?.[0]); }}>
-                      <input ref={fileInputRef} type="file" accept=".wav,.mp3,.flac,.m4a,.ogg,.webm,.aac,audio/*" hidden
-                        onChange={(event) => chooseAudioFile(event.target.files?.[0])} />
-                      {audioFile ? (
-                        <div className="voice-audio__file-selected">
-                          <span className="voice-audio__file-icon"><FileAudio size={19} /></span>
-                          <span><strong>{audioFile.name}</strong><small>{(audioFile.size / (1024 * 1024)).toFixed(2)} MB · {audioFile.type || "Audio file"}</small></span>
-                          <button type="button" onClick={() => { setAudioFile(null); setSourceVideoGenerationId(null); setUnderstandingResult(null); setTranscriptResult(null); }} aria-label="Remove selected file"><X size={15} /></button>
-                        </div>
-                      ) : (
-                        <>
-                          <span className="voice-audio__drop-icon"><Headphones size={22} /></span>
-                          <strong>Drop a recording to analyze</strong>
-                          <span>or <button type="button" onClick={() => fileInputRef.current?.click()}>browse files</button></span>
-                          <small>WAV · MP3 · FLAC · M4A · OGG · WebM · AAC · Up to 5 MB</small>
-                        </>
-                      )}
-                    </div>
-
-                    {toolId === "audio-understanding" && (
-                      <label className="voice-audio__field">
-                        <span>YOUR QUESTION</span>
-                        <textarea className="voice-audio__instructions" rows={3} value={understandingQuestion} onChange={(event) => setUnderstandingQuestion(event.target.value)}
-                          maxLength={3000} placeholder="Ask something about the recording…" />
-                      </label>
-                    )}
-                    {toolId === "audio-summary" && (
-                      <div className="voice-audio__inline-note"><Sparkles size={13} /> The model will produce an overview, main topics, key points, decisions and action items where relevant.</div>
-                    )}
-
-                    {audioFile && audioFile.size > 5 * 1024 * 1024 && (
-                      <div className="voice-audio__notice"><AlertCircle size={14} /> Audio understanding is limited to 5 MB per request to keep in-memory processing bounded.</div>
-                    )}
-                    {!understandingCapabilities?.estimate_available && !understandingCapabilityLoading && understandingModelId && (
-                      <div className="voice-audio__notice"><AlertCircle size={14} /> HUDBY cannot verify a safe maximum reservation for this model. Choose another audio-input model.</div>
-                    )}
-
-                    <div className="voice-audio__generate-row">
-                      <div className="voice-audio__estimate">
-                        <span>MAXIMUM RESERVATION</span>
-                        <strong>{understandingCapabilities?.estimate_available ? `${formatCredits(understandingCapabilities.customer_charge_cents)} credits` : "Unavailable"}</strong>
-                        <small>Actual charge is reconciled from provider-reported usage.</small>
-                      </div>
-                      <button type="button" className="voice-audio__generate" onClick={processUnderstanding} disabled={!canUnderstand}>
-                        {understandingSubmitting ? <><Loader2 size={15} className="animate-spin" /> Analyzing…</> : <><Sparkles size={15} /> {toolId === "audio-summary" ? "Summarize audio" : "Analyze recording"}</>}
+                    {itemCanPlay&&<div className="history-actions">
+                      <button type="button" className="history-action" title={libraryPlayingId===item.id&&libraryIsPlaying?"Pause audio":"Play audio"} aria-label={libraryPlayingId===item.id&&libraryIsPlaying?"Pause audio":"Play audio"} disabled={libraryLoadingId===item.id} onClick={()=>playLibraryGeneration(item)}>
+                        {libraryLoadingId===item.id?<Loader2 size={14} className="spin"/>:libraryPlayingId===item.id&&libraryIsPlaying?<Pause size={14}/>:<Play size={14}/>}
                       </button>
-                    </div>
-
-                    {understandingResult?.generationId === activeId && (
-                      <div className="voice-audio__transcript">
-                        <div className="voice-audio__transcript-heading">
-                          <div><span className="voice-audio__eyebrow">RESULT</span><strong>{toolId === "audio-summary" ? "Audio summary" : "Audio analysis"}</strong><small>{statusLabels[understandingResult.status] || understandingResult.status}</small></div>
-                          <div className="voice-audio__transcript-actions">
-                            <button type="button" onClick={copyUnderstanding} disabled={!understandingResult.result}><Check size={13} /> Copy</button>
-                            <button type="button" onClick={downloadUnderstanding} disabled={!understandingResult.result}><ArrowDownToLine size={13} /> TXT</button>
-                            {understandingResult.status === "completed_settlement_pending" && activeGeneration?.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)}><RefreshCw size={13} /> Reconcile</button>}
-                          </div>
-                        </div>
-                        {understandingResult.result ? <div className="voice-audio__transcript-body"><p className="voice-audio__transcript-plain">{understandingResult.result}</p></div>
-                          : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {understandingResult.error || "No analysis text was returned."}</div>}
-                        <small className="voice-audio__retention-note">Audio and analysis text are not stored in HUDBY history. The result remains in this session only.</small>
-                      </div>
-                    )}
-                  </div>
-                )
-              ) : categoryId === "creation" ? (
-                <AudioCreationTools
-                  toolId={toolId}
-                  onGeneration={(generation) => {
-                    setGenerations((current) => [generation, ...current.filter((item) => item.id !== generation.id)]);
-                    setActiveId(generation.id);
-                  }}
-                />
-              ) : null}
-            </>
-          ) : (
-            <div className="voice-audio__coming-soon">
-              <span className="voice-audio__coming-icon"><ActiveToolIcon size={25} /></span>
-              <span className="voice-audio__eyebrow">{activeCategory.label}</span>
-              <h2>{activeTool.label}</h2>
-              <p>{activeTool.description}</p>
-              <span className="voice-audio__coming-badge">COMING SOON</span>
-              <small>This workflow will appear here when its provider support, billing and output handling have been verified. It will not charge credits while unavailable.</small>
+                      <button type="button" className="history-action" title="Download audio" aria-label="Download audio" disabled={libraryDownloadingId===item.id} onClick={()=>downloadLibraryGeneration(item)}>
+                        {libraryDownloadingId===item.id?<Loader2 size={14} className="spin"/>:<ArrowDownToLine size={14}/>}
+                      </button>
+                    </div>}
+                  </div>;
+                })}</div>:<div className="empty2"><b>Nothing here yet</b>Everything you create appears here in your private HUDBY library.</div>}
+                <audio ref={libraryAudioRef} className="library-audio-hidden" onPlay={()=>setLibraryIsPlaying(true)} onPause={()=>setLibraryIsPlaying(false)} onEnded={()=>setLibraryIsPlaying(false)}/>
+                <button type="button" className="ab" onClick={()=>loadHistory().catch((error)=>toast.error(error.message))}><RefreshCw size={13}/>Refresh library</button>
+              </>}
             </div>
-          )}
-        </main>
-
-        <aside className="voice-audio__history hudby-glass-card">
-          <div className="voice-audio__history-heading">
-            <div><span className="voice-audio__eyebrow">YOUR WORKSPACE</span><h2>Recent audio</h2></div>
-            <button type="button" title="Refresh history" onClick={() => loadHistory().catch((error) => toast.error(error.message))}><RefreshCw size={14} /></button>
-          </div>
-          <div className="voice-audio__history-list">
-            {!generations.length ? (
-              <div className="voice-audio__history-empty"><AudioLines size={23} /><strong>No audio yet</strong><span>Your generated audio will appear here.</span></div>
-            ) : generations.map((item) => (
-              <button type="button" key={item.id} onClick={() => setActiveId(item.id)}
-                className={activeId === item.id ? "voice-audio__history-item is-active" : "voice-audio__history-item"}>
-                <span className="voice-audio__history-icon"><AudioLines size={16} /></span>
-                <span className="voice-audio__history-copy">
-                  <strong>{toolName(item.tool)}</strong>
-                  <small>{item.actual_model || item.model}</small>
-                  <small>{item.expires_at && Date.parse(item.expires_at) <= now ? (item.status === "completed_settlement_pending" ? "Output expired · billing check" : "Output expired") : statusLabels[item.status] || item.status} · {new Date(item.created_at).toLocaleDateString()}</small>
-                  {item.expires_at && <small>{formatRemaining(item.expires_at, now)}</small>}
-                </span>
-                <span className={item.expires_at && Date.parse(item.expires_at) <= now ? "voice-audio__history-dot is-expired" : item.status === "completed" ? "voice-audio__history-dot is-ready" : "voice-audio__history-dot"} />
-              </button>
-            ))}
-          </div>
-        </aside>
+            <div className="costbox"><div><small>{categoryId==="voice"?(estimate?.estimate_kind?.includes("maximum")?"Maximum reservation":"Estimated cost"):categoryId==="processing"?(transcriptionEstimate?.estimate_kind==="token_maximum"?"Maximum reservation":"Estimated cost"):categoryId==="understanding"?"Maximum reservation":"Pricing in tool"}</small><b><Sparkles size={15}/>{estimatedCredits}<em>credits</em></b></div><span>{costEstimate?.estimate_available?"Final billing is reconciled against provider-reported usage.":"A verified credit estimate is required before generation."}</span></div>
+            <div className="note"><Clock3 size={14}/>Generated audio is private and temporary, with 24-hour retention.</div>
+          </aside>
+        </div>
       </div>
-
-      {activeGeneration && ["text-to-speech", "voice-generator", "voiceover", "voice-emotion", "narrator", "audiobook", "voice-cloning", "podcast", "conversation", "music-generation", "sound-effects", "background-music", "audio-enhancement"].includes(activeGeneration.tool) && (
-        <section className="voice-audio__output hudby-glass-card">
-          <div className="voice-audio__output-heading">
-            <div><span className="voice-audio__eyebrow">GENERATION OUTPUT</span><strong>{toolName(activeGeneration.tool)}</strong></div>
-            <div className="voice-audio__output-actions">
-              {activeGeneration.status === "completed_settlement_pending" && activeGeneration.openrouter_generation_id && <button type="button" onClick={() => reconcile(activeGeneration)} className="voice-audio__secondary"><RefreshCw size={13} /> Reconcile billing</button>}
-              {previewUrl && <button type="button" onClick={downloadAudio} className="voice-audio__secondary"><ArrowDownToLine size={13} /> Download</button>}
-              {!["submitting", "processing", "finalizing", "submission_unknown", "completed_settlement_pending"].includes(activeGeneration.status) && <button type="button" onClick={() => removeGeneration(activeGeneration)} className="voice-audio__icon-button" aria-label="Remove audio"><Trash2 size={14} /></button>}
-              <button type="button" onClick={() => setActiveId(null)} className="voice-audio__icon-button" aria-label="Close output"><X size={14} /></button>
-            </div>
-          </div>
-          {activeGeneration.expires_at && (
-            <TemporaryOutputNotice
-              expiresAt={activeGeneration.expires_at}
-              isBillingPending={activeGeneration.status === "completed_settlement_pending"}
-              onExpired={() => {
-                previewRequestRef.current += 1;
-                setPreviewLoading(false);
-                setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
-                setGenerations((current) => current.map((row) => row.id === activeGeneration.id
-                  ? {
-                      ...row,
-                      status: row.status === "completed_settlement_pending" ? row.status : "expired",
-                      error_message: "This temporary audio has expired and cannot be recovered.",
-                    }
-                  : row));
-              }}
-            />
-          )}
-          {(activeGeneration.settings?.long_form || activeGeneration.settings?.scripted_background) && ["processing", "finalizing"].includes(activeGeneration.status) ? (
-            <div className="voice-audio__long-form-progress">
-              <div className="voice-audio__progress-track"><span style={{ width: Math.min(100, Number(activeGeneration.settings.completed_chunks || 0) / Math.max(1, Number(activeGeneration.settings.chunk_count || 1)) * 100) + "%" }} /></div>
-              <small>{Number(activeGeneration.settings.completed_chunks || 0)} of {Number(activeGeneration.settings.chunk_count || 0)} audio segments completed. HUDBY will assemble the final file automatically.</small>
-            </div>
-          ) : previewLoading ? <div className="voice-audio__player-loading"><Loader2 size={16} className="animate-spin" /> Loading secure audio preview…</div>
-            : previewUrl ? <audio className="voice-audio__player" controls src={previewUrl} />
-            : <div className="voice-audio__output-empty"><AlertCircle size={15} /> {activeGeneration.error_message || "This output is unavailable or has expired."}</div>}
-          {["podcast", "conversation"].includes(activeGeneration.tool) && generatedScriptGenerationId === activeGeneration.id && generatedScript && (
-            <div className="voice-audio__script-output">
-              <div className="voice-audio__script-output-heading">
-                <strong>{generatedScriptTitle || "Generated dialogue"}</strong>
-                <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(generatedScript); toast.success("Script copied."); } catch { toast.error("Clipboard access is unavailable in this browser."); } }}><Check size={13} /> Copy script</button>
-              </div>
-              <pre>{generatedScript}</pre>
-            </div>
-          )}
-          <div className="voice-audio__output-meta">
-            <span><Clock3 size={12} /> {formatRemaining(activeGeneration.expires_at, now)}</span>
-            <span>Actual charge: {activeGeneration.customer_charge_cents == null ? "Pending" : formatCredits(activeGeneration.customer_charge_cents) + " credits"}</span>
-            <span>{statusLabels[activeGeneration.status] || activeGeneration.status}</span>
-          </div>
-        </section>
-      )}
     </div>
   );
+
 }
