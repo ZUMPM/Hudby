@@ -3937,3 +3937,59 @@
     flex: 1 1 100%;
   }
 }
+
+
+/* Simplified reference chips: compact previews with quieter borders and controls. */
+.image-studio--reference .composer .slots {
+  gap: 7px;
+  padding: 7px 12px 3px;
+}
+.image-studio--reference .composer .slot {
+  width: 56px;
+  height: 56px;
+  flex-basis: 56px;
+  border: 1px solid rgb(var(--hudby-border-rgb) / .55);
+  border-radius: 8px;
+  background: rgb(var(--hudby-surface-2-rgb) / .28);
+  box-shadow: none;
+}
+.image-studio--reference .composer .slot img {
+  border-radius: 7px;
+}
+.image-studio--reference .composer .slot .nm {
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  padding: 2px 3px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / .54);
+  font-size: 7px;
+}
+.image-studio--reference .composer .slot .sx {
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-width: 1px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / .2);
+}
+.image-studio--reference .composer .slot .sx svg {
+  width: 10px;
+  height: 10px;
+}
+.image-studio--reference .composer .slot > button {
+  gap: 3px;
+  padding: 4px;
+  font-size: 8px;
+}
+.image-studio--reference .composer .slot > button svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 560px) {
+  .image-studio--reference .composer .slot {
+    width: 52px;
+    height: 52px;
+    flex-basis: 52px;
+  }
+}
