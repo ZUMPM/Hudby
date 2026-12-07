@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Mail, MailCheck, RefreshCw } from "lucide-react";
+import CodeSlots from "@/components/auth/CodeSlots";
 import AuthLayout from "@/components/AuthLayout";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -172,50 +173,7 @@ export default function Login() {
           <form onSubmit={(event) => { event.preventDefault(); verifyCode(); }} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email-otp">One-time code</Label>
-              <div className="grid w-full grid-cols-8 gap-1.5 sm:gap-2" role="group" aria-label="8-digit email one-time code">
-                {Array.from({ length: 8 }, (_, index) => (
-                  <input
-                    key={index}
-                    ref={(element) => { codeInputRefs.current[index] = element; }}
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    autoComplete={index === 0 ? "one-time-code" : "off"}
-                    aria-label={`Code digit ${index + 1}`}
-                    value={code[index] || ""}
-                    maxLength={1}
-                    disabled={loading || verifying}
-                    autoFocus={index === 0}
-                    onChange={(event) => {
-                      const digit = event.target.value.replace(/\\D/g, "").slice(-1);
-                      const next = code.split("");
-                      next[index] = digit;
-                      setCode(next.join("").slice(0, 8));
-                      if (digit && index < 7) codeInputRefs.current[index + 1]?.focus();
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Backspace" && !code[index] && index > 0) {
-                        codeInputRefs.current[index - 1]?.focus();
-                      } else if (event.key === "ArrowLeft" && index > 0) {
-                        event.preventDefault();
-                        codeInputRefs.current[index - 1]?.focus();
-                      } else if (event.key === "ArrowRight" && index < 7) {
-                        event.preventDefault();
-                        codeInputRefs.current[index + 1]?.focus();
-                      }
-                    }}
-                    onPaste={(event) => {
-                      event.preventDefault();
-                      const pasted = event.clipboardData.getData("text").replace(/\\D/g, "").slice(0, 8);
-                      if (!pasted) return;
-                      setCode(pasted);
-                      codeInputRefs.current[Math.min(pasted.length, 7)]?.focus();
-                    }}
-                    className="h-12 min-w-0 w-full rounded-lg border text-center text-lg font-semibold text-white outline-none transition-colors focus:border-violet-400 focus:ring-2 focus:ring-violet-400/25 disabled:opacity-50"
-                    style={{ background: "#111722", borderColor: "rgba(148,163,184,0.35)", color: "#f8fafc" }}
-                  />
-                ))}
-              </div>
+              <CodeSlots value={code} onChange={setCode} length={8} disabled={loading || verifying} autoFocus ariaLabel="8-digit email one-time code" />
             </div>
             <button type="submit" className="hudby-glass-btn h-12 w-full font-medium" disabled={loading || verifying || !code.trim()}>
               {verifying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verifying code...</> : "Verify and continue"}
