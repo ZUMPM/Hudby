@@ -909,8 +909,8 @@ export default function ImageStudio() {
                 </button>}
               </div>}
 
-              <div id="feed" aria-live="polite">
-                <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
+              <div id="feed" className="image-studio__result-feed" aria-live="polite">
+
             {isAnalyze && analysisResult ? (
               <div className="image-studio__analysis-result">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1047,7 +1047,7 @@ export default function ImageStudio() {
                 </div>
               </div>
             ) : null}
-                </div>
+                
               </div>
             </div>
 
@@ -1154,11 +1154,25 @@ export default function ImageStudio() {
                 {!loading && generations.length === 0 && <div className="empty2"><b>Nothing here yet</b>Everything you create appears here for 24 hours.</div>}
                 <div className="hg">{generations.map((item) => {
                   const image = item.images?.[0];
-                  const expired = image?.expires_at && Date.parse(image.expires_at) <= now;
-                  return <button key={item.id} type="button" className={"history-tile " + (activeId === item.id ? "on" : "")} onClick={() => { setActiveId(item.id); setActiveImageIndex(0); }} title={item.prompt || item.model}>
-                    {image?.url && !expired ? <img src={image.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="history-tile__icon"><ImageIcon size={18} /></span>}
-                    <b>{item.prompt || "Untitled image"}</b><small>{item.actual_model || item.model}</small><em>{expired ? "Expired" : statusLabels[item.status] || item.status}</em>
-                  </button>;
+                  const expired = Boolean(image?.expires_at && Date.parse(image.expires_at) <= now);
+                  const imageAvailable = Boolean(image?.url && !expired);
+                  const canUseAsReference = imageAvailable && image?.hosted_by === "supabase";
+                  return <article key={item.id} className={"history-tile " + (activeId === item.id ? "on" : "")}>
+                    <button type="button" className="history-tile__select" onClick={() => { setActiveId(item.id); setActiveImageIndex(0); }} title={item.prompt || item.model}>
+                      <span className="history-tile__image">
+                        {imageAvailable ? <img src={image.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="history-tile__icon"><ImageIcon size={18} /></span>}
+                      </span>
+                      <b>{item.prompt || "Untitled image"}</b><small>{item.actual_model || item.model}</small><em>{expired ? "Expired" : statusLabels[item.status] || item.status}</em>
+                    </button>
+                    <div className="history-tile__actions" aria-label="Library image actions">
+                      <button type="button" title="Use as reference" aria-label="Use as reference" disabled={!canUseAsReference}
+                        onClick={() => addImageAsReference(image, item, 0)}><ImagePlus size={13} /></button>
+                      <button type="button" title="Download image" aria-label="Download image" disabled={!imageAvailable}
+                        onClick={() => downloadImage(image)}><Download size={13} /></button>
+                      <button type="button" title="Delete from library" aria-label="Delete from library"
+                        onClick={() => deleteGeneration(item)}><Trash2 size={13} /></button>
+                    </div>
+                  </article>;
                 })}</div>
               </>}
             </div>
