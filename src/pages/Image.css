@@ -3893,3 +3893,46 @@
     transition: none;
   }
 }
+
+
+/* Keep the image action icons in their original horizontal, scrollable slider. */
+.image-studio--reference .composer .image-studio__quick-actions {
+  display: flex;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 6px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.image-studio--reference .composer .image-studio__quick-actions::-webkit-scrollbar {
+  display: none;
+}
+.image-studio--reference .composer .image-studio__quick-actions button,
+.image-studio--reference .composer .image-studio__quick-actions a {
+  flex: 0 0 31px;
+}
+@media (max-width: 1100px) {
+  .image-studio--reference .composer .crow {
+    flex-wrap: nowrap;
+  }
+  .image-studio--reference .composer .image-studio__quick-actions {
+    width: auto;
+    flex: 0 1 auto;
+  }
+}
+@media (max-width: 640px) {
+  .image-studio--reference .composer .crow {
+    flex-wrap: wrap;
+  }
+  .image-studio--reference .composer .image-studio__quick-actions {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+}
