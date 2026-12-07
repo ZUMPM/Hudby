@@ -115,6 +115,8 @@ export default function Video() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [extractingCaptions, setExtractingCaptions] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [toolSearch, setToolSearch] = useState("");
+  const [settingsTab, setSettingsTab] = useState("settings");
   const fileRef = useRef(null);
   const previewRequestRef = useRef(0);
   const pendingHandoffRef = useRef(null);
@@ -677,62 +679,119 @@ export default function Video() {
 
   const activeOutputExpired = isVideoOutputExpired(activeGeneration);
   const busy = submitting || (activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status));
-  
+  const ActiveToolIcon = VIDEO_TOOL_ICONS[activeToolId] || Film;
+  const visibleTools = VIDEO_STUDIO_TOOLS.filter((tool) => {
+    if (!toolSearch.trim()) return tool.workspace === activeWorkspace;
+    return (tool.label + " " + tool.description + " " + tool.workspace).toLowerCase().includes(toolSearch.trim().toLowerCase());
+  });
+  const quickPrompts = activeTool.analysis
+    ? ["Summarize the key events", "What happens at the start?", "List the objects and people", "Describe the camera work"]
+    : ["Slow dolly in", "Orbit shot", "Handheld camera", "Drone flyover", "Tilt up", "Slow motion"];
+  const canSubmit = !loading && !submitting && Boolean(selectedModel) &&
+    !(activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) &&
+    !(activeTool.requiresParent && !parentGenerationId) &&
+    !(activeTool.requiresConsent && !consentConfirmed) &&
+    !(activeTool.language && !targetLanguage.trim()) &&
+    !(activeTool.mode !== "text" && activeTool.requiresImages && !images.length) &&
+    !(activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) &&
+    !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) &&
+    estimatedCost !== null;
 
   return (
-    <div className="video-studio h-full min-h-0 flex flex-col gap-0 overflow-hidden" data-workspace={activeWorkspace} data-tool-id={activeToolId}>
-      <header className="video-studio__header">
-        <div className="video-studio__brand">
-          <span className="video-studio__brand-icon"><Film size={21} /></span>
+    <div className="video-studio video-studio--reference" data-workspace={activeWorkspace} data-tool-id={activeToolId}>
+      <header className="video-studio__top">
+        <div className="video-studio__top-brand">
+          <span className="video-studio__top-mark"><Film size={20} /></span>
           <div className="min-w-0">
-            <span className="video-studio__eyebrow">CREATIVE STUDIO</span>
             <h1>Video Studio</h1>
-            <p>Create, transform and refine video with AI-powered workflows.</p>
+            <p>Generate, edit, extend and understand video with live OpenRouter models.</p>
           </div>
         </div>
-        <div className="video-studio__header-meta">Creation · Editing · Analysis</div>
+        <div className="video-studio__top-actions">
+          <span className="video-studio__live"><i />{availableModels.length} models available</span>
+          <button type="button" className="video-studio__new" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}>
+            <Plus size={15} /> New video
+          </button>
+        </div>
       </header>
-      <div className="video-studio__layout grid flex-1 min-h-0">
-        
-          <aside className="video-studio__history hudby-glass-card rounded-2xl p-3 flex flex-col min-h-0 overflow-hidden">
-            <div className="video-studio__history-heading">
-              <div><span className="video-studio__eyebrow">YOUR LIBRARY</span><strong>Recent videos</strong></div>
-              <button onClick={() => { setActiveId("new"); setPreviewUrl(""); }} aria-label="Start a new video" className="video-studio__new-button hudby-glass-btn h-8 w-8 rounded-lg flex items-center justify-center" title="New video">
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="video-studio__history-list space-y-2 overflow-y-auto pr-1 min-h-0">
-              {loading && <div className="hudby-muted text-xs p-3">Loading your videos…</div>}
-              {!loading && generations.length === 0 && <div className="rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.7)] p-4 text-center"><Film className="h-6 w-6 mx-auto hudby-muted mb-2"/><p className="hudby-muted text-xs">Your generated videos will appear here.</p></div>}
-              {generations.map((item) => (
-                <button key={item.id} onClick={() => setActiveId(item.id)} className={`video-studio__history-item w-full text-left rounded-xl p-3 border transition-colors ${activeId === item.id ? "is-active border-[rgba(var(--hudby-accent-rgb),0.55)] bg-[rgba(var(--hudby-accent-rgb),0.08)]" : "border-transparent hover:bg-[rgba(var(--hudby-border-rgb),0.16)]"}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium hudby-text-bright truncate">{item.prompt || "Untitled video"}</span>
-                    <span className={`h-2 w-2 rounded-full shrink-0 ${isVideoOutputExpired(item) || ["failed","expired"].includes(item.status) ? "bg-red-400" : item.status === "completed" ? "bg-emerald-500" : "bg-amber-400"}`}/>
-                  </div>
-                  <div className="hudby-muted text-[11px] mt-1 flex items-center justify-between gap-2">
-                    <span className="truncate">{item.model}</span>
-                    <span className="shrink-0">{isVideoOutputExpired(item) ? (item.status === "completed_settlement_pending" ? "Output expired · billing check" : "Output expired") : statusLabels[item.status] || item.status}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </aside>
 
-          <section className="video-studio__preview hudby-glass-card rounded-2xl p-3 sm:p-4 flex flex-col min-h-0 overflow-hidden">
-            {activeGeneration && <span className="video-studio__floating-status">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-            <div className="video-studio__stage flex-1 min-h-[180px] rounded-xl overflow-hidden bg-black/90 flex items-center justify-center relative">
-              {activeGeneration?.mode === "analysis" && (analysisResult || activeGeneration.settings?.analysis_result) ? <div className="w-full h-full overflow-y-auto p-5 text-left text-sm text-white/90 whitespace-pre-wrap">{analysisResult || activeGeneration.settings.analysis_result}</div> :
-                previewUrl ? <video src={previewUrl} controls playsInline className="w-full h-full object-contain" /> :
-                previewLoading ? <Loader2 className="h-8 w-8 animate-spin text-white/70"/> :
-                activeOutputExpired ?
-                  <div className="text-center text-white/80 p-6"><Clock3 className="h-8 w-8 mx-auto mb-3 text-red-300"/><p className="text-sm font-medium">This video output has expired</p><p className="text-xs text-white/55 mt-1">The temporary output is no longer available and cannot be recovered.</p></div> :
-                activeGeneration?.status === "expired" ?
-                  <div className="text-center text-white/80 p-6"><Clock3 className="h-8 w-8 mx-auto mb-3 text-amber-300"/><p className="text-sm font-medium">This video generation expired</p><p className="text-xs text-white/55 mt-1">The provider job expired before a downloadable output was available.</p></div> :
-                activeGeneration && ["submitting","queued","pending","processing","in_progress","submission_unknown"].includes(activeGeneration.status) ?
-                  <div className="text-center text-white/80 p-6"><Loader2 className="h-8 w-8 animate-spin mx-auto mb-3"/><p className="text-sm font-medium">Your video is being created</p><p className="text-xs text-white/50 mt-1">This can take a few minutes. You can safely leave this page.</p></div> :
-                  <div className="text-center text-white/60 p-6"><div className="h-14 w-14 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center mx-auto mb-3"><Film className="h-6 w-6"/></div><p className="text-sm font-medium text-white/80">Your next creation starts here</p><p className="text-xs mt-1">Write a prompt and choose a model to generate a video.</p></div>}
+      <div className="video-studio__workspace">
+        <nav className="video-studio__tool-rail" aria-label="Video workflows">
+          <label className="video-studio__tool-search">
+            <ScanEye size={15} />
+            <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Search workflows…" aria-label="Search video workflows" />
+          </label>
+          <div className="video-studio__tool-list">
+            {toolSearch.trim()
+              ? visibleTools.length
+                ? visibleTools.map((tool) => {
+                    const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
+                    const pool = getVideoStudioModelPool(tool, modelCatalog);
+                    const unavailable = tool.enabled === false || pool.length === 0;
+                    return (
+                      <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} onClick={() => selectTool(tool)} className={activeToolId === tool.id ? "video-studio__tool is-active" : "video-studio__tool"}>
+                        <span className="video-studio__tool-symbol"><ToolIcon size={15} /></span>
+                        <span className="video-studio__tool-label">{tool.label}<small>{tool.description}</small></span>
+                      </button>
+                    );
+                  })
+                : <div className="video-studio__tool-empty">No workflows match your search.</div>
+              : VIDEO_STUDIO_WORKSPACES.map((workspace) => {
+                  const tools = VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id);
+                  return (
+                    <section className="video-studio__tool-group" key={workspace.id}>
+                      <button type="button" className={activeWorkspace === workspace.id ? "video-studio__group-title is-active" : "video-studio__group-title"} onClick={() => {
+                        setActiveWorkspace(workspace.id);
+                        const firstTool = tools[0];
+                        if (firstTool) selectTool(firstTool);
+                      }}>{workspace.label}</button>
+                      {tools.map((tool) => {
+                        const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
+                        const pool = getVideoStudioModelPool(tool, modelCatalog);
+                        const unavailable = tool.enabled === false || pool.length === 0;
+                        return (
+                          <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description} onClick={() => selectTool(tool)} className={activeToolId === tool.id ? "video-studio__tool is-active" : "video-studio__tool"}>
+                            <span className="video-studio__tool-symbol"><ToolIcon size={15} /></span>
+                            <span className="video-studio__tool-label">{tool.label}<small>{tool.description}</small></span>
+                          </button>
+                        );
+                      })}
+                    </section>
+                  );
+                })}
+          </div>
+        </nav>
+
+        <main className="video-studio__canvas">
+          <div className="video-studio__canvas-head">
+            <div className="video-studio__canvas-title">
+              <span className="video-studio__canvas-icon"><ActiveToolIcon size={17} /></span>
+              <div><h2>{activeTool.label}</h2><p>{activeTool.description}</p></div>
             </div>
+            <div className="video-studio__canvas-status">
+              {activeGeneration ? <><i className={activeGeneration.status === "completed" ? "is-ready" : activeGeneration.status === "failed" || activeOutputExpired ? "is-error" : "is-working"} />{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</> : <><i className="is-ready" />Ready to create</>}
+            </div>
+          </div>
+
+          <div className="video-studio__stage-wrap">
+            <div className="video-studio__stage" data-ratio={aspectRatio || "16:9"}>
+              {activeGeneration?.mode === "analysis" && (analysisResult || activeGeneration.settings?.analysis_result)
+                ? <div className="video-studio__analysis-result"><div className="video-studio__result-heading"><FileText size={16} /> Video analysis</div><div>{analysisResult || activeGeneration.settings.analysis_result}</div></div>
+                : previewUrl
+                  ? <video src={previewUrl} controls playsInline className="video-studio__video" />
+                  : previewLoading
+                    ? <div className="video-studio__stage-message"><Loader2 className="animate-spin" size={30} /><strong>Loading your video</strong><span>Preparing your private preview…</span></div>
+                    : activeOutputExpired
+                      ? <div className="video-studio__stage-message"><Clock3 size={30} /><strong>This video output has expired</strong><span>The temporary output is no longer available and cannot be recovered.</span></div>
+                      : activeGeneration?.status === "expired"
+                        ? <div className="video-studio__stage-message"><Clock3 size={30} /><strong>This video generation expired</strong><span>The provider job expired before a downloadable output was available.</span></div>
+                        : busy
+                          ? <div className="video-studio__stage-message"><Loader2 className="animate-spin" size={30} /><strong>Your video is being created</strong><span>This can take a few minutes. You can safely leave this page.</span></div>
+                          : activeGeneration?.status === "failed"
+                            ? <div className="video-studio__stage-message"><AlertCircle size={30} /><strong>Video generation failed</strong><span>{activeGeneration.error_message || "The video provider could not complete this request."}</span></div>
+                            : <div className="video-studio__stage-message video-studio__stage-empty"><span className="video-studio__stage-emblem"><Film size={25} /></span><strong>{activeTool.analysis ? "Understand your video" : activeTool.modelPool === "editing" || activeTool.modelPool === "upscale" ? "Transform your footage" : "Your next creation starts here"}</strong><span>{activeTool.description} Add your source media and describe what you want to achieve.</span></div>}
+            </div>
+
             {activeGeneration && activeGeneration.mode !== "analysis" && ["completed", "completed_settlement_pending"].includes(activeGeneration.status) && activeGeneration.expires_at && (
               <TemporaryOutputNotice
                 expiresAt={activeGeneration.expires_at}
@@ -742,19 +801,12 @@ export default function Video() {
                   setPreviewLoading(false);
                   setPreviewUrl((current) => { if (current) URL.revokeObjectURL(current); return ""; });
                   setGenerations((current) => current.map((row) => row.id === activeGeneration.id
-                    ? {
-                        ...row,
-                        settings: {
-                          ...(row.settings || {}),
-                          output_status: "expired",
-                          output_expired: true,
-                          output_expired_at: row.settings?.output_expired_at || new Date().toISOString(),
-                        },
-                      }
+                    ? { ...row, settings: { ...(row.settings || {}), output_status: "expired", output_expired: true, output_expired_at: row.settings?.output_expired_at || new Date().toISOString() } }
                     : row));
                 }}
               />
             )}
+
             {activeGeneration?.status === "completed" && activeGeneration?.mode !== "analysis" && activeGeneration?.prompt?.trim() && (
               <div className="video-studio__audio-handoff">
                 <div className="video-studio__audio-handoff-copy">
@@ -763,8 +815,7 @@ export default function Video() {
                 </div>
                 <div className="video-studio__audio-handoff-actions">
                   <button type="button" onClick={createVideoCaptions} disabled={extractingCaptions || !previewUrl || activeOutputExpired} className="hudby-glass-btn disabled:opacity-50">
-                    {extractingCaptions ? <Loader2 size={13} className="animate-spin" /> : <Captions size={13} />}
-                    {extractingCaptions ? "Extracting audio…" : "Create captions"}
+                    {extractingCaptions ? <Loader2 size={13} className="animate-spin" /> : <Captions size={13} />}{extractingCaptions ? "Extracting audio…" : "Create captions"}
                   </button>
                   <button type="button" onClick={() => continueInAudio("voiceover")} className="hudby-glass-btn"><Mic size={13} /> Voiceover</button>
                   <button type="button" onClick={() => continueInAudio("background-music")} className="hudby-glass-btn"><Music2 size={13} /> Soundtrack</button>
@@ -772,156 +823,132 @@ export default function Video() {
                 </div>
               </div>
             )}
-                        {activeGeneration?.status === "completed_settlement_pending" && <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-600 dark:text-amber-300 flex gap-2"><AlertCircle className="h-4 w-4 shrink-0"/><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
-            {activeGeneration?.status === "failed" && <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-500"><div className="font-medium">Video generation failed</div><div className="mt-1">{activeGeneration.error_message || "The video provider could not complete this request."}</div><div className="mt-2 text-[11px] opacity-80">Your reserved credits have been released. Try again with another model if this provider continues to fail.</div></div>}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 shrink-0">
-              <span className="hudby-muted text-xs">{activeGeneration?.model || "No video selected"}</span>
-              <div className="flex gap-2">
-                {activeGeneration && ["completed","failed","expired","cancelled"].includes(activeGeneration.status) &&
-                  <button onClick={() => deleteGeneration(activeGeneration)} className="hudby-glass-btn h-9 px-3 text-xs inline-flex items-center gap-2"><Trash2 className="h-3.5 w-3.5"/> Remove</button>}
-                {previewUrl && <button onClick={downloadVideo} className="hudby-glass-btn h-9 px-3 text-xs inline-flex items-center gap-2"><ArrowDownToLine className="h-3.5 w-3.5"/> Download</button>}
+            {activeGeneration?.status === "completed_settlement_pending" && <div className="video-studio__billing-note"><AlertCircle size={15} /><span>Your video is ready. Billing reconciliation is still pending, so reserved credits remain held.</span></div>}
+            {activeGeneration?.status === "failed" && <div className="video-studio__failure-note"><strong>Video generation failed</strong><span>{activeGeneration.error_message || "The video provider could not complete this request."}</span><small>Your reserved credits are reconciled by the video service. Try another supported model if the provider continues to fail.</small></div>}
+            <div className="video-studio__result-actions">
+              <span>{activeGeneration?.model || (selectedModel ? selectedModel.name : "No model selected")}</span>
+              <div>
+                {activeGeneration && ["completed","failed","expired","cancelled"].includes(activeGeneration.status) && <button type="button" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={14} /> Remove</button>}
+                {previewUrl && <button type="button" onClick={downloadVideo}><ArrowDownToLine size={14} /> Download</button>}
               </div>
             </div>
-          </section>
+          </div>
 
-        <aside className="video-studio__composer hudby-glass-card rounded-2xl p-4 flex flex-col min-h-0 overflow-y-auto">
-          <div className="video-studio__tool-navigation mb-4">
-            <div className="video-studio__picker-label">CHOOSE A WORKSPACE</div>
-            <div className="grid grid-cols-3 gap-1.5 mb-3">
-              {VIDEO_STUDIO_WORKSPACES.map((workspace) => (
-                <button key={workspace.id} type="button" aria-pressed={activeWorkspace === workspace.id} onClick={() => {
-                  setActiveWorkspace(workspace.id);
-                  const firstTool = VIDEO_STUDIO_TOOLS.find((tool) => tool.workspace === workspace.id);
-                  if (firstTool) selectTool(firstTool);
-                }} className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${activeWorkspace === workspace.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>
-                  {workspace.label}
+          <div className="video-studio__prompt-composer">
+            <div className="video-studio__quick-prompts">
+              {quickPrompts.map((value) => <button type="button" key={value} onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[,\s]+$/, "") + ", " + value : value)}>{value}</button>)}
+            </div>
+            <label htmlFor="video-studio-prompt" className="video-studio__prompt-label">{activeTool.promptLabel || "CREATIVE DIRECTION"}</label>
+            <div className="video-studio__prompt-box">
+              <textarea id="video-studio-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={5000} rows={3} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />
+              <div className="video-studio__prompt-footer">
+                <span>{prompt.length.toLocaleString()} / 5,000</span>
+                <span className="video-studio__prompt-cost">{estimatedCost === null ? "Estimate unavailable" : formatCredits(estimatedCost) + " credits"}</span>
+                <button type="button" onClick={createVideo} disabled={!canSubmit}>
+                  {submitting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  {submitting ? "Processing…" : activeTool.buttonLabel || "Generate video"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <aside className="video-studio__settings-rail">
+          <div className="video-studio__side-tabs" role="tablist" aria-label="Video settings and library">
+            <button type="button" role="tab" aria-selected={settingsTab === "settings"} className={settingsTab === "settings" ? "is-active" : ""} onClick={() => setSettingsTab("settings")}>Settings</button>
+            <button type="button" role="tab" aria-selected={settingsTab === "library"} className={settingsTab === "library" ? "is-active" : ""} onClick={() => setSettingsTab("library")}>Library <span>{generations.length}</span></button>
+          </div>
+
+          {settingsTab === "library" ? (
+            <div className="video-studio__library-panel">
+              <div className="video-studio__rail-heading"><strong>Your videos</strong><span>{generations.length} saved</span></div>
+              {loading && <div className="video-studio__rail-empty">Loading your library…</div>}
+              {!loading && generations.length === 0 && <div className="video-studio__rail-empty"><Film size={24} /><strong>Nothing here yet</strong><span>Your completed videos and analysis results will appear here.</span></div>}
+              {generations.map((item) => (
+                <button type="button" key={item.id} onClick={() => setActiveId(item.id)} className={activeId === item.id ? "video-studio__library-item is-active" : "video-studio__library-item"}>
+                  <span className="video-studio__library-item-icon"><Film size={15} /></span>
+                  <span className="video-studio__library-item-copy"><strong>{item.prompt || VIDEO_STUDIO_TOOL_MAP[item.settings?.tool]?.label || "Untitled video"}</strong><small>{item.model}</small></span>
+                  <span className={isVideoOutputExpired(item) || ["failed","expired"].includes(item.status) ? "video-studio__library-status is-error" : item.status === "completed" ? "video-studio__library-status is-ready" : "video-studio__library-status is-working"} title={statusLabels[item.status] || item.status} />
                 </button>
               ))}
             </div>
-            <div className="video-studio__picker-label">SELECT A TOOL</div>
-            <div className="video-studio__tool-grid grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
-              {VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === activeWorkspace).map((tool) => {
-                const pool = getVideoStudioModelPool(tool, modelCatalog);
-                const unavailable = tool.enabled === false || pool.length === 0;
-                const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                return <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} onClick={() => selectTool(tool)} title={unavailable ? (tool.disabledReason || "No verified provider model is currently available.") : tool.description}
-                  className={`video-studio__tool-card rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${activeToolId === tool.id ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"} ${unavailable ? "opacity-45 cursor-not-allowed" : "hover:bg-[rgba(var(--hudby-border-rgb),0.12)]"}`}>
-                  <span className="video-studio__tool-icon"><ToolIcon size={15} strokeWidth={1.8} /></span>
-                  <span className="video-studio__tool-copy"><span className="video-studio__tool-title">{tool.label}</span>
-                  <span className="video-studio__tool-description">{tool.description}</span>
-                  {unavailable && <span className="mt-1 text-[9px] opacity-70">{tool.enabled === false ? "Coming soon" : "No verified model"}</span>}</span>
-                </button>;
-              })}
-            </div>
-          </div>
+          ) : (
+            <div className="video-studio__settings-content">
+              <div className="video-studio__rail-heading"><strong>Generation settings</strong><span>{availableModels.length} models</span></div>
+              <section className="video-studio__setting-section">
+                <div className="video-studio__setting-heading"><strong>Model</strong><small>Routes verified for this workflow</small></div>
+                <VideoModelPicker value={modelId} options={availableModels} onChange={setModelId} loading={loading} onRetry={loadModels} disabled={loading} />
+              </section>
 
-          <section className="video-studio__config-section video-studio__model-section">
-            <div className="video-studio__section-heading"><span>01</span><div><strong>Model</strong><small>Choose from routes verified for this workflow</small></div></div>
-          <div className="video-studio__model-picker mb-4">
-            <VideoModelPicker value={modelId} options={availableModels} onChange={setModelId} loading={loading} onRetry={loadModels} disabled={loading} />
-          </div>
-          </section>
+              {(activeTool.requiresVideoUpload || activeTool.mode !== "text" || activeTool.requiresParent) && <section className="video-studio__setting-section">
+                <div className="video-studio__setting-heading"><strong>Source media</strong><small>{activeTool.mode === "frames" ? "Add the opening and optional ending frame" : activeTool.mode === "references" ? "Add images to guide the generated scene" : activeTool.requiresParent ? "Choose a completed video to extend" : "Upload the clip you want to work with"}</small></div>
 
-          {(activeTool.requiresVideoUpload || activeTool.mode !== "text" || activeTool.requiresParent) && <section className="video-studio__config-section video-studio__source-section">
-            <div className="video-studio__section-heading"><span>02</span><div><strong>Source media</strong><small>{activeTool.mode === "frames" ? "Add the opening and optional ending frame" : activeTool.mode === "references" ? "Add images to guide the generated scene" : activeTool.requiresParent ? "Choose the completed video to extend" : "Upload the clip you want to work with"}</small></div></div>
-          {activeTool.requiresVideoUpload && <div className="mb-4 rounded-xl border border-[rgba(var(--hudby-border-rgb),0.7)] p-3">
-            <div className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-semibold hudby-text-bright">SOURCE VIDEO</span><span className="hudby-muted text-[10px]">MP4 · up to 100 MB</span></div>
-            {!videoUpload ? <button onClick={() => videoFileRef.current?.click()} disabled={videoUploading} className="w-full rounded-lg border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)]">
-              {videoUploading ? <Loader2 className="h-5 w-5 animate-spin hudby-muted"/> : <Upload className="h-5 w-5 hudby-muted"/>}
-              <span className="text-xs hudby-text-bright">{videoUploading ? `Uploading ${videoUploadProgress}%` : "Upload an MP4 video"}</span>
-              <span className="hudby-muted text-[10px]">Private upload · video metadata is verified on the server</span>
-            </button> : <div className="space-y-2">
-              <video src={videoUpload.previewUrl} controls playsInline className="w-full max-h-32 rounded-lg bg-black"/>
-              <div className="flex items-center justify-between gap-2 text-[10px] hudby-muted"><span className="truncate">{videoUpload.name}</span><span>{Math.round(videoUpload.duration_seconds)}s · {videoUpload.width}×{videoUpload.height}</span></div>
-              <button onClick={removeVideoUpload} className="text-[10px] text-red-500">Remove uploaded video</button>
-            </div>}
-            <input ref={videoFileRef} type="file" accept="video/mp4,.mp4" onChange={uploadVideoFile} className="hidden"/>
-          </div>}
+                {activeTool.requiresVideoUpload && <div className="video-studio__upload-card">
+                  <div className="video-studio__upload-head"><strong>Source video</strong><span>MP4 · up to 100 MB</span></div>
+                  {!videoUpload ? <button type="button" onClick={() => videoFileRef.current?.click()} disabled={videoUploading} className="video-studio__upload-drop">
+                    {videoUploading ? <Loader2 className="animate-spin" size={18} /> : <Upload size={18} />}
+                    <strong>{videoUploading ? "Uploading " + videoUploadProgress + "%" : "Upload an MP4 video"}</strong>
+                    <small>Private upload · metadata is verified on the server</small>
+                  </button> : <div className="video-studio__uploaded-video">
+                    <video src={videoUpload.previewUrl} controls playsInline />
+                    <div><span>{videoUpload.name}</span><small>{Math.round(videoUpload.duration_seconds)}s · {videoUpload.width} × {videoUpload.height}</small></div>
+                    <button type="button" onClick={removeVideoUpload}>Remove uploaded video</button>
+                  </div>}
+                  <input ref={videoFileRef} type="file" accept="video/mp4,.mp4" onChange={uploadVideoFile} className="hidden" />
+                </div>}
 
-          {activeTool.requiresParent && <div className="mb-4">
-            <label className="text-xs font-medium hudby-muted mb-2 block">VIDEO TO CONTINUE</label>
-            <select value={parentGenerationId} onChange={(event) => setParentGenerationId(event.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-xs hudby-text-bright">
-              <option value="">Choose a completed generation…</option>
-              {generations.filter((item) => item.status === "completed" && item.model === modelId).map((item) => <option key={item.id} value={item.id}>{item.prompt?.slice(0, 70) || item.id}</option>)}
-            </select>
-          </div>}
+                {activeTool.requiresParent && <div className="video-studio__setting-field">
+                  <label htmlFor="video-studio-parent">Video to continue</label>
+                  <select id="video-studio-parent" value={parentGenerationId} onChange={(event) => setParentGenerationId(event.target.value)}>
+                    <option value="">Choose a completed generation…</option>
+                    {generations.filter((item) => item.status === "completed" && item.model === modelId).map((item) => <option key={item.id} value={item.id}>{item.prompt?.slice(0, 70) || item.id}</option>)}
+                  </select>
+                </div>}
 
-          {activeTool.mode && activeTool.mode !== "text" && <div className="mb-4">
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={images.length >= Number(activeTool.maxImages || 3)} className="video-studio__reference-upload w-full rounded-xl border border-dashed border-[rgba(var(--hudby-border-rgb),0.9)] p-4 flex flex-col items-center gap-2 hover:bg-[rgba(var(--hudby-border-rgb),0.12)] transition-colors disabled:opacity-45 disabled:cursor-not-allowed">
-              <Upload className="h-5 w-5 hudby-muted"/><span className="text-xs hudby-text-bright">{activeTool.mode === "frames" ? (activeTool.frameRole === "last_frame" ? "Add ending frame" : activeTool.frameRole === "first_frame" ? "Add starting frame" : images.length === 0 ? "Add starting frame" : images.length === 1 ? "Add ending frame" : "Frame sequence ready") : "Add reference images"}</span><span className="hudby-muted text-[10px]">{activeTool.mode === "frames" ? "Starting frame first · ending frame second · only supported frame roles are sent" : "PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links"}</span>
-            </button>
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden"/>
-            {images.length > 0 && <div className="video-studio__reference-list mt-3">{images.map((image,index) => <div key={image.name+index} className="video-studio__reference-item"><span className="video-studio__reference-thumb"><img src={image.data} alt="" loading="lazy" /></span><span className="video-studio__reference-copy"><strong>{mode === "frames" ? (index === 0 ? "Starting frame" : "Ending frame") : `Reference ${index + 1}`}</strong><small title={image.name}>{image.name}</small></span><button type="button" aria-label={`Remove ${image.name}`} title="Remove image" onClick={() => removeImage(index)}><X className="h-3.5 w-3.5"/></button></div>)}<button type="button" className="video-studio__clear-references" onClick={clearImages}>Remove all reference images</button></div>}
-            {activeTool.mode === "frames" && <p className="hudby-muted text-[10px] mt-2">{activeTool.frameRole === "last_frame" ? "This workflow uses the supplied image as its ending frame." : activeTool.frameRole === "first_frame" ? "This workflow uses the supplied image as its opening frame." : "Frame order matters: the first image sets the opening composition; the second guides the ending composition."}</p>}
-            {activeTool.mode === "references" && <p className="hudby-muted text-[10px] mt-2">Reference images guide the scene; they are not fixed opening or ending frames.</p>}
-          </div>}
+                {activeTool.mode && activeTool.mode !== "text" && <div className="video-studio__reference-upload">
+                  <button type="button" onClick={() => fileRef.current?.click()} disabled={images.length >= Number(activeTool.maxImages || 3)}>
+                    <Upload size={17} /><strong>{activeTool.mode === "frames" ? (activeTool.frameRole === "last_frame" ? "Add ending frame" : activeTool.frameRole === "first_frame" ? "Add starting frame" : images.length === 0 ? "Add starting frame" : images.length === 1 ? "Add ending frame" : "Frame sequence ready") : "Add reference images"}</strong>
+                    <small>{activeTool.mode === "frames" ? "Starting frame first · ending frame second · only supported frame roles are sent" : "PNG, JPG or WebP · 2 MB each / 4 MB total · secure temporary image links"}</small>
+                  </button>
+                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden" />
+                  {images.length > 0 && <div className="video-studio__reference-list">{images.map((image, index) => <div key={image.name + index} className="video-studio__reference-item"><img src={image.data} alt="" /><span><strong>{mode === "frames" ? (index === 0 ? "Starting frame" : "Ending frame") : "Reference " + (index + 1)}</strong><small title={image.name}>{image.name}</small></span><button type="button" aria-label={"Remove " + image.name} onClick={() => removeImage(index)}><X size={14} /></button></div>)}<button type="button" className="video-studio__clear-references" onClick={clearImages}>Remove all reference images</button></div>}
+                  {activeTool.mode === "frames" && <p>{activeTool.frameRole === "last_frame" ? "This image is used as the ending frame." : activeTool.frameRole === "first_frame" ? "This image is used as the opening frame." : "Frame order matters: first image sets the opening composition; second guides the ending composition."}</p>}
+                  {activeTool.mode === "references" && <p>Reference images guide the scene; they are not fixed opening or ending frames.</p>}
+                </div>}
+              </section>}
 
-          {activeTool.language && <div className="mb-4">
-            <label className="text-xs font-medium hudby-muted mb-2 block">TARGET LANGUAGE</label>
-            <input value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)} placeholder="e.g. Spanish, French, Japanese" className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-3 text-sm hudby-text-bright"/>
-          </div>}
+              {activeTool.requiresConsent && <label className="video-studio__consent"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
 
-          {activeTool.modelPool === "upscale" && selectedModel && <div className="mb-4">
-            <label className="text-xs font-medium hudby-muted mb-2 block">UPSCALE FACTOR · PRECISE</label>
-            <input type="range" min={Number(selectedModel.upscale_factor?.min ?? 1)} max={Number(selectedModel.upscale_factor?.max ?? 4)} step="0.5" value={upscaleFactor} onChange={(event) => setUpscaleFactor(event.target.value)} className="w-full accent-[rgb(var(--hudby-accent-rgb))]"/>
-            <div className="flex justify-between text-[10px] hudby-muted"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><span className="hudby-text-bright font-semibold">{upscaleFactor}×</span><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div>
-          </div>}
+              {activeTool.language && <section className="video-studio__setting-section">
+                <div className="video-studio__setting-field"><label htmlFor="video-studio-language">Target language</label><input id="video-studio-language" value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)} placeholder="e.g. Spanish, French, Japanese" /></div>
+              </section>}
 
-          </section>}
+              {activeTool.modelPool === "upscale" && selectedModel && <section className="video-studio__setting-section">
+                <div className="video-studio__setting-field"><label htmlFor="video-studio-upscale">Upscale factor · precise</label><input id="video-studio-upscale" type="range" min={Number(selectedModel.upscale_factor?.min ?? 1)} max={Number(selectedModel.upscale_factor?.max ?? 4)} step="0.5" value={upscaleFactor} onChange={(event) => setUpscaleFactor(event.target.value)} /><div className="video-studio__range-labels"><span>{selectedModel.upscale_factor?.min ?? 1}×</span><strong>{upscaleFactor}×</strong><span>{selectedModel.upscale_factor?.max ?? 4}×</span></div></div>
+              </section>}
 
-          {activeTool.requiresConsent && <label className="video-studio__consent mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[11px] hudby-muted">
-            <input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} className="mt-0.5 accent-[rgb(var(--hudby-accent-rgb))]"/>
-            <span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span>
-          </label>}
+              {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="video-studio__setting-section">
+                <div className="video-studio__setting-heading"><strong>Video format</strong><small>Only provider-priced options are selectable</small></div>
+                <div className="video-studio__format-grid">
+                  <div className="video-studio__setting-field"><label htmlFor="video-studio-duration">Duration</label><select id="video-studio-duration" value={duration} onChange={(event) => setDuration(event.target.value)}>{supportedDurations.length ? supportedDurations.map((value) => <option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}</select></div>
+                  <div className="video-studio__setting-field"><label htmlFor="video-studio-resolution">Resolution</label><select id="video-studio-resolution" value={resolution} onChange={(event) => setResolution(event.target.value)}>{(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value) => <option key={value} value={value === "Default" ? "" : value}>{value}</option>)}</select></div>
+                </div>
+                {supportedRatios.length > 0 && <div className="video-studio__setting-field"><label>Aspect ratio</label><div className="video-studio__ratio-grid">{supportedRatios.map((ratio) => <button key={ratio} type="button" aria-pressed={aspectRatio === ratio} onClick={() => setAspectRatio(ratio)}>{ratio}</button>)}</div></div>}
+              </section>}
 
-          <section className="video-studio__config-section video-studio__prompt-section">
-            <div className="video-studio__section-heading"><span>03</span><div><strong>{activeTool.promptLabel || "Creative direction"}</strong><small>{activeTool.modelPool === "avatar" ? "Write the exact spoken script for this video" : activeTool.analysis ? "Ask a question or describe what to focus on" : "Describe the action, visual treatment and intended result"}</small></div></div>
-          <label className="text-xs font-medium hudby-muted mb-2" htmlFor="video-studio-prompt">{activeTool.promptLabel || "PROMPT"}</label>
-          <textarea id="video-studio-prompt" aria-label={activeTool.promptLabel || "Video prompt"} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} className="video-studio__prompt w-full min-h-[124px] resize-y rounded-xl border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent p-3 text-sm hudby-text-bright placeholder:opacity-50 outline-none focus:ring-1 focus:ring-[rgb(var(--hudby-accent-rgb))] mb-2"/>
-          <div className="flex justify-end hudby-muted text-[10px] mb-4">{prompt.length}/5000</div>
-          </section>
+              {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="video-studio__setting-section">
+                <button type="button" className="video-studio__advanced-toggle" aria-expanded={showAdvanced} onClick={() => setShowAdvanced((value) => !value)}><span>Advanced settings</span><ChevronDown size={15} /></button>
+                {showAdvanced && <label className="video-studio__audio-toggle"><span><AudioLines size={15} /> Generate audio <small>{audioControlNote}</small></span><input type="checkbox" checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onChange={(event) => setGenerateAudio(event.target.checked)} /></label>}
+              </section>}
 
-          {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <section className="video-studio__config-section video-studio__format-section">
-            <div className="video-studio__section-heading"><span>04</span><div><strong>Video format</strong><small>Only durations, resolutions and ratios priced for this model are available</small></div></div>
-            <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs font-medium hudby-muted mb-2 block">DURATION</label>
-                <select aria-label="Video duration" value={duration} onChange={(e)=>setDuration(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
-                  {supportedDurations.length ? supportedDurations.map((value)=><option key={value} value={value}>{value}s</option>) : <option value="">Not listed by model</option>}
-                </select>
+              <div className="video-studio__estimate">
+                <div><span>Estimated cost</span><small>Hudby Credits</small></div>
+                <strong>{estimatedCost === null ? "—" : formatCredits(estimatedCost)} <small>credits</small></strong>
+                <p>{estimatedCost === null ? "A verified price cannot be calculated for these settings. Choose another model or adjust the inputs." : "Estimated from verified provider pricing. Final usage is reconciled by the video service."}</p>
               </div>
-              <div><label className="text-xs font-medium hudby-muted mb-2 block">RESOLUTION</label>
-                <select aria-label="Video resolution" value={resolution} onChange={(e)=>setResolution(e.target.value)} className="w-full h-10 rounded-lg border border-[rgba(var(--hudby-border-rgb),0.8)] bg-transparent px-2 text-sm hudby-text-bright">
-                  {(supportedResolutions.length ? supportedResolutions : ["Default"]).map((value)=><option key={value} value={value === "Default" ? "" : value}>{value}</option>)}
-                </select>
-              </div>
+              <div className="video-studio__retention-note"><Clock3 size={13} /> Generated video outputs are private and retained for 24 hours.</div>
             </div>
-            {supportedRatios.length > 0 && <div>
-              <label className="text-xs font-medium hudby-muted mb-2 block">ASPECT RATIO</label>
-              <div className="grid grid-cols-3 gap-1.5">{supportedRatios.map((ratio)=><button key={ratio} type="button" aria-pressed={aspectRatio===ratio} onClick={()=>setAspectRatio(ratio)} className={`rounded-lg border py-2 text-xs ${aspectRatio===ratio ? "border-[rgba(var(--hudby-accent-rgb),0.6)] bg-[rgba(var(--hudby-accent-rgb),0.1)] hudby-text-bright" : "border-[rgba(var(--hudby-border-rgb),0.65)] hudby-muted"}`}>{ratio}</button>)}</div>
-            </div>}
-            </div>
-          </section>}
-
-          {(activeTool.modelPool === "generation" || activeTool.requiresParent) && <>
-            <button type="button" onClick={()=>setShowAdvanced((value)=>!value)} className="flex items-center justify-between mt-4 py-2 text-xs hudby-muted"><span>Advanced settings</span><ChevronDown className={`h-4 w-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`}/></button>
-            {showAdvanced && <div className="video-studio__advanced-panel py-3 border-t border-[rgba(var(--hudby-border-rgb),0.5)]">
-              <label className={`flex items-center justify-between gap-3 text-xs ${selectedModel?.generate_audio === true ? "hudby-text-bright" : "hudby-muted"}`}><span className="flex items-center gap-2"><AudioLines className="h-4 w-4"/> Generate audio {audioControlNote}</span><input type="checkbox" checked={generateAudio && selectedModel?.generate_audio === true} disabled={!audioToggleAvailable || activeTool.forceAudio} onChange={(e)=>setGenerateAudio(e.target.checked)} className="accent-[rgb(var(--hudby-accent-rgb))]"/></label>
-            </div>}
-          </>}
-
-          <div className="mt-auto pt-4">
-            <div className="video-studio__estimate rounded-xl bg-[rgba(var(--hudby-border-rgb),0.15)] p-3 mb-3">
-              <div className="flex items-center justify-between text-xs hudby-muted"><span>Estimated cost</span><span>Hudby Credits</span></div>
-              <div className="flex items-baseline gap-1 mt-1"><span className="hudby-text-bright text-2xl font-semibold tabular-nums">{estimatedCost === null ? "—" : formatCredits(estimatedCost)}</span><span className="hudby-muted text-xs">credits</span></div>
-              <p className="hudby-muted text-[10px] mt-1">{estimatedCost === null ? "A verified price cannot be calculated for these settings. Choose another model or adjust the inputs." : "Estimated from verified provider pricing. Hudby reserves a safety buffer and reconciles the final charge against reported usage."}</p>
-            </div>
-            <button className="video-studio__generate hudby-glass-btn w-full h-11 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50" onClick={createVideo} disabled={loading || submitting || !selectedModel || (activeTool.requiresVideoUpload && (!videoUpload || videoUploading)) || (activeTool.requiresParent && !parentGenerationId) || (activeTool.requiresConsent && !consentConfirmed) || (activeTool.language && !targetLanguage.trim()) || (activeTool.mode !== "text" && activeTool.requiresImages && !images.length) || (activeTool.modelPool === "avatar" && estimateScriptDurationSeconds(prompt) > 180) || (activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) || estimatedCost === null}>
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}
-              {submitting ? "Processing…" : activeTool.buttonLabel || "Generate video"}
-            </button>
-            <p className="hudby-muted text-[10px] text-center mt-2">Completed video outputs are stored privately in your Hudby library.</p>
-          </div>
+          )}
         </aside>
       </div>
     </div>
