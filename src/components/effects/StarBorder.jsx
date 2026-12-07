@@ -1,7 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import "./StarBorder.css";
 
-/** Canvas-rendered animated light trail that travels the rounded perimeter. */
+/**
+ * Lightweight animated perimeter highlight.
+ * Uses one dashed rounded-rectangle stroke per frame instead of dozens of
+ * individually shadowed canvas segments, and caps animation at 30 FPS.
+ */
 export default function StarBorder({
   as: Component = "div",
   children,
@@ -26,77 +30,112 @@ export default function StarBorder({
   useEffect(() => {
     const root = rootRef.current;
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
+    const ctx = canvas?.getContext("2d", { alpha: true });
     if (!root || !canvas || !ctx) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let width = 0, height = 0, raf = 0, phase = 0, last = performance.now(), visible = true;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let width = 0;
+    let height = 0;
+    let raf = 0;
+    let phase = 0;
+    let lastFrame = 0;
+    let lastTime = 0;
+    let visible = true;
+    const frameInterval = 1000 / 30;
+    // Low-resolution transparent overlay keeps canvas work and memory modest.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+
+    const draw = (now = performance.now()) => {
+      raf = 0;
+      if (!visible || width < 2 || height < 2) return;
+      if (!reduceMotion && now - lastFrame < frameInterval) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      const dt = lastTime ? Math.min(0.06, (now - lastTime) / 1000) : 0;
+      lastTime = now;
+      lastFrame = now;
+      const perimeter = 2 * (width + height - 4 * Math.min(radius, width / 2, height / 2)) +
+        2 * Math.PI * Math.min(radius, width / 2, height / 2);
+      const safePerimeter = Math.max(1, perimeter);
+      const sign = direction === "counterclockwise" ? -1 : 1;
+      if (!reduceMotion) phase = (phase + sign * safePerimeter * dt / Math.max(0.5, duration)) % safePerimeter;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const inset = Math.max(1, thickness);
+      const w = Math.max(1, width - inset * 2);
+      const h = Math.max(1, height - inset * 2);
+      const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+      const dash = Math.max(24, safePerimeter * Math.max(0.04, Math.min(0.32, trailLength)));
+      const gap = Math.max(1, safePerimeter - dash);
+      ctx.lineWidth = Math.max(1, thickness);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.setLineDash([dash, gap]);
+      ctx.lineDashOffset = -phase;
+      ctx.strokeStyle = trailColor;
+      ctx.globalAlpha = 0.75;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = reduceMotion ? 0 : Math.min(5, glow * 5);
+      ctx.beginPath();
+      ctx.roundRect(inset, inset, w, h, r);
+      ctx.stroke();
+
+      // Small bright leading segment, rendered as a second inexpensive pass.
+      ctx.setLineDash([Math.max(10, dash * 0.12), safePerimeter]);
+      ctx.lineDashOffset = -phase;
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.95;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+      if (!reduceMotion) raf = requestAnimationFrame(draw);
+    };
+
+    const wake = () => {
+      if (!raf && visible && !reduceMotion) raf = requestAnimationFrame(draw);
+      else if (reduceMotion) draw();
+    };
+
     const measure = () => {
-      width = root.clientWidth; height = root.clientHeight;
+      width = root.clientWidth;
+      height = root.clientHeight;
       canvas.width = Math.max(1, Math.ceil(width * dpr));
       canvas.height = Math.max(1, Math.ceil(height * dpr));
-      canvas.style.width = width + "px"; canvas.style.height = height + "px";
+      canvas.style.width = width + "px";
+      canvas.style.height = height + "px";
+      lastTime = 0;
       wake();
     };
-    const perimeter = () => 2 * Math.max(0, width - 2 * radius) + 2 * Math.max(0, height - 2 * radius) + 2 * Math.PI * radius;
-    const point = distance => {
-      const r = Math.min(radius, width / 2, height / 2);
-      const straightW = Math.max(0, width - 2 * r), straightH = Math.max(0, height - 2 * r);
-      const arc = Math.PI * r / 2, total = 2 * straightW + 2 * straightH + 4 * arc;
-      let d = ((distance % total) + total) % total;
-      const sections = [
-        [straightW, r, 0, 1, 0], [arc, width-r, r, 0, 0],
-        [straightH, width, r, 0, 1], [arc, width-r, height-r, 0, 0],
-        [straightW, width-r, height, -1, 0], [arc, r, height-r, 0, 0],
-        [straightH, 0, height-r, 0, -1], [arc, r, r, 0, 0]
-      ];
-      for (let i=0;i<sections.length;i++) {
-        const [len,x,y,dx,dy]=sections[i];
-        if (d<=len) {
-          if (i%2===0) return [x+dx*d,y+dy*d];
-          const angles=[-Math.PI/2,0,Math.PI/2,Math.PI];
-          const a=angles[Math.floor(i/2)]+d/r;
-          const centers=[[width-r,r],[width-r,height-r],[r,height-r],[r,r]];
-          return [centers[Math.floor(i/2)][0]+Math.cos(a)*r,centers[Math.floor(i/2)][1]+Math.sin(a)*r];
-        }
-        d-=len;
-      }
-      return [r,0];
-    };
-    const draw = now => {
-      raf=0;
-      if (!visible || width<2 || height<2) return;
-      const dt=Math.min(.05,(now-last)/1000); last=now;
-      const total=perimeter(), sign=direction==="counterclockwise"?-1:1;
-      phase=(phase+ (reduce?0:sign*total/Math.max(.3,duration))*dt)%total;
-      ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,width,height);
-      ctx.globalCompositeOperation="lighter";
-      const span=Math.max(14,total*Math.max(.02,Math.min(1,trailLength)));
-      for(let n=0;n<Math.max(1,Math.min(6,stars));n++){
-        const head=phase+n*total/stars;
-        for(let i=0;i<42;i++){
-          const t=i/42, p=point(head-sign*span*t), q=point(head-sign*span*(t+1/42));
-          ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);
-          ctx.strokeStyle=i<5?color:trailColor;ctx.globalAlpha=(1-t)*(i<5?.9:.5);
-          ctx.lineWidth=thickness+glow*(1-t)*3;ctx.shadowColor=color;ctx.shadowBlur=glow*12*(1-t);
-          ctx.stroke();
-        }
-        const [x,y]=point(head);ctx.globalAlpha=1;ctx.fillStyle=color;ctx.shadowBlur=glow*18;
-        ctx.beginPath();ctx.arc(x,y,Math.max(1,thickness*1.3),0,Math.PI*2);ctx.fill();
-        if(sparkle){ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);ctx.stroke();}
-      }
-      ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.globalCompositeOperation="source-over";
-      if(!reduce) raf=requestAnimationFrame(draw);
-    };
-    const wake=()=>{if(!raf&&!reduce&&visible)raf=requestAnimationFrame(draw);};
-    const observer=new ResizeObserver(measure);observer.observe(root);
-    const intersection=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);if(visible)wake();else cancelAnimationFrame(raf);});
-    intersection.observe(root);measure();
-    return()=>{cancelAnimationFrame(raf);observer.disconnect();intersection.disconnect();};
-  },[color,trailColor,duration,thickness,radius,trailLength,stars,glow,sparkle,direction]);
 
-  return <Component ref={rootRef} className={`star-border ${className}`} {...props}>
-    <canvas ref={canvasRef} className="star-border__light" aria-hidden="true" />
-    {children}
-  </Component>;
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(root);
+    const intersectionObserver = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
+      if (visible) wake();
+      else {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    });
+    intersectionObserver.observe(root);
+    measure();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      resizeObserver.disconnect();
+      intersectionObserver.disconnect();
+    };
+  }, [color, trailColor, duration, thickness, radius, trailLength, glow, direction]);
+
+  return (
+    <Component ref={rootRef} className={`star-border ${className}`} {...props}>
+      <canvas ref={canvasRef} className="star-border__light" aria-hidden="true" />
+      {children}
+    </Component>
+  );
 }
