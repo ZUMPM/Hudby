@@ -92,6 +92,7 @@ export default function Login() {
       title={sent ? "Enter your code" : "Welcome"}
       subtitle={sent ? `Your one-time code is on its way to ${email.trim()}` : "Sign in or create your account with email"}
       footer={!sent && <span className="text-muted-foreground">New here? Your account is created automatically on first sign-in.</span>}
+      showcaseGif
     >
       {error && <div role="alert" className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
 
