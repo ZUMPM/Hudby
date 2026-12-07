@@ -1131,14 +1131,14 @@ export default function ImageStudio() {
                     aria-label="Image actions"
                     onMouseOver={(event) => {
                       const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
-                      if (!trigger) return;
+                      if (!(trigger instanceof HTMLElement)) return;
                       const rect = trigger.getBoundingClientRect();
                       trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
                       trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
                     }}
                     onFocus={(event) => {
                       const trigger = event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
-                      if (!trigger) return;
+                      if (!(trigger instanceof HTMLElement)) return;
                       const rect = trigger.getBoundingClientRect();
                       trigger.style.setProperty("--quick-tooltip-x", `${rect.left + rect.width / 2}px`);
                       trigger.style.setProperty("--quick-tooltip-y", `${Math.max(12, rect.top - 7)}px`);
