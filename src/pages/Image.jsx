@@ -1101,7 +1101,7 @@ export default function ImageStudio() {
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
                     {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
                   </div>
-                {(isAnalyze || maxReferences > 0) && <div className="slots">
+                {showReferences && (isAnalyze || maxReferences > 0) && <div className="slots">
                   {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences)) }).map((_, index) => {
                     const item = references[index];
                     const label = isAnalyze ? "Image to analyze" : activeWorkspace === "EDIT" ? "Source image" : "Reference " + (index + 1);
