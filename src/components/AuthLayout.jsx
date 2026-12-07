@@ -34,7 +34,7 @@ function ProductPreview({feature}){
 }
 
 
-export default function AuthLayout({ icon: _Icon, title, subtitle, footer, children }) {
+export default function AuthLayout({ icon: _Icon, title, subtitle, footer, children, showcaseGif = false }) {
   const [active, setActive] = useState(0);
   const reduceMotion = useReducedMotion();
   useEffect(() => {
@@ -48,7 +48,8 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
     <main className="auth-experience">
       <div className="auth-backdrop" aria-hidden="true"><div className="auth-backdrop-grid" /><div className="auth-backdrop-fiber" /><div className="auth-backdrop-orb auth-orb-one" /><div className="auth-backdrop-orb auth-orb-two" /></div>
       <StarBorder as="div" className="auth-shell-border" color="#c4b5fd" trailColor="#8b5cf6" duration={7} thickness={1.5} radius={26} trailLength={0.22} stars={1} glow={0.45} sparkle hover="none" clickPulse={false} ><div className="auth-shell">
-        <section className="auth-showcase" aria-label="Discover Hudby">
+        <section className={`auth-showcase${showcaseGif ? " auth-showcase--gif" : ""}`} aria-label="Discover Hudby">
+          {showcaseGif && <div className="auth-showcase-gif" aria-hidden="true" />}
           <div className="auth-showcase-brand"><HudbyLogo size={34} /><span>hudby</span><span className="auth-brand-divider">/</span><span className="auth-brand-caption">YOUR AI WORKSPACE</span></div>
           <div className="auth-showcase-copy">
             <AnimatePresence mode="wait">
@@ -84,7 +85,7 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
         .auth-backdrop-orb{position:absolute;width:40vw;height:40vw;border-radius:50%;filter:blur(95px);opacity:.12;pointer-events:none}.auth-orb-one{background:#8055e8;top:-25%;left:-12%}.auth-orb-two{background:#3759c8;bottom:-30%;right:-12%}
         
         .auth-shell{width:100%;height:min(790px,calc(100svh - 2 * clamp(14px,2.8vw,42px)));min-height:570px;display:grid;grid-template-columns:minmax(0,1.95fr) minmax(350px,.95fr);border:1px solid rgba(255,255,255,.13);border-radius:26px;overflow:hidden;background:rgba(14,15,21,.88);box-shadow:0 36px 120px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.025) inset;backdrop-filter:blur(28px)}
-        .auth-showcase{position:relative;min-width:0;display:flex;flex-direction:column;padding:clamp(28px,4vw,54px);background:linear-gradient(145deg,rgba(28,25,42,.78),rgba(13,15,23,.55) 60%,rgba(16,19,31,.85));border-right:1px solid rgba(255,255,255,.09);overflow:hidden}
+        .auth-showcase{position:relative;min-width:0;display:flex;flex-direction:column;padding:clamp(28px,4vw,54px);background:linear-gradient(145deg,rgba(28,25,42,.78),rgba(13,15,23,.55) 60%,rgba(16,19,31,.85));border-right:1px solid rgba(255,255,255,.09);overflow:hidden}\n        .auth-showcase--gif{background:#08090d}.auth-showcase-gif{position:absolute;inset:0;z-index:0;background-image:linear-gradient(180deg,rgba(8,9,13,.42),rgba(8,9,13,.64) 48%,rgba(8,9,13,.7)),url("https://ddg21s9t062h4.cloudfront.net/0tn43%2Fpreview%2F82447193%2Fmain_large.gif?response-content-disposition=inline%3Bfilename%3D%22main_large.gif%22%3B&response-content-type=image%2Fgif&Expires=1796640786&Signature=SOJ2YXUUJKCFedkVL8ki32oTqxqtWHbZu5bcOsuJiD0AN2k5Adi7gq~R8I2CDi6f3XAmWGSTsVR4o1XV6UlfnbzvxjCRKZT68knStrlZRKz~w~eSk5Xx5mmy47ov7l~MKzhbeQWA2DhUouTLEILXP-rFTjOdGc436QP~9ngMhYwphn~8Vyjb1d0JJ4SY8X9tg3iK-dHVfs9VlNdw4YDSGGbG0TdRFW7TWX9zp34-nAc0NjhGdyrLeZM8P7z4QSRmAamJgGnVc~t8MlTJGrmWcJL2-dax1r91GUWUE~0rwTAn-02yWAMiJ9A3f1azEn6PHqGSzypw3PiVYbp6KIjteg__&Key-Pair-Id=APKAJT5WQLLEOADKLHBQ");background-position:center;background-size:cover;background-repeat:no-repeat}.auth-showcase--gif:before{background:linear-gradient(180deg,rgba(8,9,13,.08),rgba(8,9,13,.22) 40%,rgba(8,9,13,.42))}.auth-showcase--gif .auth-showcase-brand,.auth-showcase--gif .auth-showcase-copy,.auth-showcase--gif .auth-showcase-bottom{z-index:2}.auth-showcase--gif .auth-showcase-visual{display:none}.auth-showcase--gif .auth-showcase-copy{margin-top:auto;margin-bottom:auto;max-width:590px}.auth-showcase--gif .auth-showcase-copy h2{text-shadow:0 2px 22px rgba(0,0,0,.5)}.auth-showcase--gif .auth-showcase-copy p{text-shadow:0 2px 14px rgba(0,0,0,.6)}
         .auth-showcase:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 52% 65%,rgba(123,92,220,.12),transparent 48%)}
         .auth-showcase-brand{position:relative;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.04em}.auth-brand-divider{color:rgba(255,255,255,.25);font-weight:400}.auth-brand-caption{font-size:9px;letter-spacing:.2em;color:#858396;font-weight:600}
         .auth-showcase-copy{position:relative;z-index:1;margin-top:clamp(28px,5vh,56px);max-width:630px;min-height:150px}
