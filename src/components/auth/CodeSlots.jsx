@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
  * The single underlying input remains the source of truth, so verification,
  * paste, browser OTP autofill and submit handling stay owned by the parent.
  */
-export default function CodeSlots({ value = "", onChange, length = 8, disabled = false, autoFocus = false, ariaLabel = "One-time verification code" }) {
+export default function CodeSlots({ value = "", onChange, length = 8, disabled = false, autoFocus = false, id = "hudby-code-slots-input", ariaLabel = "One-time verification code" }) {
   const inputRef = useRef(null);
   const digits = String(value).replace(/\\D/g, "").slice(0, length);
 
