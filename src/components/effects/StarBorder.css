@@ -1,2 +1,8 @@
 .star-border{position:relative;display:block;isolation:isolate}
-.star-border__light{position:absolute;inset:0;z-index:5;display:block;pointer-events:none;overflow:visible}
+.star-border__svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:5}
+.star-border__track{fill:none;stroke:rgba(190,174,255,.12);stroke-width:.7}
+.star-border__trail,.star-border__core{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;animation:star-border-flow linear infinite}
+.star-border__trail{opacity:.88;filter:drop-shadow(0 0 2px rgba(177,143,255,.85)) drop-shadow(0 0 4px rgba(125,88,255,.45))}
+.star-border__core{opacity:1;filter:drop-shadow(0 0 2px rgba(240,230,255,.8))}
+@keyframes star-border-flow{to{stroke-dashoffset:-4000}}
+@media(prefers-reduced-motion:reduce){.star-border__trail,.star-border__core{animation:none;opacity:.65}}
