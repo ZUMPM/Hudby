@@ -998,7 +998,7 @@ export default function ImageStudio() {
                       } catch {
                         toast.error("Could not copy the prompt.");
                       }
-                    }} disabled={!activeGeneration?.prompt}><Copy size={14} /></button>
+                    }} disabled={!activeGeneration?.prompt}><Copy size={13} /><span>Copy prompt</span></button>
                   {activeImage?.expires_at && (
                     <TemporaryOutputNotice
                       expiresAt={activeImage.expires_at}
