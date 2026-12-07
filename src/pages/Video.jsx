@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import ModelPicker from "@/components/hudby/ModelPicker";
 import { extractAudioFromVideo } from "@/lib/videoAudioExtraction";
 import {
   VIDEO_STUDIO_TOOLS,
@@ -876,7 +877,7 @@ export default function Video() {
                   })}
                   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={onSelectImages} className="hidden" />
                 </div>}
-                <textarea className="pr" id="video-studio-prompt" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />
+                <textarea className="pr" id="video-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); createVideo(); } }} maxLength={5000} placeholder={activeTool.promptPlaceholder || "Describe what you want to create…"} aria-label={activeTool.promptLabel || "Video prompt"} />
                 {activeTool.requiresConsent && <label className="cons"><input type="checkbox" checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} /><span>I have permission to use this person's likeness and voice, and the uploaded image and script do not violate their rights.</span></label>}
                 <div className="crow">
                   <div className="sum">
@@ -900,10 +901,7 @@ export default function Video() {
               {settingsTab === "settings" ? <>
                 <section className="sec" data-sec="model">
                   <div className="lab">Model <span>{availableModels.length} via OpenRouter</span></div>
-                  <select className="fld" value={modelId} onChange={(event) => setModelId(event.target.value)} disabled={loading || !availableModels.length} aria-label="Video model">
-                    {!availableModels.length && <option value="">No verified models available</option>}
-                    {availableModels.map((model) => <option key={model.id} value={model.id}>{model.provider || model.id.split("/")[0]} · {model.name} · {model.selectorSubtitle || model.id}</option>)}
-                  </select>
+                  <ModelPicker models={availableModels} value={modelId} onChange={setModelId} disabled={submitting} loading={loading} />
                   <p className="hint">Only models and routes verified for this workflow are shown.</p>
                 </section>
                 {activeTool.requiresVideoUpload && <section className="sec" data-sec="source-video">
