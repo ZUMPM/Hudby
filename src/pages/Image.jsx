@@ -884,7 +884,6 @@ export default function ImageStudio() {
             <div className="image-studio__step"><span>3</span><b>Create</b></div>
           </div>
           <div className="image-studio__stage">
-          {activeGeneration && <span className="image-studio__status image-studio__floating-status">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
           <div className="image-studio__canvas hudby-scroll min-h-0 flex-1 overflow-auto">
             {isAnalyze && analysisResult ? (
               <div className="image-studio__analysis-result">
@@ -1289,10 +1288,6 @@ export default function ImageStudio() {
               </>
             ) : (
               <>
-                <div className="image-studio__library-heading">
-                  <div><span>YOUR LIBRARY</span><strong>Recent images</strong><small>{generations.length} creations · private history</small></div>
-                  <button type="button" title="Refresh image history" aria-label="Refresh image history" onClick={() => loadHistory().catch(() => {})} className="image-studio__icon-button"><Clock3 size={14} /></button>
-                </div>
           <div className="image-studio__history-heading">
             <div><span>YOUR LIBRARY</span><strong>Recent images</strong><small>{generations.length} creations</small></div>
             <button type="button" title="New image" aria-label="Start a new image" onClick={() => { setActiveId(null); setActiveImageIndex(0); }}
