@@ -14,7 +14,8 @@ function makeLayer(width, height, cell, density, speedScale) {
     length: Math.round(random(9, 21)),
     opacity: random(0.22, 0.72) * density,
     active: Math.random() < density,
-    phase: random(0, 100),\n    glyphs: Array.from({ length: 32 }, () => GLYPHS[Math.floor(random(0, GLYPHS.length))]),
+    phase: random(0, 100),
+    glyphs: Array.from({ length: 32 }, () => GLYPHS[Math.floor(random(0, GLYPHS.length))]),
   }));
 }
 
