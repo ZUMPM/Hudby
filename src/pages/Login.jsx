@@ -91,7 +91,7 @@ export default function Login() {
     <AuthLayout
       icon={Mail}
       title={sent ? "Enter your code" : "Welcome"}
-      subtitle={sent ? `Your one-time code is on its way to ${email.trim()}` : "Sign in or create your account with email"}
+      subtitle={sent ? "Check your inbox for your one-time code." : "Sign in or create your account with email"}
       footer={!sent && <span className="text-muted-foreground">New here? Your account is created automatically on first sign-in.</span>}
       showcaseGif
     >
@@ -145,7 +145,7 @@ export default function Login() {
               <span className="text-[13px] font-semibold tracking-tight" style={{ color: "#f1f5f9" }}>Check your inbox</span>
             </div>
             <p className="mt-2 text-xs leading-relaxed" style={{ color: "#b5b2c2" }}>
-              We sent a sign-in code to <span className="font-medium break-all" style={{ color: "#fff" }}>{email.trim()}</span>. Enter it below to continue.
+              For security, we sent a sign-in code to your inbox. Enter it below to continue.
             </p>
           </div>
           <form onSubmit={(event) => { event.preventDefault(); verifyCode(); }} className="space-y-4">
