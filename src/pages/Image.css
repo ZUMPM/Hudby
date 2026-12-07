@@ -3203,3 +3203,249 @@
   .image-studio--reference .composer .prel{display:none}
   .image-studio--reference .composer .image-studio__quick-actions{gap:1px}
 }
+
+
+/* Image Studio centre-canvas refinement: clearer sizing, calmer grouping, and smoother controls. */
+.image-studio--reference .canvas {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.image-studio--reference .stage {
+  min-width: 0;
+  padding: 14px 18px 12px;
+  gap: 12px;
+}
+.image-studio--reference .stage #feed,
+.image-studio--reference .image-studio__result-feed {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.image-studio--reference .image-studio__result-wrap {
+  grid-template-rows: minmax(180px, 1fr) auto auto;
+  gap: 10px;
+}
+.image-studio--reference .image-studio__main-image {
+  min-width: 0;
+  min-height: 180px;
+  padding: 2px;
+}
+.image-studio--reference .image-studio__main-image img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.image-studio--reference .image-studio__thumbnails {
+  align-items: center;
+  gap: 9px;
+  padding: 2px 1px;
+}
+.image-studio--reference .image-studio__thumbnail {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  border-radius: 8px;
+}
+.image-studio--reference .image-studio__result-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 7px;
+  padding: 10px 2px 2px;
+}
+.image-studio--reference .image-studio__model-mark {
+  width: 26px;
+  height: 26px;
+  flex-basis: 26px;
+  border-radius: 8px;
+}
+.image-studio--reference .image-studio__model-mark img {
+  width: 17px;
+  height: 17px;
+}
+.image-studio--reference .image-studio__model-name {
+  max-width: min(240px, 36%);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.image-studio--reference .image-studio__meta-dot {
+  font-size: 12px;
+}
+.image-studio--reference .image-studio__timestamp {
+  flex: 0 1 auto;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.image-studio--reference .image-studio__icon-action {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border: 1px solid rgb(var(--hudby-border-rgb)/.58);
+  border-radius: 8px;
+  background: rgb(var(--hudby-surface-2-rgb)/.58);
+}
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice {
+  min-height: 28px;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 8px;
+}
+.image-studio--reference .image-studio__result-meta .hudby-retention-notice__countdown {
+  font-size: 11px;
+  line-height: 1.3;
+}
+.image-studio--reference .composer {
+  padding: 0 14px 12px;
+  transition: padding .18s ease;
+}
+.image-studio--reference .composer__handle-row {
+  min-height: 34px;
+  gap: 12px;
+}
+.image-studio--reference .composer__toggle {
+  min-height: 28px;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 10px;
+}
+.image-studio--reference .composer__body {
+  min-width: 0;
+}
+.image-studio--reference .composer .cbox {
+  border-radius: 13px;
+  background: rgb(var(--hudby-bg-rgb)/.48);
+}
+.image-studio--reference .composer .pre {
+  min-height: 40px;
+  gap: 7px;
+  padding: 6px 11px 4px;
+}
+.image-studio--reference .composer .prel {
+  font-size: 10px;
+}
+.image-studio--reference .composer .pp {
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 10px;
+}
+.image-studio--reference .composer .slots {
+  gap: 8px;
+  padding: 10px 13px 0;
+}
+.image-studio--reference .composer .slot {
+  width: 54px;
+  height: 54px;
+  border-radius: 9px;
+}
+.image-studio--reference .composer textarea.pr {
+  min-height: 82px;
+  max-height: 170px;
+  padding: 13px 15px 10px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.image-studio--reference .composer .crow {
+  min-height: 48px;
+  gap: 9px;
+  padding: 6px 10px 8px;
+}
+.image-studio--reference .composer .image-studio__quick-actions {
+  gap: 3px;
+}
+.image-studio--reference .composer .image-studio__quick-actions button,
+.image-studio--reference .composer .image-studio__quick-actions a {
+  width: 31px;
+  height: 31px;
+  flex-basis: 31px;
+  border-radius: 8px;
+}
+.image-studio--reference .composer .sum {
+  gap: 5px;
+}
+.image-studio--reference .composer .sc {
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 10px;
+}
+.image-studio--reference .composer .why,
+.image-studio--reference .composer .cnt {
+  font-size: 10px;
+}
+.image-studio--reference .composer .gen {
+  min-height: 38px;
+  height: 38px;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease;
+}
+.image-studio--reference .composer .gen:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.image-studio--reference .composer .gen:active:not(:disabled) {
+  transform: translateY(0);
+}
+.image-studio--reference .composer.is-collapsed {
+  padding-bottom: 6px;
+}
+.image-studio--reference .composer.is-collapsed .composer__handle-row {
+  min-height: 36px;
+}
+@media (max-width: 1100px) {
+  .image-studio--reference .stage {
+    padding: 12px;
+  }
+  .image-studio--reference .composer .crow {
+    row-gap: 7px;
+  }
+}
+@media (max-width: 640px) {
+  .image-studio--reference .image-studio__result-meta {
+    column-gap: 6px;
+    row-gap: 6px;
+  }
+  .image-studio--reference .image-studio__model-name {
+    max-width: 38%;
+    font-size: 11px;
+  }
+  .image-studio--reference .image-studio__timestamp {
+    font-size: 10px;
+  }
+  .image-studio--reference .image-studio__result-meta .hudby-retention-notice {
+    margin-left: 0;
+  }
+  .image-studio--reference .composer {
+    padding-inline: 9px;
+  }
+  .image-studio--reference .composer textarea.pr {
+    min-height: 78px;
+    font-size: 13px;
+  }
+  .image-studio--reference .composer .crow {
+    flex-wrap: wrap;
+  }
+  .image-studio--reference .composer .image-studio__quick-actions {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .image-studio--reference .composer .sum {
+    flex: 1 1 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-studio--reference .composer,
+  .image-studio--reference .composer *,
+  .image-studio--reference .image-studio__thumbnail,
+  .image-studio--reference .image-studio__icon-action {
+    transition: none !important;
+  }
+}
