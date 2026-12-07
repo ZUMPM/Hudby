@@ -766,6 +766,7 @@ export default function Video() {
               {activeTool.requiresVideoUpload && <span className="need"><Upload size={13} />Needs video</span>}
               {activeTool.requiresImages && <span className="need"><ImagePlus size={13} />Needs images</span>}
               {activeGeneration && <span className="need">{activeOutputExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
+              {activeGeneration && <button type="button" className="ab" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}><Sparkles size={14} />Tool guide</button>}
             </div>
 
             <div className="steps" role="list" aria-label="Video workflow steps">
