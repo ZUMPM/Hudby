@@ -276,26 +276,17 @@ export default function AudioCreationTools({ toolId, onGeneration, settingsTarge
   return (
     <>
       {settingsPortal}
-      <div className="voice-audio__composer">
-        <section className="voice-audio__creation-prompt">
-          <div className="voice-audio__section-heading"><span>01</span><div><strong>{toolId === "sound-effects" ? "Design your sound effect" : toolId === "background-music" ? "Set the musical atmosphere" : "Describe your music"}</strong><small>{toolId === "sound-effects" ? "Focus on one clear sound, its texture and environment" : toolId === "background-music" ? "Describe mood, energy and how the track should sit under other content" : "Shape genre, mood, instruments, tempo and vocal direction"}</small></div></div>
-          <label className="voice-audio__field voice-audio__script-field">
-            <span>DESCRIBE YOUR AUDIO <small>{prompt.length.toLocaleString()} / 3,000</small></span>
-            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} rows={7} disabled={submitting} placeholder={placeholder} />
-          </label>
-          <div className="voice-audio__inline-note"><AudioLines size={13} /> {toolId === "sound-effects" ? "Use a focused prompt for one distinct effect. The selected clip model may still introduce musical texture." : toolId === "background-music" ? "The clip model creates a short background bed; describe the mood and keep the arrangement unobtrusive." : "Lyria 3 generates original 48 kHz audio from your text prompt."}</div>
-        </section>
-        <div className="voice-audio__generate-row">
-          <div className="voice-audio__estimate">
-            <span>ESTIMATED COST</span>
-            {estimateLoading ? <strong><Loader2 size={13} className="animate-spin" /> Calculating…</strong>
-              : estimate?.estimate_available ? <strong>{(Number(estimate.customer_charge_cents) / 100).toFixed(2)} credits</strong>
-                : <strong className="is-muted">Pricing unavailable</strong>}
-            <small>{estimate?.estimate_available ? "Fixed published per-song or per-clip rate, multiplied by HUDBY's current pricing factor. No request is sent until credits are reserved." : "Generation stays disabled until a safe estimate is available."}</small>
+      <div className="composer voice-audio__creation-composer" id="cbot">
+        <div className="cbox">
+          <textarea className="pr" id="pr" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} disabled={submitting} placeholder={placeholder} aria-label="Describe the audio to generate" />
+          <div className="crow">
+            <div className="sum"><span className="sc">{prompt.length.toLocaleString()} / 3,000 characters</span></div>
+            <span className="cnt">{estimateLoading ? "Calculating…" : estimate?.estimate_available ? (Number(estimate.customer_charge_cents) / 100).toFixed(2) + " credits" : "Pricing unavailable"}</span>
+            <button type="button" className="gen" id="gen" onClick={generate} disabled={!selectedModel || !prompt.trim() || !estimate?.estimate_available || estimateLoading || submitting}>
+              {submitting ? "Generating…" : "Generate " + title.toLowerCase()}
+              <span className="gc2"><Sparkles size={13}/>{estimate?.estimate_available ? (Number(estimate.customer_charge_cents) / 100).toFixed(2) : "—"}</span>
+            </button>
           </div>
-          <button type="button" className="voice-audio__generate" onClick={generate} disabled={!selectedModel || !prompt.trim() || !estimate?.estimate_available || estimateLoading || submitting}>
-            {submitting ? <><Loader2 size={15} className="animate-spin" /> Generating…</> : <><Wand2 size={15} /> Generate {title.toLowerCase()}</>}
-          </button>
         </div>
       </div>
     </>
