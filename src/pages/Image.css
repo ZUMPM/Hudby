@@ -2251,7 +2251,7 @@
 }
 .image-studio--reference .image-studio__layout {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr) 344px;
+  grid-template-columns: 250px minmax(0, 1fr) 344px !important;
   gap: 16px !important;
   flex: 1 1 0;
   min-height: 0;
