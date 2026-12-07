@@ -138,7 +138,7 @@ function captionRows(result) {
 const categories = [
   {
     id: "voice",
-    label: "Voice Generation",
+    label: "Audio Generation",
     icon: Mic,
     tools: [
       { id: "text-to-speech", label: "Text to Speech", icon: AudioLines, ready: true, description: "Turn text into natural speech." },
@@ -1115,7 +1115,7 @@ export default function VoiceAudio() {
               {categories.map((category) => {
                 const matches = category.tools.filter((tool) => !toolSearch.trim() || (tool.label + " " + tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()));
                 if (!matches.length) return null;
-                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span><span>{matches.length}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={15}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
+                return <div key={category.id}><button type="button" className="tgh" onClick={() => chooseCategory(category.id)}><span>{category.label}</span></button>{matches.map((tool) => { const Icon=tool.icon; return <button key={tool.id} type="button" className={tool.id===toolId?"ti on":"ti"} aria-pressed={tool.id===toolId} onClick={() => {setCategoryId(category.id);setToolId(tool.id);setEstimate(null);setToolSearch("");}}><span className="ic"><Icon size={15}/></span><span className="n">{tool.label}</span>{tool.id==="text-to-speech"?<em>Popular</em>:tool.id==="music-generation"?<em>New</em>:tool.id==="voice-cloning"?<em>Consent</em>:null}</button>;})}</div>;
               })}
               {categories.every((category) => !category.tools.some((tool) => !toolSearch.trim() || (tool.label+" "+tool.description).toLowerCase().includes(toolSearch.trim().toLowerCase()))) && <div className="none">No tools match your search.</div>}
             </div>
@@ -1132,7 +1132,6 @@ export default function VoiceAudio() {
                 {categoryId==="processing" && <div className="exh">Upload a recording. HUDBY checks supported formats, duration limits and pricing before processing.</div>}
                 {categoryId==="understanding" && <div className="exh">Upload a recording and use a native audio-input model to ask a question or request a summary.</div>}
               </div>
-              {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
               <div id="feed" aria-live="polite">
                 {catalogError && categoryId==="voice" && <div className="none"><AlertCircle size={15}/>{catalogError}<button type="button" className="ab" onClick={()=>{setCatalogLoading(true);Promise.all([loadModels(),loadHistory()]).finally(()=>setCatalogLoading(false));}}><RefreshCw size={13}/>Retry</button></div>}
                 {catalogLoading && categoryId!=="creation" && <div className="none"><Loader2 size={16} className="spin"/>Loading live {categoryId==="voice"?"speech":categoryId==="processing"?"transcription":"audio-input"} models…</div>}
@@ -1148,6 +1147,7 @@ export default function VoiceAudio() {
               </div>
             </div>
 
+            {categoryId==="creation" && currentToolIsReady && <AudioCreationTools toolId={toolId} settingsTarget={creationSettingsTarget} onGeneration={(generation)=>{setGenerations((current)=>[generation,...current.filter((item)=>item.id!==generation.id)]);setActiveId(generation.id);}}/>}
             {categoryId!=="creation" && <div className="composer" id="cbot">
               {categoryId==="understanding"&&toolId==="audio-understanding"&&<div className="pre"><span className="prel">Try asking</span>{["Summarize this recording","List the action items","Who is speaking, and when?","What is the overall tone?"].map((value)=><button key={value} type="button" className="pp" onClick={()=>setUnderstandingQuestion(value)}>{value}</button>)}</div>}
               <div className={"cbox"+(draggingFile?" dz":"")} onDragOver={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(true);}}} onDragLeave={()=>setDraggingFile(false)} onDrop={(event)=>{if(categoryId!=="voice"){event.preventDefault();setDraggingFile(false);chooseAudioFile(event.dataTransfer.files?.[0]);}}}>
