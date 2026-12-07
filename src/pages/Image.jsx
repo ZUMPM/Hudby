@@ -1012,7 +1012,7 @@ export default function ImageStudio() {
                   <span className="image-studio__model-mark" aria-hidden="true">
                     <img src={providerLogo(activeModelProvider)} alt="" loading="lazy" onError={(event) => {
                       event.currentTarget.style.display = "none";
-                      if (event.currentTarget.nextElementSibling) event.currentTarget.nextElementSibling.style.display = "grid";
+                      if (event.currentTarget.nextElementSibling instanceof HTMLElement) event.currentTarget.nextElementSibling.style.display = "grid";
                     }} />
                     <span className="image-studio__model-mark-fallback">{activeModelProvider.split(/[-_.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AI"}</span>
                   </span>
