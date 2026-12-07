@@ -4,7 +4,7 @@ import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus,
   Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil, Film,
-  UserRound, Package, PenTool, Smile, Palette, Paintbrush, Expand, Layers, SwatchBook, FileText, ScanSearch,
+  UserRound, Package, PenTool, Smile, Palette, Paintbrush, Expand, Layers, SwatchBook, FileText, ScanSearch, Copy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -955,54 +955,35 @@ export default function ImageStudio() {
                   </div>
                 )}
                 <div className="image-studio__result-meta">
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium hudby-text-bright">{activeGeneration?.actual_model || activeGeneration?.model}</div>
-                    <p className="mt-1 line-clamp-2 text-[10px] hudby-muted">{activeGeneration?.prompt}</p>
-                    <p className="mt-1 text-[9px] hudby-muted">{activeGeneration?.settings?.tool || "Text to Image"} · {new Date(activeGeneration?.created_at).toLocaleString()}</p>
-                  </div>
-                </div>
-                <div className="image-studio__action-panel" aria-label="Image actions">
-                  <div className="image-studio__primary-actions">
-                    <button type="button" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}
-                      className="image-studio__action image-studio__action--reference"><ImagePlus size={15} /> Use as reference</button>
-                    <button type="button" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><Pencil size={15} /> Edit image</button>
-                    <button type="button" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
-                      className="image-studio__action image-studio__action--download"><Download size={15} /> Download</button>
-                  </div>
-                  <div className="image-studio__secondary-actions" aria-label="More image actions">
-                    <button type="button" onClick={animateImageInVideo}
-                      disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}
-                      title="Send this private HUDBY image to Video Studio as a temporary reference"
-                      className="image-studio__action"><Film size={14} /> Animate in Video</button>
-                    <button type="button" onClick={() => {
-                      startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
-                      if (outputRange && Number(outputRange.max) >= 2) {
-                        setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
+                  <span className="image-studio__model-mark" aria-hidden="true">
+                    {(String(activeGeneration?.actual_model || activeGeneration?.model || "AI").split("/")[0].slice(0, 1) || "A").toUpperCase()}
+                  </span>
+                  <span className="image-studio__model-name" title={activeGeneration?.actual_model || activeGeneration?.model}>
+                    {models.find((item) => item.id === (activeGeneration?.actual_model || activeGeneration?.model))?.name ||
+                      String(activeGeneration?.actual_model || activeGeneration?.model || "Image model").split("/").pop().replace(/[-_]/g, " ")}
+                  </span>
+                  <span className="image-studio__meta-dot">·</span>
+                  <time className="image-studio__timestamp" dateTime={activeGeneration?.created_at || undefined}>
+                    {activeGeneration?.created_at ? new Date(activeGeneration.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable"}
+                  </time>
+                  <button type="button" className="image-studio__icon-action" title="Copy full prompt" aria-label="Copy full prompt"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(activeGeneration?.prompt || "");
+                        toast.success("Prompt copied.");
+                      } catch {
+                        toast.error("Could not copy the prompt.");
                       }
-                    }} disabled={activeImageExpired || !activeImage?.url}
-                      className="image-studio__action"><Images size={14} /> {outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"}</button>
-                    <button type="button" onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><Sparkles size={14} /> Change style</button>
-                    <button type="button" onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><ImageIcon size={14} /> Change background</button>
-                    <button type="button" onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")}
-                      disabled={activeImageExpired || !activeImage?.url} className="image-studio__action"><WandSparkles size={14} /> Improve lighting</button>
-                    <button type="button" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}
-                      className="image-studio__action"><Eye size={14} /> Analyze</button>
-                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="image-studio__action"><ExternalLink size={14} /> Open image</a>}
-                    {activeGeneration && (["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status)) &&
-                      <button type="button" onClick={() => deleteGeneration(activeGeneration)} className="image-studio__action image-studio__action--remove"><Trash2 size={14} /> Remove</button>}
-                  </div>
+                    }} disabled={!activeGeneration?.prompt}><Copy size={14} /></button>
+                  {activeImage?.expires_at && (
+                    <TemporaryOutputNotice
+                      expiresAt={activeImage.expires_at}
+                      isBillingPending={activeGeneration?.status === "completed_settlement_pending"}
+                      isProviderHosted={activeImage.hosted_by !== "supabase"}
+                      onExpired={() => setNow(Date.now())}
+                    />
+                  )}
                 </div>
-                {activeImage?.expires_at && (
-                  <TemporaryOutputNotice
-                    expiresAt={activeImage.expires_at}
-                    isBillingPending={activeGeneration?.status === "completed_settlement_pending"}
-                    isProviderHosted={activeImage.hosted_by !== "supabase"}
-                    onExpired={() => setNow(Date.now())}
-                  />
-                )}
                 {activeImage?.url && activeImage?.hosted_by === "openrouter" && !activeImage?.expires_at && (
                   <div className="image-studio__notice"><Clock3 size={14} /><span>This older image does not have a recorded expiry. Download it while it remains available.</span></div>
                 )}
@@ -1075,6 +1056,25 @@ export default function ImageStudio() {
                   <p className="hint">Transparent PNG overlay · dimensions should match the source image.</p>
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
+                {activeImages.length > 0 && activeGeneration && (
+                  <div className="image-studio__quick-actions" aria-label="Image actions">
+                    <button type="button" title="Use as reference" aria-label="Use as reference" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
+                    <button type="button" title="Edit image" aria-label="Edit image" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")} disabled={activeImageExpired || !activeImage?.url}><Pencil size={15} /></button>
+                    <button type="button" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={15} /></button>
+                    <button type="button" title="Animate in Video Studio" aria-label="Animate in Video Studio" onClick={animateImageInVideo} disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}><Film size={15} /></button>
+                    <button type="button" title={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-label="Create variation" onClick={() => {
+                      startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
+                      if (outputRange && Number(outputRange.max) >= 2) setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
+                    }} disabled={activeImageExpired || !activeImage?.url}><Images size={15} /></button>
+                    <button type="button" title="Change style" aria-label="Change style" onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")} disabled={activeImageExpired || !activeImage?.url}><Sparkles size={15} /></button>
+                    <button type="button" title="Change background" aria-label="Change background" onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")} disabled={activeImageExpired || !activeImage?.url}><ImageIcon size={15} /></button>
+                    <button type="button" title="Improve lighting" aria-label="Improve lighting" onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")} disabled={activeImageExpired || !activeImage?.url}><WandSparkles size={15} /></button>
+                    <button type="button" title="Analyze image" aria-label="Analyze image" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
+                    {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" title="Open image in new tab" aria-label="Open image in new tab"><ExternalLink size={15} /></a>}
+                    {["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status) &&
+                      <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
+                  </div>
+                )}
                 <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
                 <div className="crow">
                   <div className="sum">
