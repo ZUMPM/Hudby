@@ -793,7 +793,7 @@ export default function ImageStudio() {
 
   const outputRange = supported.n?.type === "range" ? supported.n : null;
   const compressionRange = supported.output_compression?.type === "range" ? supported.output_compression : null;
-  const seedSupported = supported.seed?.type === "boolean';
+  const seedSupported = supported.seed?.type === "boolean";
   const gifEnabled = settings.output_format === "gif";
   const allowedPassthrough = selectedEndpoint?.allowed_passthrough_parameters || [];
   const imageToolGroups = Object.entries(TOOL_CATALOG).map(([workspace, tools]) => ({
