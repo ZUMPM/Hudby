@@ -694,59 +694,7 @@ export default function Video() {
     !(activeTool.id !== "video-upscaling" && !activeTool.analysis && !activeTool.language && !prompt.trim()) &&
     estimatedCost !== null;
 
-  return (
-    <div className="video-studio video-studio--reference" data-workspace={activeWorkspace} data-tool-id={activeToolId}>
-      <header className="video-studio__top">
-        <div className="video-studio__top-brand">
-          <span className="video-studio__top-mark"><Film size={20} /></span>
-          <div className="min-w-0">
-            <h1>Video Studio</h1>
-            <p>Generate, edit, extend and understand video with live OpenRouter models.</p>
-          </div>
-        </div>
-        <div className="video-studio__top-actions">
-          <span className="video-studio__live"><i />{availableModels.length} models available</span>
-          <button type="button" className="video-studio__new" onClick={() => { setActiveId("new"); setPreviewUrl(""); setAnalysisResult(""); setPrompt(""); requestIdRef.current = null; }}>
-            <Plus size={15} /> New video
-          </button>
-        </div>
-      </header>
-
-      <div className="video-studio__workspace">
-        <nav className="video-studio__tool-rail" aria-label="Video workflows">
-          <label className="video-studio__tool-search">
-            <ScanEye size={15} />
-            <input type="search" value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Search workflows…" aria-label="Search video workflows" />
-          </label>
-          <div className="video-studio__tool-list">
-            {toolSearch.trim()
-              ? visibleTools.length
-                ? visibleTools.map((tool) => {
-                    const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                    const pool = getVideoStudioModelPool(tool, modelCatalog);
-                    const unavailable = tool.enabled === false || pool.length === 0;
-                    return (
-                      <button key={tool.id} type="button" aria-pressed={activeToolId === tool.id} disabled={unavailable} onClick={() => selectTool(tool)} className={activeToolId === tool.id ? "video-studio__tool is-active" : "video-studio__tool"}>
-                        <span className="video-studio__tool-symbol"><ToolIcon size={15} /></span>
-                        <span className="video-studio__tool-label">{tool.label}<small>{tool.description}</small></span>
-                      </button>
-                    );
-                  })
-                : <div className="video-studio__tool-empty">No workflows match your search.</div>
-              : VIDEO_STUDIO_WORKSPACES.map((workspace) => {
-                  const tools = VIDEO_STUDIO_TOOLS.filter((tool) => tool.workspace === workspace.id);
-                  return (
-                    <section className="video-studio__tool-group" key={workspace.id}>
-                      <button type="button" className={activeWorkspace === workspace.id ? "video-studio__group-title is-active" : "video-studio__group-title"} onClick={() => {
-                        setActiveWorkspace(workspace.id);
-                        const firstTool = tools[0];
-                        if (firstTool) selectTool(firstTool);
-                      }}>{workspace.label}</button>
-                      {tools.map((tool) => {
-                        const ToolIcon = VIDEO_TOOL_ICONS[tool.id] || Film;
-                        const pool = getVideoStudioModelPool(tool, modelCatalog);
-                        const unavailable = tool.enabled === false || pool.length === 0;
-                        const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
+  const completed = Boolean(activeGeneration && ["completed", "completed_settlement_pending"].includes(activeGeneration.status));
   const mediaReady = activeTool.requiresVideoUpload ? Boolean(videoUpload && !videoUploading) : activeTool.requiresImages ? images.length > 0 : activeTool.requiresParent ? Boolean(parentGenerationId) : true;
   const firstStepDone = activeTool.requiresVideoUpload || activeTool.requiresImages || activeTool.requiresParent ? mediaReady : Boolean(prompt.trim());
   const stepStates = [firstStepDone ? "done" : "cur", selectedModel ? "done" : firstStepDone ? "cur" : "", busy ? "busy" : completed ? "done" : canSubmit ? "cur" : ""];
