@@ -193,7 +193,10 @@ export default function ImageStudio() {
   const activeImages = activeGeneration?.images || [];
   const activeImage = activeImages[activeImageIndex] || activeImages[0] || null;
   const activeModelRecord = models.find((item) => [activeGeneration?.actual_model, activeGeneration?.model].includes(item.id)) || selectedModel;
-  const activeModelProvider = String(activeModelRecord?.provider || activeGeneration?.actual_model || activeGeneration?.model || "AI").split("/")[0].toLowerCase();
+  const modelProviderFromId = String(activeGeneration?.actual_model || activeGeneration?.model || "AI").split("/")[0].toLowerCase();
+  const activeModelProvider = String(activeModelRecord?.provider || "").toLowerCase() === "openrouter" || !activeModelRecord?.provider
+    ? modelProviderFromId
+    : String(activeModelRecord.provider).toLowerCase();
   const workspaceTools = TOOL_CATALOG[activeWorkspace] || TOOL_CATALOG.CREATE;
   const selectedToolConfig = workspaceTools.find((item) => item.id === selectedTool) || workspaceTools[0];
   const supported = !selectedModel
@@ -627,6 +630,7 @@ export default function ImageStudio() {
       preview_url: image.url,
     }]);
     setShowReferences(true);
+    setComposerCollapsed(false);
     toast.success("Added as a temporary reference.");
   };
 
