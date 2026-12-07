@@ -14,7 +14,7 @@ function makeLayer(width, height, cell, density, speedScale) {
     length: Math.round(random(9, 21)),
     opacity: random(0.22, 0.72) * density,
     active: Math.random() < density,
-    phase: random(0, 100),
+    phase: random(0, 100),\n    glyphs: Array.from({ length: 32 }, () => GLYPHS[Math.floor(random(0, GLYPHS.length))]),
   }));
 }
 
@@ -68,7 +68,7 @@ export default function MatrixRain({ className = "" }) {
             const fade = Math.pow(Math.max(0, 1 - tail / stream.length), 1.65);
             const shimmer = 0.72 + 0.28 * Math.sin(time * 0.0012 + stream.phase + tail * 0.8);
             const alpha = stream.opacity * layer.alpha * fade * shimmer;
-            const glyph = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+            const glyph = stream.glyphs[(tail + Math.floor(time / 1400 + stream.phase)) % stream.glyphs.length];
             context.fillStyle = tail === 0 ? `rgba(231, 255, 241, ${Math.min(1, alpha * 1.55)})` : `rgba(${layer.color}, ${alpha})`;
             if (tail === 0) {
               context.shadowColor = "rgba(115, 235, 176, 0.8)";
