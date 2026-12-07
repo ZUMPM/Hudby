@@ -620,6 +620,12 @@ export default function ImageStudio() {
 
   const addImageAsReference = (image, generation = activeGeneration, imageIndex = activeImageIndex) => {
     if (!image?.url || !generation?.id) return;
+    const existing = references.find((item) => item.generation_id === generation.id && Number(item.image_index || 0) === Number(imageIndex || 0));
+    if (existing) {
+      replaceReferences(references.filter((item) => item !== existing));
+      toast.success("Reference removed.");
+      return;
+    }
     if (references.length >= Math.max(1, effectiveMaxReferences)) {
       toast.error("Remove a reference image before adding another.");
       return;
@@ -698,6 +704,20 @@ export default function ImageStudio() {
 
   const startImageFollowup = (tool, nextPrompt) => {
     if (!activeImage?.url || !activeGeneration?.id || activeImageExpired) return;
+    const isSameActiveTool = activeWorkspace === "EDIT" && selectedTool === tool;
+    const selectedOutputReference = references.find((item) =>
+      item.generation_id === activeGeneration.id &&
+      Number(item.image_index || 0) === Number(activeImageIndex || 0)
+    );
+    if (isSameActiveTool && selectedOutputReference) {
+      replaceReferences(references.filter((item) => item !== selectedOutputReference));
+      setActiveWorkspace("CREATE");
+      setSelectedTool("text-to-image");
+      setPrompt("");
+      setAnalysisResult(null);
+      setShowReferences(references.some((item) => item !== selectedOutputReference));
+      return;
+    }
     replaceReferences([{
       generation_id: activeGeneration.id,
       image_index: activeImageIndex,
@@ -1068,7 +1088,6 @@ export default function ImageStudio() {
                 <span className="composer__handle-line" />
               </div>
               <div className="composer__body" id="image-studio-composer-body">
-                <div className="cbox">
                   <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
                     {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
                     {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
@@ -1095,18 +1114,18 @@ export default function ImageStudio() {
                 <div className="crow">
                 {activeImages.length > 0 && activeGeneration && (
                   <div className="image-studio__quick-actions" aria-label="Image actions">
-                    <button type="button" title="Use as reference" aria-label="Use as reference" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
-                    <button type="button" title="Edit image" aria-label="Edit image" onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")} disabled={activeImageExpired || !activeImage?.url}><Pencil size={15} /></button>
-                    <button type="button" title="Download image" aria-label="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={15} /></button>
-                    <button type="button" title="Animate in Video Studio" aria-label="Animate in Video Studio" onClick={animateImageInVideo} disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}><Film size={15} /></button>
-                    <button type="button" title={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-label="Create variation" onClick={() => {
+                    <button type="button" title="Use as reference" aria-label="Use as reference" data-tooltip="Use as reference" aria-pressed={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0))} className={references.some((item) => item.generation_id === activeGeneration.id && Number(item.image_index || 0) === Number(activeImageIndex || 0)) ? "is-active" : ""} onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
+                    <button type="button" title="Edit image" aria-label="Edit image" data-tooltip="Edit image" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-editing"} className={activeWorkspace === "EDIT" && selectedTool === "image-editing" ? "is-active" : ""} onClick={() => startImageFollowup("image-editing", "Make the requested changes while preserving the important subject identity and unaffected details.")} disabled={activeImageExpired || !activeImage?.url}><Pencil size={15} /></button>
+                    <button type="button" title="Download image" aria-label="Download image" data-tooltip="Download image" onClick={() => downloadImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Download size={15} /></button>
+                    <button type="button" title="Animate in Video Studio" aria-label="Animate in Video Studio" data-tooltip="Animate in Video Studio" onClick={animateImageInVideo} disabled={activeImageExpired || !activeImage?.url || activeImage?.hosted_by !== "supabase"}><Film size={15} /></button>
+                    <button type="button" title={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-label="Create variation" data-tooltip={outputRange && Number(outputRange.max) >= 2 ? "Create variations" : "Create variation"} aria-pressed={activeWorkspace === "EDIT" && selectedTool === "image-to-image"} className={activeWorkspace === "EDIT" && selectedTool === "image-to-image" ? "is-active" : ""} onClick={() => {
                       startImageFollowup("image-to-image", "Create a visually distinct variation of this image while preserving the core subject and visual identity.");
                       if (outputRange && Number(outputRange.max) >= 2) setSettings((current) => ({ ...current, n: Math.max(2, Number(outputRange.min || 1)) }));
                     }} disabled={activeImageExpired || !activeImage?.url}><Images size={15} /></button>
-                    <button type="button" title="Change style" aria-label="Change style" onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")} disabled={activeImageExpired || !activeImage?.url}><Sparkles size={15} /></button>
-                    <button type="button" title="Change background" aria-label="Change background" onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")} disabled={activeImageExpired || !activeImage?.url}><ImageIcon size={15} /></button>
-                    <button type="button" title="Improve lighting" aria-label="Improve lighting" onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")} disabled={activeImageExpired || !activeImage?.url}><WandSparkles size={15} /></button>
-                    <button type="button" title="Analyze image" aria-label="Analyze image" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
+                    <button type="button" title="Change style" aria-label="Change style" data-tooltip="Change style" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "style-transfer"} className={activeWorkspace === "EDIT" && selectedTool === "style-transfer" ? "is-active" : ""} onClick={() => startImageFollowup("style-transfer", "Apply a new visual style while retaining the subject, composition and important details.")} disabled={activeImageExpired || !activeImage?.url}><Sparkles size={15} /></button>
+                    <button type="button" title="Change background" aria-label="Change background" data-tooltip="Change background" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "background"} className={activeWorkspace === "EDIT" && selectedTool === "background" ? "is-active" : ""} onClick={() => startImageFollowup("background", "Replace the background with a refined scene while preserving the subject, edge detail, scale and realistic contact shadows.")} disabled={activeImageExpired || !activeImage?.url}><ImageIcon size={15} /></button>
+                    <button type="button" title="Improve lighting" aria-label="Improve lighting" data-tooltip="Improve lighting" aria-pressed={activeWorkspace === "EDIT" && selectedTool === "enhancer"} className={activeWorkspace === "EDIT" && selectedTool === "enhancer" ? "is-active" : ""} onClick={() => startImageFollowup("enhancer", "Improve lighting, clarity, tonal balance and fine detail without changing the subject identity.")} disabled={activeImageExpired || !activeImage?.url}><WandSparkles size={15} /></button>
+                    <button type="button" title="Analyze image" aria-label="Analyze image" data-tooltip="Analyze image" onClick={() => analyzeThisImage(activeImage)} disabled={activeImageExpired || !activeImage?.url}><Eye size={15} /></button>
                     {activeImage?.url && !activeImageExpired && <a href={activeImage.url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" title="Open image in new tab" aria-label="Open image in new tab"><ExternalLink size={15} /></a>}
                     {["completed", "completed_output_unavailable", "failed", "completed_settlement_pending"].includes(activeGeneration.status) &&
                       <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
@@ -1126,7 +1145,6 @@ export default function ImageStudio() {
                 </div>
                 {pendingRequestId && <p className="hint">A previous submission is uncertain. Check history and reconcile before generating again.</p>}
                 {analysisPendingId && <p className="hint">Analysis submission is uncertain. <button type="button" className="underline" onClick={checkAnalysisRequest}>Check analysis status</button></p>}
-                </div>
               </div>
             </div>
           </section>
