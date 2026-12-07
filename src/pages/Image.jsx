@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import ModelPicker from "@/components/hudby/ModelPicker";
 import TemporaryOutputNotice from "@/components/hudby/TemporaryOutputNotice";
+import { providerLogo } from "@/components/hudby/ChatComposer";
 import "./Image.css";
 
 const invokeImage = async (body) => {
@@ -192,7 +193,8 @@ export default function ImageStudio() {
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const activeImages = activeGeneration?.images || [];
   const activeImage = activeImages[activeImageIndex] || activeImages[0] || null;
-  const activeModelRecord = models.find((item) => [activeGeneration?.actual_model, activeGeneration?.model].includes(item.id)) || selectedModel;
+  const generationModelId = activeGeneration?.actual_model || activeGeneration?.model || "";
+  const activeModelRecord = models.find((item) => item.id === generationModelId) || null;
   const modelProviderFromId = String(activeGeneration?.actual_model || activeGeneration?.model || "AI").split("/")[0].toLowerCase();
   const activeModelProvider = String(activeModelRecord?.provider || "").toLowerCase() === "openrouter" || !activeModelRecord?.provider
     ? modelProviderFromId
@@ -864,7 +866,7 @@ export default function ImageStudio() {
                       <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
                       {group.tools.map((tool) => {
                         const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                        return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} title={tool.description} onClick={() => {
+                        return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onClick={() => {
                           setActiveWorkspace(group.workspace);
                           setSelectedTool(tool.id);
                           if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
@@ -880,7 +882,7 @@ export default function ImageStudio() {
                     <div className="tgh"><span>{group.label}</span><span>{group.tools.length}</span></div>
                     {group.tools.map((tool) => {
                       const ToolIcon = IMAGE_TOOL_ICONS[tool.id] || ImageIcon;
-                      return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} title={tool.description} onClick={() => {
+                      return <button key={tool.id} type="button" className={"ti " + (selectedTool === tool.id ? "on" : "")} aria-pressed={selectedTool === tool.id} data-tooltip={tool.description} onClick={() => {
                         setActiveWorkspace(group.workspace);
                         setSelectedTool(tool.id);
                         if (group.workspace === "ANALYZE") replaceReferences(references.slice(0, 1));
@@ -975,21 +977,14 @@ export default function ImageStudio() {
                 )}
                 <div className="image-studio__result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
-                    <img src={activeModelRecord?.logo_url || activeModelRecord?.icon_url || `https://cdn.simpleicons.org/${encodeURIComponent(activeModelProvider)}`}
-                      alt="" loading="lazy" onError={(event) => {
-                        const image = event.currentTarget;
-                        if (image.dataset.fallbackAttempted !== "true") {
-                          image.dataset.fallbackAttempted = "true";
-                          image.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(activeModelProvider)}.com&sz=64`;
-                        } else {
-                          image.style.display = "none";
-                          if (image.nextElementSibling) image.nextElementSibling.style.display = "grid";
-                        }
-                      }} />
-                    <span className="image-studio__model-mark-fallback">{activeModelProvider.slice(0, 1).toUpperCase() || "A"}</span>
+                    <img src={providerLogo(activeModelProvider)} alt="" loading="lazy" onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                      if (event.currentTarget.nextElementSibling) event.currentTarget.nextElementSibling.style.display = "grid";
+                    }} />
+                    <span className="image-studio__model-mark-fallback">{activeModelProvider.split(/[-_.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AI"}</span>
                   </span>
-                  <span className="image-studio__model-name" title={activeModelRecord?.name || activeGeneration?.actual_model || activeGeneration?.model}>
-                    {activeModelRecord?.name || String(activeGeneration?.actual_model || activeGeneration?.model || "Image model").split("/").pop().replace(/[-_]/g, " ")}
+                  <span className="image-studio__model-name" title={activeModelRecord?.name || generationModelId}>
+                    {activeModelRecord?.name || String(generationModelId || "Image model").split("/").pop().replace(/[-_]/g, " ")}
                   </span>
                   <span className="image-studio__meta-dot">·</span>
                   <time className="image-studio__timestamp" dateTime={activeGeneration?.created_at || undefined}>
