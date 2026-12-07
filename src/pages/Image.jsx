@@ -688,11 +688,7 @@ export default function ImageStudio() {
 
   const analyzeThisImage = (image) => {
     if (!image?.url || !activeGeneration) return;
-    const selectedOutputReference = references.find((item) =>
-      item.generation_id === activeGeneration.id &&
-      Number(item.image_index || 0) === Number(activeImageIndex || 0)
-    );
-    if (activeWorkspace === "ANALYZE" && selectedTool === "understanding" && selectedOutputReference) {
+    if (activeWorkspace === "ANALYZE" && selectedTool === "understanding") {
       // Turning the analysis workflow off clears every reference chip it had active.
       replaceReferences([]);
       setAnalysisResult(null);
