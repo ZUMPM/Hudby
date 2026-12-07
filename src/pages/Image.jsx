@@ -693,12 +693,13 @@ export default function ImageStudio() {
       Number(item.image_index || 0) === Number(activeImageIndex || 0)
     );
     if (activeWorkspace === "ANALYZE" && selectedTool === "understanding" && selectedOutputReference) {
-      replaceReferences(references.filter((item) => item !== selectedOutputReference));
+      // Turning the analysis workflow off clears every reference chip it had active.
+      replaceReferences([]);
       setAnalysisResult(null);
       setActiveWorkspace("CREATE");
       setSelectedTool("text-to-image");
       setPrompt("");
-      setShowReferences(references.some((item) => item !== selectedOutputReference));
+      setShowReferences(false);
       return;
     }
     replaceReferences([{
@@ -720,13 +721,13 @@ export default function ImageStudio() {
     if (!activeImage?.url || !activeGeneration?.id || activeImageExpired) return;
     const isSameActiveTool = activeWorkspace === "EDIT" && selectedTool === tool;
     if (isSameActiveTool) {
-      // Turning the active workflow off also removes the reference it added to the composer.
-      replaceReferences(references.filter((item) => item.source_tool !== tool));
+      // Turning the active workflow off clears all reference chips from the composer.
+      replaceReferences([]);
       setActiveWorkspace("CREATE");
       setSelectedTool("text-to-image");
       setPrompt("");
       setAnalysisResult(null);
-      setShowReferences(references.some((item) => item.source_tool !== tool));
+      setShowReferences(false);
       return;
     }
     replaceReferences([{
