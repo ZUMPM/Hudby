@@ -24,6 +24,21 @@ export default function StarBorder({
     <Component className={`star-border ${className}`} {...props}>
       <svg className="star-border__svg" aria-hidden="true" focusable="false">
         <rect
+          className="star-border__bloom"
+          x={thickness / 2}
+          y={thickness / 2}
+          width="calc(100% - 1px)"
+          height="calc(100% - 1px)"
+          rx={radius}
+          ry={radius}
+          style={{
+            stroke: trailColor,
+            strokeWidth: thickness * 5.5,
+            strokeDasharray: `${dash} ${gap}`,
+            animationDuration: `${duration}s`,
+          }}
+        />
+        <rect
           className="star-border__trail"
           x={thickness / 2}
           y={thickness / 2}
