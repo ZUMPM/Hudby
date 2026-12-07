@@ -398,7 +398,7 @@ export default function VoiceAudio() {
   const isCloningTool = toolId === "voice-cloning";
   const isScriptedTool = ["podcast", "conversation"].includes(toolId);
   const outputFormats = (isCloningTool ? capabilities?.voice_cloning_formats || [] : isScriptedTool ? capabilities?.multi_speaker_formats || [] : capabilities?.supported_formats || [])
-    .filter((item) => (!isLongFormTool && !isCloningTool && !isScriptedTool) || !isLongFormTool || ["mp3", "wav"].includes(item));
+    .filter((item) => !isLongFormTool || ["mp3", "wav"].includes(item));
   const selectedMultiSpeakerProvider = (capabilities?.multi_speaker_providers_by_format?.[format] || []).find((provider) => capabilities?.multi_speaker_voices_by_provider?.[provider]?.length > 0) || "";
   const scriptedVoiceChoices = capabilities?.multi_speaker_voices_by_provider?.[selectedMultiSpeakerProvider] || [];
   const scriptedVoiceChoiceKey = scriptedVoiceChoices.join("|");
