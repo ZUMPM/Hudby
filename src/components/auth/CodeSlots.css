@@ -21,8 +21,8 @@
 .code-slots__row {
   position: relative;
   display: flex;
-  justify-content: center;
-  width: max-content;
+  justify-content: space-between;
+  width: 100%;
   max-width: 100%;
   gap: var(--cs-gap);
   cursor: text;
