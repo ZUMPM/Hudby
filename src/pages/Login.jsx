@@ -173,7 +173,7 @@ export default function Login() {
           <form onSubmit={(event) => { event.preventDefault(); verifyCode(); }} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email-otp">One-time code</Label>
-              <CodeSlots value={code} onChange={setCode} length={8} disabled={loading || verifying} autoFocus ariaLabel="8-digit email one-time code" />
+              <CodeSlots value={code} onChange={setCode} length={8} disabled={loading || verifying} autoFocus id="email-otp" ariaLabel="8-digit email one-time code" />
             </div>
             <button type="submit" className="hudby-glass-btn h-12 w-full font-medium" disabled={loading || verifying || !code.trim()}>
               {verifying ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Verifying code...</> : "Verify and continue"}
