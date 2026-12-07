@@ -707,6 +707,7 @@ export default function ImageStudio() {
       name: "Selected generated image",
       type: image.media_type || "image/*",
       preview_url: image.url,
+      source_tool: "understanding",
     }]);
     setAnalysisResult(null);
     setActiveWorkspace("ANALYZE");
@@ -718,17 +719,14 @@ export default function ImageStudio() {
   const startImageFollowup = (tool, nextPrompt) => {
     if (!activeImage?.url || !activeGeneration?.id || activeImageExpired) return;
     const isSameActiveTool = activeWorkspace === "EDIT" && selectedTool === tool;
-    const selectedOutputReference = references.find((item) =>
-      item.generation_id === activeGeneration.id &&
-      Number(item.image_index || 0) === Number(activeImageIndex || 0)
-    );
-    if (isSameActiveTool && selectedOutputReference) {
-      replaceReferences(references.filter((item) => item !== selectedOutputReference));
+    if (isSameActiveTool) {
+      // Turning the active workflow off also removes the reference it added to the composer.
+      replaceReferences(references.filter((item) => item.source_tool !== tool));
       setActiveWorkspace("CREATE");
       setSelectedTool("text-to-image");
       setPrompt("");
       setAnalysisResult(null);
-      setShowReferences(references.some((item) => item !== selectedOutputReference));
+      setShowReferences(references.some((item) => item.source_tool !== tool));
       return;
     }
     replaceReferences([{
@@ -737,6 +735,7 @@ export default function ImageStudio() {
       name: "Selected generated image",
       type: activeImage.media_type || "image/*",
       preview_url: activeImage.url,
+      source_tool: tool,
     }]);
     setActiveWorkspace("EDIT");
     setSelectedTool(tool);
