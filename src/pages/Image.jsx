@@ -4,7 +4,7 @@ import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
   ImagePlus, Images, Loader2, Plus,
   Sparkles, Trash2, Upload, WandSparkles, X, Clock3, ExternalLink, Eye, Pencil, Film,
-  UserRound, Package, PenTool, Smile, Palette, Paintbrush, Expand, Layers, SwatchBook, FileText, ScanSearch, Copy,
+  UserRound, Package, PenTool, Smile, Palette, Paintbrush, Expand, Layers, SwatchBook, FileText, ScanSearch, Copy, ChevronUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
@@ -158,6 +158,7 @@ export default function ImageStudio() {
   const [analysisPendingId, setAnalysisPendingId] = useState(null);
   const [pendingRequestId, setPendingRequestId] = useState(null);
   const [now, setNow] = useState(Date.now());
+  const [composerCollapsed, setComposerCollapsed] = useState(false);
   const fileRef = useRef(null);
   const markupFileRef = useRef(null);
   const previewUrlsRef = useRef([]);
@@ -191,6 +192,8 @@ export default function ImageStudio() {
   const activeGeneration = generations.find((item) => item.id === activeId) || null;
   const activeImages = activeGeneration?.images || [];
   const activeImage = activeImages[activeImageIndex] || activeImages[0] || null;
+  const activeModelRecord = models.find((item) => [activeGeneration?.actual_model, activeGeneration?.model].includes(item.id)) || selectedModel;
+  const activeModelProvider = String(activeModelRecord?.provider || activeGeneration?.actual_model || activeGeneration?.model || "AI").split("/")[0].toLowerCase();
   const workspaceTools = TOOL_CATALOG[activeWorkspace] || TOOL_CATALOG.CREATE;
   const selectedToolConfig = workspaceTools.find((item) => item.id === selectedTool) || workspaceTools[0];
   const supported = !selectedModel
@@ -357,6 +360,16 @@ export default function ImageStudio() {
     const interval = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    if (!activeGeneration) {
+      setComposerCollapsed(false);
+      return;
+    }
+    if (activeImages.length && ["completed", "completed_settlement_pending"].includes(activeGeneration.status)) {
+      setComposerCollapsed(true);
+    }
+  }, [activeGeneration?.id, activeGeneration?.status, activeImages.length]);
 
   const updateSetting = (key, value) => setSettings((current) => ({ ...current, [key]: value }));
 
@@ -674,6 +687,7 @@ export default function ImageStudio() {
     setActiveWorkspace("ANALYZE");
     setSelectedTool("understanding");
     setShowReferences(true);
+    setComposerCollapsed(false);
   };
 
   const startImageFollowup = (tool, nextPrompt) => {
@@ -690,6 +704,7 @@ export default function ImageStudio() {
     setPrompt(nextPrompt);
     setAnalysisResult(null);
     setShowReferences(true);
+    setComposerCollapsed(false);
   };
 
   const reconcileGeneration = async (generation) => {
@@ -882,7 +897,7 @@ export default function ImageStudio() {
               <span className="sp" />
               {selectedToolConfig?.requiresReference && <span className="need"><ImagePlus size={13} />Needs image</span>}
               {activeGeneration && <span className="need">{activeImageExpired ? "Output expired" : statusLabels[activeGeneration.status] || activeGeneration.status}</span>}
-              {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); }}><Sparkles size={14} />New image</button>}
+              {(activeGeneration || analysisResult) && <button type="button" className="ab" onClick={() => { setActiveId(null); setActiveImageIndex(0); setAnalysisResult(null); setPrompt(""); setComposerCollapsed(false); }}><Sparkles size={14} />New image</button>}
             </div>
 
             <div className="steps" role="list" aria-label="Image workflow steps">
@@ -956,11 +971,21 @@ export default function ImageStudio() {
                 )}
                 <div className="image-studio__result-meta">
                   <span className="image-studio__model-mark" aria-hidden="true">
-                    {(String(activeGeneration?.actual_model || activeGeneration?.model || "AI").split("/")[0].slice(0, 1) || "A").toUpperCase()}
+                    <img src={activeModelRecord?.logo_url || activeModelRecord?.icon_url || `https://cdn.simpleicons.org/${encodeURIComponent(activeModelProvider)}`}
+                      alt="" loading="lazy" onError={(event) => {
+                        const image = event.currentTarget;
+                        if (image.dataset.fallbackAttempted !== "true") {
+                          image.dataset.fallbackAttempted = "true";
+                          image.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(activeModelProvider)}.com&sz=64`;
+                        } else {
+                          image.style.display = "none";
+                          if (image.nextElementSibling) image.nextElementSibling.style.display = "grid";
+                        }
+                      }} />
+                    <span className="image-studio__model-mark-fallback">{activeModelProvider.slice(0, 1).toUpperCase() || "A"}</span>
                   </span>
-                  <span className="image-studio__model-name" title={activeGeneration?.actual_model || activeGeneration?.model}>
-                    {models.find((item) => item.id === (activeGeneration?.actual_model || activeGeneration?.model))?.name ||
-                      String(activeGeneration?.actual_model || activeGeneration?.model || "Image model").split("/").pop().replace(/[-_]/g, " ")}
+                  <span className="image-studio__model-name" title={activeModelRecord?.name || activeGeneration?.actual_model || activeGeneration?.model}>
+                    {activeModelRecord?.name || String(activeGeneration?.actual_model || activeGeneration?.model || "Image model").split("/").pop().replace(/[-_]/g, " ")}
                   </span>
                   <span className="image-studio__meta-dot">·</span>
                   <time className="image-studio__timestamp" dateTime={activeGeneration?.created_at || undefined}>
@@ -1032,12 +1057,23 @@ export default function ImageStudio() {
               </div>
             </div>
 
-            <div className="composer" data-component="PromptBar">
-              <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
-                {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
-                {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
+            <div className={"composer" + (composerCollapsed ? " is-collapsed" : "")} data-component="PromptBar">
+              <div className="composer__handle-row">
+                <span className="composer__handle-line" />
+                <button type="button" className="composer__toggle" onClick={() => setComposerCollapsed((current) => !current)}
+                  aria-expanded={!composerCollapsed} aria-controls="image-studio-composer-body"
+                  title={composerCollapsed ? "Open prompt composer" : "Collapse prompt composer"}>
+                  {composerCollapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  <span>{composerCollapsed ? "Open prompt" : "Hide prompt"}</span>
+                </button>
+                <span className="composer__handle-line" />
               </div>
-              <div className="cbox">
+              <div className="composer__body" id="image-studio-composer-body">
+                <div className="cbox">
+                  <div className="pre"><span className="prel">{isAnalyze ? "Try asking" : "Quick add"}</span>
+                    {promptExamples.map((value) => <button key={value} type="button" className="pp" onClick={() => setPrompt((current) => current.trim() ? current.trim().replace(/[\s,]+$/, "") + ", " + value : value)}>{!isAnalyze && <Plus size={12} />}{value}</button>)}
+                    {!isAnalyze && <button type="button" className="pp" onClick={() => improvePrompt("detail")}><WandSparkles size={12} />Improve prompt</button>}
+                  </div>
                 {(isAnalyze || maxReferences > 0) && <div className="slots">
                   {Array.from({ length: isAnalyze ? 1 : Math.max(1, Math.min(4, effectiveMaxReferences || maxReferences)) }).map((_, index) => {
                     const item = references[index];
@@ -1057,6 +1093,7 @@ export default function ImageStudio() {
                 </div>}
                 {markupReference && (!supportsMarkup || isAnalyze) && <div className="image-studio__notice"><AlertCircle size={13} /><span className="flex-1">This model or workflow does not support markup overlays.</span><button type="button" onClick={removeMarkup} className="underline">Remove</button></div>}
                 <textarea className="pr" id="image-studio-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && canSubmit) { event.preventDefault(); isAnalyze ? runAnalysis() : createImage(); } }} maxLength={isAnalyze ? 3000 : 4000} placeholder={isAnalyze ? "Ask a question about the image, or leave blank for a general analysis…" : activeWorkspace === "EDIT" ? "Describe the changes you want and what should stay untouched…" : "Describe the subject, composition, camera, lighting, materials and visual style…"} aria-label={isAnalyze ? "Question about the image" : "Image prompt"} />
+                <div className="crow">
                 {activeImages.length > 0 && activeGeneration && (
                   <div className="image-studio__quick-actions" aria-label="Image actions">
                     <button type="button" title="Use as reference" aria-label="Use as reference" onClick={() => addImageAsReference(activeImage)} disabled={activeImageExpired || !activeImage?.url}><ImagePlus size={15} /></button>
@@ -1076,7 +1113,7 @@ export default function ImageStudio() {
                       <button type="button" title="Remove from history" aria-label="Remove from history" className="is-danger" onClick={() => deleteGeneration(activeGeneration)}><Trash2 size={15} /></button>}
                   </div>
                 )}
-                <div className="crow">
+
                   <div className="sum">
                     {canSubmit
                       ? <>{selectedModel && <span className="sc">{selectedModel.name}</span>}{isAnalyze && <span className="sc">{visionModels.find((item) => item.id === visionModelId)?.name || "Vision model"}</span>}{currentSettings.resolution && <span className="sc">{currentSettings.resolution}</span>}{currentSettings.aspect_ratio && <span className="sc">{currentSettings.aspect_ratio}</span>}{currentSettings.output_format && <span className="sc">{String(currentSettings.output_format).toUpperCase()}</span>}</>
@@ -1090,6 +1127,7 @@ export default function ImageStudio() {
                 </div>
                 {pendingRequestId && <p className="hint">A previous submission is uncertain. Check history and reconcile before generating again.</p>}
                 {analysisPendingId && <p className="hint">Analysis submission is uncertain. <button type="button" className="underline" onClick={checkAnalysisRequest}>Check analysis status</button></p>}
+                </div>
               </div>
             </div>
           </section>
