@@ -161,3 +161,10 @@
   .video-studio--reference .gen {flex:1;justify-content:space-between}
   .video-studio--reference .hg {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Match the shared Voice & Audio model selector inside the Video settings rail. */
+.video-studio--reference .sec .hudby-studio-model-picker{margin-top:7px}
+.video-studio--reference .sec .hudby-studio-model-picker button{min-height:42px;width:100%;border:1px solid rgb(var(--hudby-border-rgb));border-radius:9px;padding:7px 9px;background:rgb(var(--hudby-surface-2-rgb)/.55)}
+/* Keep the Video prompt composer as comfortable to write in as Voice & Audio. */
+.video-studio--reference .composer .cbox{overflow:hidden}
+.video-studio--reference .composer textarea.pr{min-height:76px;padding:14px 16px 8px}
