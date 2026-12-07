@@ -3585,3 +3585,21 @@
   .image-studio--reference .tools .ti[data-tooltip]::after,
   .image-studio--reference .composer .slot .sx { transition: none; }
 }
+
+
+/* Keep tool hover descriptions inside the scrollable tool rail. */
+.image-studio--reference .tools .ti[data-tooltip]::after {
+  left: 34px; right: 8px; top: calc(100% - 3px); width: auto; max-width: none;
+  transform: translateY(-2px); white-space: normal;
+}
+.image-studio--reference .tools .ti[data-tooltip]:hover::after,
+.image-studio--reference .tools .ti[data-tooltip]:focus-visible::after {
+  transform: translateY(0);
+}
+@media (max-width: 900px) {
+  .image-studio--reference .tools .ti[data-tooltip]::after {
+    left: 34px; right: 8px; top: calc(100% - 3px); transform: translateY(-2px);
+  }
+  .image-studio--reference .tools .ti[data-tooltip]:hover::after,
+  .image-studio--reference .tools .ti[data-tooltip]:focus-visible::after { transform: translateY(0); }
+}
