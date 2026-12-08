@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Check, ChevronDown, Copy, WrapText, Eye, Code2, CheckCheck } from "lucide-react";
+import { Check, ChevronDown, Copy, WrapText, Eye, Code2 } from "lucide-react";
 import { createStaticHtmlPreviewDocument, isPreviewableHtml } from "@/lib/safeHtmlPreview";
 import "./ResponseCodeBlock.css";
 
