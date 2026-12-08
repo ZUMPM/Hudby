@@ -3166,6 +3166,19 @@ ${valid.join("\n\n")}`
     if (body.image_generation_enabled === true) {
       messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
+    if (body.chat_surface === "chat") {
+      messages = withSystem(messages, `HUDBY RESPONSE UI:
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Do not emit these for ordinary short answers.
+
+- hudby-questionnaire: Ask for missing information when a decision genuinely cannot proceed. JSON shape: {"title":"...","description":"...","questions":[{"id":"unique_id","label":"Question","type":"single|multiple|text","required":false,"placeholder":"...","options":[{"label":"Choice","value":"choice"}]}]}. Use 1\u20134 concise questions. Use type "single" for one choice, "multiple" for multiple choices, and "text" for freeform. Do not ask questions whose answers are already in the conversation.
+- hudby-suggestion: Offer 2\u20134 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
+- hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
+- hudby-task: For a meaningful task update. JSON shape: {"title":"...","description":"...","status":"pending|running|completed|error","steps":[{"title":"...","status":"pending|running|completed|error"}]}.
+- hudby-queue: For a real set of remaining/completed actions. JSON shape: {"title":"...","todo":["..."],"completed":["..."]}.
+- hudby-confirmation: Only for non-security conversational choices. JSON shape: {"title":"...","description":"...","confirmLabel":"...","cancelLabel":"...","confirmMessage":"...","cancelMessage":"..."}. Never use this to authorize MCP, account, billing, or destructive operations; those require the real HUDBY approval flow.
+
+Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
+    }
     if (body.chat_surface !== "chat" || effectiveBot) messages = withSystem(messages, hudbyIdentityForModel(modelKey));
     try {
       await checkRpm(base44, user.id);
