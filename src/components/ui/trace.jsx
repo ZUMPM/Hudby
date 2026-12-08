@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import "./trace.css";
 
-function Trace({ className, ...props }) {
+function Trace({ className = undefined, ...props }) {
   return (
     <div
       data-slot="trace"
@@ -13,7 +13,7 @@ function Trace({ className, ...props }) {
   );
 }
 
-function TraceLine({ className, status, ...props }) {
+function TraceLine({ className = undefined, status = undefined, ...props }) {
   return (
     <span
       data-slot="trace-line"
@@ -27,7 +27,7 @@ function TraceLine({ className, status, ...props }) {
   );
 }
 
-function TraceIcon({ className, ...props }) {
+function TraceIcon({ className = undefined, ...props }) {
   return (
     <span
       data-slot="trace-icon"
@@ -38,7 +38,7 @@ function TraceIcon({ className, ...props }) {
   );
 }
 
-function TraceTitle({ className, ...props }) {
+function TraceTitle({ className = undefined, ...props }) {
   return (
     <span
       data-slot="trace-title"
@@ -48,7 +48,7 @@ function TraceTitle({ className, ...props }) {
   );
 }
 
-function TraceDescription({ className, ...props }) {
+function TraceDescription({ className = undefined, ...props }) {
   return (
     <span
       data-slot="trace-description"
@@ -58,7 +58,7 @@ function TraceDescription({ className, ...props }) {
   );
 }
 
-function TraceCollapsible({ className, ...props }) {
+function TraceCollapsible({ className = undefined, ...props }) {
   return (
     <CollapsiblePrimitive.Root
       data-slot="trace-collapsible"
@@ -68,7 +68,7 @@ function TraceCollapsible({ className, ...props }) {
   );
 }
 
-function TraceCollapsibleTrigger({ className, children, ...props }) {
+function TraceCollapsibleTrigger({ className = undefined, children = undefined, ...props }) {
   return (
     <CollapsiblePrimitive.Trigger
       data-slot="trace-collapsible-trigger"
@@ -86,7 +86,7 @@ function TraceCollapsibleTrigger({ className, children, ...props }) {
   );
 }
 
-function TraceCollapsibleContent({ className, children, ...props }) {
+function TraceCollapsibleContent({ className = undefined, children = undefined, ...props }) {
   return (
     <CollapsiblePrimitive.Content
       data-slot="trace-collapsible-content"
