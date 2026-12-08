@@ -327,7 +327,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator({ botImage, botName, modelImage, taskLabel = "" }) {
+export function ThinkingIndicator({ botImage, botName, modelImage }) {
   return (
     <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3 py-2">
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
@@ -343,7 +343,6 @@ export function ThinkingIndicator({ botImage, botName, modelImage, taskLabel = "
         <ThoughtLine
           label="Thinking…"
           steps={["Request submitted to HUDBY", "Waiting for the selected model to respond"]}
-          taskLabel={String(taskLabel || "").trim().slice(0, 240)}
           isThinking
         />
       </div>
