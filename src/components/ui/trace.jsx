@@ -1,0 +1,115 @@
+import * as React from "react";
+import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
+import { ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+function Trace({ className, ...props }) {
+  return (
+    <div
+      data-slot="trace"
+      className={cn("hudby-trace flex w-full min-w-0 flex-col", className)}
+      {...props}
+    />
+  );
+}
+
+function TraceLine({ className, status, ...props }) {
+  return (
+    <span
+      data-slot="trace-line"
+      data-status={status}
+      className={cn(
+        "hudby-trace-line flex w-fit max-w-full min-w-0 items-center gap-2 text-left text-muted-foreground transition-colors in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-destructive data-[status=pending]:opacity-60 data-[status=running]:*:data-[slot=trace-title]:hudby-trace-shimmer",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+function TraceIcon({ className, ...props }) {
+  return (
+    <span
+      data-slot="trace-icon"
+      aria-hidden="true"
+      className={cn("hudby-trace-icon flex shrink-0 items-center justify-center [&_svg]:pointer-events-none", className)}
+      {...props}
+    />
+  );
+}
+
+function TraceTitle({ className, ...props }) {
+  return (
+    <span
+      data-slot="trace-title"
+      className={cn("hudby-trace-title min-w-0 truncate", className)}
+      {...props}
+    />
+  );
+}
+
+function TraceDescription({ className, ...props }) {
+  return (
+    <span
+      data-slot="trace-description"
+      className={cn("hudby-trace-description shrink-0 tabular-nums text-muted-foreground/70", className)}
+      {...props}
+    />
+  );
+}
+
+function TraceCollapsible({ className, ...props }) {
+  return (
+    <CollapsiblePrimitive.Root
+      data-slot="trace-collapsible"
+      className={cn("hudby-trace-collapsible flex w-full min-w-0 flex-col", className)}
+      {...props}
+    />
+  );
+}
+
+function TraceCollapsibleTrigger({ className, children, ...props }) {
+  return (
+    <CollapsiblePrimitive.Trigger
+      data-slot="trace-collapsible-trigger"
+      className={cn(
+        "hudby-trace-collapsible-trigger group/trace-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2 text-left text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring",
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <TraceIcon className="transition-transform group-aria-expanded/trace-trigger:rotate-90">
+        <ChevronRight size={14} />
+      </TraceIcon>
+    </CollapsiblePrimitive.Trigger>
+  );
+}
+
+function TraceCollapsibleContent({ className, children, ...props }) {
+  return (
+    <CollapsiblePrimitive.Content
+      data-slot="trace-collapsible-content"
+      className="hudby-trace-collapsible-content min-w-0 overflow-hidden data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up"
+      {...props}
+    >
+      <div
+        data-slot="trace-collapsible-content-inner"
+        className={cn("hudby-trace-collapsible-content-inner min-w-0 break-words text-muted-foreground", className)}
+      >
+        {children}
+      </div>
+    </CollapsiblePrimitive.Content>
+  );
+}
+
+export {
+  Trace,
+  TraceLine,
+  TraceIcon,
+  TraceTitle,
+  TraceDescription,
+  TraceCollapsible,
+  TraceCollapsibleTrigger,
+  TraceCollapsibleContent,
+};
