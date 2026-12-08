@@ -12,7 +12,7 @@ import {
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
-import ThoughtLine from "@/components/reactbits/ThoughtLine";
+import { Reasoning } from "@/components/ui/reasoning";
 import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -178,7 +178,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   const isUser = role === "user";
   const responseContent = isUser ? { body: text, sources: [] } : splitSourcesSection(text);
   // Citation chips already identify their source; avoid redundant surrounding "(source)" wrappers.
-  if (!isUser) responseContent.body = responseContent.body.replace(/\(\s*(\[[^\]]+\]\(https?:\/\/[^)]+\))\s*\)/gi, "$1");
+  if (!isUser) responseContent.body = responseContent.body.replace(/\(\s*(\[[^\]]+\]\(https?:\/\/[^)]+\))\s*\)/gi, "$1").replace(/\(\s*source\s*\)/gi, "");
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -340,11 +340,9 @@ export function ThinkingIndicator({ botImage, botName, modelImage }) {
         )}
       </div>
       <div className="min-w-0 pt-1">
-        <ThoughtLine
-          label="Thinking…"
-          steps={["Request submitted to HUDBY", "Waiting for the selected model to respond"]}
-          isThinking
-        />
+        <Reasoning isStreaming>
+          HUDBY is preparing and generating your response. Private model reasoning is not displayed.
+        </Reasoning>
       </div>
     </motion.div>
   );
