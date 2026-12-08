@@ -178,7 +178,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   const isUser = role === "user";
   const responseContent = isUser ? { body: text, sources: [] } : splitSourcesSection(text);
   // Citation chips already identify their source; avoid redundant surrounding "(source)" wrappers.
-  if (!isUser) responseContent.body = responseContent.body.replace(/\\(\\s*(\\[[^\\]]+\\]\\(https?:\\/\\/[^)]+\\))\\s*\\)/gi, "$1");
+  if (!isUser) responseContent.body = responseContent.body.replace(/\(\s*(\[[^\]]+\]\(https?:\/\/[^)]+\))\s*\)/gi, "$1");
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
