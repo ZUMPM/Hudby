@@ -11,6 +11,7 @@ const RadioGroup = React.forwardRef((props, ref) => {
 })
 RadioGroup.displayName = RadioGroupPrimitive.Root.displayName
 
+/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item> & React.RefAttributes<React.ElementRef<typeof RadioGroupPrimitive.Item>>>} */
 const RadioGroupItem = React.forwardRef((props, ref) => {
   const { className, ...rest } = /** @type {any} */ (props);
   return (
