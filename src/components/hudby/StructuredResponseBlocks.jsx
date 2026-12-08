@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import {
-  ArrowRight, Check, CheckCircle2, Circle, ListChecks,
+  ArrowRight, ArrowUpRight, Globe, Check, CheckCircle2, Circle, ListChecks,
   ListTodo, AlertCircle, ChevronDown, ExternalLink, ClipboardList, MessageSquareText,
 } from "lucide-react";
 
@@ -185,23 +186,57 @@ function ConfirmationBlock({ payload, onAction }) {
 }
 
 function SourcesBlock({ payload, onOpenLink }) {
-  const sources = array(payload.sources).map((source) => ({ ...source, href: safeUrl(source.url) })).filter((source) => source.href);
+  const sources = [...new Map(
+    array(payload.sources)
+      .map((source) => ({ ...source, href: safeUrl(source.url) }))
+      .filter((source) => source.href)
+      .map((source) => [source.href, source])
+  ).values()];
   if (!sources.length) return null;
+
   return (
-    <Card className="hudby-structured-card my-3 overflow-hidden rounded-xl border hudby-border hudby-surface shadow-none">
-      <div className="flex items-center gap-2 border-b px-3.5 py-2.5 hudby-border"><ExternalLink size={13} className="hudby-muted" /><span className="hudby-text text-[10.5px] font-semibold">Sources used</span><span className="hudby-muted ml-auto text-[9.5px]">{sources.length} links</span></div>
-      <div className="divide-y hudby-border">
-        {sources.map((source,index) => {
-          let host = "";
-          try { host = new URL(source.href).hostname.replace(/^www\./, ""); } catch {}
-          return <a key={source.href + index} href={source.href} target="_blank" rel="noopener noreferrer" onClick={(event) => { if (onOpenLink) { event.preventDefault(); onOpenLink(source.href, source.title || host); } }} className="flex items-start gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-white/[.025]">
-            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md hudby-surface-3"><ExternalLink size={11} className="hudby-muted" /></span>
-            <span className="min-w-0 flex-1"><span className="hudby-text block truncate text-[11px] font-medium">{text(source.title, host)}</span><span className="hudby-muted block text-[9.5px]">{host}</span>{text(source.description) && <span className="hudby-muted mt-1 block text-[10px] leading-relaxed">{source.description}</span>}</span>
-            <ArrowRight size={12} className="hudby-muted mt-1 shrink-0" />
-          </a>;
-        })}
-      </div>
-    </Card>
+    <Trace className="my-3 text-[12px]">
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon><Globe size={13} /></TraceIcon>
+            <TraceTitle>Used {sources.length} {sources.length === 1 ? "source" : "sources"}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="pt-2">
+          <Trace className="gap-1 pl-5">
+            {sources.map((source) => {
+              let host = "";
+              try { host = new URL(source.href).hostname.replace(/^www\\./, ""); } catch {}
+              return (
+                <a
+                  key={source.href}
+                  href={source.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(event) => {
+                    if (onOpenLink) {
+                      event.preventDefault();
+                      onOpenLink(source.href, text(source.title, host));
+                    }
+                  }}
+                  className="block min-w-0 rounded-md py-1 transition-colors hover:text-foreground"
+                >
+                  <TraceLine className="w-full gap-2">
+                    <TraceIcon><Globe size={12} /></TraceIcon>
+                    <TraceTitle className="text-[11px]">
+                      {text(source.title, host)}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </TraceTitle>
+                    <TraceIcon className="ml-auto"><ArrowUpRight size={12} /></TraceIcon>
+                  </TraceLine>
+                </a>
+              );
+            })}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   );
 }
 
