@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { useState, useRef, useEffect, useId, Children, isValidElement } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { useTheme } from "./ThemeProvider";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
-import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon, Download, ExternalLink } from "lucide-react";
+import { Check, ChevronDown, Code2, FileText, Link as LinkIcon, Download, ExternalLink } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -13,7 +13,7 @@ import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
-import ResponseCodeBlock, { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
+import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import "@/components/hudby/SourcesTrace.css";
