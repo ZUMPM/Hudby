@@ -8,6 +8,7 @@ import "./ThoughtLine.css";
  */
 export default function ThoughtLine({
   label = "Thinking…",
+  doneLabel = "",
   steps = [],
   defaultOpen = false,
   isThinking = true,
@@ -37,7 +38,7 @@ export default function ThoughtLine({
       <div className="hudby-thought-line__top">
         <Sparkles className={`hudby-thought-line__glyph ${isThinking ? "is-thinking" : "is-complete"}`} size={13} aria-hidden="true" />
         <span className={`hudby-thought-line__label ${isThinking ? "is-thinking" : "is-complete"}`}>
-          {isThinking ? label : `Thought for ${duration}`}
+          {isThinking ? label : (doneLabel || `Thought for ${duration}`)}
         </span>
         {items.length > 0 && (
           <button
