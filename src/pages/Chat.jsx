@@ -49,7 +49,7 @@ async function invokeChatStream(body, onDelta) {
   const contentType = response.headers.get("content-type") || "";
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    const error = new Error(data.error || data.message || "The chat request failed.");
+    const error = /** @type {Error & { response?: { status: number, data: any } }} */ (new Error(data.error || data.message || "The chat request failed."));
     error.response = { status: response.status, data };
     throw error;
   }
