@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { animate, motion, motionValue, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { Check } from 'lucide-react';
 
 import './CodeSlots.css';
 
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+/** @type {[number, number, number, number]} */
+const EASE_OUT = [0.23, 1, 0.32, 1];
 const WASH_IN = 0.3;
 const WASH_OUT = 0.2;
 const SINK_DELAY = 0.06;
@@ -360,11 +360,8 @@ export default function CodeSlots({
   const showCaret =
     caret && focused && !disabled && !veiled && status !== 'success' && (status === 'error' || !view[active]);
 
-  return (
-    <div
-      id={id}
-      className={`code-slots${className ? ` ${className}` : ''}`}
-      style={{
+  /** @type {import('react').CSSProperties & Record<string, string | number>} */
+  const slotStyle = {
         '--cs-accent': accentColor,
         '--cs-ink': inkColor,
         '--cs-slot': slotColor,
@@ -375,7 +372,13 @@ export default function CodeSlots({
         '--cs-gap': `${gap}px`,
         '--cs-radius': `${Math.min(radius, slotSize / 2)}px`,
         '--cs-font': `${Math.round(slotSize * 0.5)}px`
-      } as CSSProperties}
+      };
+
+  return (
+    <div
+      id={id}
+      className={`code-slots${className ? ` ${className}` : ''}`}
+      style={slotStyle}
     >
       <div
         ref={rowRef}
