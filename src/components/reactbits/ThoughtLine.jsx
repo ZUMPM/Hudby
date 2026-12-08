@@ -22,7 +22,6 @@ export default function ThoughtLine({
   steps = [],
   defaultOpen = false,
   isThinking = true,
-  taskLabel = "",
 }) {
   const [open, setOpen] = useState(defaultOpen ? true : undefined);
   const [elapsed, setElapsed] = useState(0);
@@ -50,19 +49,13 @@ export default function ThoughtLine({
     </TraceLine>
   );
 
-  if (!items.length && !taskLabel) return <Trace className="hudby-reasoning">{line}</Trace>;
+  if (!items.length) return <Trace className="hudby-reasoning">{line}</Trace>;
 
   return (
     <Trace className="hudby-reasoning">
       <TraceCollapsible open={open ?? isThinking} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="hudby-reasoning-content">
-          {taskLabel && (
-            <div className="hudby-reasoning-task">
-              <span className="hudby-reasoning-task__label">Your request</span>
-              <span>{taskLabel}</span>
-            </div>
-          )}
           {items.length > 0 && (
             <Trace className="gap-1">
               {items.map((step, index) => {
