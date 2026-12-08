@@ -10,7 +10,7 @@ import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './bill
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
-import { readOpenRouterStream } from "./openRouterStream.js";
+import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
 
 export const AI_BUSY_MESSAGE = 'The AI service is busy right now. Please try again in a moment.';
 
