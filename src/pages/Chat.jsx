@@ -17,6 +17,7 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { supabase } from "@/lib/supabaseClient";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 import { useT } from "@/lib/i18n";
+import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
 
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
@@ -64,22 +65,6 @@ async function buildApiMessages(messages = [], latestAttachments = []) {
   }
   if (parts.length > 1) apiMessages[latestUserIndex].content = parts;
   return apiMessages;
-}
-
-function buildAttachmentContext(messages = []) {
-  let remaining = 60000;
-  const blocks = [];
-  for (const message of messages) {
-    for (const attachment of message.attachments || []) {
-      if (remaining <= 0) break;
-      const content = String(attachment.text_content || "").slice(0, remaining);
-      if (content.trim()) {
-        blocks.push(`--- Attached file: ${attachment.name} ---\n${content}`);
-        remaining -= content.length;
-      }
-    }
-  }
-  return blocks.join("\n\n");
 }
 
 export default function Chat() {
@@ -433,7 +418,7 @@ export default function Chat() {
 
     const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
     const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
-    const attachmentContext = buildAttachmentContext([{ attachments: attachmentsToSend }]);
+    const attachmentContext = buildAttachmentContext([{ role: "user", attachments: attachmentsToSend }]);
     setPendingAttachments([]);
     const newMessages = [...base.filter((m) => m.role !== "error"), userMsg];
     setActiveMessages(newMessages);
