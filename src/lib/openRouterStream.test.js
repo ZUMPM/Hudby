@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readOpenRouterStream, readHudbyChatStream, readSseEvents } from "../../base44/shared/openRouterStream.js";
+
+function streamFrom(chunks) {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+}
+
+test("parses SSE frames split across arbitrary chunks and forwards only visible text", async () => {
+  const frames = [
+    'data: {"id":"gen-1","model":"openrouter/test","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"},"finish_reason":null}]}\n\n',
+    'data: {"choices":[{"index":0,"delta":{"content":"lo"},"finish_reason":null}]}\n\n',
+    'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}\n\n',
+    "data: [DONE]\n\n",
+  ].join("");
+  const chunks = [frames.slice(0, 19), frames.slice(19, 91), frames.slice(91)];
+  const deltas = [];
+  const result = await readOpenRouterStream({ body: streamFrom(chunks) }, (delta) => deltas.push(delta));
+  assert.equal(result.choices[0].message.content, "Hello");
+  assert.deepEqual(deltas, ["Hel", "lo"]);
+  assert.equal(result.usage.completion_tokens, 2);
+  assert.equal(result.choices[0].finish_reason, "stop");
+});
+
+test("reassembles fragmented tool calls without treating arguments as visible text", async () => {
+  const body = streamFrom([
+    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{\\"q\\""}}]}}]}\n\n',
+    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":":\\"SF\\"}"}}]},"finish_reason":"tool_calls"}]}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  const deltas = [];
+  const result = await readOpenRouterStream({ body }, (delta) => deltas.push(delta));
+  assert.deepEqual(deltas, []);
+  assert.equal(result.choices[0].message.tool_calls[0].function.name, "get_weather");
+  assert.equal(result.choices[0].message.tool_calls[0].function.arguments, '{"q":"SF"}');
+});
+
+test("reads final HUDBY metadata after delta events", async () => {
+  const body = streamFrom([
+    'event: delta\ndata: {"delta":"Hi"}\n\n',
+    'event: final\ndata: {"data":{"reply":"Hi","balance_cents":100}}\n\n',
+  ]);
+  const deltas = [];
+  const result = await readHudbyChatStream({ body }, (delta) => deltas.push(delta));
+  assert.deepEqual(deltas, ["Hi"]);
+  assert.deepEqual(result, { reply: "Hi", balance_cents: 100 });
+});
+
+test("rejects a stream that closes without a final settlement payload", async () => {
+  const body = streamFrom(['event: delta\ndata: {"delta":"partial"}\n\n']);
+  await assert.rejects(() => readHudbyChatStream({ body }), /before HUDBY confirmed/);
+});
+
+test("supports multiline SSE data events", async () => {
+  const events = [];
+  for await (const event of readSseEvents(streamFrom(["event: test\ndata: first\ndata: second\n\n"]))) events.push(event);
+  assert.deepEqual(events, [{ event: "test", data: "first\nsecond" }]);
+});
