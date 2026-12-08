@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { LayoutDashboard, Users, ShieldCheck, Activity, CreditCard, Settings, Workflow, FileSearch } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
@@ -17,7 +18,7 @@ export default function Admin(){
  if(isLoadingAuth)return <div className="hudby-admin-page p-8 hudby-muted">Verifying administrator access…</div>;
  if(user?.role!=="admin")return <div className="hudby-admin-page flex h-full items-center justify-center p-8"><div className="max-w-sm text-center"><ShieldCheck size={30} className="hudby-muted mx-auto mb-3"/><h2 className="hudby-text-bright font-semibold">Admin access required</h2><p className="hudby-muted mt-2 text-sm">Your account is not authorized to access this workspace.</p></div></div>;
  return <div className="hudby-admin-page hudby-scroll h-full overflow-y-auto px-5 py-6 md:px-9"><div className="mx-auto max-w-[1440px]">
- <header className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="hudby-muted mb-1 text-[11px] font-semibold uppercase tracking-[.16em]">HUDBY / OPERATIONS</div><h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">Admin console</h1><p className="hudby-muted mt-1 text-sm">Account administration, access control and platform oversight.</p></div><div className="hudby-border flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Authenticated administrator</div></header>
+ <header className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="hudby-muted mb-1 text-[11px] font-semibold uppercase tracking-[.16em]">HUDBY / OPERATIONS</div><AnimatedPageTitle text="Admin console" fontSize={24} className="hudby-text-bright text-2xl font-semibold tracking-tight" /><p className="hudby-muted mt-1 text-sm">Account administration, access control and platform oversight.</p></div><div className="hudby-border flex items-center gap-2 rounded-lg border px-3 py-2 text-xs"><span className="h-2 w-2 rounded-full bg-emerald-500"/>Authenticated administrator</div></header>
  <nav className="hudby-admin-tabs mb-6 flex flex-wrap gap-1 rounded-xl border p-1" aria-label="Admin sections">{NAV.map(([id,label,Icon])=><button key={id} onClick={()=>{setTab(id);if(id==="activity")loadEvents(1);}} aria-current={tab===id?"page":undefined} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${tab===id?"hudby-text-bright":"hudby-muted hover:hudby-text"}`} style={tab===id?{background:"rgba(var(--hudby-accent-rgb),.12)",boxShadow:"inset 0 0 0 1px rgba(var(--hudby-accent-rgb),.25)"}:{}}><Icon size={14}/>{label}</button>)}</nav>
  {tab==="users"&&<AdminUsers/>}
  {tab==="overview"&&<Overview onUsers={()=>setTab("users")} onActivity={()=>{setTab("activity");loadEvents(1);}}/>}
