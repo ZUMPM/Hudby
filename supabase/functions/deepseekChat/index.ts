@@ -1650,14 +1650,14 @@ async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const streamResponse = opts.stream === true && (!Array.isArray(body.tools) || body.tools.length === 0);
+        const streamResponse = opts.stream === true;
         if (streamResponse) {
           body.stream = true;
           body.stream_options = { ...body.stream_options || {}, include_usage: true };
         }
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
-          const data = streamResponse ? await readOpenRouterStream(res, opts.onDelta) : await res.json().catch(() => null);
+          const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream") ? await readOpenRouterStream(res, opts.onDelta) : await res.json().catch(() => null);
           {
             if (isFreeRouter && requestedServerToolTypes.size === 0) {
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
@@ -1749,7 +1749,7 @@ var DEFAULT_MODEL_FALLBACK = "hudby-flash";
 async function chatCompletion(messages, opts) {
   const msgs = normalizeMessages(messages);
   const withTools = !!opts.tools?.length;
-  const shouldStream = opts.stream === true && !withTools && !opts.json;
+  const shouldStream = opts.stream === true && !opts.json;
   const base = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.reasoning ? { reasoning: opts.reasoning } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
@@ -3115,6 +3115,10 @@ function latestUserText(messages = []) {
   if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === "text").map((part) => String(part.text || "")).join("\n");
   return String(lastUser?.text || "");
 }
+function getChatMaxTokens(value = "") {
+  const text = String(value).slice(0, 5e3);
+  return /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\b/i.test(text) ? 8192 : 4096;
+}
 function latestUserImageReferences(messages = []) {
   const lastUser = [...messages].reverse().find((message) => message?.role === "user");
   if (!Array.isArray(lastUser?.content)) return [];
@@ -3136,7 +3140,7 @@ function isWebResearchRequest(value = "") {
   return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
 }
 var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
-async function handleChatRequest(req, onDelta) {
+async function handleChatRequest(req, onDelta, onStatus) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -3296,6 +3300,16 @@ Use the following structured Markdown components only when they materially impro
 
 Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
     }
+    if (body.chat_surface === "chat") {
+      messages = withSystem(messages, `RESPONSE QUALITY AND FRESHNESS:
+Current date and time: ${new Date().toISOString()} (UTC).
+- Lead with the direct answer; avoid padded introductions and repeated conclusions.
+- Match the depth to the request: keep straightforward answers concise, but answer every part of complex requests with enough detail, assumptions, and calculations.
+- Do not repeat facts already established unless needed to explain a change.
+- For current or real-time questions, verify the publication/update date of each source. Never describe an old article, stale quote, or previous close as current or live.
+- Distinguish live/intraday data from the last verified close, and state the exact timestamp when available.
+- If sources are stale, conflicting, or insufficient, say what is verified and what cannot be confirmed instead of filling gaps with guesses.`);
+    }
     if (body.chat_surface !== "chat" || effectiveBot) messages = withSystem(messages, hudbyIdentityForModel(modelKey));
     try {
       await checkRpm(base44, user.id);
@@ -3305,8 +3319,14 @@ Never emit a component merely to decorate an answer. Do not invent task executio
     }
     const startTime = Date.now();
     const requestTools = [...dsTools, ...serverTools];
-    const canStream = body.stream === true && requestTools.length === 0 && typeof onDelta === "function";
-    const ask = (msgs, tools, thinking = modelConfig.thinking) => chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream && (!tools || tools.length === 0), onDelta: canStream ? onDelta : void 0 });
+    const canStream = body.stream === true && typeof onDelta === "function";
+    const ask = (msgs, tools, thinking = modelConfig.thinking) => {
+      const available = Array.isArray(tools) ? tools : [];
+      const hasWebTools = available.some((tool) => String(tool?.type || "").startsWith("openrouter:"));
+      const hasConnectorTools = available.some((tool) => !String(tool?.type || "").startsWith("openrouter:"));
+      onStatus?.(hasWebTools && hasConnectorTools ? "Checking sources and connected services" : hasWebTools ? "Checking sources" : hasConnectorTools ? "Checking connected services" : "Writing your response");
+      return chatCompletion(msgs, { model: apiModel, tools, maxTokens: getChatMaxTokens(requestText), thinking, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream, onDelta: canStream ? onDelta : void 0 });
+    };
     let toolsOn = requestTools.length > 0;
     let totalUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
@@ -3345,6 +3365,7 @@ Never emit a component merely to decorate an answer. Do not invent task executio
       messages = [...messages, choice.message];
       for (const tc of calls) {
         const info = toolMap[tc.function?.name];
+        if (info) onStatus?.("Using a connected service");
         const content = info ? await runConnectorTool(base44, info, tc.function.arguments) : "Error: Unknown tool.";
         messages.push({ role: "tool", tool_call_id: tc.id, content });
       }
@@ -3492,7 +3513,8 @@ async function entry_default(req) {
           closed = true;
         }
       };
-      handleChatRequest(req, (delta) => send("delta", { delta })).then(async (response) => {
+      send("status", { status: "Preparing your response" });
+      handleChatRequest(req, (delta) => send("delta", { delta }), (status) => send("status", { status })).then(async (response) => {
         const raw = await response.text();
         let data = {};
         try {
