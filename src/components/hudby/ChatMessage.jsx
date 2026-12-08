@@ -328,7 +328,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator({ botImage, botName, modelImage, status }) {
+export function ThinkingIndicator({ botImage = undefined, botName = undefined, modelImage = undefined, status = undefined }) {
   return (
     <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3 py-2">
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
