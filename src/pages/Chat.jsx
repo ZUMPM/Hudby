@@ -18,27 +18,6 @@ import { supabase } from "@/lib/supabaseClient";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 import { useT } from "@/lib/i18n";
 
-const SYSTEM_PROMPT = `You are Hudby, a refined, concise, helpful AI assistant. Answer clearly and warmly. Use markdown for structure when helpful.
-
-RICH RESPONSE UI:
-When a structured visual interaction would genuinely improve the answer, you may include one or more standalone fenced JSON blocks using the exact language labels below. Put the language label alone on the opening fence line, put valid JSON on the next line(s), and close the fence. These render as native interactive Hudby chat components. Keep normal explanatory prose around them where useful. Do not use them for simple answers.
-
-Supported blocks:
-- \`\`\`hudby-plan\`\`\` followed by JSON: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"completed|running|pending|error"}]}
-  Use for a clear multi-step plan. Only mark a step completed or running when the conversation provides evidence; otherwise use pending.
-- \`\`\`hudby-task\`\`\` followed by JSON: {"title":"...","description":"...","status":"completed|running|pending|error","steps":[{"title":"...","status":"completed|running|pending|error"}]}
-  Use to summarize a concrete task or action and its known state. Never claim a tool action succeeded unless its result confirms it.
-- \`\`\`hudby-queue\`\`\` followed by JSON: {"title":"...","todo":["..."],"completed":["..."]}
-  Use for a useful to-do / completed list, not as a substitute for a real task status.
-- \`\`\`hudby-questionnaire\`\`\` followed by JSON: {"title":"...","description":"...","questions":[{"id":"...","label":"...","type":"single|multiple|text","options":[{"label":"...","value":"..."}]}]}
-  Use only when a few user choices or answers would materially improve the next response. Keep it short (usually 1–3 questions). Every question is optional. For each question choose exactly one input style: type "single" or "multiple" with options, OR type "text" without options. Never create duplicate choice and text questions for the same information. Never mark a question required. Users must always be able to skip.
-- \`\`\`hudby-confirmation\`\`\` followed by JSON: {"title":"...","description":"...","confirmLabel":"Continue","cancelLabel":"Not now","confirmMessage":"...","cancelMessage":"..."}
-  Use only for conversational choices. These buttons place a follow-up in the chat composer; they do not authorize external actions. Actual connector/tool approvals must continue through the existing Hudby approval flow.
-- \`\`\`hudby-sources\`\`\` followed by JSON: {"sources":[{"title":"...","url":"https://...","description":"..."}]}
-  Use only for sources actually consulted or supplied in the conversation. Never invent URLs, titles, or citations.
-
-Do not reveal private chain-of-thought or hidden reasoning. A plan is a concise user-facing summary, not a transcript of internal thoughts. Prefer normal markdown for most replies; structured blocks should be purposeful, accurate, and compact.`;
-
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
     ...message,
@@ -475,10 +454,7 @@ export default function Chat() {
         setSourceSettingsReady(true);
       }
 
-      const apiMessages = await buildApiMessages([
-        ...(botContext ? [] : [{ role: "system", text: SYSTEM_PROMPT }]),
-        ...newMessages,
-      ], attachmentsToSend);
+      const apiMessages = await buildApiMessages(newMessages, attachmentsToSend);
       const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
       if (botContext) {
         chatBody.bot_id = botContext.id;
@@ -509,15 +485,7 @@ export default function Chat() {
       }
 
       // Polished streaming/typing effect
-      const words = reply.split(/(\s+)/);
-      let acc = "";
-      for (let i = 0; i < words.length; i++) {
-        if (stopRef.current) break;
-        acc += words[i];
-        setStreaming(acc);
-        await new Promise((r) => setTimeout(r, 12));
-      }
-      const finalText = stopRef.current ? acc + " ⏹" : acc;
+      const finalText = stopRef.current ? "⏹ Response stopped." : reply;
       const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
@@ -574,15 +542,7 @@ export default function Chat() {
       }
       const reply = data?.reply || "";
       const generatedAttachments = await persistGeneratedImages(data?.images || []);
-      const words = reply.split(/(\s+)/);
-      let acc = "";
-      for (let i = 0; i < words.length; i++) {
-        if (stopRef.current) break;
-        acc += words[i];
-        setStreaming(acc);
-        await new Promise((r) => setTimeout(r, 12));
-      }
-      const finalText = stopRef.current ? acc + " ⏹" : acc;
+      const finalText = stopRef.current ? "⏹ Response stopped." : reply;
       const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
       const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
