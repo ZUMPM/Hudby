@@ -350,10 +350,25 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator() {
+export function ThinkingIndicator({ botImage, botName, modelImage }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center py-2">
-      <ThoughtLine label="Thinking…" />
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3 py-2">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
+        {modelImage ? (
+          <img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full object-contain" />
+        ) : botImage ? (
+          <BotAvatar image_url={botImage} name={botName} size={32} />
+        ) : (
+          <HudbyLogo size={18} />
+        )}
+      </div>
+      <div className="min-w-0 pt-1">
+        <ThoughtLine
+          label="Thinking…"
+          steps={["Request sent to selected model", "Waiting for model response"]}
+          isThinking
+        />
+      </div>
     </motion.div>
   );
 }
