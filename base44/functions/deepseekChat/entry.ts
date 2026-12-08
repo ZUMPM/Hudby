@@ -80,7 +80,7 @@ function isWebResearchRequest(value = '') {
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 
-export default async function(req) {
+async function handleChatRequest(req, onDelta) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -279,9 +279,10 @@ Never emit a component merely to decorate an answer. Do not invent task executio
 
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
-    const ask = (msgs, tools, thinking = modelConfig.thinking) =>
-      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier });
     const requestTools = [...dsTools, ...serverTools];
+    const canStream = body.stream === true && requestTools.length === 0 && typeof onDelta === 'function';
+    const ask = (msgs, tools, thinking = modelConfig.thinking) =>
+      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream && (!tools || tools.length === 0), onDelta: canStream ? onDelta : undefined });
     let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
@@ -453,4 +454,62 @@ Never emit a component merely to decorate an answer. Do not invent task executio
     }
     return Response.json({ error: error.message }, { status: 500 });
   }
+}
+
+/**
+ * Streaming transport wrapper. The handler still completes billing and persistence
+ * before the final event is sent; streamed deltas are provisional until that event.
+ */
+export default async function(req) {
+  let wantsStream = false;
+  try { wantsStream = (await req.clone().json())?.stream === true; } catch {}
+  if (!wantsStream) return handleChatRequest(req);
+
+  const encoder = new TextEncoder();
+  const origin = req.headers.get("origin") || "*";
+  const stream = new ReadableStream({
+    start(controller) {
+      let closed = false;
+      const send = (event, payload) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(payload) + "\n\n"));
+        } catch { closed = true; }
+      };
+
+      handleChatRequest(req, (delta) => send("delta", { delta }))
+        .then(async (response) => {
+          const raw = await response.text();
+          let data = {};
+          try { data = raw ? JSON.parse(raw) : {}; } catch { data = { error: "The chat response could not be decoded." }; }
+          if (!response.ok) send("error", { error: data.error || "The chat request failed.", status: response.status, data });
+          else send("final", { data });
+          if (!closed) {
+            closed = true;
+            try { controller.close(); } catch {}
+          }
+        })
+        .catch((error) => {
+          send("error", { error: String(error?.message || "The chat request failed.") });
+          if (!closed) {
+            closed = true;
+            try { controller.close(); } catch {}
+          }
+        });
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin",
+    },
+  });
 }
