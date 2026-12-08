@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, Globe, ArrowUpRight } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import * as Collapsible from "@radix-ui/react-collapsible";
 
 /**
  * shadcn AI Elements Sources pattern: one compact Trace line, expanding to links only.
@@ -59,13 +59,13 @@ export default function SourcesTrace({ sources = [] }) {
 
   return (
     <div className="hudby-sources-trace mt-3 max-w-full">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="hudby-sources-trace__trigger" aria-label={open ? "Hide sources" : "Show sources"}>
+      <Collapsible.Root open={open} onOpenChange={setOpen}>
+        <Collapsible.Trigger className="hudby-sources-trace__trigger" aria-label={open ? "Hide sources" : "Show sources"}>
           <Globe size={12} aria-hidden="true" />
           <span>Used {uniqueSources.length} {uniqueSources.length === 1 ? "source" : "sources"}</span>
           <ChevronDown size={12} className={open ? "is-open" : ""} aria-hidden="true" />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="hudby-sources-trace__list">
+        </Collapsible.Trigger>
+        <Collapsible.Content className="hudby-sources-trace__list">
           {uniqueSources.map((source) => {
             let title = source.title;
             let hostname = "";
@@ -86,8 +86,8 @@ export default function SourcesTrace({ sources = [] }) {
               </a>
             );
           })}
-        </CollapsibleContent>
-      </Collapsible>
+        </Collapsible.Content>
+      </Collapsible.Root>
     </div>
   );
 }
