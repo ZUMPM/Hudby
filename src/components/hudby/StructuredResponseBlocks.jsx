@@ -115,9 +115,20 @@ function QueueBlock({ payload }) {
 function QuestionnaireBlock({ payload, onAction }) {
   const questions = array(payload.questions);
   const [answers, setAnswers] = useState({});
+  const [validationError, setValidationError] = useState("");
   const setAnswer = (id, value) => setAnswers((current) => ({ ...current, [id]: value }));
   const submit = (event) => {
     event.preventDefault();
+    const missingRequired = questions.filter((question) => {
+      if (!question.required) return false;
+      const value = answers[question.id];
+      return value == null || value === "" || (Array.isArray(value) && !value.length);
+    });
+    if (missingRequired.length) {
+      setValidationError("Please answer the required question" + (missingRequired.length > 1 ? "s" : "") + " before continuing.");
+      return;
+    }
+    setValidationError("");
     const response = questions.map((question) => {
       const value = answers[question.id];
       return value == null || value === "" || (Array.isArray(value) && !value.length) ? null :
@@ -137,7 +148,7 @@ function QuestionnaireBlock({ payload, onAction }) {
           const options = array(question.options);
           const multiple = question.type === "multiple";
           return <fieldset key={question.id || index} className="min-w-0">
-            <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}</legend>
+            <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}{question.required && <span className="ml-1 text-rose-400">*</span>}</legend>
             {question.type === "text" || !options.length ? (
               <Input value={answers[question.id] || ""} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={text(question.placeholder, "Your answer...")} className="hudby-input h-9 text-[11.5px]" />
             ) : multiple ? (
@@ -165,6 +176,7 @@ function QuestionnaireBlock({ payload, onAction }) {
           </fieldset>;
         })}
       </div>
+      {validationError && <p role="alert" className="mt-3 text-[10.5px] text-rose-400">{validationError}</p>}
       <div className="mt-4 flex items-center justify-between gap-3">
         <button type="button" onClick={() => onAction?.("I'd like to skip these questions and continue.", { submit: true })} className="hudby-muted rounded-lg px-2.5 py-2 text-[11px] hover:hudby-text">Skip</button>
         <button type="submit" className="hudby-question-submit inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border">Send answers <ArrowRight size={13} /></button>
