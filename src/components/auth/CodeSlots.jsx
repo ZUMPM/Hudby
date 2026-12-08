@@ -360,7 +360,7 @@ export default function CodeSlots({
   const showCaret =
     caret && focused && !disabled && !veiled && status !== 'success' && (status === 'error' || !view[active]);
 
-  /** @type {import('react').CSSProperties} */
+  /** @type {import('react').CSSProperties & Record<string, string | number>} */
   const slotStyle = {
         '--cs-accent': accentColor,
         '--cs-ink': inkColor,
