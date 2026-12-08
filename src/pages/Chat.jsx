@@ -20,6 +20,8 @@ import { useT } from "@/lib/i18n";
 import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
 import { readHudbyChatStream } from "@/lib/openRouterStream";
 
+const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"]);
+
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
     ...message,
@@ -192,11 +194,17 @@ export default function Chat() {
       .then((res) => {
         if (!active) return;
         const config = res.data || {};
-        if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
-        if (botContext?.model_id) setModelId(botContext.model_id);
+        const configuredModels = Array.isArray(config.models)
+          ? config.models.filter((model) => !RETIRED_CHAT_MODEL_IDS.has(String(model?.id || "").toLowerCase()))
+          : [];
+        if (configuredModels.length) setModelOptions(configuredModels);
+        const configuredDefault = RETIRED_CHAT_MODEL_IDS.has(String(config.default_model || "").toLowerCase())
+          ? "openrouter/auto"
+          : (config.default_model || "openrouter/auto");
+        if (botContext?.model_id && !RETIRED_CHAT_MODEL_IDS.has(String(botContext.model_id).toLowerCase())) setModelId(botContext.model_id);
         else if (config.provider === "openrouter") setModelId((current) =>
-          !current || current === "openrouter/auto" || current === "hudby-flash" || current === "hudby-pro"
-            ? (config.default_model || "openrouter/auto")
+          !current || current === "openrouter/auto" || RETIRED_CHAT_MODEL_IDS.has(String(current).toLowerCase())
+            ? configuredDefault
             : current
         );
       })
