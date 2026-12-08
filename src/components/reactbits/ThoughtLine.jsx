@@ -24,7 +24,7 @@ export default function ThoughtLine({
   isThinking = true,
   taskLabel = "",
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen ? true : undefined);
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -34,9 +34,6 @@ export default function ThoughtLine({
     return () => window.clearInterval(timer);
   }, [isThinking]);
 
-  useEffect(() => {
-    if (!isThinking) setOpen(false);
-  }, [isThinking]);
 
   const items = Array.isArray(steps)
     ? steps.filter((step) => typeof step === "string" && step.trim()).slice(-8)
