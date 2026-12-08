@@ -17,7 +17,7 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
-import ResponseCodeBlock from "@/components/hudby/ResponseCodeBlock";
+import ResponseCodeBlock from "@/components/hudby/ResponseCodeBlock";\nimport SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
@@ -233,7 +233,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
 
 function ChatMessage({ message, onRetry }) {
   const t = useT();
-  const { role, text, code } = message;
+  const { role, text, code } = message;\n  const responseContent = role === "assistant" ? splitSourcesSection(text) : { body: text, sources: [] };
 
   if (role === "user") {
     return (
@@ -265,7 +265,7 @@ function ChatMessage({ message, onRetry }) {
                 : <code className={className} {...props}>{children}</code>;
             },
           }}
-        >{text}</ReactMarkdown>
+        >{responseContent.body}</ReactMarkdown>\n        <SourcesTrace sources={responseContent.sources} />
       </div>
     </motion.div>
   );
