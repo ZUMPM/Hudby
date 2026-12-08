@@ -29,7 +29,7 @@ function persistableMessages(messages = []) {
   } : message);
 }
 
-async function invokeChatStream(body, onDelta) {
+async function invokeChatStream(body, onDelta, onStatus) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   const session = sessionData?.session;
@@ -58,7 +58,7 @@ async function invokeChatStream(body, onDelta) {
 
   // Older deployed functions return JSON; do not replay a request after acceptance.
   if (!contentType.includes("text/event-stream")) return { data: await response.json() };
-  return { data: await readHudbyChatStream(response, onDelta) };
+  return { data: await readHudbyChatStream(response, onDelta, onStatus) };
 }
 async function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -106,6 +106,7 @@ export default function Chat() {
   const [quoteText, setQuoteText] = useState("");
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
+  const [streamingStatus, setStreamingStatus] = useState("Preparing your response");
   const [streamingModelImage, setStreamingModelImage] = useState("");
   const [conversations, setConversations] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -358,7 +359,7 @@ export default function Chat() {
     setActiveId(conv.id);
     setSourceSettingsReady(false);
     setSourceContext(""); setReferenceUrls([]);
-    setBusy(false); setStreaming("");
+    setBusy(false); setStreaming(""); setStreamingStatus("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
       setActiveMessages(await hydrateAttachments(full.messages || []));
@@ -427,7 +428,7 @@ export default function Chat() {
     setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
-    setActiveId(null); setActiveMessages([]); setStreaming(""); setBusy(false); setInput(""); setQuoteText("");
+    setActiveId(null); setActiveMessages([]); setStreaming(""); setStreamingStatus(""); setBusy(false); setInput(""); setQuoteText("");
     setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
     setBotContext(null);
     if (botParam) window.history.replaceState({}, "", "/chat");
@@ -454,7 +455,7 @@ export default function Chat() {
     const responseModelImage = modelImage;
     setStreamingModelImage(responseModelImage);
     if (!wallet || (wallet.balance || 0) <= 0) return;
-    setInput(""); setQuoteText(""); setBusy(true); stopRef.current = false;
+    setInput(""); setQuoteText(""); setBusy(true); setStreamingStatus("Preparing your response"); stopRef.current = false;
 
     const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
     const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
@@ -485,7 +486,7 @@ export default function Chat() {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
       }
-      const res = await invokeChatStream(chatBody, (delta) => setStreaming((previous) => previous + delta));
+      const res = await invokeChatStream(chatBody, (delta) => { setStreaming((previous) => previous + delta); setStreamingStatus("Writing your response"); }, (status) => setStreamingStatus(status));
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -532,7 +533,7 @@ export default function Chat() {
       const code = isInsufficient ? "insufficient_credits" : err?.response ? "ai_unavailable" : "network";
       const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || "";
       setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setStreamingStatus(""); }
   };
 
   const continueConversation = async (apiMessages, currentMessages) => {
@@ -543,7 +544,7 @@ export default function Chat() {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
       }
-      const res = await invokeChatStream(chatBody, (delta) => setStreaming((previous) => previous + delta));
+      const res = await invokeChatStream(chatBody, (delta) => { setStreaming((previous) => previous + delta); setStreamingStatus("Writing your response"); }, (status) => setStreamingStatus(status));
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -627,7 +628,7 @@ export default function Chat() {
         content: `Error from ${provider_name}: ${errText}. Explain what failed and give the user clear numbered steps to fix it (for sign-in errors: open Connectors, disconnect ${provider_name}, connect it again, then retry).`,
       }];
       await continueConversation(continueMessages, withErr);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setStreamingStatus(""); }
   };
 
   const handleDeny = async () => {
@@ -638,7 +639,7 @@ export default function Chat() {
     setBusy(true);
     const continueMessages = [...api_messages, { role: "tool", tool_call_id: tool_call.id, content: "The user denied this tool call. Please respond without using this tool." }];
     await continueConversation(continueMessages, activeMessages);
-    setBusy(false);
+    setBusy(false); setStreamingStatus("");
   };
 
   const handleAlwaysAllow = async () => {
@@ -840,7 +841,7 @@ export default function Chat() {
                   );
                 })}
                 {busy && streaming && <ChatMessage role="assistant" text={streaming} isStreaming botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
-                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} />}
+                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} status={streamingStatus} />}
               </motion.div>
             )}
           </AnimatePresence>
