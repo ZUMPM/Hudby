@@ -1,25 +1,20 @@
-import type { ElementType } from "react";
+import { createElement } from "react";
 import TechText from "@/components/reactbits/TechText";
 
 export default function AnimatedPageTitle({
   text,
   fontSize = 30,
-  as: Heading = "h1",
+  as = "h1",
   className = "",
   introDuration = 1.35,
   align = "left",
-}: {
-  text: string;
-  fontSize?: number;
-  as?: ElementType;
-  className?: string;
-  introDuration?: number;
-  align?: "left" | "center" | "right";
 }) {
   const visualHeight = Math.ceil(fontSize * 1.5);
 
-  return (
-    <Heading className={`relative z-10 overflow-visible ${className}`.trim()}>
+  return createElement(
+    as,
+    { className: `relative z-10 overflow-visible ${className}`.trim() },
+    <>
       <span className="sr-only">{text}</span>
       <div aria-hidden="true" className="relative z-10 w-full overflow-visible px-2">
         <TechText
@@ -41,6 +36,6 @@ export default function AnimatedPageTitle({
           style={{ width: "100%", height: visualHeight + "px" }}
         />
       </div>
-    </Heading>
+    </>,
   );
 }
