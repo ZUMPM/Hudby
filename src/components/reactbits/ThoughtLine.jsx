@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Sparkles } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import "./ThoughtLine.css";
 
 /**
- * Compact user-facing activity trace inspired by ReactBits Thought Line.
- * Steps are supplied by real HUDBY request/activity state, never hidden model reasoning.
+ * HUDBY activity trace styled after shadcn AI Elements Reasoning.
+ * Shows real app/request activity only; it never renders hidden model chain-of-thought.
  */
 export default function ThoughtLine({
   label = "Thinking…",
@@ -33,31 +34,28 @@ export default function ThoughtLine({
     : [];
   const duration = elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`;
 
+  const line = (
+    <span className="hudby-reasoning-line">
+      {isThinking
+        ? <LoaderCircle size={13} className="hudby-reasoning-line__icon is-running" aria-hidden="true" />
+        : <Check size={13} className="hudby-reasoning-line__icon is-done" aria-hidden="true" />}
+      <span className="hudby-reasoning-line__title">{isThinking ? label : (doneLabel || `Thought for ${duration}`)}</span>
+      {items.length > 0 && <ChevronDown size={12} className={`hudby-reasoning-line__chevron ${open ? "is-open" : ""}`} aria-hidden="true" />}
+    </span>
+  );
+
+  if (!items.length) return <div className="hudby-reasoning">{line}</div>;
+
   return (
-    <div className="hudby-thought-line" role="status" aria-live="polite">
-      <div className="hudby-thought-line__top">
-        <Sparkles className={`hudby-thought-line__glyph ${isThinking ? "is-thinking" : "is-complete"}`} size={13} aria-hidden="true" />
-        <span className={`hudby-thought-line__label ${isThinking ? "is-thinking" : "is-complete"}`}>
-          {isThinking ? label : (doneLabel || `Thought for ${duration}`)}
-        </span>
-        {items.length > 0 && (
-          <button
-            type="button"
-            className="hudby-thought-line__toggle"
-            onClick={() => setOpen((value) => !value)}
-            aria-expanded={open}
-            aria-label={open ? "Hide activity details" : "Show activity details"}
-          >
-            <span>{items.length} {items.length === 1 ? "step" : "steps"}</span>
-            <ChevronDown size={12} className={open ? "is-open" : ""} />
-          </button>
-        )}
-      </div>
-      {open && items.length > 0 && (
-        <div className="hudby-thought-line__trace">
+    <div className="hudby-reasoning">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger className="hudby-reasoning-line" aria-label={open ? "Hide activity details" : "Show activity details"}>
+          {line}
+        </CollapsibleTrigger>
+        <CollapsibleContent className="hudby-reasoning-content">
           {taskLabel && (
-            <div className="hudby-thought-line__task">
-              <span className="hudby-thought-line__task-label">Your request</span>
+            <div className="hudby-reasoning-task">
+              <span className="hudby-reasoning-task__label">Your request</span>
               <span>{taskLabel}</span>
             </div>
           )}
@@ -65,16 +63,14 @@ export default function ThoughtLine({
             const done = /^✓/.test(step.trim()) || (!isThinking && index < items.length);
             const clean = step.replace(/^✓\s*/, "").trim();
             return (
-              <div className={`hudby-thought-line__step ${done ? "is-done" : "is-current"}`} key={`${index}-${clean}`}>
-                <span className="hudby-thought-line__step-mark" aria-hidden="true">
-                  {done ? <Check size={10} /> : <span />}
-                </span>
+              <div className={`hudby-reasoning-step ${done ? "is-done" : "is-current"}`} key={`${index}-${clean}`}>
+                {done ? <Check size={11} aria-hidden="true" /> : <span className="hudby-reasoning-step__dot" aria-hidden="true" />}
                 <span>{clean}</span>
               </div>
             );
           })}
-        </div>
-      )}
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }
