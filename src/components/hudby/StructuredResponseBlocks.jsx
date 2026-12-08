@@ -196,7 +196,7 @@ function SourcesBlock({ payload, onOpenLink }) {
 
   return (
     <Trace className="my-3 text-[12px]">
-      <TraceCollapsible defaultOpen>
+      <TraceCollapsible defaultOpen={false}>
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon><Globe size={13} /></TraceIcon>
