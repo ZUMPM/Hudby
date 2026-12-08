@@ -581,6 +581,9 @@ export async function deepseekRequest(payload, opts = {}) {
           (res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget"));
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) ||
           res.status === 429 || (res.status === 503 && !!retryAfter);
+        if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage)) {
+          last = { ...last, noGeneration: true };
+        }
         if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try { await refundReservation(base44, userId, reservedCents, settlementRequestId); reservedCents = 0; }
           catch (error) {
@@ -626,6 +629,12 @@ export async function chatCompletion(
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
+  if (shouldStream && withTools && r.noGeneration && /stream/i.test(String(r.error || ''))) {
+    console.warn('[aiProvider] streaming tool request was rejected before generation; retrying the same tool request without streaming.');
+    const fallbackBase = { ...base, stream: false };
+    const fallbackOpts = { ...reqOpts, stream: false, onDelta: undefined };
+    r = await deepseekRequest({ ...fallbackBase, messages: msgs, tools: opts.tools }, fallbackOpts);
+  }
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
   // Tool definitions can exceed a model's context or capability limits. Retry without
