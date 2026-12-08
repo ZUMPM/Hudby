@@ -599,7 +599,7 @@ export default function Chat() {
     if (!pendingApproval) return;
     const { tool_call, connection_id, provider_name, api_messages } = pendingApproval;
     setPendingApproval(null);
-    setBusy(true); stopRef.current = false;
+    setBusy(true); setStreamingStatus("Preparing your response"); stopRef.current = false;
     try {
       const execRes = await base44.functions.invoke("mcpManage", {
         action: "execute", connection_id, tool_name: tool_call.name,
@@ -636,7 +636,7 @@ export default function Chat() {
     const { tool_call, api_messages } = pendingApproval;
     setPendingApproval(null);
     setActiveMessages((prev) => prev.map((m, i) => i === prev.length - 1 ? { ...m, approval_status: "denied" } : m));
-    setBusy(true);
+    setBusy(true); setStreamingStatus("Preparing your response");
     const continueMessages = [...api_messages, { role: "tool", tool_call_id: tool_call.id, content: "The user denied this tool call. Please respond without using this tool." }];
     await continueConversation(continueMessages, activeMessages);
     setBusy(false); setStreamingStatus("");
