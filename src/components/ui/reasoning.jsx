@@ -3,7 +3,7 @@ import { ChevronRight, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** A compact, user-safe status disclosure; it never renders private model reasoning. */
-/** @param {{ isStreaming?: boolean, children?: import("react").ReactNode, className?: string }} props */
+/** @param {{ isStreaming?: boolean, label?: string, children?: import("react").ReactNode, className?: string }} props */
 export function Reasoning({ isStreaming = false, label, children, className }) {
   return (
     <Collapsible.Root defaultOpen={false} className={cn("hudby-reasoning min-w-0", className)}>
