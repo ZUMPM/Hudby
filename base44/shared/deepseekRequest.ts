@@ -616,11 +616,12 @@ export async function chatCompletion(
   opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; reasoning?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string; costTier?: string; stream?: boolean; onDelta?: (delta: string) => void },
 ): Promise<DSResult> {
   const msgs = normalizeMessages(messages);
-  const base: any = { model: opts.model, stream: opts.stream === true, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
+  const withTools = !!opts.tools?.length;
+  const shouldStream = opts.stream === true && !withTools && !opts.json;
+  const base: any = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
   const jsonFmt = opts.json ? { response_format: { type: 'json_object' } } : {};
   const rejected = (r: DSResult) => !r.ok && (r.status === 400 || r.status === 422);
-  const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: opts.stream === true && !withTools && !opts.json, onDelta: opts.onDelta };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
