@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { animate, motion, motionValue, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { Check } from 'lucide-react';
 
 import './CodeSlots.css';
 
-const EASE_OUT = [0.23, 1, 0.32, 1];
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const WASH_IN = 0.3;
 const WASH_OUT = 0.2;
 const SINK_DELAY = 0.06;
@@ -32,7 +33,7 @@ export default function CodeSlots({
   value,
   defaultValue = '',
   onChange,
-  onComplete,
+  onComplete = undefined,
   status = 'idle',
   mask = false,
   caret = true,
@@ -51,7 +52,8 @@ export default function CodeSlots({
   rise = 4,
   cascade = 12,
   ariaLabel = 'One-time code',
-  className = ''
+  className = '',
+  id = undefined
 }) {
   const uid = useId();
   const reduce = useReducedMotion();
@@ -72,7 +74,7 @@ export default function CodeSlots({
   const emitted = useRef(digitsOf(value ?? defaultValue).slice(0, length));
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
-  const live = useRef({});
+  const live = useRef({ settle, bounce, cascade, reduce });
   live.current = { settle, bounce, cascade, reduce };
 
   const springs = useMemo(
@@ -360,6 +362,7 @@ export default function CodeSlots({
 
   return (
     <div
+      id={id}
       className={`code-slots${className ? ` ${className}` : ''}`}
       style={{
         '--cs-accent': accentColor,
@@ -372,7 +375,7 @@ export default function CodeSlots({
         '--cs-gap': `${gap}px`,
         '--cs-radius': `${Math.min(radius, slotSize / 2)}px`,
         '--cs-font': `${Math.round(slotSize * 0.5)}px`
-      }}
+      } as CSSProperties}
     >
       <div
         ref={rowRef}
