@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 import { useT } from "@/lib/i18n";
 import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
+import { readHudbyChatStream } from "../../base44/shared/openRouterStream.js";
 
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
@@ -26,6 +27,37 @@ function persistableMessages(messages = []) {
   } : message);
 }
 
+async function invokeChatStream(body, onDelta) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const session = sessionData?.session;
+  if (!session?.access_token) throw new Error("Your session expired. Please sign in again.");
+
+  const response = await fetch(
+    import.meta.env.VITE_SUPABASE_URL.replace(/\\/$/, "") + "/functions/v1/deepseekChat",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+        Authorization: "Bearer " + session.access_token,
+      },
+      body: JSON.stringify({ ...body, stream: true }),
+    },
+  );
+
+  const contentType = response.headers.get("content-type") || "";
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    const error = new Error(data.error || data.message || "The chat request failed.");
+    error.response = { status: response.status, data };
+    throw error;
+  }
+
+  // Older deployed functions return JSON; do not replay a request after acceptance.
+  if (!contentType.includes("text/event-stream")) return { data: await response.json() };
+  return { data: await readHudbyChatStream(response, onDelta) };
+}
 async function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -445,7 +477,7 @@ export default function Chat() {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
       }
-      const res = await base44.functions.invoke("deepseekChat", chatBody);
+      const res = await invokeChatStream(chatBody, (delta) => setStreaming((previous) => previous + delta));
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -469,7 +501,6 @@ export default function Chat() {
         window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(data.balance_cents) } }));
       }
 
-      // Polished streaming/typing effect
       const finalText = stopRef.current ? "⏹ Response stopped." : reply;
       const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
