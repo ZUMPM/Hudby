@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -253,8 +254,18 @@ function ChatMessage({ message, onRetry }) {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
-      <div className="hudby-surface hudby-border max-w-[90%] rounded-2xl rounded-bl-md border px-3.5 py-2.5">
-        <p className="hudby-text text-[13px] leading-relaxed whitespace-pre-wrap">{text}</p>
+      <div className="hudby-code-assistant-response max-w-[94%] min-w-0">
+        <ReactMarkdown
+          components={{
+            pre: ({ children }) => <>{children}</>,
+            code: ({ className, children, ...props }) => {
+              const isBlock = Boolean(className) || String(children).includes("\\n");
+              return isBlock
+                ? <ResponseCodeBlock code={String(children).replace(/\\n$/, "")} language={className?.match(/language-([\\w-]+)/)?.[1] || ""} />
+                : <code className={className} {...props}>{children}</code>;
+            },
+          }}
+        >{text}</ReactMarkdown>
       </div>
     </motion.div>
   );
