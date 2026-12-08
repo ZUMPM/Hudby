@@ -6,7 +6,7 @@ import "./ThoughtLine.css";
  * Compact activity trace inspired by ReactBits Thought Line.
  * Steps must come from real application events, never inferred model reasoning.
  */
-export default function ThoughtLine({ label = "Thinking…", steps = [], defaultOpen = false }) {
+export default function ThoughtLine({ label = "Thinking…", steps = [], defaultOpen = false, isThinking = true }) {
   const [open, setOpen] = useState(defaultOpen);
   const items = Array.isArray(steps)
     ? steps.filter((step) => typeof step === "string" && step.trim()).slice(-8)
@@ -14,7 +14,7 @@ export default function ThoughtLine({ label = "Thinking…", steps = [], default
   return (
     <div className="hudby-thought-line" role="status" aria-live="polite">
       <div className="hudby-thought-line__top">
-        <span className="hudby-thought-line__label">{label}</span>
+        <span className={`hudby-thought-line__label ${isThinking ? "is-thinking" : "is-complete"}`}>{label}</span>
         {items.length > 0 && (
           <button
             type="button"
