@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useLocation } from "react-router-dom";
 import {
@@ -73,7 +74,7 @@ export default function Settings() {
                 <ShieldCheck size={13} style={{ color: "rgb(var(--hudby-accent-bright-rgb))" }} />
                 Workspace preferences
               </div>
-              <h1 className="hudby-text-bright text-[27px] font-semibold tracking-tight">{t("settings.title")}</h1>
+              <AnimatedPageTitle text={t("settings.title")} fontSize={27} className="hudby-text-bright text-[27px] font-semibold tracking-tight" />
               <p className="hudby-muted mt-1 text-[13px]">{t("settings.subtitle")}</p>
             </div>
             <div className="flex items-center gap-2">
