@@ -514,14 +514,14 @@ export async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const streamResponse = opts.stream === true && (!Array.isArray(body.tools) || body.tools.length === 0);
+        const streamResponse = opts.stream === true;
         if (streamResponse) {
           body.stream = true;
           body.stream_options = { ...(body.stream_options || {}), include_usage: true };
         }
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
-          const data = streamResponse
+          const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream")
             ? await readOpenRouterStream(res, opts.onDelta)
             : await res.json().catch(() => null);
           {
@@ -619,7 +619,7 @@ export async function chatCompletion(
 ): Promise<DSResult> {
   const msgs = normalizeMessages(messages);
   const withTools = !!opts.tools?.length;
-  const shouldStream = opts.stream === true && !withTools && !opts.json;
+  const shouldStream = opts.stream === true && !opts.json;
   const base: any = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
   const jsonFmt = opts.json ? { response_format: { type: 'json_object' } } : {};
   const rejected = (r: DSResult) => !r.ok && (r.status === 400 || r.status === 422);
