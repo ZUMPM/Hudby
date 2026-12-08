@@ -455,7 +455,7 @@ export default function Chat() {
       }
 
       const apiMessages = await buildApiMessages(newMessages, attachmentsToSend);
-      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
@@ -514,7 +514,7 @@ export default function Chat() {
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
-      const chatBody = { messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
       if (botContext) {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
