@@ -15,6 +15,7 @@ import ConnectorText from "./ConnectorText";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import ResponseCodeBlock, { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import "@/components/hudby/SourcesTrace.css";
 
 let activeQuoteOwner = null;
@@ -25,51 +26,29 @@ function formatBytes(bytes = 0) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function collectParagraphLinks(children) {
-  const found = [];
-  const visit = (node) => {
-    if (Array.isArray(node)) { node.forEach(visit); return; }
-    Children.forEach(node, (child) => {
-      if (!isValidElement(child)) return;
-      if (child.type === "a" && typeof child.props.href === "string") {
-        const label = Children.toArray(child.props.children).map((part) => typeof part === "string" ? part : "").join("").trim();
-        found.push({ href: child.props.href, label });
-      }
-      visit(child.props.children);
-    });
-  };
-  visit(children);
-  return [...new Map(found.map((item) => [item.href, item])).values()];
-}
-
-function MarkdownParagraph({ children, onOpenLink, ...props }) {
-  const [expanded, setExpanded] = useState(false);
-  const links = collectParagraphLinks(children);
+function InlineCitation({ href, title, onOpenLink }) {
+  let hostname = href;
+  try { hostname = new URL(href).hostname.replace(/^www\\./, ""); } catch {}
   return (
-    <>
-      <p {...props}>
-        {children}
-        {links.length > 0 && (
-          <button type="button" onClick={() => setExpanded((value) => !value)} className="ml-1.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-full border px-1.5 py-0.5 align-middle text-[9px] font-medium text-violet-300 border-violet-400/25 bg-violet-500/[.08] hover:bg-violet-500/[.15]" aria-expanded={expanded} title="View sources cited in this paragraph">
-            <LinkIcon size={9} /> {links.length === 1 ? "Source" : `Sources ${links.length}`}
-          </button>
-        )}
-      </p>
-      {expanded && links.length > 0 && (
-        <div className="mb-2 ml-0.5 flex flex-wrap gap-1.5 rounded-lg border border-violet-400/20 bg-violet-500/[.045] p-2">
-          {links.map((link) => {
-            let host = link.href;
-            try { host = new URL(link.href).hostname.replace(/^www\./, ""); } catch {}
-            return (
-              <button key={link.href} type="button" onClick={() => onOpenLink?.(link.href, link.label || host)} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-violet-400/20 px-2 py-1 text-left text-[10px] text-violet-300 hover:bg-violet-500/[.1]">
-                <ExternalLink size={9} className="shrink-0" />
-                <span className="max-w-[220px] truncate">{link.label || host}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </>
+    <HoverCard openDelay={120} closeDelay={100}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          onClick={() => onOpenLink?.(href, title || hostname)}
+          className="hudby-inline-citation inline-flex translate-y-[-1px] items-center rounded-md border px-1.5 py-0.5 align-middle text-[10px] font-medium hudby-border hudby-surface-2 hudby-muted transition-colors hover:hudby-text"
+          aria-label={`Citation: ${hostname}`}
+        >
+          {hostname}
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent className="hudby-surface hudby-border flex w-64 flex-col gap-1.5 p-3">
+        <div className="hudby-text text-xs font-semibold">{title || hostname}</div>
+        <div className="hudby-muted break-all text-[10px]">{href}</div>
+        <button type="button" onClick={() => onOpenLink?.(href, title || hostname)} className="inline-flex items-center gap-1.5 self-start text-[10px] font-medium text-violet-300 hover:text-violet-200">
+          Open source <ExternalLink size={10} />
+        </button>
+      </HoverCardContent>
+    </HoverCard>
   );
 }
 
@@ -248,19 +227,13 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
             onMouseUp={captureSelection}>
             <ReactMarkdown components={{
               a: ({ href, children, ...props }) => (
-                <a
-                  {...props}
+                <InlineCitation
                   href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-violet-400 underline decoration-violet-400/40 underline-offset-4 transition-colors hover:text-violet-300 hover:decoration-violet-300"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    requestExternalLink(href, typeof children === "string" ? children : "");
-                  }}
-                >{children}</a>
+                  title={typeof children === "string" ? children : ""}
+                  onOpenLink={requestExternalLink}
+                />
               ),
-              p: ({ children, ...props }) => <MarkdownParagraph {...props} onOpenLink={requestExternalLink}>{children}</MarkdownParagraph>,
+              p: ({ children, ...props }) => <p {...props}>{children}</p>,
               pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
