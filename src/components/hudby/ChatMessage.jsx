@@ -90,7 +90,7 @@ function formatImageTimeRemaining(expiresAt, now) {
   return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
 }
 
-export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false }) {
+export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false, status = undefined }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
