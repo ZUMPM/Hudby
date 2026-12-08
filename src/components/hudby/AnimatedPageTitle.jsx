@@ -11,9 +11,9 @@ export default function AnimatedPageTitle({
   const visualHeight = Math.ceil(fontSize * 1.5);
 
   return (
-    <Heading className={className}>
+    <Heading className={`relative z-10 overflow-visible ${className}`.trim()}>
       <span className="sr-only">{text}</span>
-      <div aria-hidden="true" className="w-full">
+      <div aria-hidden="true" className="relative z-10 w-full overflow-visible px-2">
         <TechText
           text={text}
           fontSize={fontSize}
