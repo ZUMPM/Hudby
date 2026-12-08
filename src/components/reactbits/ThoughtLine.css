@@ -1,0 +1,56 @@
+.hudby-thought-line {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: rgb(var(--hudby-muted-rgb));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.hudby-thought-line__glyph {
+  flex: 0 0 auto;
+  color: rgb(var(--hudby-accent-bright-rgb));
+  opacity: .78;
+  animation: hudby-thought-breathe 2.2s ease-in-out infinite;
+}
+
+.hudby-thought-line__label {
+  white-space: nowrap;
+}
+
+.hudby-thought-line__track {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--hudby-border-rgb) / .7);
+}
+
+.hudby-thought-line__beam {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgb(var(--hudby-accent-bright-rgb) / .9), transparent);
+  animation: hudby-thought-sweep 1.65s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+
+@keyframes hudby-thought-sweep {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(245%); }
+}
+
+@keyframes hudby-thought-breathe {
+  0%, 100% { opacity: .58; transform: scale(.94); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hudby-thought-line__glyph,
+  .hudby-thought-line__beam { animation: none; }
+  .hudby-thought-line__beam { left: 28%; width: 44%; opacity: .75; }
+}
