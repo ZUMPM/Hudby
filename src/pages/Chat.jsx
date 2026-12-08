@@ -840,7 +840,7 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} isStreaming botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} isStreaming status={streamingStatus} botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
                 {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} status={streamingStatus} />}
               </motion.div>
             )}
