@@ -1,4 +1,3 @@
-import * as React from "react";
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
