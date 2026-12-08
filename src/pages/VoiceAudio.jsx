@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle, ArrowDownToLine, AudioLines, BookOpen, Captions, Check,
@@ -1104,7 +1105,7 @@ export default function VoiceAudio() {
     <div className="voice-audio-scope">
       <div className="studio" data-category-id={categoryId} data-tool-id={toolId}>
         <header className="top">
-          <div className="ttl"><span className="tmark"><AudioLines size={22} /></span><div><h1>Voice &amp; Audio Studio</h1><p className="sub">Natural speech, transcription, music and sound design with live OpenRouter models.</p></div></div>
+          <div className="ttl"><span className="tmark"><AudioLines size={22} /></span><div><AnimatedPageTitle text="Voice &amp; Audio Studio" fontSize={30} /><p className="sub">Natural speech, transcription, music and sound design with live OpenRouter models.</p></div></div>
           <div className="live"><span className="dot" /><span>{modelCount} models live · OpenRouter</span></div>
         </header>
         {handoffNotice && <div className="voice-audio__handoff-note"><div className="voice-audio__handoff-copy"><strong>Context imported from Video Studio</strong><span>{handoffNotice}</span></div><button type="button" onClick={() => setHandoffNotice("")} aria-label="Dismiss notice"><X size={14} /></button></div>}
