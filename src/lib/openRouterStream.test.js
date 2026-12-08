@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readOpenRouterStream, readHudbyChatStream, readSseEvents } from "../../base44/shared/openRouterStream.js";
+import { readOpenRouterStream, readHudbyChatStream, readSseEvents } from "./openRouterStream.js";
 
 function streamFrom(chunks) {
   const encoder = new TextEncoder();
