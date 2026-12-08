@@ -17,10 +17,7 @@ import ModelPriceBadge from "./ModelPriceBadge";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
-const MODELS = [
-  { id: "hudby-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap, provider: "DeepSeek" },
-  { id: "hudby-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain, provider: "DeepSeek" },
-];
+const MODELS = [];
 const PROVIDER_BRANDS = {
   hudby: { name: "Hudby", logo: "hudby", aliases: ["hudby", "openrouter"] },
   openai: { name: "OpenAI", logo: "openai", aliases: ["openai"] },
@@ -365,7 +362,7 @@ export default function ChatComposer({
       .map((value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
     return !names.some((name) => hiddenHudbyNames.has(name));
   });
-  const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || MODELS[0];
+  const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || { id: modelId || "openrouter/auto", name: "Loading models…", provider: "openrouter", icon: Zap };
   const [modelOpen, setModelOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
   const [expandedProviders, setExpandedProviders] = useState(() => new Set());
