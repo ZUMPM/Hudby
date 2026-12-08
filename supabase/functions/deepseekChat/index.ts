@@ -1717,7 +1717,9 @@ async function deepseekRequest(payload, opts = {}) {
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
         const openRouterRetryable = !isFreeRouter && (res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
-        if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage)) last = { ...last, noGeneration: true };
+        if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage)) {
+          last = { ...last, noGeneration: true };
+        }
         if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try {
             await refundReservation(base44, userId, reservedCents, settlementRequestId);
