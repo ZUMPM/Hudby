@@ -206,6 +206,25 @@
   overflow-wrap: anywhere;
 }
 
+/* Assistant output is an open reading surface; only user messages keep a chat bubble. */
+.hudby-chat-page .assistant-message-content {
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.hudby-chat-page .assistant-message-content .hudby-markdown {
+  width: 100%;
+  min-width: 0;
+}
+.hudby-chat-page .assistant-message-content .hudby-code-panel {
+  max-width: 100%;
+}
+
 /* Composer — maintain the existing max width and tool layout. */
 .hudby-chat-composer {
   isolation: isolate;
