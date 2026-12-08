@@ -13,6 +13,7 @@ import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
+import ResponseCodeBlock, { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 
 let activeQuoteOwner = null;
 
