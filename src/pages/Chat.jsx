@@ -99,13 +99,10 @@ export default function Chat() {
   const [activeMessages, setActiveMessages] = useState([]);
   const [search, setSearch] = useState("");
   const [copiedIdx, setCopiedIdx] = useState(null);
-  const [modelId, setModelId] = useState("hudby-flash");
+  const [modelId, setModelId] = useState("openrouter/auto");
   const [costTier, setCostTier] = useState("low");
   const [profileAvatarUrl, setProfileAvatarUrl] = useState("");
-  const [modelOptions, setModelOptions] = useState([
-    { id: "hudby-flash", name: "Flash", provider: "DeepSeek" },
-    { id: "hudby-pro", name: "Pro", provider: "DeepSeek" },
-  ]);
+  const [modelOptions, setModelOptions] = useState([]);
   const [wallet, setWallet] = useState(null);
   const [pendingApproval, setPendingApproval] = useState(null);
   const [botContext, setBotContext] = useState(null);
@@ -180,8 +177,11 @@ export default function Chat() {
         const config = res.data || {};
         if (Array.isArray(config.models) && config.models.length) setModelOptions(config.models);
         if (botContext?.model_id) setModelId(botContext.model_id);
-        else if (config.provider === "openrouter") setModelId((current) => current === "hudby-flash" || current === "hudby-pro" ? (config.default_model || "openrouter/auto") : current);
-        else setModelId((current) => current.includes("/") ? "hudby-flash" : current);
+        else if (config.provider === "openrouter") setModelId((current) =>
+          !current || current === "openrouter/auto" || current === "hudby-flash" || current === "hudby-pro"
+            ? (config.default_model || "openrouter/auto")
+            : current
+        );
       })
       .catch(() => {});
     return () => { active = false; };
