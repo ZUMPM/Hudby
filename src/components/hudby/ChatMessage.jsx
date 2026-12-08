@@ -14,6 +14,8 @@ import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
 import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import ResponseCodeBlock, { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
+import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
+import "@/components/hudby/SourcesTrace.css";
 
 let activeQuoteOwner = null;
 
@@ -272,9 +274,9 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
                 }
               }
               return <CodePanel>{children}</CodePanel>;
-            } }}>{text}</ReactMarkdown>
+            } }}>{responseContent.body}</ReactMarkdown>
           </div>
-          {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
+          {!isUser && <SourcesTrace sources={responseContent.sources} />}\n          {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
         {attachments.some((attachment) => attachment.generated) && (
