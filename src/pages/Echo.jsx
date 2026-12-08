@@ -183,7 +183,7 @@ export default function Echo() {
                   Welcome to Echo AI
                 </motion.p>
                 <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.6 }} className="mt-3 text-center">
-                  <AnimatedPageTitle text="How Can I Assist You?" fontSize={40} className="echo-text text-4xl font-semibold tracking-tight sm:text-5xl" />
+                  <AnimatedPageTitle text="How Can I Assist You?" fontSize={40} align="center" className="echo-text text-4xl font-semibold tracking-tight sm:text-5xl" />
                 </motion.div>
                 <div className="mt-10">
                   <SuggestionCards onPick={(t) => send(t)} />
