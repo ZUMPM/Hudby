@@ -816,7 +816,7 @@ export default function Chat() {
                   );
                 })}
                 {busy && streaming && <ChatMessage role="assistant" text={streaming} botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
-                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} />}
+                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} taskLabel={activeMessages.filter((message) => message.role === "user").at(-1)?.text || ""} />}
               </motion.div>
             )}
           </AnimatePresence>
