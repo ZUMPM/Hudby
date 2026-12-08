@@ -535,7 +535,7 @@ export default function Chat() {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
       }
-      const res = await base44.functions.invoke("deepseekChat", chatBody);
+      const res = await invokeChatStream(chatBody, (delta) => setStreaming((previous) => previous + delta));
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
