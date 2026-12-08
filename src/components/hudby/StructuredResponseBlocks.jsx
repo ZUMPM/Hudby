@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import {
   ArrowRight, ArrowUpRight, Globe, Check, CheckCircle2, Circle, ListChecks,
-  ListTodo, AlertCircle, ChevronDown, ExternalLink, ClipboardList, MessageSquareText,
+  ListTodo, AlertCircle, ChevronDown, ClipboardList, MessageSquareText,
 } from "lucide-react";
 
 const text = (value, fallback = "") => typeof value === "string" ? value : fallback;
