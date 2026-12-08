@@ -43,11 +43,14 @@ test("reassembles fragmented tool calls without treating arguments as visible te
 
 test("reads final HUDBY metadata after delta events", async () => {
   const body = streamFrom([
-    'event: delta\ndata: {"delta":"Hi"}\n\n',
-    'event: final\ndata: {"data":{"reply":"Hi","balance_cents":100}}\n\n',
+    'event: status\\ndata: {"status":"Checking sources"}\\n\\n',
+    'event: delta\\ndata: {"delta":"Hi"}\\n\\n',
+    'event: final\\ndata: {"data":{"reply":"Hi","balance_cents":100}}\\n\\n',
   ]);
   const deltas = [];
-  const result = await readHudbyChatStream({ body }, (delta) => deltas.push(delta));
+  const statuses = [];
+  const result = await readHudbyChatStream({ body }, (delta) => deltas.push(delta), (status) => statuses.push(status));
+  assert.deepEqual(statuses, ["Checking sources"]);
   assert.deepEqual(deltas, ["Hi"]);
   assert.deepEqual(result, { reply: "Hi", balance_cents: 100 });
 });
