@@ -15,12 +15,13 @@ export function buildAttachmentContext(messages = []) {
     if (identity && seen.has(identity)) continue;
     if (identity) seen.add(identity);
 
-    const content = String(attachment?.text_content || "").slice(0, remaining);
+    const extractedText = String(attachment?.text_content || "");
+    const content = extractedText.slice(0, remaining);
     if (content.trim()) {
-      blocks.push(`--- Attached file: ${String(attachment?.name || "attachment").slice(0, 160)} ---\\n${content}`);
+      blocks.push(`--- Attached file: ${String(attachment?.name || "attachment").slice(0, 160)} ---\n${content}`);
       remaining -= content.length;
     }
   }
 
-  return blocks.join("\\n\\n");
+  return blocks.join("\n\n");
 }
