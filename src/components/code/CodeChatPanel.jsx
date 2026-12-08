@@ -1,6 +1,6 @@
 import { useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square, Check, FileCode, GitBranch, Rocket, Sparkles, Search, ShieldCheck, MessageSquare } from "lucide-react";
+import { ArrowUp, Square, Rocket, MessageSquare } from "lucide-react";
 import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
