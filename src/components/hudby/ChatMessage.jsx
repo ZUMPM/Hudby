@@ -341,7 +341,7 @@ export function ThinkingIndicator({ botImage, botName, modelImage, status }) {
         )}
       </div>
       <div className="min-w-0 pt-1">
-        <Reasoning isStreaming>
+        <Reasoning isStreaming label={status}>
           HUDBY is preparing and generating your response. Private model reasoning is not displayed.
         </Reasoning>
       </div>
