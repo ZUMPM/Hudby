@@ -13,6 +13,7 @@ import RoutingTierControl from "@/components/hudby/RoutingTierControl";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
+import ThoughtLine from "@/components/reactbits/ThoughtLine";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 import CodeModeChat from "./CodeModeChat";
@@ -260,40 +261,18 @@ function Message({ message, onRetry }) {
     return <ErrorGuideCard code={type} message={text} onRetry={onRetry} retryLabel={t("code.continue")} />;
   }
 
-  // Progress message
-  const icons = {
-    plan: Sparkles,
-    repo: GitBranch,
-    file: FileCode,
-    deploy: Rocket,
-    status: Check,
-    inspect: Search,
-    review: ShieldCheck,
-  };
-  const Icon = icons[type] || Sparkles;
+  // Progress items are real builder events. Keep the active state subtle,
+  // using shimmer text rather than the old purple icon tile.
   const isDone = text?.startsWith("✓");
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center gap-2.5"
+      className="flex items-center"
     >
-      <div
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
-        style={{
-          background: isDone ? "rgba(var(--hudby-success-rgb),0.1)" : "rgba(var(--hudby-accent-rgb),0.08)",
-        }}
-      >
-        {isDone ? (
-          <Check size={12} style={{ color: "rgb(var(--hudby-success-rgb))" }} />
-        ) : (
-          <Icon size={12} style={{ color: "rgb(var(--hudby-accent-rgb))" }} />
-        )}
-      </div>
-      <span className={`text-[12.5px] ${isDone ? "hudby-text" : "hudby-muted"}`}>
-        {text}
-      </span>
+      {isDone
+        ? <span className="hudby-muted text-[11px] leading-relaxed">{text}</span>
+        : <ThoughtLine label={text || "Working…"} />}
     </motion.div>
   );
 }
