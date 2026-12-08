@@ -54,7 +54,7 @@ export default function AuthLayout({ icon: _Icon, title, subtitle, footer, child
             <AnimatePresence mode="wait">
               <motion.div key={feature.id} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}>
                 <div className="auth-eyebrow"><span />{feature.eyebrow}</div>
-                <h2 className="auth-showcase-tech-title"><TechText text={feature.title} fontFamily="Inter, system-ui, sans-serif" fontWeight={650} fontSize={34} letterSpacing={-0.045} color="#fbfaff" accentColor="#c4b5fd" align="left" reach={58} softness={0.82} dashLength={3} dashGap={2} strokeWidth={1.1} lineStyle="dashed" reveal="letter" specks={3} selection={true} labels={false} draggable={false} bounce={0.16} sweep={true} speed={0.42} clickKick={false} intro="none" guides={false} /></h2>
+                <h2 className="auth-showcase-tech-title"><TechText text={feature.title} fontFamily="Inter, system-ui, sans-serif" fontWeight={650} fontSize={34} letterSpacing={-0.045} color="#fbfaff" accentColor="#c4b5fd" align="left" reach={58} softness={0.82} dashLength={3} dashGap={2} strokeWidth={1.1} lineStyle="dashed" reveal="letter" specks={3} selection={true} labels={false} draggable={false} bounce={0.16} sweep={true} speed={0.42} clickKick={false} intro="none" guides={false} style={{}} /></h2>
                 <p>{feature.body}</p>
               </motion.div>
             </AnimatePresence>
