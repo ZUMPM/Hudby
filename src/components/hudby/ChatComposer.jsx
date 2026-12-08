@@ -18,6 +18,7 @@ import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
 const MODELS = [];
+const LEGACY_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"]);
 const PROVIDER_BRANDS = {
   hudby: { name: "Hudby", logo: "hudby", aliases: ["hudby", "openrouter"] },
   openai: { name: "OpenAI", logo: "openai", aliases: ["openai"] },
@@ -356,6 +357,7 @@ export default function ChatComposer({
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
   const availableModels = (Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS).filter((item) => {
+    if (LEGACY_MODEL_IDS.has(String(item?.id || "").toLowerCase())) return false;
     if (getProviderKey(item) !== "hudby") return true;
     const hiddenHudbyNames = new Set(["auto router beta", "body builder beta"]);
     const names = [item?.name, item?.label, getDisplayModelName(item)]
