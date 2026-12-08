@@ -10,6 +10,7 @@ import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './bill
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
+import { readOpenRouterStream } from "./openRouterStream.js";
 
 export const AI_BUSY_MESSAGE = 'The AI service is busy right now. Please try again in a moment.';
 
@@ -511,9 +512,16 @@ export async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
+        const streamResponse = opts.stream === true && !Array.isArray(body.tools);
+        if (streamResponse) {
+          body.stream = true;
+          body.stream_options = { ...(body.stream_options || {}), include_usage: true };
+        }
+        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
-          const data = await res.json().catch(() => null);
+          const data = streamResponse
+            ? await readOpenRouterStream(res, opts.onDelta)
+            : await res.json().catch(() => null);
           {
             if (isFreeRouter && requestedServerToolTypes.size === 0) {
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
@@ -605,14 +613,14 @@ export { checkRpm };
 // repaired history → (if rejected) without tools → (if rejected) system prompt + latest user message.
 export async function chatCompletion(
   messages: any[],
-  opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; reasoning?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string; costTier?: string },
+  opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; reasoning?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string; costTier?: string; stream?: boolean; onDelta?: (delta: string) => void },
 ): Promise<DSResult> {
   const msgs = normalizeMessages(messages);
-  const base: any = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
+  const base: any = { model: opts.model, stream: opts.stream === true, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
   const jsonFmt = opts.json ? { response_format: { type: 'json_object' } } : {};
   const rejected = (r: DSResult) => !r.ok && (r.status === 400 || r.status === 422);
   const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: opts.stream === true && !withTools && !opts.json, onDelta: opts.onDelta };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
