@@ -241,7 +241,7 @@ export default async function(req) {
     // --- Language preference: hard-override the reply language ---
     // Body language takes priority, then the bot's configured language.
     const language = body.language || effectiveBot?.language || '';
-    if (language && language !== 'Auto') {
+    if ((body.chat_surface !== 'chat' || effectiveBot) && language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
 
