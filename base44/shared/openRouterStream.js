@@ -127,7 +127,9 @@ export async function readHudbyChatStream(response, onDelta) {
     if (event.event === "delta" || payload.type === "delta") {
       if (typeof payload.delta === "string") onDelta?.(payload.delta);
     } else if (event.event === "error" || payload.type === "error") {
-      throw new Error(String(payload.error || "The chat stream failed."));
+      const error = new Error(String(payload.error || "The chat stream failed."));
+      error.response = { status: Number(payload.status || 502), data: payload.data || { error: error.message } };
+      throw error;
     } else if (event.event === "final" || payload.type === "final") {
       finalData = payload.data || null;
     }
