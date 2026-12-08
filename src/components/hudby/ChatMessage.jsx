@@ -253,7 +253,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
             } }}>{responseContent.body}</ReactMarkdown>
           </div>
           {!isUser && <SourcesTrace sources={responseContent.sources} />}
-          {!isUser && isStreaming && <Reasoning isStreaming>HUDBY is receiving the response from the selected model. Private model reasoning is not displayed.</Reasoning>}
+          {!isUser && isStreaming && <Reasoning isStreaming label={status}>HUDBY is receiving the response from the selected model. Private model reasoning is not displayed.</Reasoning>}
           {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
@@ -328,7 +328,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator({ botImage, botName, modelImage }) {
+export function ThinkingIndicator({ botImage, botName, modelImage, status }) {
   return (
     <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3 py-2">
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
