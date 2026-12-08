@@ -9,11 +9,25 @@
   display: inline-flex;
   max-width: 100%;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
 }
+.hudby-thought-line__glyph {
+  flex: 0 0 auto;
+  color: rgb(var(--hudby-accent-bright-rgb));
+  transform-origin: center;
+}
+.hudby-thought-line__glyph.is-thinking {
+  animation: hudby-thought-breathe 1.6s ease-in-out infinite;
+}
+.hudby-thought-line__glyph.is-complete { opacity: .65; animation: none; }
 .hudby-thought-line__label {
   display: inline-block;
   overflow: hidden;
+  color: rgb(var(--hudby-muted-rgb));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hudby-thought-line__label.is-thinking {
   background: linear-gradient(105deg,
     rgb(var(--hudby-muted-rgb) / .78) 20%,
     rgb(var(--hudby-text-bright-rgb)) 43%,
@@ -22,17 +36,7 @@
   background-clip: text;
   color: transparent;
   -webkit-background-clip: text;
-  animation: none;
-  color: rgb(var(--hudby-muted-rgb));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hudby-thought-line__label.is-thinking {
-  background-size: 220% 100%;
-  background-clip: text;
-  color: transparent;
-  -webkit-background-clip: text;
-  animation: hudby-thought-shimmer 2.15s linear infinite;
+  animation: hudby-thought-shimmer 1.8s linear infinite;
 }
 .hudby-thought-line__label.is-complete {
   background: none;
@@ -62,6 +66,21 @@
   margin: 8px 0 1px 1px;
   border-left: 1px solid rgb(var(--hudby-border-rgb) / .8);
   padding: 2px 0 2px 11px;
+}
+.hudby-thought-line__task {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 3px;
+  color: rgb(var(--hudby-text-rgb));
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.hudby-thought-line__task-label {
+  color: rgb(var(--hudby-muted-rgb) / .75);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
 }
 .hudby-thought-line__step {
   display: flex;
@@ -94,8 +113,13 @@
   from { background-position: 100% 0; }
   to { background-position: -120% 0; }
 }
+@keyframes hudby-thought-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .48; transform: scale(.92); }
+}
 @media (prefers-reduced-motion: reduce) {
   .hudby-thought-line__label.is-thinking { animation: none; color: rgb(var(--hudby-muted-rgb)); }
+  .hudby-thought-line__glyph.is-thinking { animation: none; }
   .hudby-thought-line__toggle,
   .hudby-thought-line__toggle svg { transition: none; }
 }
