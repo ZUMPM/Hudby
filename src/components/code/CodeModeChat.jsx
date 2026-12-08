@@ -261,9 +261,11 @@ function ChatMessage({ message, onRetry }) {
           components={{
             pre: ({ children }) => <>{children}</>,
             code: ({ className, children, ...props }) => {
-              const isBlock = Boolean(className) || String(children).includes("\n");
+              const isBlock = Boolean(className) || String(children).includes("
+");
               return isBlock
-                ? <ResponseCodeBlock code={String(children).replace(/\n$/, "")} language={className?.match(/language-([\w-]+)/)?.[1] || ""} />
+                ? <ResponseCodeBlock code={String(children).replace(/
+$/, "")} language={className?.match(/language-([\w-]+)/)?.[1] || ""} />
                 : <code className={className} {...props}>{children}</code>;
             },
           }}
