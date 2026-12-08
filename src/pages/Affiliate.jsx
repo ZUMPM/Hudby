@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { motion, AnimatePresence } from "framer-motion";
 import { LogOut, Sparkles, TrendingUp, Cookie, Infinity as InfinityIcon, BarChart3, Wallet } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -144,7 +145,7 @@ export default function Affiliate() {
                   <div className="mt-5 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold" style={{ background: "rgba(var(--hudby-accent-rgb),0.12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}>
                     <Sparkles size={11} /> {t("affiliate.partnerProgram")}
                   </div>
-                  <h1 className="hudby-text-bright mt-4 text-[30px] font-semibold leading-tight tracking-tight">{t("affiliate.title")}</h1>
+                  <AnimatedPageTitle text={t("affiliate.title")} fontSize={30} className="hudby-text-bright mt-4 text-[30px] font-semibold leading-tight tracking-tight" />
                   <p className="hudby-muted mt-3 text-[14px] leading-relaxed">
                     {t("affiliate.description")}
                   </p>
