@@ -348,12 +348,10 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator({ botImage, botName, modelImage }) {
-  const { theme } = useTheme();
+export function ThinkingIndicator() {
   return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 py-2">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">{modelImage ? <img src={modelImage} alt={botName || "Selected AI model"} className="h-6 w-6 rounded-full object-contain" style={{ filter: theme !== "light" && (String(modelImage || "").toLowerCase().includes(".svg") || String(modelImage || "").toLowerCase().includes("@lobehub/") || String(modelImage || "").toLowerCase().includes("npmmirror.com")) ? "brightness(0) invert(1)" : undefined }} /> : botImage ? <BotAvatar image_url={botImage} name={botName} size={32} /> : <HudbyLogo size={18} />}</span>
-      <ThoughtLine label="Thinking" />
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center py-2">
+      <ThoughtLine label="Thinking…" />
     </motion.div>
   );
 }
