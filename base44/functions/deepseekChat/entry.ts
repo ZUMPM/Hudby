@@ -270,7 +270,7 @@ Use the following structured Markdown components only when they materially impro
 Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
     }
 
-    if (body.chat_surface === 'chat') {
+    if (body.chat_surface === 'chat' && body.stream === true) {
       messages = withSystem(messages, `RESPONSE QUALITY AND FRESHNESS:
 Current date and time: ${new Date().toISOString()} (UTC).
 - Lead with the direct answer; avoid padded introductions and repeated conclusions.
@@ -302,7 +302,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
       const hasWebTools = available.some((tool) => String(tool?.type || '').startsWith('openrouter:'));
       const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:'));
       onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
-      return chatCompletion(msgs, { model: apiModel, tools, maxTokens: getChatMaxTokens(requestText), thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: canStream ? onDelta : undefined });
+      return chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: canStream ? onDelta : undefined });
     };
     let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
