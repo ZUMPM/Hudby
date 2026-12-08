@@ -223,7 +223,7 @@ async function handleChatRequest(req, onDelta) {
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
     const shouldUseWebTools = body.web_tools_enabled === true || attachedReferenceUrls.length > 0;
-    const referenceToolUses = Math.max(3, Math.min(10, attachedReferenceUrls.length || 3));
+    const referenceToolUses = attachedReferenceUrls.length ? Math.min(10, attachedReferenceUrls.length) : 2;
     const referenceDomainParameters = referenceDomains.length ? { allowed_domains: referenceDomains } : {};
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
@@ -461,12 +461,20 @@ Never emit a component merely to decorate an answer. Do not invent task executio
  * before the final event is sent; streamed deltas are provisional until that event.
  */
 export default async function(req) {
+  const origin = req.headers.get("origin") || "*";
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin",
+    } });
+  }
   let wantsStream = false;
   try { wantsStream = (await req.clone().json())?.stream === true; } catch {}
   if (!wantsStream) return handleChatRequest(req);
 
   const encoder = new TextEncoder();
-  const origin = req.headers.get("origin") || "*";
   const stream = new ReadableStream({
     start(controller) {
       let closed = false;
