@@ -3166,7 +3166,7 @@ ${valid.join("\n\n")}`
     if (body.image_generation_enabled === true) {
       messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
-    messages = withSystem(messages, hudbyIdentityForModel(modelKey));
+    if (body.chat_surface !== "chat" || effectiveBot) messages = withSystem(messages, hudbyIdentityForModel(modelKey));
     try {
       await checkRpm(base44, user.id);
     } catch (e) {
