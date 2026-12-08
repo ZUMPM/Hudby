@@ -197,6 +197,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
     window.getSelection()?.removeAllRanges();
   };
   const isUser = role === "user";
+  const responseContent = isUser ? { body: text, sources: [] } : splitSourcesSection(text);
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
