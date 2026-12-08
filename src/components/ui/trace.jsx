@@ -1,6 +1,7 @@
 import * as CollapsiblePrimitive from "@radix-ui/react-collapsible";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import "./trace.css";
 
 function Trace({ className, ...props }) {
   return (
