@@ -18,7 +18,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 import { useT } from "@/lib/i18n";
 import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
-import { readHudbyChatStream } from "../../base44/shared/openRouterStream.js";
+import { readHudbyChatStream } from "@/lib/openRouterStream";
 
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
