@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, LoaderCircle } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import * as Collapsible from "@radix-ui/react-collapsible";
 import "./ThoughtLine.css";
 
 /**
@@ -48,11 +48,11 @@ export default function ThoughtLine({
 
   return (
     <div className="hudby-reasoning">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="hudby-reasoning-line" aria-label={open ? "Hide activity details" : "Show activity details"}>
+      <Collapsible.Root open={open} onOpenChange={setOpen}>
+        <Collapsible.Trigger className="hudby-reasoning-line" aria-label={open ? "Hide activity details" : "Show activity details"}>
           {line}
-        </CollapsibleTrigger>
-        <CollapsibleContent className="hudby-reasoning-content">
+        </Collapsible.Trigger>
+        <Collapsible.Content className="hudby-reasoning-content">
           {taskLabel && (
             <div className="hudby-reasoning-task">
               <span className="hudby-reasoning-task__label">Your request</span>
@@ -69,8 +69,8 @@ export default function ThoughtLine({
               </div>
             );
           })}
-        </CollapsibleContent>
-      </Collapsible>
+        </Collapsible.Content>
+      </Collapsible.Root>
     </div>
   );
 }
