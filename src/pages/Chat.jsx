@@ -197,7 +197,7 @@ export default function Chat() {
         const configuredModels = Array.isArray(config.models)
           ? config.models.filter((model) => !RETIRED_CHAT_MODEL_IDS.has(String(model?.id || "").toLowerCase()))
           : [];
-        if (configuredModels.length) setModelOptions(configuredModels);
+        if (Array.isArray(config.models)) setModelOptions(configuredModels);
         const configuredDefault = RETIRED_CHAT_MODEL_IDS.has(String(config.default_model || "").toLowerCase())
           ? "openrouter/auto"
           : (config.default_model || "openrouter/auto");
