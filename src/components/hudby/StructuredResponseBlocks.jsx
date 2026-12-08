@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import {
   ArrowRight, ArrowUpRight, Globe, Check, CheckCircle2, Circle, ListChecks,
@@ -137,17 +139,29 @@ function QuestionnaireBlock({ payload, onAction }) {
           return <fieldset key={question.id || index} className="min-w-0">
             <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}</legend>
             {question.type === "text" || !options.length ? (
-              <input value={answers[question.id] || ""} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={text(question.placeholder, "Your answer...")} className="hudby-input h-9 w-full rounded-lg px-3 text-[11.5px]" />
-            ) : <div className="grid gap-2 sm:grid-cols-2">
-              {options.map((option, optionIndex) => {
-                const value = text(option.value, text(option.label, String(optionIndex)));
-                const selected = multiple ? (answers[question.id] || []).includes(value) : answers[question.id] === value;
-                return <button key={value} type="button" aria-pressed={selected} onClick={() => setAnswer(question.id, multiple ? selected ? answers[question.id].filter((item) => item !== value) : [...(answers[question.id] || []), value] : value)} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: selected ? "rgb(var(--hudby-accent-bright-rgb))" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .25)" : "transparent" }}>{selected && <Check size={11} />}</span>
-                  <span>{text(option.label, value)}</span>
-                </button>;
-              })}
-            </div>}
+              <Input value={answers[question.id] || ""} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={text(question.placeholder, "Your answer...")} className="hudby-input h-9 text-[11.5px]" />
+            ) : multiple ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {options.map((option, optionIndex) => {
+                  const value = text(option.value, text(option.label, String(optionIndex)));
+                  const selected = (answers[question.id] || []).includes(value);
+                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setAnswer(question.id, selected ? answers[question.id].filter((item) => item !== value) : [...(answers[question.id] || []), value])} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: selected ? "rgb(var(--hudby-accent-bright-rgb))" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .25)" : "transparent" }}>{selected && <Check size={11} />}</span>
+                    <span>{text(option.label, value)}</span>
+                  </button>;
+                })}
+              </div>
+            ) : (
+              <RadioGroup value={answers[question.id] || ""} onValueChange={(value) => setAnswer(question.id, value)} className="grid gap-2 sm:grid-cols-2">
+                {options.map((option, optionIndex) => {
+                  const value = text(option.value, text(option.label, String(optionIndex)));
+                  return <label key={value} htmlFor={question.id + "-" + optionIndex} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[11px] transition-colors" style={{ borderColor: answers[question.id] === value ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: answers[question.id] === value ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
+                    <RadioGroupItem id={question.id + "-" + optionIndex} value={value} />
+                    <span className="hudby-text">{text(option.label, value)}</span>
+                  </label>;
+                })}
+              </RadioGroup>
+            )}
           </fieldset>;
         })}
       </div>
@@ -156,6 +170,25 @@ function QuestionnaireBlock({ payload, onAction }) {
         <button type="submit" className="hudby-question-submit inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border">Send answers <ArrowRight size={13} /></button>
       </div>
     </form>
+  );
+}
+
+function SuggestionBlock({ payload, onAction }) {
+  const suggestions = array(payload.suggestions).map((item) =>
+    typeof item === "string" ? { label: item, prompt: item } : {
+      label: text(item?.label, text(item?.title, "")),
+      prompt: text(item?.prompt, text(item?.text, text(item?.label, ""))),
+    }
+  ).filter((item) => item.label && item.prompt).slice(0, 6);
+  if (!suggestions.length) return null;
+  return (
+    <div className="my-3 flex flex-wrap gap-2" aria-label="Suggested follow-up prompts">
+      {suggestions.map((suggestion, index) => (
+        <button key={index} type="button" onClick={() => onAction?.(suggestion.prompt)} className="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-2 text-left text-[11px] transition-colors hudby-border hudby-surface-2 hover:hudby-text">
+          <span className="truncate">{suggestion.label}</span><ArrowRight size={11} className="shrink-0 hudby-muted" />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -246,6 +279,7 @@ export default function StructuredResponseBlock({ type, payload = {}, onAction, 
   if (type === "task") return <TaskBlock payload={payload} />;
   if (type === "queue") return <QueueBlock payload={payload} />;
   if (type === "questionnaire") return <QuestionnaireBlock payload={payload} onAction={onAction} />;
+  if (type === "suggestion") return <SuggestionBlock payload={payload} onAction={onAction} />;
   if (type === "confirmation") return <ConfirmationBlock payload={payload} onAction={onAction} />;
   if (type === "sources") return <SourcesBlock payload={payload} onOpenLink={onOpenLink} />;
   return null;
