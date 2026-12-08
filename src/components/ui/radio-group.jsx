@@ -4,6 +4,7 @@ import { Circle } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
+/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root> & React.RefAttributes<React.ElementRef<typeof RadioGroupPrimitive.Root>>>} */
 const RadioGroup = React.forwardRef((props, ref) => {
   const { className, ...rest } = /** @type {any} */ (props);
   return <RadioGroupPrimitive.Root className={cn("grid gap-2", className)} {...rest} ref={ref} />;
