@@ -30,7 +30,7 @@ export default function DocsLanding() {
           <div className="mb-5 flex justify-center">
             <HudbyLogo size={44} />
           </div>
-          <AnimatedPageTitle text="Hudby Documentation" fontSize={40} className="hudby-text-bright text-[34px] font-semibold tracking-tight sm:text-[40px]" />
+          <AnimatedPageTitle text="Hudby Documentation" fontSize={40} align="center" className="hudby-text-bright text-[34px] font-semibold tracking-tight sm:text-[40px]" />
           <p className="hudby-muted mx-auto mt-3 max-w-xl text-[15px] leading-relaxed">
             Everything you need to understand and use Hudby — from your first chat to building apps,
             configuring bots, and integrating via API.
