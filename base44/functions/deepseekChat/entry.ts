@@ -53,7 +53,7 @@ function latestUserText(messages = []) {
 
 function getChatMaxTokens(value = '') {
   const text = String(value).slice(0, 5000);
-  return /\\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\\b/i.test(text) ? 8192 : 4096;
+  return /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\b/i.test(text) ? 8192 : 4096;
 }
 
 function latestUserImageReferences(messages = []) {
@@ -69,8 +69,8 @@ function isImageGenerationRequest(value = '', hasImageReference = false) {
   const text = String(value).slice(0, 4000);
   const action = '(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)';
   const subject = '(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)';
-  const directRequest = new RegExp('\\b' + action + '\\b.{0,120}\\b' + subject + '\\b', 'i').test(text)
-    || new RegExp('\\b' + subject + '\\b.{0,120}\\b' + action + '\\b', 'i').test(text)
+  const directRequest = new RegExp('\b' + action + '\b.{0,120}\b' + subject + '\b', 'i').test(text)
+    || new RegExp('\b' + subject + '\b.{0,120}\b' + action + '\b', 'i').test(text)
     || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
   const referenceEdit = hasImageReference
     && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text)
