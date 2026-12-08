@@ -1,125 +1,39 @@
-.hudby-thought-line {
-  display: block;
+.hudby-reasoning {
   min-width: 0;
   color: rgb(var(--hudby-muted-rgb));
   font-size: 12px;
   line-height: 1.5;
 }
-.hudby-thought-line__top {
+.hudby-reasoning-line {
   display: inline-flex;
   max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 7px;
-}
-.hudby-thought-line__glyph {
-  flex: 0 0 auto;
-  color: rgb(var(--hudby-accent-bright-rgb));
-  transform-origin: center;
-}
-.hudby-thought-line__glyph.is-thinking {
-  animation: hudby-thought-breathe 1.6s ease-in-out infinite;
-}
-.hudby-thought-line__glyph.is-complete { opacity: .65; animation: none; }
-.hudby-thought-line__label {
-  display: inline-block;
-  overflow: hidden;
+  border-radius: 6px;
   color: rgb(var(--hudby-muted-rgb));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hudby-thought-line__label.is-thinking {
-  background: linear-gradient(105deg,
-    rgb(var(--hudby-muted-rgb) / .78) 20%,
-    rgb(var(--hudby-text-bright-rgb)) 43%,
-    rgb(var(--hudby-muted-rgb) / .78) 66%);
-  background-size: 220% 100%;
-  background-clip: text;
-  color: transparent;
-  -webkit-background-clip: text;
-  animation: hudby-thought-shimmer 1.8s linear infinite;
-}
-.hudby-thought-line__label.is-complete {
-  background: none;
-  color: rgb(var(--hudby-muted-rgb));
-  -webkit-text-fill-color: currentColor;
-}
-.hudby-thought-line__toggle {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-  border-radius: 5px;
-  padding: 2px 4px;
-  color: rgb(var(--hudby-muted-rgb) / .8);
-  font-size: 9px;
+  text-align: left;
   transition: color 140ms ease, background 140ms ease;
 }
-.hudby-thought-line__toggle:hover {
-  color: rgb(var(--hudby-text-bright-rgb));
-  background: rgb(var(--hudby-surface-3-rgb) / .6);
-}
-.hudby-thought-line__toggle svg { transition: transform 160ms ease; }
-.hudby-thought-line__toggle svg.is-open { transform: rotate(180deg); }
-.hudby-thought-line__trace {
+.hudby-reasoning-line:hover { color: rgb(var(--hudby-text-bright-rgb)); }
+.hudby-reasoning-line__icon { flex: 0 0 auto; }
+.hudby-reasoning-line__icon.is-running { color: rgb(var(--hudby-accent-bright-rgb)); animation: hudby-reasoning-spin 1.1s linear infinite; }
+.hudby-reasoning-line__icon.is-done { color: rgb(var(--hudby-muted-rgb) / .75); }
+.hudby-reasoning-line__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hudby-reasoning-line__chevron { flex: 0 0 auto; opacity: .65; transition: transform 160ms ease; }
+.hudby-reasoning-line__chevron.is-open { transform: rotate(180deg); }
+.hudby-reasoning-content {
   display: grid;
-  gap: 6px;
+  gap: 7px;
   margin: 8px 0 1px 1px;
   border-left: 1px solid rgb(var(--hudby-border-rgb) / .8);
   padding: 2px 0 2px 11px;
 }
-.hudby-thought-line__task {
-  display: grid;
-  gap: 2px;
-  margin-bottom: 3px;
-  color: rgb(var(--hudby-text-rgb));
-  font-size: 10px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.hudby-thought-line__task-label {
-  color: rgb(var(--hudby-muted-rgb) / .75);
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-}
-.hudby-thought-line__step {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 7px;
-  color: rgb(var(--hudby-muted-rgb));
-  font-size: 10px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.hudby-thought-line__step-mark {
-  display: flex;
-  width: 12px;
-  height: 14px;
-  flex: 0 0 12px;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--hudby-success-rgb));
-}
-.hudby-thought-line__step.is-current { color: rgb(var(--hudby-text-rgb)); }
-.hudby-thought-line__step.is-current .hudby-thought-line__step-mark span {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgb(var(--hudby-accent-bright-rgb));
-  box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .12);
-}
-@keyframes hudby-thought-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: -120% 0; }
-}
-@keyframes hudby-thought-breathe {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: .48; transform: scale(.92); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hudby-thought-line__label.is-thinking { animation: none; color: rgb(var(--hudby-muted-rgb)); }
-  .hudby-thought-line__glyph.is-thinking { animation: none; }
-  .hudby-thought-line__toggle,
-  .hudby-thought-line__toggle svg { transition: none; }
-}
+.hudby-reasoning-task { display: grid; gap: 2px; margin-bottom: 3px; color: rgb(var(--hudby-text-rgb)); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.hudby-reasoning-task__label { color: rgb(var(--hudby-muted-rgb) / .75); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
+.hudby-reasoning-step { display: flex; min-width: 0; align-items: flex-start; gap: 7px; color: rgb(var(--hudby-muted-rgb)); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.hudby-reasoning-step svg { flex: 0 0 auto; color: rgb(var(--hudby-success-rgb)); margin-top: 1px; }
+.hudby-reasoning-step.is-current { color: rgb(var(--hudby-text-rgb)); }
+.hudby-reasoning-step__dot { width: 5px; height: 5px; flex: 0 0 5px; margin: 4px 3px 0; border-radius: 50%; background: rgb(var(--hudby-accent-bright-rgb)); box-shadow: 0 0 0 3px rgb(var(--hudby-accent-rgb) / .12); }
+@keyframes hudby-reasoning-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hudby-reasoning-line, .hudby-reasoning-line__chevron { transition: none; } .hudby-reasoning-line__icon.is-running { animation: none; } }
