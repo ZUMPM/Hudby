@@ -342,8 +342,10 @@ export async function deepseekRequest(payload, opts = {}) {
           ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate
           : 0;
         const hasWebSearch = requestedServerToolTypes.has('openrouter:web_search');
-        // Search is pinned to Parallel Turbo (3 × $0.001); direct OpenRouter fetch is free.
-        const serverToolReserveUsd = hasWebSearch ? 0.003 : 0;
+        // Parallel Turbo is $0.001 per configured search use; direct OpenRouter fetch is free.
+        const searchTool = (Array.isArray(payload?.tools) ? payload.tools : []).find((tool) => tool?.type === 'openrouter:web_search');
+        const configuredSearchUses = Number(searchTool?.parameters?.max_uses);
+        const serverToolReserveUsd = hasWebSearch ? Math.max(1, Math.min(10, Number.isFinite(configuredSearchUses) ? configuredSearchUses : 3)) * 0.001 : 0;
         const multiplier = await getMultiplier(base44);
         reservedCents = requestHasPdfInput
           ? safeAvailableBalanceCents(wallet.balance)
