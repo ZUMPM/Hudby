@@ -22,11 +22,11 @@
   background-clip: text;
   color: transparent;
   -webkit-background-clip: text;
-  animation: hudby-thought-shimmer 2.15s linear infinite;
+  animation: none;\n  color: rgb(var(--hudby-muted-rgb));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.hudby-thought-line__toggle {
+.hudby-thought-line__label.is-thinking {\n  background-size: 220% 100%;\n  background-clip: text;\n  color: transparent;\n  -webkit-background-clip: text;\n  animation: hudby-thought-shimmer 2.15s linear infinite;\n}\n.hudby-thought-line__label.is-complete {\n  background: none;\n  color: rgb(var(--hudby-muted-rgb));\n  -webkit-text-fill-color: currentColor;\n}\n.hudby-thought-line__toggle {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -82,7 +82,7 @@
   to { background-position: -120% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hudby-thought-line__label { animation: none; color: rgb(var(--hudby-muted-rgb)); }
+  .hudby-thought-line__label.is-thinking { animation: none; color: rgb(var(--hudby-muted-rgb)); }
   .hudby-thought-line__toggle,
   .hudby-thought-line__toggle svg { transition: none; }
 }
