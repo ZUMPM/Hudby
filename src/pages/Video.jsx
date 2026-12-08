@@ -721,7 +721,7 @@ export default function Video() {
         <header className="top">
           <div className="ttl">
             <span className="tmark"><Film size={21} /></span>
-            <div><AnimatedPageTitle text="Video Studio" fontSize={30} /><p className="sub">Generate, edit, extend and understand video with live OpenRouter models.</p></div>
+            <div><AnimatedPageTitle text="Video Studio" fontSize={20} /><p className="sub">Generate, edit, extend and understand video with live OpenRouter models.</p></div>
           </div>
           <div className="live" title="Models and pricing are loaded from HUDBY's live OpenRouter catalogue">
             <span className="dot" /><span>{loading ? "Loading models…" : availableModels.length + " models live · OpenRouter"}</span>
