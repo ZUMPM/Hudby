@@ -34,7 +34,7 @@ async function invokeChatStream(body, onDelta) {
   if (!session?.access_token) throw new Error("Your session expired. Please sign in again.");
 
   const response = await fetch(
-    import.meta.env.VITE_SUPABASE_URL.replace(/\\/$/, "") + "/functions/v1/deepseekChat",
+    import.meta.env.VITE_SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/deepseekChat",
     {
       method: "POST",
       headers: {
