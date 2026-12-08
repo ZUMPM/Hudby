@@ -676,7 +676,7 @@ function getParetoCodePricingCeiling(tier) {
   return normalizeParetoCodingTier(tier) === "high" ? { prompt: 8e-6, completion: 4e-5 } : { prompt: 3e-6, completion: 15e-6 };
 }
 
-// base44/shared/openRouterStream.js
+// src/lib/openRouterStream.js
 async function* readSseEvents(body) {
   if (!body?.getReader) throw new Error("Streaming response body is unavailable.");
   const reader = body.getReader();
@@ -919,7 +919,9 @@ async function deepseekRequest(payload, opts = {}) {
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
-        const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
+        const searchTool = (Array.isArray(payload?.tools) ? payload.tools : []).find((tool) => tool?.type === "openrouter:web_search");
+        const configuredSearchUses = Number(searchTool?.parameters?.max_uses);
+        const serverToolReserveUsd = hasWebSearch ? Math.max(1, Math.min(10, Number.isFinite(configuredSearchUses) ? configuredSearchUses : 3)) * 1e-3 : 0;
         const multiplier = await getMultiplier(base44);
         reservedCents = requestHasPdfInput ? safeAvailableBalanceCents(wallet.balance) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : safeAvailableBalanceCents(wallet.balance);
         if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
@@ -1055,7 +1057,7 @@ async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const streamResponse = opts.stream === true && !Array.isArray(body.tools);
+        const streamResponse = opts.stream === true && (!Array.isArray(body.tools) || body.tools.length === 0);
         if (streamResponse) {
           body.stream = true;
           body.stream_options = { ...body.stream_options || {}, include_usage: true };
