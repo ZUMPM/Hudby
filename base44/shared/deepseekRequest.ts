@@ -512,7 +512,7 @@ export async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const streamResponse = opts.stream === true && !Array.isArray(body.tools);
+        const streamResponse = opts.stream === true && (!Array.isArray(body.tools) || body.tools.length === 0);
         if (streamResponse) {
           body.stream = true;
           body.stream_options = { ...(body.stream_options || {}), include_usage: true };
