@@ -6226,6 +6226,115 @@ function getParetoCodePricingCeiling(tier) {
   return normalizeParetoCodingTier(tier) === "high" ? { prompt: 8e-6, completion: 4e-5 } : { prompt: 3e-6, completion: 15e-6 };
 }
 
+// base44/shared/openRouterStream.js
+async function* readSseEvents(body) {
+  if (!body?.getReader) throw new Error("Streaming response body is unavailable.");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let dataLines = [];
+  let eventName = "message";
+  const dispatch = () => {
+    if (!dataLines.length) {
+      eventName = "message";
+      return null;
+    }
+    const event = { event: eventName, data: dataLines.join("\n") };
+    dataLines = [];
+    eventName = "message";
+    return event;
+  };
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      let boundary;
+      while ((boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
+        const frame = buffer.slice(0, boundary);
+        const separator = buffer.slice(boundary).match(/^\r?\n\r?\n/)[0];
+        buffer = buffer.slice(boundary + separator.length);
+        for (const line of frame.split(/\r?\n/)) {
+          if (!line || line.startsWith(":")) continue;
+          const colon = line.indexOf(":");
+          const field = colon < 0 ? line : line.slice(0, colon);
+          const raw2 = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+          if (field === "data") dataLines.push(raw2);
+          else if (field === "event") eventName = raw2 || "message";
+        }
+        const event = dispatch();
+        if (event) yield event;
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) {
+        if (!line || line.startsWith(":")) continue;
+        const colon = line.indexOf(":");
+        const field = colon < 0 ? line : line.slice(0, colon);
+        const raw2 = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+        if (field === "data") dataLines.push(raw2);
+        else if (field === "event") eventName = raw2 || "message";
+      }
+    }
+    const finalEvent = dispatch();
+    if (finalEvent) yield finalEvent;
+  } finally {
+    reader.releaseLock?.();
+  }
+}
+async function readOpenRouterStream(response, onDelta) {
+  const completion = {
+    id: "",
+    model: "",
+    choices: [{ index: 0, message: { role: "assistant", content: "" }, finish_reason: null }],
+    usage: void 0
+  };
+  const toolCalls = /* @__PURE__ */ new Map();
+  for await (const event of readSseEvents(response.body)) {
+    if (event.data === "[DONE]") break;
+    let chunk;
+    try {
+      chunk = JSON.parse(event.data);
+    } catch {
+      continue;
+    }
+    if (chunk.error) throw new Error(String(chunk.error.message || chunk.error));
+    if (chunk.id) completion.id = chunk.id;
+    if (chunk.model) completion.model = chunk.model;
+    if (chunk.usage && typeof chunk.usage === "object") completion.usage = chunk.usage;
+    for (const choice of Array.isArray(chunk.choices) ? chunk.choices : []) {
+      const target = completion.choices[0];
+      const delta = choice.delta || {};
+      if (typeof delta.content === "string" && delta.content) {
+        target.message.content += delta.content;
+        onDelta?.(delta.content);
+      }
+      if (Array.isArray(delta.tool_calls)) {
+        for (const part of delta.tool_calls) {
+          const index = Number(part.index || 0);
+          const current = toolCalls.get(index) || { id: "", type: "function", function: { name: "", arguments: "" } };
+          if (part.id) current.id = part.id;
+          if (part.type) current.type = part.type;
+          if (part.function?.name) current.function.name += part.function.name;
+          if (part.function?.arguments) current.function.arguments += part.function.arguments;
+          toolCalls.set(index, current);
+        }
+      }
+      if (choice.finish_reason) target.finish_reason = choice.finish_reason;
+    }
+    if (Array.isArray(chunk.annotations)) {
+      completion.choices[0].message.annotations = [
+        ...completion.choices[0].message.annotations || [],
+        ...chunk.annotations
+      ];
+    }
+  }
+  if (toolCalls.size) {
+    completion.choices[0].message.tool_calls = [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  }
+  return completion;
+}
+
 // base44/shared/deepseekRequest.ts
 var AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a moment.";
 var toText = (v) => typeof v === "string" ? v : v == null ? "" : JSON.stringify(v);
@@ -6536,9 +6645,14 @@ async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
+        const streamResponse = opts.stream === true && !Array.isArray(body.tools);
+        if (streamResponse) {
+          body.stream = true;
+          body.stream_options = { ...body.stream_options || {}, include_usage: true };
+        }
+        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
         if (res.ok) {
-          const data = await res.json().catch(() => null);
+          const data = streamResponse ? await readOpenRouterStream(res, opts.onDelta) : await res.json().catch(() => null);
           {
             if (isFreeRouter && requestedServerToolTypes.size === 0) {
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
@@ -6629,11 +6743,12 @@ async function deepseekRequest(payload, opts = {}) {
 var DEFAULT_MODEL_FALLBACK = "hudby-flash";
 async function chatCompletion(messages, opts) {
   const msgs = normalizeMessages(messages);
-  const base = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.reasoning ? { reasoning: opts.reasoning } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
+  const withTools = !!opts.tools?.length;
+  const shouldStream = opts.stream === true && !withTools && !opts.json;
+  const base = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.reasoning ? { reasoning: opts.reasoning } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
-  const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta };
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
