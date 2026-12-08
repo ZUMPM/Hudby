@@ -2,7 +2,8 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-const Input = React.forwardRef(({ className, type, ...props }: any, ref: any) => {
+const Input = React.forwardRef((props, ref) => {
+  const { className, type, ...rest } = /** @type {any} */ (props);
   return (
     (<input
       type={type}
@@ -11,7 +12,7 @@ const Input = React.forwardRef(({ className, type, ...props }: any, ref: any) =>
         className
       )}
       ref={ref}
-      {...props} />)
+      {...rest} />)
   );
 })
 Input.displayName = "Input"
