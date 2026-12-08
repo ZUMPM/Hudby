@@ -51,7 +51,7 @@ export default function ResponseCodeBlock({ code = "", language = "", title = ""
           </button>
         </div>
       </header>
-      <pre className={`hudby-response-code__pre ${wrapped ? "is-wrapped" : ""} ${isLong && !expanded ? "is-collapsed" : ""}`} dir="ltr" tabIndex={0}>
+      <pre className={`hudby-response-code__pre ${wrapped ? "is-wrapped" : ""} ${isLong && !expanded ? "is-collapsed" : ""} ${expanded ? "is-expanded" : ""}`} dir="ltr" tabIndex={0}>
         <code>{lines.map((line, index) => {
           const isAdded = diff && line.startsWith("+") && !line.startsWith("+++");
           const isRemoved = diff && line.startsWith("-") && !line.startsWith("---");
