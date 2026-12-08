@@ -1,20 +1,44 @@
-import { useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, ChevronDown, Sparkles } from "lucide-react";
 import "./ThoughtLine.css";
 
 /**
- * Compact activity trace inspired by ReactBits Thought Line.
- * Steps must come from real application events, never inferred model reasoning.
+ * Compact user-facing activity trace inspired by ReactBits Thought Line.
+ * Steps are supplied by real HUDBY request/activity state, never hidden model reasoning.
  */
-export default function ThoughtLine({ label = "Thinking…", steps = [], defaultOpen = false, isThinking = true }) {
+export default function ThoughtLine({
+  label = "Thinking…",
+  steps = [],
+  defaultOpen = false,
+  isThinking = true,
+  taskLabel = "",
+}) {
   const [open, setOpen] = useState(defaultOpen);
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!isThinking) return undefined;
+    const startedAt = Date.now() - elapsed * 1000;
+    const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [isThinking]);
+
+  useEffect(() => {
+    if (!isThinking) setOpen(false);
+  }, [isThinking]);
+
   const items = Array.isArray(steps)
     ? steps.filter((step) => typeof step === "string" && step.trim()).slice(-8)
     : [];
+  const duration = elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`;
+
   return (
     <div className="hudby-thought-line" role="status" aria-live="polite">
       <div className="hudby-thought-line__top">
-        <span className={`hudby-thought-line__label ${isThinking ? "is-thinking" : "is-complete"}`}>{label}</span>
+        <Sparkles className={`hudby-thought-line__glyph ${isThinking ? "is-thinking" : "is-complete"}`} size={13} aria-hidden="true" />
+        <span className={`hudby-thought-line__label ${isThinking ? "is-thinking" : "is-complete"}`}>
+          {isThinking ? label : `Thought for ${duration}`}
+        </span>
         {items.length > 0 && (
           <button
             type="button"
@@ -30,8 +54,14 @@ export default function ThoughtLine({ label = "Thinking…", steps = [], default
       </div>
       {open && items.length > 0 && (
         <div className="hudby-thought-line__trace">
+          {taskLabel && (
+            <div className="hudby-thought-line__task">
+              <span className="hudby-thought-line__task-label">Your request</span>
+              <span>{taskLabel}</span>
+            </div>
+          )}
           {items.map((step, index) => {
-            const done = /^✓/.test(step.trim()) || index < items.length - 1;
+            const done = /^✓/.test(step.trim()) || (!isThinking && index < items.length);
             const clean = step.replace(/^✓\s*/, "").trim();
             return (
               <div className={`hudby-thought-line__step ${done ? "is-done" : "is-current"}`} key={`${index}-${clean}`}>
