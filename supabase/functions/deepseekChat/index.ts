@@ -3131,7 +3131,7 @@ function isImageGenerationRequest(value = "", hasImageReference = false) {
   const text = String(value).slice(0, 4e3);
   const action = "(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)";
   const subject = "(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)";
-  const directRequest = new RegExp("\\b" + action + "\\b.{0,120}\\b" + subject + "\\b", "i").test(text) || new RegExp("\\b" + subject + "\\b.{0,120}\\b" + action + "\\b", "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
+  const directRequest = new RegExp("\b" + action + "\b.{0,120}\b" + subject + "\b", "i").test(text) || new RegExp("\b" + subject + "\b.{0,120}\b" + action + "\b", "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
   const referenceEdit = hasImageReference && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text) && /\b(?:it|this|that|these|those|one|image|photo|picture|version|style|background|color|colours|colors)\b/i.test(text);
   return directRequest || referenceEdit;
 }
@@ -3302,7 +3302,7 @@ Never emit a component merely to decorate an answer. Do not invent task executio
     }
     if (body.chat_surface === "chat") {
       messages = withSystem(messages, `RESPONSE QUALITY AND FRESHNESS:
-Current date and time: ${new Date().toISOString()} (UTC).
+Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
 - Lead with the direct answer; avoid padded introductions and repeated conclusions.
 - Match the depth to the request: keep straightforward answers concise, but answer every part of complex requests with enough detail, assumptions, and calculations.
 - Do not repeat facts already established unless needed to explain a change.
