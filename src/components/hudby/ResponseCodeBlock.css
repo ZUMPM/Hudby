@@ -62,7 +62,7 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--hudby-border-rgb)) transparent;
 }
-.hudby-response-code__pre.is-collapsed { max-height: 390px; }
+.hudby-response-code__pre.is-collapsed { max-height: 390px; }\n.hudby-response-code__pre.is-expanded { max-height: none; overflow: visible; }
 .hudby-response-code__pre code { display: block; min-width: max-content; }
 .hudby-response-code__pre.is-wrapped code { min-width: 0; }
 .hudby-response-code__line {
