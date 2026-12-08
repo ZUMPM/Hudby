@@ -32,7 +32,7 @@ export default function AnimatedPageTitle({
           bounce={0.18}
           style={{ width: "100%", height: visualHeight + "px" }}
         />
-      </span>
+      </div>
     </Heading>
   );
 }
