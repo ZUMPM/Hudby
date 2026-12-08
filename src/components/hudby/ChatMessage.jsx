@@ -90,7 +90,7 @@ function formatImageTimeRemaining(expiresAt, now) {
   return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
 }
 
-export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool, botImage, botName, modelImage, userImage, onQuote, onAction }) {
+export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool, botImage, botName, modelImage, userImage, onQuote, onAction, isStreaming = false }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
@@ -253,6 +253,7 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
             } }}>{responseContent.body}</ReactMarkdown>
           </div>
           {!isUser && <SourcesTrace sources={responseContent.sources} />}
+          {!isUser && isStreaming && <Reasoning isStreaming>HUDBY is receiving the response from the selected model. Private model reasoning is not displayed.</Reasoning>}
           {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
