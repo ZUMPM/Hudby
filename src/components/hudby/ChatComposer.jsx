@@ -2,7 +2,7 @@ import { useRef, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Zap, Brain, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock,
+  ArrowUp, Square, Check, ChevronDown, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
