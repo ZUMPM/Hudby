@@ -340,7 +340,8 @@ export function ThinkingIndicator({ botImage, botName, modelImage, taskLabel = "
       <div className="min-w-0 pt-1">
         <ThoughtLine
           label="Thinking…"
-          steps={["Request submitted to HUDBY", "Waiting for the selected model to respond"]}\n          taskLabel={String(taskLabel || "").trim().slice(0, 240)}
+          steps={["Request submitted to HUDBY", "Waiting for the selected model to respond"]}
+          taskLabel={String(taskLabel || "").trim().slice(0, 240)}
           isThinking
         />
       </div>
