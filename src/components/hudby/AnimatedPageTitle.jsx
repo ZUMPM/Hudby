@@ -1,3 +1,4 @@
+import type { ElementType } from "react";
 import TechText from "@/components/reactbits/TechText";
 
 export default function AnimatedPageTitle({
@@ -7,6 +8,13 @@ export default function AnimatedPageTitle({
   className = "",
   introDuration = 1.35,
   align = "left",
+}: {
+  text: string;
+  fontSize?: number;
+  as?: ElementType;
+  className?: string;
+  introDuration?: number;
+  align?: "left" | "center" | "right";
 }) {
   const visualHeight = Math.ceil(fontSize * 1.5);
 
