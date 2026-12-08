@@ -276,7 +276,8 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
               return <CodePanel>{children}</CodePanel>;
             } }}>{responseContent.body}</ReactMarkdown>
           </div>
-          {!isUser && <SourcesTrace sources={responseContent.sources} />}\n          {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
+          {!isUser && <SourcesTrace sources={responseContent.sources} />}
+          {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
         {attachments.some((attachment) => attachment.generated) && (
