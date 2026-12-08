@@ -234,7 +234,7 @@ function CodeProgressTrace({ messages = [] }) {
     .filter(Boolean)
     .slice(-8);
   const latest = steps[steps.length - 1] || "Working…";
-  const label = latest.replace(/^✓\\s*/, "").trim() || "Activity complete";
+  const label = latest.replace(/^✓\s*/, "").trim() || "Activity complete";
   return (
     <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
       <ThoughtLine label={label} steps={steps} isThinking={!/^✓/.test(latest.trim())} />
