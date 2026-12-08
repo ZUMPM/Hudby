@@ -6,19 +6,20 @@ export default function AnimatedPageTitle({
   as: Heading = "h1",
   className = "",
   introDuration = 1.35,
+  align = "left",
 }) {
   const visualHeight = Math.ceil(fontSize * 1.5);
 
   return (
     <Heading className={className}>
       <span className="sr-only">{text}</span>
-      <span aria-hidden="true" className="block w-full">
+      <div aria-hidden="true" className="w-full">
         <TechText
           text={text}
           fontSize={fontSize}
           fontWeight={600}
           letterSpacing={-0.05}
-          align="left"
+          align={align}
           reveal="letter"
           selection
           labels={false}
