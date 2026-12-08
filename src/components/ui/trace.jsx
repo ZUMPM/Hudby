@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import "./trace.css";
 
-function Trace({ className = undefined, ...props }) {
+function Trace({ className, ...props }: any) {
   return (
     <div
       data-slot="trace"
@@ -13,7 +13,7 @@ function Trace({ className = undefined, ...props }) {
   );
 }
 
-function TraceLine({ className = undefined, status = undefined, ...props }) {
+function TraceLine({ className, status, ...props }: any) {
   return (
     <span
       data-slot="trace-line"
@@ -27,7 +27,7 @@ function TraceLine({ className = undefined, status = undefined, ...props }) {
   );
 }
 
-function TraceIcon({ className = undefined, ...props }) {
+function TraceIcon({ className, ...props }: any) {
   return (
     <span
       data-slot="trace-icon"
@@ -38,7 +38,7 @@ function TraceIcon({ className = undefined, ...props }) {
   );
 }
 
-function TraceTitle({ className = undefined, ...props }) {
+function TraceTitle({ className, ...props }: any) {
   return (
     <span
       data-slot="trace-title"
@@ -48,7 +48,7 @@ function TraceTitle({ className = undefined, ...props }) {
   );
 }
 
-function TraceDescription({ className = undefined, ...props }) {
+function TraceDescription({ className, ...props }: any) {
   return (
     <span
       data-slot="trace-description"
@@ -58,7 +58,7 @@ function TraceDescription({ className = undefined, ...props }) {
   );
 }
 
-function TraceCollapsible({ className = undefined, ...props }) {
+function TraceCollapsible({ className, ...props }: any) {
   return (
     <CollapsiblePrimitive.Root
       data-slot="trace-collapsible"
@@ -68,7 +68,7 @@ function TraceCollapsible({ className = undefined, ...props }) {
   );
 }
 
-function TraceCollapsibleTrigger({ className = undefined, children = undefined, ...props }) {
+function TraceCollapsibleTrigger({ className, children, ...props }: any) {
   return (
     <CollapsiblePrimitive.Trigger
       data-slot="trace-collapsible-trigger"
