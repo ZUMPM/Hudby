@@ -2,6 +2,7 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<"input"> & React.RefAttributes<HTMLInputElement>>} */
 const Input = React.forwardRef((props, ref) => {
   const { className, type, ...rest } = /** @type {any} */ (props);
   return (
