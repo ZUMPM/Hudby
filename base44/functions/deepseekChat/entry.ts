@@ -250,7 +250,7 @@ export default async function(req) {
     }
 
     // --- Hudby identity (applied to every AI response) ---
-    messages = withSystem(messages, hudbyIdentityForModel(modelKey));
+    if (body.chat_surface !== 'chat' || effectiveBot) messages = withSystem(messages, hudbyIdentityForModel(modelKey));
 
     // --- Per-user rate limit (prevents credit abuse via rapid-fire requests) ---
     // Best-effort: a platform entity API error here must never block the chat
