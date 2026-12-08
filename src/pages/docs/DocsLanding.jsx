@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { Search, ArrowRight, MessageSquare, Bot, Code2, Plug, Key, Wallet, Settings, Cpu, LifeBuoy, Gift, Leaf } from "lucide-react";
 import { docsNav, allDocs } from "@/data/docs";
 import DocsSearch from "@/components/docs/DocsSearch";
@@ -29,9 +30,7 @@ export default function DocsLanding() {
           <div className="mb-5 flex justify-center">
             <HudbyLogo size={44} />
           </div>
-          <h1 className="hudby-text-bright text-[34px] font-semibold tracking-tight sm:text-[40px]">
-            Hudby Documentation
-          </h1>
+          <AnimatedPageTitle text="Hudby Documentation" fontSize={40} className="hudby-text-bright text-[34px] font-semibold tracking-tight sm:text-[40px]" />
           <p className="hudby-muted mx-auto mt-3 max-w-xl text-[15px] leading-relaxed">
             Everything you need to understand and use Hudby — from your first chat to building apps,
             configuring bots, and integrating via API.
