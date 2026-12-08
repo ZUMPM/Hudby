@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { motion, AnimatePresence } from "framer-motion";
 import { base44 } from "@/api/base44Client";
 import Sidebar from "@/components/echo/Sidebar";
@@ -181,9 +182,9 @@ export default function Echo() {
                 <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="echo-muted mt-6 text-[13px] font-medium uppercase tracking-[0.25em]">
                   Welcome to Echo AI
                 </motion.p>
-                <motion.h1 initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.6 }} className="echo-text mt-3 text-center text-4xl font-semibold tracking-tight sm:text-5xl">
-                  How Can I Assist You?
-                </motion.h1>
+                <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.6 }} className="mt-3 text-center">
+                  <AnimatedPageTitle text="How Can I Assist You?" fontSize={40} align="center" className="echo-text text-4xl font-semibold tracking-tight sm:text-5xl" />
+                </motion.div>
                 <div className="mt-10">
                   <SuggestionCards onPick={(t) => send(t)} />
                 </div>

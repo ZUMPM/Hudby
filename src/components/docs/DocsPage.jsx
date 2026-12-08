@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { Link, useLocation } from "react-router-dom";
 import { getAdjacent } from "@/data/docs";
 import { ChevronRight, ArrowLeft, ArrowRight } from "lucide-react";
@@ -38,7 +39,7 @@ export default function DocsPage({ title, description, category, slug, sections,
 
       {/* Header */}
       <header className="mb-8">
-        <h1 className="hudby-text-bright text-[28px] font-semibold tracking-tight">{title}</h1>
+        <AnimatedPageTitle text={title} fontSize={28} className="hudby-text-bright text-[28px] font-semibold tracking-tight" />
         {description && <p className="hudby-muted mt-2.5 text-[15px] leading-relaxed">{description}</p>}
       </header>
 

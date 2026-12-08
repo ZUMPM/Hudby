@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle, ChevronDown, Download, Image as ImageIcon,
@@ -876,7 +877,7 @@ export default function ImageStudio() {
         <header className="top">
           <div className="ttl">
             <span className="tmark"><ImageIcon size={21} /></span>
-            <div><h1>Image Studio</h1><p className="sub">Create, edit and understand images with live OpenRouter models.</p></div>
+            <div><AnimatedPageTitle text="Image Studio" fontSize={20} /><p className="sub">Create, edit and understand images with live OpenRouter models.</p></div>
           </div>
           <div className="live" title="Models and pricing are loaded from HUDBY's live OpenRouter catalogue">
             <span className="dot" /><span>{isAnalyze ? (visionLoading ? "Loading vision models…" : visionModels.length + " vision models live · OpenRouter") : (loading ? "Loading models…" : availableImageModels.length + " models live · OpenRouter")}</span>

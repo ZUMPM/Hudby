@@ -11,7 +11,7 @@ import ChatMessage, { ThinkingIndicator } from "@/components/hudby/ChatMessage";
 import ChatSidebar from "@/components/hudby/ChatSidebar";
 import "./Chat.css";
 import SuggestionCards from "@/components/hudby/SuggestionCards";
-import Typewriter from "@/components/hudby/Typewriter";
+import TechText from "@/components/reactbits/TechText";
 import ToolApprovalCard from "@/components/connectors/ToolApprovalCard";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import { supabase } from "@/lib/supabaseClient";
@@ -347,8 +347,7 @@ export default function Chat() {
     return saved;
   };
 
-  const selectConversation = async (conv) => {
-    if (activeId === conv.id) return;
+  const selectConversation = async (conv) => {    if (activeId === conv.id) return;
     setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path && !attachment.source_id) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
@@ -697,8 +696,7 @@ export default function Chat() {
         />
       </div>
 
-      {/* Chat area */}
-      <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
+      {/* Chat area */}      <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden"
         onDragEnter={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); setChatDragging(true); } }}
         onDragOver={(event) => { if (event.dataTransfer?.types?.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; } }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setChatDragging(false); }}
@@ -740,9 +738,28 @@ export default function Chat() {
                 <motion.h1
                   initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.26, duration: 0.5 }}
-                  className="hudby-text-bright mt-3 text-center text-[36px] font-semibold tracking-tight"
+                  className="hudby-text-bright mt-3 flex w-full items-center justify-center text-center text-[36px] font-semibold tracking-tight"
+                  aria-label={t("chat.title")}
                 >
-                  <Typewriter text={t("chat.title")} delay={400} speed={45} cursorClassName="animate-pulse" />
+                  <TechText
+                    text={t("chat.title")}
+                    fontSize={36}
+                    fontWeight={600}
+                    letterSpacing={-0.05}
+                    align="center"
+                    reveal="letter"
+                    selection
+                    labels={false}
+                    specks={0}
+                    draggable={false}
+                    clickKick={false}
+                    sweep={false}
+                    intro="type"
+                    introDuration={1.35}
+                    bounce={0.18}
+                    className="max-w-full"
+                    style={{ width: "min(100%, 760px)", height: "54px" }}
+                  />
                 </motion.h1>
                 <div className="mt-10">
                   <SuggestionCards onPick={(t) => send(t)} />

@@ -1,13 +1,14 @@
 import { Activity, KeyRound, Plus } from "lucide-react";
 import GlassButton from "@/components/connectors/GlassButton";
 import { useT } from "@/lib/i18n";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 
 export default function ApiKeysToolbar({ requestCount, keyCount, onCreate }) {
   const t = useT();
   return (
     <>
       <div className="mb-6">
-        <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("apiKeys.title")}</h1>
+        <AnimatedPageTitle text={t("apiKeys.title")} fontSize={24} className="hudby-text-bright text-2xl font-semibold tracking-tight" />
         <p className="hudby-muted mt-1 text-[13.5px]">{t("apiKeys.subtitle")}</p>
       </div>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

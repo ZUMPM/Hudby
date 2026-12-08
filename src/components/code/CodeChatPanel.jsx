@@ -5,6 +5,7 @@ import CodeSuggestions from "./CodeSuggestions";
 import CodePermissionPopup from "./CodePermissionPopup";
 import CodeContinueButton from "./CodeContinueButton";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import BotPicker from "@/components/hudby/BotPicker";
 import LinkPicker from "@/components/hudby/LinkPicker";
 import VoiceButton from "@/components/hudby/VoiceButton";
@@ -112,12 +113,23 @@ export default function CodeChatPanel({
             <motion.div initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
               <HudbyLogo size={48} glow />
             </motion.div>
-            <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }} className="mt-4 text-[12px] font-light" style={{ color: "rgb(var(--hudby-muted-rgb))", letterSpacing: "0.02em" }}>
-              {isPlan ? "Plan first, build when you're ready" : canBuild ? t("code.welcomeHudby") : t("code.completeSetup")}
-            </motion.p>
-            <motion.h2 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.24, duration: 0.45 }} className="mt-1.5 text-center text-[20px] font-semibold tracking-tight hudby-text-bright">
-              {isPlan ? "Let's figure it out" : canBuild ? t("code.whatToBuild") : t("code.toStartBuilding")}
-            </motion.h2>
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }} className="relative z-20 w-full overflow-visible">
+              <AnimatedPageTitle
+                as="p"
+                text={isPlan ? "Plan first, build when you're ready" : canBuild ? t("code.welcomeHudby") : t("code.completeSetup")}
+                fontSize={12}
+                introDuration={0.9}
+                className="mt-4 text-[12px] font-light tracking-[0.02em] hudby-muted"
+              />
+            </motion.div>
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.24, duration: 0.45 }} className="relative z-20 w-full overflow-visible">
+              <AnimatedPageTitle
+                as="h2"
+                text={isPlan ? "Let's figure it out" : canBuild ? t("code.whatToBuild") : t("code.toStartBuilding")}
+                fontSize={20}
+                className="mt-1.5 text-center text-[20px] font-semibold tracking-tight hudby-text-bright"
+              />
+            </motion.div>
             {isPlan ? (
               <p className="hudby-muted mt-2 max-w-[280px] text-[12px] leading-relaxed">Discuss features, structure, design and technical decisions. Plan mode never edits files or deploys.</p>
             ) : canBuild ? (
