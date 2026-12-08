@@ -1,5 +1,6 @@
 // Connectors page — browse one-click catalog, manage connections, handle OAuth callbacks
 import { useState, useEffect, useCallback, useRef } from "react";
+import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, Loader2, Check, AlertCircle, Plug, Sparkles } from "lucide-react";
@@ -546,7 +547,7 @@ export default function Connectors() {
     <div className="connectors-page hudby-scroll h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
         <div className="mb-6">
-          <h1 className="hudby-text-bright text-2xl font-semibold tracking-tight">{t("connectors.title")}</h1>
+          <AnimatedPageTitle text={t("connectors.title")} fontSize={24} className="hudby-text-bright text-2xl font-semibold tracking-tight" />
           <p className="hudby-muted mt-1 text-[13.5px]">{t("connectors.subtitle")}</p>
         </div>
 
