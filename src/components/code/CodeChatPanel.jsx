@@ -144,9 +144,15 @@ export default function CodeChatPanel({
         ) : (
           <div className="space-y-3">
             <AnimatePresence>
-              {messages.map((m, i) => (
-                <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && canRetryCodeError(m.text, activeProject) ? onRetry : m.role === "progress" ? onContinue : undefined) : undefined} />
-              ))}
+              {messages.map((m, i) => {
+                if (m.role === "progress") {
+                  if (i > 0 && messages[i - 1]?.role === "progress") return null;
+                  let end = i;
+                  while (end + 1 < messages.length && messages[end + 1]?.role === "progress") end += 1;
+                  return <CodeProgressTrace key={`activity-${i}`} messages={messages.slice(i, end + 1)} />;
+                }
+                return <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && canRetryCodeError(m.text, activeProject) ? onRetry : undefined) : undefined} />;
+              })}
             </AnimatePresence>
             {!busy && activeProject && onContinue && messages[messages.length - 1]?.role === "progress" && messages[messages.length - 1]?.type === "resume" && (
               <CodeContinueButton onClick={onContinue} />
@@ -219,6 +225,20 @@ export default function CodeChatPanel({
         </div>
       </div>
     </div>
+  );
+}
+
+function CodeProgressTrace({ messages = [] }) {
+  const steps = messages
+    .map((message) => String(message?.text || "").trim())
+    .filter(Boolean)
+    .slice(-8);
+  const latest = steps[steps.length - 1] || "Working…";
+  const label = latest.replace(/^✓\\s*/, "").trim() || "Activity complete";
+  return (
+    <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
+      <ThoughtLine label={label} steps={steps} />
+    </motion.div>
   );
 }
 
