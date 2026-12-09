@@ -323,9 +323,18 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
   };
  }, [open, portalDropdown, preferAbove, alignRight]);
  const {theme}=useTheme(),C=theme==="light"?C_LIGHT:C_DARK;
- const availableModels=(Array.isArray(options)?options:[]).filter(item=>{if(showAllModels||getProviderKey(item)!=="hudby")return true;const hidden=new Set(["auto router beta","body builder beta"]);return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));});
+ const availableModels=(Array.isArray(options)?options:[]).filter(item=>{
+  const id=String(item?.id||"").toLowerCase();
+  const prompt=Number(item?.pricing?.prompt),completion=Number(item?.pricing?.completion);
+  const freeModel=id==="openrouter/free"||id==="hudby-free"||
+   (Number.isFinite(prompt)&&prompt===0&&Number.isFinite(completion)&&completion===0);
+  if(freeModel)return false;
+  if(showAllModels||getProviderKey(item)!=="hudby")return true;
+  const hidden=new Set(["auto router beta","body builder beta"]);
+  return ![item?.name,item?.label,getDisplayModelName(item)].some(v=>hidden.has(String(v||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()));
+ });
  const model=availableModels.find(item=>item.id===value),query=search.trim().toLowerCase();
- const providerGroups=(()=>{const groups=new Map();availableModels.forEach(item=>{const key=getProviderKey(item);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});const rank=item=>{const id=String(item.id||"").toLowerCase();if(getProviderKey(item)==="hudby"){if(id==="openrouter/free"||id==="hudby-free")return -300;if(id==="openrouter/auto"||id==="hudby-auto")return -290;if(id==="openrouter/auto-code"||id==="hudby-code")return -280;return 50;}if(item.featured)return -100;const n=POPULAR_MODEL_HINTS.findIndex(p=>p.test(`${item.id||""} ${item.name||""}`.toLowerCase()));return n<0?100:n;};return [...groups.entries()].map(([key,items])=>({key,info:getProviderInfo(key),items:[...items].sort((a,b)=>rank(a)-rank(b)||Number(b.created||0)-Number(a.created||0)||Number(b.context_length||0)-Number(a.context_length||0)||String(a.name||a.id).localeCompare(String(b.name||b.id)))})).sort((a,b)=>{const ai=PROVIDER_PRIORITY.indexOf(a.key),bi=PROVIDER_PRIORITY.indexOf(b.key);if(ai!==-1||bi!==-1)return(ai===-1?999:ai)-(bi===-1?999:bi);return a.info.name.localeCompare(b.info.name);});})();
+ const providerGroups=(()=>{const groups=new Map();availableModels.forEach(item=>{const key=getProviderKey(item);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);});const rank=item=>{const id=String(item.id||"").toLowerCase();if(getProviderKey(item)==="hudby"){if(id==="openrouter/auto"||id==="hudby-auto")return -290;if(id==="openrouter/auto-code"||id==="hudby-code")return -280;return 50;}if(item.featured)return -100;const n=POPULAR_MODEL_HINTS.findIndex(p=>p.test(`${item.id||""} ${item.name||""}`.toLowerCase()));return n<0?100:n;};return [...groups.entries()].map(([key,items])=>({key,info:getProviderInfo(key),items:[...items].sort((a,b)=>rank(a)-rank(b)||Number(b.created||0)-Number(a.created||0)||Number(b.context_length||0)-Number(a.context_length||0)||String(a.name||a.id).localeCompare(String(b.name||b.id)))})).sort((a,b)=>{const ai=PROVIDER_PRIORITY.indexOf(a.key),bi=PROVIDER_PRIORITY.indexOf(b.key);if(ai!==-1||bi!==-1)return(ai===-1?999:ai)-(bi===-1?999:bi);return a.info.name.localeCompare(b.info.name);});})();
  const filtered=query?availableModels.filter(item=>[item.name,item.id,item.provider,getProviderInfo(getProviderKey(item)).name,item.description].some(v=>String(v||"").toLowerCase().includes(query))):[];
  const select=id=>{onChange?.(id,id?(availableModels.find(x=>x.id===id)?.name||id):"");setOpen(false);setSearch("");};
  const isDisabled = locked || disabled;
