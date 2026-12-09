@@ -211,36 +211,31 @@ export async function generateOpenRouterImage(prompt: string, opts: { base44: an
   }
   const generationId = String(imagePayload?.id || imagePayload?.generation_id || "");
   let providerCost = Number(imagePayload?.usage?.cost ?? imagePayload?.usage?.total_cost);
-  if (!Number.isFinite(providerCost) && generationId) {
+  if ((!Number.isFinite(providerCost) || providerCost <= 0) && generationId) {
     const generation = await getOpenRouterGeneration(apiKey, generationId);
     providerCost = Number(generation?.total_cost ?? generation?.usage?.cost);
   }
   const imageBase64 = imagePayload?.data?.[0]?.b64_json || imagePayload?.data?.[0]?.b64Json;
   const mediaType = String(imagePayload?.data?.[0]?.media_type || "image/webp");
-  if (!Number.isFinite(providerCost) || providerCost < 0) {
-    throw new Error("OpenRouter generated the image but did not return a verifiable cost. Your credits remain reserved for reconciliation.");
+  if (!Number.isFinite(providerCost) || providerCost <= 0) {
+    throw new Error("OpenRouter accepted the image request but did not return a verified positive cost. Your credits remain reserved for reconciliation.");
   }
 
   const actualModel = String(imagePayload?.model || model);
-  let settlement = null;
-  if (providerCost > 0) {
-    const usage: TokenUsage = {
-      cache_miss_tokens: 0,
-      cache_hit_tokens: 0,
-      completion_tokens: 0,
-      provider: "openrouter",
-      actual_model: actualModel,
-      provider_cost_usd: providerCost,
-    };
-    settlement = await settleOpenRouterUsage(base44, userId, model, usage, source, {
-      requestId: settlementRequestId,
-      generationId: generationId || undefined,
-      description: `Image generation — ${actualModel}`,
-      reservedCents,
-    });
-  } else {
-    await refundReservation(base44, userId, reservedCents, settlementRequestId);
-  }
+  const usage: TokenUsage = {
+    cache_miss_tokens: 0,
+    cache_hit_tokens: 0,
+    completion_tokens: 0,
+    provider: "openrouter",
+    actual_model: actualModel,
+    provider_cost_usd: providerCost,
+  };
+  const settlement = await settleOpenRouterUsage(base44, userId, model, usage, source, {
+    requestId: settlementRequestId,
+    generationId: generationId || undefined,
+    description: `Image generation — ${actualModel}`,
+    reservedCents,
+  });
 
   const latestWallet = settlement ? null : await getWallet(base44, userId);
   const balanceCents = settlement?.balance_cents ?? latestWallet?.balance ?? wallet.balance;
