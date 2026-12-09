@@ -620,7 +620,7 @@ async function getAIProviderConfig(base44: any) {
   const settings = page.items?.[0] || {};
   const provider = 'openrouter';
   const storedDefaultModel = settings.openrouter_default_model || 'openrouter/auto';
-  const defaultModel = storedDefaultModel === 'openrouter/free' ? 'openrouter/auto' : storedDefaultModel;
+  const defaultModel = ['openrouter/free', 'hudby-free'].includes(String(storedDefaultModel).toLowerCase()) ? 'openrouter/auto' : storedDefaultModel;
   const auto = {
     id: 'openrouter/auto', name: 'Hudby Auto',
     description: 'Hudby selects a suitable model through OpenRouter Auto Router.',
@@ -636,12 +636,15 @@ async function getAIProviderConfig(base44: any) {
   const key = secrets.get('OPENROUTER_API_KEY');
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: 'OpenRouter API key is not configured.' }, { status: 503 });
   const orderedModels = (catalog: any[]) => {
-    const rest = catalog.filter((model) => !['openrouter/free', 'openrouter/auto', 'openrouter/auto-code'].includes(model.id));
-    return [
-      auto,
-      autoCode,
-      ...rest,
-    ];
+    const rest = catalog.filter((model) => {
+      const id = String(model?.id || '').toLowerCase();
+      const prompt = Number(model?.pricing?.prompt);
+      const completion = Number(model?.pricing?.completion);
+      const freeModel = ['openrouter/free', 'hudby-free'].includes(id) ||
+        (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0);
+      return !freeModel && !['openrouter/auto', 'openrouter/auto-code'].includes(id);
+    });
+    return [auto, autoCode, ...rest];
   };
   if (!openRouterCatalogCache || Date.now() - openRouterCatalogCache.at > 15 * 60 * 1000) {
     const response = await fetch('https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text', {
