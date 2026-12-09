@@ -15,6 +15,18 @@ export const CENTS_PER_CREDIT = 100;
 // Customer charge = actual DeepSeek API cost (USD) × MULTIPLIER.
 export const MULTIPLIER = 10;
 
+// A router alias can report 0/0 pricing even though it bills the actual
+// model selected upstream. Treat 0/0 as unknown, not as verified free pricing.
+// A model may legitimately have one zero-priced token class, so either positive
+// prompt or completion pricing is sufficient when both values are present.
+export function hasVerifiedPaidPricing(prompt: unknown, completion: unknown): boolean {
+  const promptRate = Number(prompt);
+  const completionRate = Number(completion);
+  return Number.isFinite(promptRate) && promptRate >= 0 &&
+    Number.isFinite(completionRate) && completionRate >= 0 &&
+    (promptRate > 0 || completionRate > 0);
+}
+
 // Get the configurable multiplier from PlatformSettings (cached 60s).
 // Falls back to MULTIPLIER if no settings record exists or the entity is unavailable.
 let _cachedMultiplier: number | null = null;
