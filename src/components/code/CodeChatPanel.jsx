@@ -7,7 +7,6 @@ import CodeContinueButton from "./CodeContinueButton";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import BotPicker from "@/components/hudby/BotPicker";
-import LinkPicker from "@/components/hudby/LinkPicker";
 import VoiceButton from "@/components/hudby/VoiceButton";
 import RoutingTierControl from "@/components/hudby/RoutingTierControl";
 import { useChatPalette } from "./codePalette";
@@ -33,7 +32,7 @@ export default function CodeChatPanel({
   messages, input, setInput, onSubmit, onStop, busy, costTier = "high", onCostTierChange,
   projects, activeProject, onSelectProject, onNewProject, loadingProjects,
   connections, selectedHosting, permissionRequest, onApprovePermission, onDenyPermission, onAlwaysAllowPermission, onContinue, onRetry,
-  botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange,
+  botContext, onSelectBot, onClearBot,
   builderMode = "build", onBuilderModeChange, codeMode = false,
   activeConnectors, onToggleConnector,
 }) {
@@ -96,10 +95,6 @@ export default function CodeChatPanel({
         botContext={botContext}
         onSelectBot={onSelectBot}
         onClearBot={onClearBot}
-        onEnabledUrlsChange={onEnabledUrlsChange}
-        onSourceContextChange={onSourceContextChange}
-        sourceSelection={sourceSelection}
-        onSourceSelectionChange={onSourceSelectionChange}
         costTier={costTier}
         onCostTierChange={onCostTierChange}
       />
@@ -220,7 +215,6 @@ export default function CodeChatPanel({
           <div className="relative z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-1">
             <div className="flex items-center gap-1">
               <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
