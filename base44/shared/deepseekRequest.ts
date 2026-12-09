@@ -29,6 +29,29 @@ const safeProviderError = (value: any) => String(value || '')
   .replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, '$1[REDACTED]')
   .replace(/\s+/g, ' ').slice(0, 300);
 
+
+// Combine cancellation and deadline signals without relying on AbortSignal.any,
+// which may not be exposed consistently by every Supabase Edge runtime build.
+function combineAbortSignals(signals: Array<AbortSignal | null | undefined>): AbortSignal | undefined {
+  const active = signals.filter((signal): signal is AbortSignal => Boolean(signal));
+  if (!active.length) return undefined;
+  if (active.length === 1) return active[0];
+
+  const controller = new AbortController();
+  const abortFrom = (signal: AbortSignal) => {
+    if (!controller.signal.aborted) controller.abort(signal.reason);
+  };
+
+  for (const signal of active) {
+    if (signal.aborted) {
+      abortFrom(signal);
+      break;
+    }
+    signal.addEventListener("abort", () => abortFrom(signal), { once: true });
+  }
+  return controller.signal;
+}
+
 let providerSettingsCache: { value: { provider: string; openrouterDefaultModel: string }; at: number } | null = null;
 export async function getAIProviderSettings(base44: any): Promise<{ provider: string; openrouterDefaultModel: string }> {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15000) return providerSettingsCache.value;
@@ -574,9 +597,10 @@ export async function deepseekRequest(payload, opts = {}) {
           }
           return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled before OpenRouter received it." };
         }
-        const requestSignal = opts.signal
-          ? AbortSignal.any([AbortSignal.timeout(remaining), opts.signal])
-          : AbortSignal.timeout(remaining);
+        const requestSignal = combineAbortSignals([
+          AbortSignal.timeout(remaining),
+          opts.signal,
+        ]) || AbortSignal.timeout(remaining);
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
@@ -757,11 +781,7 @@ export async function chatCompletion(
   // Keep the entire Chat/API request (including retries and compatibility routes)
   // below the Supabase Edge wall-clock limit. Code Builder retains its own workflow budget.
   const requestTimeout = opts.source === "code" ? null : AbortSignal.timeout(110_000);
-  const requestSignal = opts.source === "code"
-    ? opts.signal
-    : opts.signal && requestTimeout
-      ? AbortSignal.any([opts.signal, requestTimeout])
-      : requestTimeout || opts.signal;
+  const requestSignal = combineAbortSignals([opts.signal, requestTimeout]);
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: requestSignal };
   const autoFallbackModel = reqOpts.source === "code" ? "openrouter/auto-code" : "openrouter/auto";
 
