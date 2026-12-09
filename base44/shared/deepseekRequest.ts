@@ -666,7 +666,7 @@ export { checkRpm };
 // repaired history → (if rejected) without tools → (if rejected) system prompt + latest user message.
 export async function chatCompletion(
   messages: any[],
-  opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; reasoning?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string; costTier?: string; stream?: boolean; onDelta?: (delta: string) => void },
+  opts: { model: string; tools?: any[]; maxTokens?: number; thinking?: any; reasoning?: any; json?: boolean; budgetMs?: number; base44?: any; userId?: string; sessionId?: string; source?: string; costTier?: string; stream?: boolean; onDelta?: (delta: string) => void; signal?: AbortSignal },
 ): Promise<DSResult> {
   const msgs = normalizeMessages(messages);
   const withTools = !!opts.tools?.length;
