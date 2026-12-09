@@ -239,7 +239,7 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
                 fontSize={16}
                 step={75}
                 gap={1}
-                      glowColor="#220e43"
+                glowColor="#220e43"
               />
             </div>
           )}
