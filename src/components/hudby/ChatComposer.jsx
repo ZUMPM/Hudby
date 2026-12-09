@@ -2,13 +2,12 @@ import { useRef, useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock, Plus,
+  ArrowUp, Square, Check, ChevronDown, ChevronRight, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock, Plus,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
 import ConnectorMentionDropdown from "./ConnectorMentionDropdown";
 import BotPicker from "./BotPicker";
-import LinkPicker from "./LinkPicker";
 import ConnectorTokenTextarea from "./ConnectorTokenTextarea";
 import VoiceButton from "./VoiceButton";
 import { useTheme } from "./ThemeProvider";
@@ -364,9 +363,23 @@ function ToolSwitch({ icon, label, description, checked, onChange, C }) {
   );
 }
 
+function ToolMenuRow({ icon, label, detail, onClick, C }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-[rgba(139,92,246,0.11)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.42)]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ color: C.icon, background: "rgba(127,127,127,0.08)" }}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-medium" style={{ color: C.text }}>{label}</span>
+        <span className="mt-0.5 block truncate text-[10px]" style={{ color: C.muted }}>{detail}</span>
+      </span>
+      <ChevronRight size={14} style={{ color: C.muted }} />
+    </button>
+  );
+}
+
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
-  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
   modelOptions = MODELS, costTier = "low", onCostTierChange, modelLocked = false,
   webToolsEnabled = false, onWebToolsEnabledChange, imageGenerationEnabled = false, onImageGenerationEnabledChange,
@@ -374,6 +387,7 @@ export default function ChatComposer({
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsView, setToolsView] = useState("main");
   const toolsMenuRef = useRef(null);
   const availableModels = useMemo(() => (Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS).filter((item) => {
     if (LEGACY_MODEL_IDS.has(String(item?.id || "").toLowerCase())) return false;
@@ -486,11 +500,6 @@ export default function ChatComposer({
     }
   };
 
-  const countEnabledItems = (group) => Object.values(group || {}).reduce((total, config) => {
-    if (!config?.enabled) return total;
-    return total + Object.values(config.items || {}).filter(Boolean).length;
-  }, 0);
-  const selectedSourceCount = Object.values(sourceSelection?.sources || {}).filter(Boolean).length || (countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length);
   const canSend = value.trim().length > 0 || Boolean(quoteText) || attachments.length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon || Zap;
@@ -596,26 +605,16 @@ export default function ChatComposer({
           </div>
         )}
 
-        {selectedSourceCount > 0 && (
-          <div className="relative z-10 flex items-center gap-2 px-5 pb-1 pt-1">
-            <span className="flex h-5 items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium hudby-border hudby-surface-2 hudby-muted">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-accent-bright-rgb))" }} />
-              {selectedSourceCount} selected source{selectedSourceCount === 1 ? "" : "s"}
-            </span>
-            <span className="hudby-muted text-[9.5px]">Included with this chat</span>
-          </div>
-        )}
-
         {/* Tools menu — keep the model selector independent and unchanged. */}
         <div className="relative z-20 flex items-center gap-1 px-3 pb-3 pt-1.5">
           <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(event) => { if (event.target.files?.length) onAddAttachments?.(event.target.files); event.target.value = ""; }} />
           <div ref={toolsMenuRef} className="relative">
-            <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => setToolsOpen((open) => !open)}
+            <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => { setToolsOpen((open) => { if (open) setToolsView("main"); return !open; }); }}
               aria-label="Open tools" aria-expanded={toolsOpen} title="Tools"
               className="hudby-composer-tool flex h-8 w-8 items-center justify-center rounded-lg border transition-all"
               style={{ color: toolsOpen ? C.sparkle : C.icon, background: toolsOpen ? "rgba(139,92,246,0.13)" : "transparent", borderColor: toolsOpen ? "rgba(139,92,246,0.28)" : "transparent" }}>
               <motion.span animate={{ rotate: toolsOpen ? 45 : 0 }} transition={{ duration: 0.16 }}><Plus size={18} /></motion.span>
-              {(webToolsEnabled || imageGenerationEnabled || (activeConnectors?.size || 0) > 0 || !!botContext || selectedSourceCount > 0) && (
+              {(webToolsEnabled || imageGenerationEnabled || (activeConnectors?.size || 0) > 0 || !!botContext) && (
                 <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full" style={{ background: C.sparkle, boxShadow: "0 0 7px rgba(166,149,197,.65)" }} />
               )}
             </motion.button>
@@ -623,20 +622,27 @@ export default function ChatComposer({
               {toolsOpen && (
                 <motion.div initial={{ opacity: 0, y: 7, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 5, scale: 0.98 }}
                   transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                  className="hudby-popover-panel absolute bottom-full left-0 z-[80] mb-2 w-[min(292px,calc(100vw-28px))] overflow-visible rounded-xl border p-1.5 shadow-2xl"
+                  className="hudby-popover-panel absolute bottom-full left-0 z-[80] mb-2 w-[min(304px,calc(100vw-28px))] max-h-[min(72vh,560px)] overflow-y-auto rounded-xl border p-1.5 shadow-2xl"
                   style={{ background: C.bg, borderColor: C.border, boxShadow: "0 18px 48px -20px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.035)" }}>
-                  <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: C.placeholder }}>Tools & attachments</div>
-                  <button type="button" onClick={() => { setToolsOpen(false); fileInputRef.current?.click(); }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" style={{ color: C.text }}>
-                    <Paperclip size={15} style={{ color: C.icon }} /><span className="min-w-0 flex-1">Attach files</span>
-                  </button>
-                  <div className="my-1 border-t" style={{ borderColor: C.border }} />
-                  <ToolSwitch icon={<Globe size={15} />} label="Web search" description="Search the web and read pages" checked={webToolsEnabled} onChange={onWebToolsEnabledChange} C={C} />
-                  <ToolSwitch icon={<ImagePlus size={15} />} label="Image generation" description="Create images from your prompt" checked={imageGenerationEnabled} onChange={onImageGenerationEnabledChange} C={C} />
-                  <div className="my-1 border-t" style={{ borderColor: C.border }} />
-                  <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} menuItem />
-                  <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} menuItem />
-                  <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} onSelectedSourcesChange={onSelectedSourcesChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} menuItem />
+                  {toolsView === "main" ? (
+                    <>
+                      <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: C.placeholder }}>Tools & attachments</div>
+                      <button type="button" onClick={() => { setToolsOpen(false); setToolsView("main"); fileInputRef.current?.click(); }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" style={{ color: C.text }}>
+                        <Paperclip size={15} style={{ color: C.icon }} /><span className="min-w-0 flex-1">Attach files</span>
+                      </button>
+                      <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
+                      <ToolSwitch icon={<Globe size={15} />} label="Web search" description="Search the web and read pages" checked={webToolsEnabled} onChange={onWebToolsEnabledChange} C={C} />
+                      <ToolSwitch icon={<ImagePlus size={15} />} label="Image generation" description="Create images from your prompt" checked={imageGenerationEnabled} onChange={onImageGenerationEnabledChange} C={C} />
+                      <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
+                      <ToolMenuRow icon={<Plug size={15} />} label="Connected services" detail={activeConnectors?.size ? `${activeConnectors.size} enabled` : "Choose services"} onClick={() => setToolsView("connectors")} C={C} />
+                      <ToolMenuRow icon={<BotIcon size={15} />} label="Bots" detail={botContext?.name || "Choose a bot"} onClick={() => setToolsView("bots")} C={C} />
+                    </>
+                  ) : toolsView === "connectors" ? (
+                    <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} panel onBack={() => setToolsView("main")} />
+                  ) : (
+                    <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} panel onBack={() => setToolsView("main")} />
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
