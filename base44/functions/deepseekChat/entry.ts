@@ -438,7 +438,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
         newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
         deductAmount += charged.customer_charge_cents;
         providerCostUsd += charged.provider_cost_usd;
-      } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
+      }
     }
 
     // Image generation is a separate OpenRouter Images API request with its own
