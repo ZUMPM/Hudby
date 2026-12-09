@@ -152,12 +152,12 @@ export default function Library() {
     const videoItems = videos.filter((generation) => generation.mode !== "analysis" && ["completed", "completed_settlement_pending"].includes(generation.status)).map((generation) => ({
       id: "video:" + generation.id, kind: "video", title: generation.prompt || generation.settings?.tool || "Generated video",
       subtitle: generation.actual_model || generation.model || "HUDBY Video", date: generation.created_at,
-      status: generation.status, generation,
+      status: generation.status, expires_at: generation.expires_at || generation.settings?.expires_at, generation,
     }));
     const audioItems = audio.filter((generation) => Number(generation.output_bytes) > 0 && ["completed", "completed_settlement_pending"].includes(generation.status)).map((generation) => ({
       id: "audio:" + generation.id, kind: "audio", title: generation.settings?.title || generation.tool?.replace(/-/g, " ") || "Generated audio",
       subtitle: generation.actual_model || generation.model || "HUDBY Voice & Audio", date: generation.created_at,
-      status: generation.status, generation,
+      status: generation.status, expires_at: generation.expires_at, generation,
     }));
     return [...fileItems, ...imageItems, ...videoItems, ...audioItems].sort((a, b) => Date.parse(b.date || 0) - Date.parse(a.date || 0));
   }, [files, images, videos, audio]);
