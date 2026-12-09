@@ -47,7 +47,7 @@ export default function Library() {
       invokeStudio("audioStudio", { action: "list" }),
     ]);
     if (fileResult.status === "fulfilled" && !fileResult.value.error) {
-      const savedFiles = fileResult.value.data || [];
+      const savedFiles = (fileResult.value.data || []).filter((file) => ["file", "text"].includes(file.source_type));
       const imageFiles = savedFiles.filter((file) => String(file.mime_type || "").toLowerCase().startsWith("image/") && file.storage_path).slice(0, 100);
       const imagePreviews = await Promise.all(imageFiles.map(async (file) => {
         const { data } = await supabase.storage.from("chat-attachments").createSignedUrl(file.storage_path, 3600);
@@ -82,7 +82,7 @@ export default function Library() {
     setPreviewError("");
     if (item.kind === "file" && item.content) return;
     if (item.kind === "file" && item.preview_url) return;
-    if (item.kind === "image" && item.url) return;
+    if (item.kind === "image" && item.url) {\n      if (item.expired) setPreviewError("This temporary image has expired and cannot be recovered.");\n      return;\n    }
     if (item.kind === "file" && item.storage_path) {
       setPreviewLoading(true);
       try {
