@@ -10,7 +10,7 @@ export default function useConnectorEditor({ value = "", connectors, onChange, o
   const syncContent = (nextValue) => {
     const root = editorRef.current;
     if (!root || composing.current) return;
-    const tokens = tokenizeConnectors(nextValue, connectors);
+    const tokens = connectors?.length && (nextValue.includes('@') || nextValue.includes('/')) ? tokenizeConnectors(nextValue, connectors) : [{ type: 'text', content: nextValue || '' }];
     const mentions = tokens.filter((token) => token.type === "mention");
     const signature = JSON.stringify(mentions.map((token) => [token.trigger + token.name, token.connector?.favicon_url, token.connector?.provider_url]));
     const actual = Array.from(root.querySelectorAll("[data-connector-mention]"));
@@ -27,7 +27,7 @@ export default function useConnectorEditor({ value = "", connectors, onChange, o
     signatureRef.current = signature;
     root.dataset.empty = String(!nextValue.length);
   };
-  useLayoutEffect(() => { syncContent(value); });
+  useLayoutEffect(() => { syncContent(value); }, [value, connectors]);
 
   // Preserve the focus/selection/autosize contract used by all three composers.
   useImperativeHandle(ref, () => ({
