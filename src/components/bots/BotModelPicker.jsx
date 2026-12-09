@@ -14,8 +14,11 @@ export default function BotModelPicker({ value = "", options = [], onChange }) {
       const name = String(model.name || model.label || id);
       const normalizedName = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
       const isHudby = id.startsWith("hudby-") || provider.toLowerCase() === "hudby" || provider.toLowerCase() === "openrouter";
+      const prompt = Number(model.pricing?.prompt);
+      const completion = Number(model.pricing?.completion);
+      const freeModel = id.toLowerCase() === "openrouter/free" || (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0);
       const hiddenHudbyModel = isHudby && ["auto router beta", "body builder beta"].includes(normalizedName);
-      return !hiddenHudbyModel && (!q || `${name} ${provider} ${id}`.toLowerCase().includes(q));
+      return !freeModel && !hiddenHudbyModel && (!q || `${name} ${provider} ${id}`.toLowerCase().includes(q));
     }).slice(0, 100);
   }, [options, query]);
   const label = selected?.name || selected?.label || (value ? value.split("/").pop() : "Use chat default");
