@@ -9,7 +9,7 @@ import { useChatPalette } from "./chatPalette";
 // Plug toggle for the chat composer. Lists the user's connected connectors with
 // on/off switches; toggled-on connectors are passed to the AI for that message.
 // When no connectors are connected, shows a simple empty-state message.
-export default function ConnectorPicker({ activeConnectors, onToggle, menuItem = false, panel = false, onBack }) {
+export default function ConnectorPicker({ activeConnectors, onToggle, menuItem = false, panel = false, onBack = () => {} }) {
   const [open, setOpen] = useState(false);
   const [connections, setConnections] = useState([]);
   const [search, setSearch] = useState("");
