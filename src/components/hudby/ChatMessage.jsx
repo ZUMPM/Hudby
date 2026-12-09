@@ -12,7 +12,7 @@ import {
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
-import { Reasoning } from "@/components/ui/reasoning";
+import LatticeLoader from "./LatticeLoader";
 import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 import { extractMarkdownText, resolveStructuredResponse } from "@/lib/hudbyResponseFormat";
@@ -92,7 +92,7 @@ function formatImageTimeRemaining(expiresAt, now) {
   return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
 }
 
-function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_ARRAY, structuredBlocks = EMPTY_ARRAY, toolSuggestions = EMPTY_ARRAY, enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false, status = undefined }) {
+function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_ARRAY, structuredBlocks = EMPTY_ARRAY, toolSuggestions = EMPTY_ARRAY, enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false, status = undefined, thinkingStatus = undefined, thinkingElapsed = undefined }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
@@ -227,7 +227,24 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
           </>
         ) : (
           <>
-          <div ref={markdownRef} className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-code:text-[12px] prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
+          {!isUser && (isStreaming || thinkingStatus) && (
+            <div className="mb-2 flex min-h-8 items-center">
+              <LatticeLoader
+                status={isStreaming ? "working" : thinkingStatus}
+                label={status || "Thinking"}
+                elapsed={!isStreaming ? thinkingElapsed : undefined}
+                pattern="sweep"
+                grid={4}
+                cellSize={4}
+                fontSize={16}
+                step={75}
+                gap={1}
+                glow
+                glowColor="#220e43"
+              />
+            </div>
+          )}
+          <div ref={markdownRef} className="hudby-markdown prose prose-sm dark:prose-invert max-w-none break-words prose-p:my-2 prose-headings:font-semibold prose-headings:tracking-tight prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0 prose-code:before:hidden prose-code:after:hidden prose-code:rounded prose-code:bg-[rgba(var(--hudby-accent-rgb),0.1)] prose-code:px-1 prose-code:py-0.5 prose-a:text-[rgb(var(--hudby-accent-bright-rgb))] prose-a:underline-offset-4"
             onMouseUp={captureSelection}>
             <ReactMarkdown components={{
               a: ({ href, children, ...props }) => (
@@ -259,7 +276,6 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
             <StructuredResponseBlock key={block?.type + "-" + index} type={block?.type} payload={block?.payload} onAction={onAction} onOpenLink={requestExternalLink} />
           ))}
           {!isUser && <SourcesTrace sources={[...sources, ...responseContent.sources]} />}
-          {!isUser && isStreaming && <Reasoning isStreaming label={status}>HUDBY is receiving the response from the selected model. Private model reasoning is not displayed.</Reasoning>}
           {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
@@ -336,10 +352,10 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
 
 export default memo(ChatMessage);
 
-export function ThinkingIndicator({ botImage = undefined, botName = undefined, modelImage = undefined, status = undefined }) {
+export function ThinkingIndicator({ botImage = undefined, botName = undefined, modelImage = undefined, status = "working", label = "Thinking", elapsed = undefined }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3 py-2">
-      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 py-2">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
         {modelImage ? (
           <img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full object-contain" />
         ) : botImage ? (
@@ -348,10 +364,20 @@ export function ThinkingIndicator({ botImage = undefined, botName = undefined, m
           <HudbyLogo size={18} />
         )}
       </div>
-      <div className="min-w-0 pt-1">
-        <Reasoning isStreaming label={status}>
-          HUDBY is preparing and generating your response. Private model reasoning is not displayed.
-        </Reasoning>
+      <div className="flex min-h-8 min-w-0 items-center">
+        <LatticeLoader
+          status={status}
+          label={label}
+          elapsed={elapsed}
+          pattern="sweep"
+          grid={4}
+          cellSize={4}
+          fontSize={16}
+          step={75}
+          gap={1}
+          glow
+          glowColor="#220e43"
+        />
       </div>
     </motion.div>
   );
