@@ -798,7 +798,6 @@ export async function chatCompletion(
     (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
   if (emptyResponseNeedsAuto &&
       String(opts.model || "") !== autoFallbackModel &&
-      String(opts.model || "") !== "openrouter/free" &&
       !opts.signal?.aborted) {
     // Preserve the previous bounded fallback behavior: a fixed model may fall back
     // to Auto once, but a selected Auto router is never sent through another router.
