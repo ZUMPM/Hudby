@@ -20,9 +20,7 @@ const invokeStudio = async (name, body) => {
   return data || {};
 };
 
-const statusLabel = (item) => item.status === "completed_settlement_pending" ? "Ready" : item.status || "Saved";
 const formatDate = (value) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Saved";
-const isReady = (item) => ["completed", "completed_settlement_pending"].includes(item.status);
 
 export default function Library() {
   const [filter, setFilter] = useState("all");
@@ -124,12 +122,12 @@ export default function Library() {
       url: image.url, mime_type: image.media_type || "image/*", expired: image.expires_at && Date.parse(image.expires_at) <= Date.now(),
       generation,
     })));
-    const videoItems = videos.map((generation) => ({
+    const videoItems = videos.filter((generation) => generation.mode !== "analysis").map((generation) => ({
       id: "video:" + generation.id, kind: "video", title: generation.prompt || generation.settings?.tool || "Generated video",
       subtitle: generation.actual_model || generation.model || "HUDBY Video", date: generation.created_at,
       status: generation.status, generation,
     }));
-    const audioItems = audio.map((generation) => ({
+    const audioItems = audio.filter((generation) => Number(generation.output_bytes) > 0 && ["completed", "completed_settlement_pending"].includes(generation.status)).map((generation) => ({
       id: "audio:" + generation.id, kind: "audio", title: generation.settings?.title || generation.tool?.replace(/-/g, " ") || "Generated audio",
       subtitle: generation.actual_model || generation.model || "HUDBY Voice & Audio", date: generation.created_at,
       status: generation.status, generation,
