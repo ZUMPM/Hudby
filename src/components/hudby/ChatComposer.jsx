@@ -2,7 +2,7 @@ import { useRef, useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, ChevronRight, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock, Plus,
+  ArrowUp, Square, Check, ChevronDown, ChevronRight, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock, Plus, Plug, Bot,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
@@ -418,9 +418,9 @@ export default function ChatComposer({
   useEffect(() => {
     if (!toolsOpen) return undefined;
     const close = (event) => {
-      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target)) setToolsOpen(false);
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target)) { setToolsOpen(false); setToolsView("main"); }
     };
-    const onKeyDown = (event) => { if (event.key === "Escape") setToolsOpen(false); };
+    const onKeyDown = (event) => { if (event.key === "Escape") { setToolsOpen(false); setToolsView("main"); } };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -636,7 +636,7 @@ export default function ChatComposer({
                       <ToolSwitch icon={<ImagePlus size={15} />} label="Image generation" description="Create images from your prompt" checked={imageGenerationEnabled} onChange={onImageGenerationEnabledChange} C={C} />
                       <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
                       <ToolMenuRow icon={<Plug size={15} />} label="Connected services" detail={activeConnectors?.size ? `${activeConnectors.size} enabled` : "Choose services"} onClick={() => setToolsView("connectors")} C={C} />
-                      <ToolMenuRow icon={<BotIcon size={15} />} label="Bots" detail={botContext?.name || "Choose a bot"} onClick={() => setToolsView("bots")} C={C} />
+                      <ToolMenuRow icon={<Bot size={15} />} label="Bots" detail={botContext?.name || "Choose a bot"} onClick={() => setToolsView("bots")} C={C} />
                     </>
                   ) : toolsView === "connectors" ? (
                     <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} panel onBack={() => setToolsView("main")} />
