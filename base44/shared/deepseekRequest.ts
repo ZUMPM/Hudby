@@ -501,6 +501,13 @@ export async function deepseekRequest(payload, opts = {}) {
     let last = { ok: false, status: 0, error: "No response" };
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt - 1, last.retryAfterMs)));
+      if (opts.signal?.aborted) {
+        if (reservedCents > 0) {
+          try { await refundReservation(base44, userId, reservedCents, settlementRequestId); reservedCents = 0; }
+          catch (error) { console.error("[aiProvider] cancelled preflight reservation release failed:", error?.message || error); }
+        }
+        return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled before a provider generation started." };
+      }
       const remaining = deadline - Date.now(); if (remaining < 5e3) break;
       try {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
@@ -547,6 +554,13 @@ export async function deepseekRequest(payload, opts = {}) {
         if (streamResponse) {
           body.stream = true;
           body.stream_options = { ...(body.stream_options || {}), include_usage: true };
+        }
+        if (opts.signal?.aborted) {
+          if (reservedCents > 0) {
+            try { await refundReservation(base44, userId, reservedCents, settlementRequestId); reservedCents = 0; }
+            catch (error) { console.error("[aiProvider] cancelled preflight reservation release failed:", error?.message || error); }
+          }
+          return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled before OpenRouter received it." };
         }
         const requestSignal = opts.signal
           ? AbortSignal.any([AbortSignal.timeout(remaining), opts.signal])
@@ -676,6 +690,10 @@ export async function deepseekRequest(payload, opts = {}) {
         if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) return last;
       } catch (error) {
         const detail = safeProviderError(error?.message || "Network error");
+        if (opts.signal?.aborted) {
+          console.warn("[aiProvider] OpenRouter request was cancelled after dispatch; its provider outcome is uncertain and the reservation was retained:", { model: resolvedModel, detail });
+          return { ok: false, status: 499, code: "request_cancelled_uncertain", error: "The response was stopped. OpenRouter may already have processed the request, so its reservation is being retained until usage can be reconciled." };
+        }
         console.warn("[aiProvider] OpenRouter request outcome is uncertain; automatic retry suppressed:", { model: resolvedModel, detail });
         return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
       }
@@ -685,8 +703,9 @@ export async function deepseekRequest(payload, opts = {}) {
   if (base44 && userId) {
     try {
       const queueWaitMs = Math.min(60000, Math.max(0, budgetMs - 5000));
-      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs, userQueueWaitMs: source === 'code' ? 15000 : 0 });
+      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs, userQueueWaitMs: source === 'code' ? 15000 : 0, signal: opts.signal });
     } catch (error) {
+      if (opts.signal?.aborted || error?.name === "AbortError") return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled while waiting for an AI slot." };
       return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }
   }
