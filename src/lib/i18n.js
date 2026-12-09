@@ -9,6 +9,7 @@ import createTranslationStore from "@/lib/translationStore";
 export const STRINGS = {
   "nav.chat": "Chat",
   "nav.bots": "Bots",
+  "nav.library": "Library",
   "nav.apiKeys": "API Keys",
   "nav.connectors": "Connectors",
   "nav.code": "Code",
