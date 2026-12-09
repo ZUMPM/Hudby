@@ -333,7 +333,7 @@ export default function AppShell({ children }) {
                 {selectableCount === 0 && (
                   <div className="px-3 py-8 text-center">
                     <div className="hudby-text text-[12px] font-medium">{query ? "No matching results" : "Search your workspace"}</div>
-                    <div className="hudby-muted mt-1 text-[10.5px]">{query ? "Try a different search." : "Find pages, chats, projects, sources and connectors."}</div>
+                    <div className="hudby-muted mt-1 text-[10.5px]">{query ? "Try a different search." : "Find pages, chats, projects, your Library and connectors."}</div>
                   </div>
                 )}
               </div>
