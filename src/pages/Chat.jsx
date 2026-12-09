@@ -20,7 +20,7 @@ import { useT } from "@/lib/i18n";
 import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
 import { readHudbyChatStream } from "@/lib/openRouterStream";
 
-const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"]);
+const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro", "openrouter/free"]);
 
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
