@@ -5,5 +5,5 @@ export function getChatMaxTokens(value: unknown = ""): number {
 }
 export function isWebResearchRequest(value: unknown = ""): boolean {
   const text = String(value).slice(0, 4000);
-  return /\\b(?:research|retrieve|fetch|search\\s+(?:the\\s+)?(?:web|internet|online)|web\\s+search|browse\\s+(?:the\\s+)?(?:web|internet)|look\\s+up|find\\s+.{0,60}\\bonline|read\\s+(?:the\\s+)?(?:web|website|site|url|link|page|article|docs?|documentation|sources?)|look\\s+at\\s+(?:this\\s+)?(?:website|site|url|link)|check\\s+(?:this\\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\\s+news|news|stock\\s+price|price\\s+today|weather\\s+today)\\b/i.test(text);
+  return /\b(?:research|retrieve|fetch|search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|read\s+(?:the\s+)?(?:web|website|site|url|link|page|article|docs?|documentation|sources?)|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
 }
