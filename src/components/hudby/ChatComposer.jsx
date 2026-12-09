@@ -615,6 +615,9 @@ export default function ChatComposer({
               className="hudby-composer-tool flex h-8 w-8 items-center justify-center rounded-lg border transition-all"
               style={{ color: toolsOpen ? C.sparkle : C.icon, background: toolsOpen ? "rgba(139,92,246,0.13)" : "transparent", borderColor: toolsOpen ? "rgba(139,92,246,0.28)" : "transparent" }}>
               <motion.span animate={{ rotate: toolsOpen ? 45 : 0 }} transition={{ duration: 0.16 }}><Plus size={18} /></motion.span>
+              {(webToolsEnabled || imageGenerationEnabled || (activeConnectors?.size || 0) > 0 || !!botContext || selectedSourceCount > 0) && (
+                <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full" style={{ background: C.sparkle, boxShadow: "0 0 7px rgba(166,149,197,.65)" }} />
+              )}
             </motion.button>
             <AnimatePresence>
               {toolsOpen && (
