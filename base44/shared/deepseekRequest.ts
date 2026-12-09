@@ -394,7 +394,9 @@ export async function deepseekRequest(payload, opts = {}) {
         const detailedTotal = modelCostFromDetails + serverToolCost;
         if (!Number.isFinite(providerCost) || providerCost < detailedTotal) providerCost = detailedTotal;
       }
-      if (!Number.isFinite(providerCost) || providerCost < 0) {
+      const reportedTokenCount = Number(rawUsage.total_tokens || 0) ||
+        (Number(rawUsage.prompt_tokens || rawUsage.input_tokens || 0) + Number(rawUsage.completion_tokens || rawUsage.output_tokens || 0));
+      if (!Number.isFinite(providerCost) || providerCost < 0 || (providerCost === 0 && reportedTokenCount > 0)) {
         generation = await getOpenRouterGeneration(apiKey, generationId);
         if (generation) {
           actualModel = String(generation.model || actualModel);
