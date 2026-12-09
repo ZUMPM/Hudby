@@ -282,12 +282,12 @@ async function fetchModelCatalog() {
   const understanding = (Array.isArray(understandingPayload?.data) ? understandingPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
     .map((item: ModelRecord) => safeModel(item))
-    .filter((model: ModelRecord) => hasPositiveEstimate(estimateUnderstanding(model, 1)));
+    .filter((model: ModelRecord) => model.pricing_basis === "token" && hasPositiveEstimate(estimateUnderstanding(model, 1)));
   const translation = (Array.isArray(translationPayload?.data) ? translationPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && item.pricing?.prompt != null && item.pricing?.completion != null && item.pricing?.prompt !== "" && item.pricing?.completion !== "" && Number.isFinite(Number(item.pricing.prompt)) && Number.isFinite(Number(item.pricing.completion)))
     .slice(0, 80)
     .map((item: ModelRecord) => safeModel(item))
-    .filter((model: ModelRecord) => hasPositiveEstimate(estimateTranslation(model, 1)));
+    .filter((model: ModelRecord) => model.pricing_basis === "token" && hasPositiveEstimate(estimateTranslation(model, 1)));
   const creation = (Array.isArray(creationPayload?.data) ? creationPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" &&
       ["google/lyria-3-pro-preview", "google/lyria-3-clip-preview"].includes(item.id) &&
