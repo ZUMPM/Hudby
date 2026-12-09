@@ -77,6 +77,22 @@ Deno.test("OpenRouter input estimate budgets image attachments without serializi
   assert(estimate > 2_000, "Image input should receive a conservative vision allowance");
 });
 
+Deno.test("OpenRouter input estimate reserves the configured web search and fetch result budget", () => {
+  const messages = [{ role: "user", content: "Research these sources and build an implementation." }];
+  const plain = estimateOpenRouterInputTokens({ messages, tools: [] });
+  const withWebTools = estimateOpenRouterInputTokens({
+    messages,
+    tools: [
+      { type: "openrouter:web_search", parameters: { max_total_results: 15, max_uses: 3 } },
+      { type: "openrouter:web_fetch", parameters: { max_uses: 4, max_content_tokens: 8_000 } },
+    ],
+  });
+  assert(
+    withWebTools - plain >= 32_000 + 15 * 512,
+    "The context budget must reserve the maximum configured fetched pages and search results",
+  );
+});
+
 Deno.test("OpenRouter known context reserves room for input and provider output cap", () => {
   const result = getOpenRouterOutputBudget(
     { messages: [{ role: "user", content: "hello" }], max_tokens: 32_768 },
