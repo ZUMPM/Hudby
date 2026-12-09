@@ -643,7 +643,7 @@ export async function deepseekRequest(payload, opts = {}) {
               const hasReasoningOutput = (Number.isFinite(reasoningTokens) && reasoningTokens > 0) ||
                 Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
               const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && hasReasoningOutput;
-              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ||
+              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel) ||
                 (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning"));
               return {
                 ok: false,
