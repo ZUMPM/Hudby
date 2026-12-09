@@ -6257,10 +6257,8 @@ function toInternalModel(publicId) {
 var PARETO_CODE_MODEL = "openrouter/pareto-code";
 function getZeroUsageCodeFallbackModel(model) {
   const selected = String(model || "").trim();
-  if (selected === "openrouter/free") return null;
-  if (selected === PARETO_CODE_MODEL) return "openrouter/auto";
-  if (selected === "openrouter/auto") return PARETO_CODE_MODEL;
-  return "openrouter/auto";
+  if (selected === "openrouter/free" || selected === "openrouter/auto-code") return null;
+  return "openrouter/auto-code";
 }
 function normalizeParetoCodingTier(value) {
   return value === "low" || value === "medium" || value === "high" ? value : "high";
@@ -6855,7 +6853,7 @@ async function deepseekRequest(payload, opts = {}) {
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, reasoningTokens: Number.isFinite(reasoningTokens) ? reasoningTokens : null, visibleCompletionTokens, requestedMaxTokens: body.max_tokens || body.max_completion_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
               const hasReasoningOutput = Number.isFinite(reasoningTokens) && reasoningTokens > 0 || Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
               const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && hasReasoningOutput;
-              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) || Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning");
+              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel) || Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning");
               return {
                 ok: false,
                 status: 502,
@@ -7146,18 +7144,27 @@ async function callDeepSeek(prompt, opts = {}) {
       ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
-    if (!r.ok && opts.source === "code" && r.retryableZeroUsage === true) {
+    if (!r.ok && r.retryableReasoningFallback === true) {
+      const retryBudgetMs = generationDeadline - Date.now();
+      if (retryBudgetMs >= 15e3) {
+        const lowEffortPayload = { ...requestPayload, reasoning: { effort: "low" } };
+        delete lowEffortPayload.thinking;
+        r = await deepseekRequest(lowEffortPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
+      }
+    }
+    const confirmedRetryableFailure = r.retryableZeroUsage === true || r.retryableAutoFallback === true || r.noGeneration === true && ([404, 429].includes(Number(r.status)) || Number(r.status) === 503 && Number(r.retryAfterMs) > 0);
+    if (!r.ok && String(opts.source || "code") === "code" && confirmedRetryableFailure && !r.rateLimited) {
       const retryBudgetMs = generationDeadline - Date.now();
       const fallbackModel = getZeroUsageCodeFallbackModel(model);
       if (retryBudgetMs >= 15e3 && fallbackModel && fallbackModel !== model) {
-        console.warn("[codeBuilder] confirmed zero-usage response; switching to backup coding route", {
+        console.warn("[codeBuilder] confirmed unusable Code generation; switching to Auto Code for this request", {
           primaryModel: model,
           fallbackModel,
           retryBudgetMs,
           sessionId: opts.sessionId || null
         });
         const fallbackPayload = { ...requestPayload, model: fallbackModel };
-        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: "minimal" };
+        delete fallbackPayload.thinking;
         r = await deepseekRequest(fallbackPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "code", costTier: opts.costTier });
         if (r.ok) model = fallbackModel;
       }

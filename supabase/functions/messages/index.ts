@@ -1261,7 +1261,7 @@ async function deepseekRequest(payload, opts = {}) {
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, reasoningTokens: Number.isFinite(reasoningTokens) ? reasoningTokens : null, visibleCompletionTokens, requestedMaxTokens: body.max_tokens || body.max_completion_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
               const hasReasoningOutput = Number.isFinite(reasoningTokens) && reasoningTokens > 0 || Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
               const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && hasReasoningOutput;
-              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) || Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning");
+              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel) || Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning");
               return {
                 ok: false,
                 status: 502,
