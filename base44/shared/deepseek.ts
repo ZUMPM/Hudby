@@ -56,7 +56,7 @@ export async function callDeepSeek(
       (r as any).retryableAutoFallback === true ||
       ((r as any).noGeneration === true && ([404, 429].includes(Number(r.status)) ||
         (Number(r.status) === 503 && Number((r as any).retryAfterMs) > 0)));
-    if (!r.ok && opts.source === 'code' && confirmedRetryableFailure && !r.rateLimited) {
+    if (!r.ok && String(opts.source || 'code') === 'code' && confirmedRetryableFailure && !r.rateLimited) {
       const retryBudgetMs = generationDeadline - Date.now();
       const fallbackModel = getZeroUsageCodeFallbackModel(model);
       if (retryBudgetMs >= 15000 && fallbackModel && fallbackModel !== model) {
