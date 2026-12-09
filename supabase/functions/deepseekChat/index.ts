@@ -13,13 +13,13 @@ function sanitizeAssistantResponse(value) {
     if (tagName) {
       const close = new RegExp("</" + tagName + "\\s*>", "i");
       const match = close.exec(body);
-      if (match) return body.slice(match.index + match[0].length).trim();
+      if (match) return sanitizeAssistantResponse(body.slice(match.index + match[0].length));
     } else {
       const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
-      if (tagged) return body.slice(tagged.index + tagged[0].length).trim();
+      if (tagged) return sanitizeAssistantResponse(body.slice(tagged.index + tagged[0].length));
     }
     const final = FINAL_HEADINGS.exec(body);
-    return final ? body.slice(final.index + final[0].length).trim() : "";
+    return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
   }
   return output
     .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
