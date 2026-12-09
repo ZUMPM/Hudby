@@ -53,3 +53,5 @@ BEGIN
  END IF;
  RETURN jsonb_build_object('usage_record_id',v_usage_record_id,'balance_cents',v_new_balance,'customer_charge_cents',p_customer_charge_cents,'provider_cost_cents',p_provider_cost_cents,'already_settled',false);
 END; $function$;
+REVOKE ALL ON FUNCTION public.settle_openrouter_usage(text, text, numeric, numeric, numeric, text, text, text, numeric, numeric, numeric, numeric, text, boolean, text, numeric, numeric, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_openrouter_usage(text, text, numeric, numeric, numeric, text, text, text, numeric, numeric, numeric, numeric, text, boolean, text, numeric, numeric, numeric) TO service_role;
