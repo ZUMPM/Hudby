@@ -139,18 +139,6 @@ export async function supportsOpenRouterTools(modelId: string) {
   const info = await getOpenRouterModelInfo(apiKey, String(modelId));
   return Array.isArray(info?.supported_parameters) && info.supported_parameters.includes("tools");
 }
-async function getOpenRouterFreeDailyRemaining(apiKey) {
-  try {
-    const response = await fetch("https://openrouter.ai/api/v1/key", {
-      headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    const remaining = Number(payload?.data?.free_model_daily_requests?.remaining);
-    return Number.isFinite(remaining) ? remaining : null;
-  } catch { return null; }
-}
 async function getOpenRouterGeneration(apiKey, generationId) {
   if (!generationId) return null;
   try {
@@ -295,42 +283,34 @@ export async function deepseekRequest(payload, opts = {}) {
   const providerName = "OpenRouter";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
-  const isFreeRouter = false;
   const isRouterModel = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
+  if (resolvedModel === "openrouter/free") {
+    return { ok: false, status: 400, error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
+  }
   const run = async () => {
-    if (resolvedModel === "openrouter/free") {
-      return { ok: false, status: 400, error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
-    }
     const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     const fallbackModels = isRouterModel ? [] : source === "code" ? (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]) : (Array.isArray(payload?.models) ? payload.models : []);
-    if (isFreeRouter) {
-      const dailyRemaining = await getOpenRouterFreeDailyRemaining(apiKey);
-      if (dailyRemaining === 0) {
-        const reset = new Date(); reset.setUTCHours(24, 0, 0, 0);
-        return { ok: false, status: 429, rateLimited: true, code: "openrouter_free_daily_limit", error: `Hudby Free has reached its shared daily free-model allowance. It resets at ${reset.toISOString()}. Please try again after the reset.` };
-      }
-    }
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
-    if (base44 && userId && (!isFreeRouter || requestedServerToolTypes.size > 0 || requestHasPdfInput)) {
+    if (base44 && userId) {
       try {
         wallet = await getWallet(base44, userId);
         if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
-        modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
+        modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const inputModalities = modelInfo?.architecture?.input_modalities;
-        if (!isFreeRouter && requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
+        if (requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
           return { ok: false, status: 422, code: "unsupported_image_input", error: "This OpenRouter model does not accept image inputs. Hudby can route this image request through Auto without changing your selected model." };
         }
-        if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
+        if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
         }
         // Router models do not expose a single underlying model context window.
         // Use the shared conservative unknown-model budget rather than inventing
         // a 2M-token context that an Auto-selected candidate may not actually have.
-        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
+        const budget = getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
           return {
             ok: false,
@@ -377,13 +357,11 @@ export async function deepseekRequest(payload, opts = {}) {
           serverToolReserveUsd > 0 ? 1 : 0,
           Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5),
         );
-        reservedCents = isFreeRouter && !requestHasPdfInput
-          ? Math.max(1, estimatedKnownReserveCents)
-          : requestHasPdfInput
-            ? Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents)
-            : hasVerifiedPricing
-              ? Math.max(1, estimatedKnownReserveCents)
-              : Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents);
+        reservedCents = requestHasPdfInput
+          ? Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents)
+          : hasVerifiedPricing
+            ? Math.max(1, estimatedKnownReserveCents)
+            : Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents);
         if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
           return { ok: false, status: 402, error: "Hudby could not calculate a safe positive credit reservation for this request. No OpenRouter request was sent." };
         }
@@ -602,22 +580,6 @@ export async function deepseekRequest(payload, opts = {}) {
             ? await readOpenRouterStream(res, opts.onDelta)
             : await res.json().catch(() => null);
           {
-            if (isFreeRouter && requestedServerToolTypes.size === 0) {
-              const freeChoice = data?.choices?.[0];
-              const freeContent = String(freeChoice?.message?.content || "");
-              const freeToolCalls = Array.isArray(freeChoice?.message?.tool_calls) ? freeChoice.message.tool_calls : [];
-              if (data?.error || data?.stream_complete === false || !data?.choices?.length || (!freeContent.trim() && !freeToolCalls.length)) {
-                return {
-                  ok: false,
-                  status: 502,
-                  code: data?.stream_complete === false ? "stream_incomplete" : "empty_completion",
-                  error: "The selected free model did not return a complete, usable answer. No HUDBY credits were charged; please retry or choose another available model.",
-                };
-              }
-              const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
-              data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
-              return { ok: true, data };
-            }
             const choice = data?.choices?.[0];
             const content = String(choice?.message?.content || "");
             const toolCalls = Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [];
@@ -681,20 +643,18 @@ export async function deepseekRequest(payload, opts = {}) {
         const retryAfter = res.headers.get("retry-after"), rawBody = await res.text().catch(() => "");
         let errorPayload = null; try { errorPayload = JSON.parse(rawBody); } catch {}
         let failedRecord = null;
-        if (!isFreeRouter) {
-          try {
-            failedRecord = await settleUsage(errorPayload || {}, res, {
-              outcomeStatus: "failed",
-              errorType: "provider_http_error",
-            });
-          }
-          catch (error) {
-            console.error("[aiProvider] OpenRouter failed-response usage reconciliation failed:", error?.message || error);
-            return { ok: false, status: 502, error: "OpenRouter returned an error response, but Hudby could not safely reconcile its usage. The credit reservation has been retained and no automatic repeat was attempted." };
-          }
+        try {
+          failedRecord = await settleUsage(errorPayload || {}, res, {
+            outcomeStatus: "failed",
+            errorType: "provider_http_error",
+          });
+        }
+        catch (error) {
+          console.error("[aiProvider] OpenRouter failed-response usage reconciliation failed:", error?.message || error);
+          return { ok: false, status: 502, error: "OpenRouter returned an error response, but HUDBY could not safely reconcile its usage. The credit reservation has been retained and no automatic repeat was attempted." };
         }
         const detail = safeProviderError(errorPayload?.error?.message || errorPayload?.error || rawBody), lower = detail.toLowerCase();
-        const friendly = isFreeRouter && res.status === 429 ? "Hudby Free is temporarily rate-limited by OpenRouter. The request was not retried to protect the shared free allowance. Please wait a moment and try again." : res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Please wait a moment and try again." : detail || `${providerName} returned HTTP ${res.status}`;
+        const friendly = res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Please wait a moment and try again." : detail || `${providerName} returned HTTP ${res.status}`;
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
         const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
@@ -702,16 +662,15 @@ export async function deepseekRequest(payload, opts = {}) {
           ok: false,
           status: res.status,
           error: friendly,
-          ...(isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {}),
           ...(unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {}),
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0,
         };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
         // OpenRouter documents 429 and Retry-After-backed 503/in-flight 402 as pre-generation retry cases.
         // Do not replay 408/5xx or other errors: provider acceptance/billing may be ambiguous.
-        const openRouterRetryable = !isFreeRouter && (res.status === 429 ||
+        const openRouterRetryable = res.status === 429 ||
           (res.status === 503 && !!retryAfter) ||
-          (res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget"));
+          (res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) ||
           res.status === 429 || (res.status === 503 && !!retryAfter);
         if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage)) {
@@ -796,7 +755,7 @@ export async function chatCompletion(
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) &&
-      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
+      String(opts.model || "") !== autoFallbackModel &&
       !opts.signal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
@@ -815,7 +774,7 @@ export async function chatCompletion(
   const modelUnavailable = [404, 429].includes(Number(r.status)) ||
     (Number(r.status) === 503 && Number(r.retryAfterMs) > 0);
   if (!r.ok && modelUnavailable && !r.rateLimited &&
-      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
+      String(opts.model || "") !== autoFallbackModel &&
       !opts.signal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
@@ -865,7 +824,7 @@ export async function chatCompletion(
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
   if (withTools && rejected(r) &&
-      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
+      String(opts.model || "") !== autoFallbackModel &&
       !opts.signal?.aborted) {
     console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
     const autoResult = await deepseekRequest({ ...base, model: autoFallbackModel, messages: msgs, tools: opts.tools }, reqOpts);
