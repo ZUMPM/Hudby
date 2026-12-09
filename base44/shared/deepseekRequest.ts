@@ -499,7 +499,7 @@ export async function deepseekRequest(payload, opts = {}) {
           // OpenRouter's unified reasoning field, not the Messages-style thinking field.
           // Keep Pareto Code reasoning at minimal effort so visible source output has room
           // within max_tokens. OpenRouter counts reasoning tokens against that same limit.
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "minimal" };
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning?.effort) body.reasoning = { ...(body.reasoning && typeof body.reasoning === "object" ? body.reasoning : {}), effort: "minimal" };
           body.usage = { include: true };
           if ((Array.isArray(body.tools) && body.tools.length > 0) || body.response_format || body.reasoning) {
             // Keep dynamic router candidates limited to providers that support the
