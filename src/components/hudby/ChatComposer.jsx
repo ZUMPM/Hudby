@@ -523,7 +523,6 @@ export default function ChatComposer({
     const rank = (item) => {
       const id = String(item.id || "").toLowerCase();
       if (getProviderKey(item) === "hudby") {
-        if (id === "openrouter/free" || id === "hudby-free") return -300;
         if (id === "openrouter/auto" || id === "hudby-auto") return -290;
         if (id === "openrouter/auto-code" || id === "hudby-code") return -280;
         return 50;
