@@ -537,6 +537,7 @@ export default function Chat() {
         if (activeRequestTokenRef.current === requestToken) {
           setActiveId(convId);
           setSourceSettingsReady(true);
+          loadConversations();
         }
       }
 
