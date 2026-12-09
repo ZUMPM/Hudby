@@ -1984,7 +1984,7 @@ async function chatCompletion(messages, opts) {
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
-  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && !["openrouter/auto", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) && !opts.signal?.aborted) {
+  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) && !opts.signal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
     const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
