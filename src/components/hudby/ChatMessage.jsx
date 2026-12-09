@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { useState, useRef, useEffect, useId } from "react";
+import { useState, useRef, useEffect, useId, memo } from "react";
 import { useTheme } from "./ThemeProvider";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
@@ -20,6 +20,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import "@/components/hudby/SourcesTrace.css";
 
 let activeQuoteOwner = null;
+const EMPTY_ARRAY = Object.freeze([]);
 
 function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -91,7 +92,7 @@ function formatImageTimeRemaining(expiresAt, now) {
   return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
 }
 
-export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false, status = undefined }) {
+function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_ARRAY, structuredBlocks = EMPTY_ARRAY, toolSuggestions = EMPTY_ARRAY, enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false, status = undefined }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
@@ -250,7 +251,10 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
               return <CodePanel>{children}</CodePanel>;
             } }}>{responseContent.body}</ReactMarkdown>
           </div>
-          {!isUser && <SourcesTrace sources={responseContent.sources} />}
+          {!isUser && structuredBlocks.map((block, index) => (
+            <StructuredResponseBlock key={block?.type + "-" + index} type={block?.type} payload={block?.payload} onAction={onAction} onOpenLink={requestExternalLink} />
+          ))}
+          {!isUser && <SourcesTrace sources={[...sources, ...responseContent.sources]} />}
           {!isUser && isStreaming && <Reasoning isStreaming label={status}>HUDBY is receiving the response from the selected model. Private model reasoning is not displayed.</Reasoning>}
           {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
@@ -325,6 +329,8 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
     </motion.div>
   );
 }
+
+export default memo(ChatMessage);
 
 export function ThinkingIndicator({ botImage = undefined, botName = undefined, modelImage = undefined, status = undefined }) {
   return (

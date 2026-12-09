@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import {
-  ArrowRight, ArrowUpRight, Globe, Check, CheckCircle2, Circle, ListChecks,
+  ArrowRight, ArrowLeft, ArrowUpRight, Globe, Check, CheckCircle2, Circle, ListChecks,
   ListTodo, AlertCircle, ChevronDown, ClipboardList, MessageSquareText,
 } from "lucide-react";
 
@@ -113,78 +113,112 @@ function QueueBlock({ payload }) {
 }
 
 function QuestionnaireBlock({ payload, onAction }) {
-  const questions = array(payload.questions);
+  const questions = array(payload.questions).slice(0, 4);
   const [answers, setAnswers] = useState({});
+  const [activeIndex, setActiveIndex] = useState(0);
   const [validationError, setValidationError] = useState("");
-  const setAnswer = (id, value) => setAnswers((current) => ({ ...current, [id]: value }));
-  const submit = (event) => {
-    event.preventDefault();
-    const missingRequired = questions.filter((question) => {
-      if (!question.required) return false;
-      const value = answers[question.id];
-      return value == null || value === "" || (Array.isArray(value) && !value.length);
-    });
-    if (missingRequired.length) {
-      setValidationError("Please answer the required question" + (missingRequired.length > 1 ? "s" : "") + " before continuing.");
+  if (!questions.length) return null;
+
+  const question = questions[activeIndex];
+  const questionId = question.id || String(activeIndex);
+  const value = answers[questionId] ?? (question.type === "multiple" ? [] : "");
+  const options = array(question.options);
+  const isAnswered = (answer) => answer != null && answer !== "" && (!Array.isArray(answer) || answer.length > 0);
+  const setAnswer = (nextValue) => {
+    setAnswers((current) => ({ ...current, [questionId]: nextValue }));
+    setValidationError("");
+  };
+  const answerText = (answerState = answers) => questions.map((item, index) => {
+    const answer = answerState[item.id || String(index)];
+    if (!isAnswered(answer)) return null;
+    return text(item.label, "Question " + (index + 1)) + ": " + (Array.isArray(answer) ? answer.join(", ") : answer);
+  }).filter(Boolean);
+  const submit = (event, answerState = answers) => {
+    event?.preventDefault?.();
+    const missing = questions.find((item, index) => item.required && !isAnswered(answerState[item.id || String(index)]));
+    if (missing) {
+      setActiveIndex(questions.indexOf(missing));
+      setValidationError("Please answer this required question before continuing.");
       return;
     }
-    setValidationError("");
-    const response = questions.map((question) => {
-      const value = answers[question.id];
-      return value == null || value === "" || (Array.isArray(value) && !value.length) ? null :
-        text(question.label, question.id) + ": " + (Array.isArray(value) ? value.join(", ") : value);
-    }).filter(Boolean);
+    const response = answerText(answerState);
     onAction?.(response.length ? "Here are my answers:\n" + response.map((item) => "- " + item).join("\n") : "I would like to continue without answering these questions.", { submit: true });
   };
-  if (!questions.length) return null;
+  const validateCurrent = () => {
+    if (question.required && !isAnswered(value)) {
+      setValidationError("Please answer this required question before continuing.");
+      return false;
+    }
+    setValidationError("");
+    return true;
+  };
+  const next = () => {
+    if (!validateCurrent()) return;
+    if (activeIndex < questions.length - 1) setActiveIndex((index) => index + 1);
+    else submit();
+  };
+  const skip = () => {
+    if (question.required) return;
+    const nextAnswers = { ...answers, [questionId]: "" };
+    setAnswers(nextAnswers);
+    setValidationError("");
+    if (activeIndex < questions.length - 1) setActiveIndex((index) => index + 1);
+    else submit(null, nextAnswers);
+  };
+  const progress = Math.round(((activeIndex + 1) / questions.length) * 100);
+  const multiple = question.type === "multiple";
+
   return (
-    <form onSubmit={submit} className="hudby-structured-card my-3 rounded-xl border p-3 hudby-border hudby-surface">
-      <div className="mb-3 flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
-        <span className="min-w-0"><span className="hudby-text block text-[12px] font-semibold">{text(payload.title, "A few quick questions")}</span>{text(payload.description) && <span className="hudby-muted mt-0.5 block text-[10.5px]">{payload.description}</span>}</span>
+    <form onSubmit={(event) => { event.preventDefault(); next(); }} className="hudby-structured-card my-3 rounded-xl border p-3.5 hudby-border hudby-surface">
+      <div className="mb-4 flex items-start gap-2.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: "rgb(var(--hudby-accent-rgb) / .12)", color: "rgb(var(--hudby-accent-bright-rgb))" }}><MessageSquareText size={16} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="hudby-text block text-[12px] font-semibold">{text(payload.title, "A few quick questions")}</span>
+          {text(payload.description) && <span className="hudby-muted mt-0.5 block text-[10.5px]">{payload.description}</span>}
+        </span>
+        <span className="hudby-muted shrink-0 text-[10px] tabular-nums">Question {activeIndex + 1} of {questions.length}</span>
       </div>
-      <div className="space-y-4">
-        {questions.map((question,index) => {
-          const options = array(question.options);
-          const multiple = question.type === "multiple";
-          return <fieldset key={question.id || index} className="min-w-0">
-            <legend className="hudby-text mb-2 text-[11.5px] font-medium">{text(question.label, "Question " + (index + 1))}{question.required && <span className="ml-1 text-rose-400">*</span>}</legend>
-            {question.type === "text" || !options.length ? (
-              <Input value={answers[question.id] || ""} onChange={(event) => setAnswer(question.id, event.target.value)} placeholder={text(question.placeholder, "Your answer...")} className="hudby-input h-9 text-[11.5px]" />
-            ) : multiple ? (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {options.map((option, optionIndex) => {
-                  const value = text(option.value, text(option.label, String(optionIndex)));
-                  const selected = (answers[question.id] || []).includes(value);
-                  return <button key={value} type="button" aria-pressed={selected} onClick={() => setAnswer(question.id, selected ? answers[question.id].filter((item) => item !== value) : [...(answers[question.id] || []), value])} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: selected ? "rgb(var(--hudby-accent-bright-rgb))" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .25)" : "transparent" }}>{selected && <Check size={11} />}</span>
-                    <span>{text(option.label, value)}</span>
-                  </button>;
-                })}
-              </div>
-            ) : (
-              <RadioGroup value={answers[question.id] || ""} onValueChange={(value) => setAnswer(question.id, value)} className="grid gap-2 sm:grid-cols-2">
-                {options.map((option, optionIndex) => {
-                  const value = text(option.value, text(option.label, String(optionIndex)));
-                  return <label key={value} htmlFor={question.id + "-" + optionIndex} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[11px] transition-colors" style={{ borderColor: answers[question.id] === value ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: answers[question.id] === value ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
-                    <RadioGroupItem id={question.id + "-" + optionIndex} value={value} />
-                    <span className="hudby-text">{text(option.label, value)}</span>
-                  </label>;
-                })}
-              </RadioGroup>
-            )}
-          </fieldset>;
-        })}
+      <div className="mb-4 h-1 overflow-hidden rounded-full hudby-surface-2" role="progressbar" aria-label="Questionnaire progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        <div className="h-full rounded-full transition-[width] duration-200" style={{ width: progress + "%", background: "rgb(var(--hudby-accent-bright-rgb))" }} />
       </div>
+      <fieldset key={questionId} className="min-w-0">
+        <legend className="hudby-text mb-2.5 text-[12px] font-medium">{text(question.label, "Question " + (activeIndex + 1))}{question.required && <span className="ml-1 text-rose-400">*</span>}</legend>
+        {question.type === "text" || !options.length ? (
+          <Input autoFocus value={typeof value === "string" ? value : ""} onChange={(event) => setAnswer(event.target.value)} placeholder={text(question.placeholder, "Type your answer…")} className="hudby-input h-10 text-[12px]" />
+        ) : multiple ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {options.map((option, optionIndex) => {
+              const optionValue = text(option.value, text(option.label, String(optionIndex)));
+              const selected = Array.isArray(value) && value.includes(optionValue);
+              return <button key={optionValue} type="button" aria-pressed={selected} onClick={() => setAnswer(selected ? value.filter((item) => item !== optionValue) : [...value, optionValue])} className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[11px] transition-colors" style={{ borderColor: selected ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: selected ? "rgb(var(--hudby-accent-bright-rgb))" : "rgb(var(--hudby-border-rgb))", background: selected ? "rgb(var(--hudby-accent-rgb) / .25)" : "transparent" }}>{selected && <Check size={11} />}</span>
+                <span>{text(option.label, optionValue)}</span>
+              </button>;
+            })}
+          </div>
+        ) : (
+          <RadioGroup value={typeof value === "string" ? value : ""} onValueChange={setAnswer} className="grid gap-2 sm:grid-cols-2">
+            {options.map((option, optionIndex) => {
+              const optionValue = text(option.value, text(option.label, String(optionIndex)));
+              return <label key={optionValue} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[11px] transition-colors" style={{ borderColor: value === optionValue ? "rgb(var(--hudby-accent-rgb) / .65)" : "rgb(var(--hudby-border-rgb))", background: value === optionValue ? "rgb(var(--hudby-accent-rgb) / .10)" : "transparent" }}>
+                <RadioGroupItem value={optionValue} />
+                <span className="hudby-text">{text(option.label, optionValue)}</span>
+              </label>;
+            })}
+          </RadioGroup>
+        )}
+      </fieldset>
       {validationError && <p role="alert" className="mt-3 text-[10.5px] text-rose-400">{validationError}</p>}
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <button type="button" onClick={() => onAction?.("I'd like to skip these questions and continue.", { submit: true })} className="hudby-muted rounded-lg px-2.5 py-2 text-[11px] hover:hudby-text">Skip</button>
-        <button type="submit" className="hudby-question-submit inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border">Send answers <ArrowRight size={13} /></button>
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <button type="button" disabled={activeIndex === 0} onClick={() => { setActiveIndex((index) => Math.max(0, index - 1)); setValidationError(""); }} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-[11px] hudby-muted hover:hudby-text disabled:cursor-default disabled:opacity-35"><ArrowLeft size={12} /> Previous</button>
+        <div className="flex items-center gap-2">
+          {!question.required && <button type="button" onClick={skip} className="rounded-lg px-2.5 py-2 text-[11px] hudby-muted hover:hudby-text">Skip</button>}
+          <button type="submit" className="hudby-question-submit inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium hudby-border">{activeIndex === questions.length - 1 ? "Send answers" : "Next"} <ArrowRight size={13} /></button>
+        </div>
       </div>
     </form>
   );
 }
-
 function SuggestionBlock({ payload, onAction }) {
   const suggestions = array(payload.suggestions).map((item) =>
     typeof item === "string" ? { label: item, prompt: item } : {
