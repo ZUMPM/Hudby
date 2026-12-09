@@ -6588,8 +6588,7 @@ async function deepseekRequest(payload, opts = {}) {
         if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
         }
-        const routerBudgetInfo = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code"].includes(resolvedModel) ? { context_length: 2e6, top_provider: { max_completion_tokens: 16384 } } : null;
-        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo || routerBudgetInfo);
+        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
           return {
             ok: false,
