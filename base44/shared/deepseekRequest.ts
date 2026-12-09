@@ -781,7 +781,7 @@ export async function chatCompletion(
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) &&
-      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
       !opts.signal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
@@ -800,7 +800,7 @@ export async function chatCompletion(
   const modelUnavailable = [404, 429].includes(Number(r.status)) ||
     (Number(r.status) === 503 && Number(r.retryAfterMs) > 0);
   if (!r.ok && modelUnavailable && !r.rateLimited &&
-      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
       !opts.signal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
@@ -823,7 +823,7 @@ export async function chatCompletion(
   const emptyResponseNeedsAuto = !r.ok &&
     (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
   if (emptyResponseNeedsAuto &&
-      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
       !opts.signal?.aborted) {
     console.warn("[aiProvider] selected model returned no usable answer; trying OpenRouter Auto once.");
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
@@ -847,7 +847,7 @@ export async function chatCompletion(
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
   if (withTools && rejected(r) &&
-      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" &&
       !opts.signal?.aborted) {
     console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
     const autoResult = await deepseekRequest({ ...base, model: autoFallbackModel, messages: msgs, tools: opts.tools }, reqOpts);
