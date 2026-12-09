@@ -319,10 +319,10 @@ export async function deepseekRequest(payload, opts = {}) {
         if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
         }
-        const routerBudgetInfo = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code"].includes(resolvedModel)
-          ? { context_length: 2_000_000, top_provider: { max_completion_tokens: 16_384 } }
-          : null;
-        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo || routerBudgetInfo);
+        // Router models do not expose a single underlying model context window.
+        // Use the shared conservative unknown-model budget rather than inventing
+        // a 2M-token context that an Auto-selected candidate may not actually have.
+        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
           return {
             ok: false,
