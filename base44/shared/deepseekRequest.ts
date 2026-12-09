@@ -329,10 +329,11 @@ export async function deepseekRequest(payload, opts = {}) {
         }
         payload = { ...payload, max_tokens: budget.maxTokens };
 
-        // Reserve the estimated worst-case customer charge before any paid provider request.
-        // OpenRouter model prices are USD per token. Include a 50% safety margin for
-        // tokenizer/framing differences; when routing metadata is unavailable, reserve
-        // the entire available wallet rather than sending an unreserved paid request.
+        // Reserve a bounded safety hold before the provider call. Known fixed-model
+        // pricing uses the estimated worst-case charge plus margin. For routers, PDFs,
+        // or unknown pricing, hold at most 25% of the spendable wallet; atomic settlement
+        // can collect any remaining charge from the unreserved balance, and will fail
+        // closed rather than overdraw if concurrent spending makes that impossible.
         const pricing = modelInfo?.pricing || null;
         // Pareto has no fixed router price. Reserve against the maximum current
         // candidate price for the selected tier, not the user's entire wallet.
@@ -356,13 +357,22 @@ export async function deepseekRequest(payload, opts = {}) {
         const configuredSearchUses = Number(searchTool?.parameters?.max_uses);
         const serverToolReserveUsd = hasWebSearch ? Math.max(1, Math.min(10, Number.isFinite(configuredSearchUses) ? configuredSearchUses : 3)) * 0.001 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = requestHasPdfInput
-          ? safeAvailableBalanceCents(wallet.balance)
-          : isFreeRouter
-            ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5))
+        const spendableBalanceCents = safeAvailableBalanceCents(wallet.balance);
+        const boundedSafetyHoldCents = Math.min(
+          spendableBalanceCents,
+          Math.max(1, Math.ceil(spendableBalanceCents * 0.25)),
+        );
+        const estimatedKnownReserveCents = Math.max(
+          serverToolReserveUsd > 0 ? 1 : 0,
+          Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5),
+        );
+        reservedCents = isFreeRouter && !requestHasPdfInput
+          ? Math.max(1, estimatedKnownReserveCents)
+          : requestHasPdfInput
+            ? Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents)
             : hasVerifiedPricing
-              ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5))
-              : safeAvailableBalanceCents(wallet.balance);
+              ? Math.max(1, estimatedKnownReserveCents)
+              : Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents);
         if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
           return { ok: false, status: 402, error: "Hudby could not calculate a safe positive credit reservation for this request. No OpenRouter request was sent." };
         }
