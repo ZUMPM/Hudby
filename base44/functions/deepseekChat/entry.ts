@@ -317,14 +317,21 @@ Never emit a component merely to decorate an answer. Do not invent task executio
     }
 
     if (body.chat_surface === 'chat' && body.stream === true) {
-      messages = withSystem(messages, `RESPONSE QUALITY AND FRESHNESS:
+      const lastUserIndex = messages.map((message) => message?.role).lastIndexOf('user');
+      const freshnessContext = {
+        role: 'system',
+        content: `RESPONSE QUALITY AND FRESHNESS:
 Current date and time: ${new Date().toISOString()} (UTC).
 - Lead with the direct answer; avoid padded introductions and repeated conclusions.
 - Match the depth to the request: keep straightforward answers concise, but answer every part of complex requests with enough detail, assumptions, and calculations.
 - Do not repeat facts already established unless needed to explain a change.
 - For current or real-time questions, verify the publication/update date of each source. Never describe an old article, stale quote, or previous close as current or live.
 - Distinguish live/intraday data from the last verified close, and state the exact timestamp when available.
-- If sources are stale, conflicting, or insufficient, say what is verified and what cannot be confirmed instead of filling gaps with guesses.`);
+- If sources are stale, conflicting, or insufficient, say what is verified and what cannot be confirmed instead of filling gaps with guesses.`,
+      };
+      messages = lastUserIndex >= 0
+        ? [...messages.slice(0, lastUserIndex), freshnessContext, ...messages.slice(lastUserIndex)]
+        : [...messages, freshnessContext];
     }
 
     // --- Hudby identity (applied to every AI response) ---
