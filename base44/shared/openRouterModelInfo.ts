@@ -9,5 +9,9 @@ export function buildOpenRouterModelInfoUrl(
   const slug = slugParts.join("/");
   if (!author || !slug) return null;
 
-  return `https://openrouter.ai/api/v1/model/${encodeURIComponent(author)}/${encodeURIComponent(slug)}`;
+  return [
+    "https://openrouter.ai/api/v1/model",
+    encodeURIComponent(author),
+    encodeURIComponent(slug),
+  ].join("/");
 }

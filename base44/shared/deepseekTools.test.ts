@@ -95,25 +95,47 @@ Deno.test(
 );
 
 
-Deno.test("OpenRouter model metadata uses the documented singular model endpoint", () => {
-  const url = buildOpenRouterModelInfoUrl("openai/gpt-4o");
-  if (url !== "https://openrouter.ai/api/v1/model/openai/gpt-4o") {
-    throw new Error(`Unexpected OpenRouter model metadata URL: ${url}`);
-  }
-});
+Deno.test(
+  "OpenRouter model metadata uses the documented singular model endpoint",
+  () => {
+    const url = buildOpenRouterModelInfoUrl("openai/gpt-4o");
+    if (
+      url !== "https://openrouter.ai/api/v1/model/openai/gpt-4o"
+    ) {
+      throw new Error(
+        `Unexpected OpenRouter model metadata URL: ${url}`,
+      );
+    }
+  },
+);
 
-Deno.test("OpenRouter model metadata preserves encoded model variants", () => {
-  const url = buildOpenRouterModelInfoUrl("google/gemini-2.5-flash:free");
-  if (url !== "https://openrouter.ai/api/v1/model/google/gemini-2.5-flash%3Afree") {
-    throw new Error(`Unexpected OpenRouter variant metadata URL: ${url}`);
-  }
-});
+Deno.test(
+  "OpenRouter model metadata preserves encoded model variants",
+  () => {
+    const url = buildOpenRouterModelInfoUrl("google/gemini-2.5-flash:free");
+    if (
+      url !==
+        "https://openrouter.ai/api/v1/model/google/gemini-2.5-flash%3Afree"
+    ) {
+      throw new Error(
+        `Unexpected OpenRouter variant metadata URL: ${url}`,
+      );
+    }
+  },
+);
 
-Deno.test("OpenRouter router aliases skip single-model metadata lookup", () => {
-  if (buildOpenRouterModelInfoUrl("openrouter/auto") !== null) {
-    throw new Error("OpenRouter router aliases must not request fixed-model metadata.");
-  }
-  if (buildOpenRouterModelInfoUrl("not-a-model-id") !== null) {
-    throw new Error("Model IDs without an author/slug must not produce metadata URLs.");
-  }
-});
+Deno.test(
+  "OpenRouter router aliases skip single-model metadata lookup",
+  () => {
+    if (buildOpenRouterModelInfoUrl("openrouter/auto") !== null) {
+      throw new Error(
+        "OpenRouter router aliases must not request fixed-model metadata.",
+      );
+    }
+    if (buildOpenRouterModelInfoUrl("not-a-model-id") !== null) {
+      throw new Error(
+        "Model IDs without an author/slug must not produce metadata URLs.",
+      );
+    }
+  },
+);
