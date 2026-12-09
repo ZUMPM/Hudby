@@ -11,7 +11,7 @@ import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
 import { safeFetch } from '../../shared/mcpClient.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
-import { createSafeAssistantStreamFilter, sanitizeAssistantResponse } from '../../../src/lib/hudbyResponseFormat.js';
+import { createSafeAssistantStreamFilter, sanitizeAssistantResponse, resolveStructuredResponse } from '../../../src/lib/hudbyResponseFormat.js';
 
 // Fetch a URL safely: https-only, with DNS resolution and IP validation on every hop
 // (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
@@ -228,6 +228,51 @@ async function handleChatRequest(req, onDelta, onStatus) {
 
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
+    if (body.chat_surface === 'chat') {
+      serverTools.push({
+        type: 'function',
+        function: {
+          name: 'hudby_ask_clarification',
+          description: 'Render a native HUDBY questionnaire when essential information is missing. Presentation-only; it does not execute external actions.',
+          parameters: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: 100 },
+              description: { type: 'string', maxLength: 240 },
+              questions: {
+                type: 'array', minItems: 1, maxItems: 4,
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string', minLength: 1, maxLength: 48 },
+                    label: { type: 'string', minLength: 1, maxLength: 180 },
+                    type: { type: 'string', enum: ['single', 'multiple', 'text'] },
+                    required: { type: 'boolean' },
+                    placeholder: { type: 'string', maxLength: 120 },
+                    options: {
+                      type: 'array', maxItems: 10,
+                      items: {
+                        type: 'object',
+                        properties: {
+                          label: { type: 'string', minLength: 1, maxLength: 100 },
+                          value: { type: 'string', minLength: 1, maxLength: 100 },
+                        },
+                        required: ['label', 'value'],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ['id', 'label', 'type'],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['title', 'questions'],
+            additionalProperties: false,
+          },
+        },
+      });
+    }
     const shouldUseWebTools = body.web_tools_enabled === true || attachedReferenceUrls.length > 0;
     const referenceToolUses = attachedReferenceUrls.length ? Math.min(10, attachedReferenceUrls.length) : 2;
     const referenceDomainParameters = referenceDomains.length ? { allowed_domains: referenceDomains } : {};
@@ -261,14 +306,13 @@ async function handleChatRequest(req, onDelta, onStatus) {
       messages = withSystem(messages, `HUDBY RESPONSE UI:
 Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or `<think>`, `<analysis>`, or `<reasoning>` blocks.
 
-- hudby-questionnaire: Ask for missing information when a decision genuinely cannot proceed. JSON shape: {"title":"...","description":"...","questions":[{"id":"unique_id","label":"Question","type":"single|multiple|text","required":false,"placeholder":"...","options":[{"label":"Choice","value":"choice"}]}]}. Use 1–4 concise questions. Use type "single" for one choice, "multiple" for multiple choices, and "text" for freeform. Do not ask questions whose answers are already in the conversation.
 - hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
 - hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
 - hudby-task: For a meaningful task update. JSON shape: {"title":"...","description":"...","status":"pending|running|completed|error","steps":[{"title":"...","status":"pending|running|completed|error"}]}.
 - hudby-queue: For a real set of remaining/completed actions. JSON shape: {"title":"...","todo":["..."],"completed":["..."]}.
 - hudby-confirmation: Only for non-security conversational choices. JSON shape: {"title":"...","description":"...","confirmLabel":"...","cancelLabel":"...","confirmMessage":"...","cancelMessage":"..."}. Never use this to authorize MCP, account, billing, or destructive operations; those require the real HUDBY approval flow.
 
-Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
+Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. For clarification, call hudby_ask_clarification; never output a questionnaire as code, fenced JSON, JSX, or source text. If tool calling is unavailable, ask one short natural-language question instead. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
     }
 
     if (body.chat_surface === 'chat' && body.stream === true) {
@@ -301,7 +345,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     const ask = async (msgs, tools, thinking = modelConfig.thinking) => {
       const available = Array.isArray(tools) ? tools : [];
       const hasWebTools = available.some((tool) => String(tool?.type || '').startsWith('openrouter:'));
-      const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:'));
+      const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:') && tool?.function?.name !== 'hudby_ask_clarification');
       onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
       const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
       const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined });
@@ -311,6 +355,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
+    let structuredUi = null;
 
     for (let depth = 0; depth <= 3; depth++) {
       // Paid OpenRouter server tools run only on the initial model turn. MCP
@@ -327,6 +372,25 @@ Current date and time: ${new Date().toISOString()} (UTC).
       choice = r.data.choices?.[0];
       const calls = choice?.message?.tool_calls || [];
       if (!calls.length) break;
+
+      const clarificationCall = calls.find((call) => call?.function?.name === 'hudby_ask_clarification');
+      if (clarificationCall) {
+        try {
+          const rawArguments = clarificationCall.function?.arguments;
+          const payload = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments;
+          const validated = resolveStructuredResponse('hudby-questionnaire', JSON.stringify(payload));
+          if (validated) {
+            structuredUi = validated;
+            break;
+          }
+        } catch { /* Invalid questionnaire data is never rendered. */ }
+        messages = [
+          ...messages,
+          choice.message,
+          { role: 'tool', tool_call_id: clarificationCall.id, content: 'The questionnaire data was invalid. Ask one concise natural-language clarification question instead.' },
+        ];
+        continue;
+      }
 
       // Ask mode: hand the first call that needs approval to the user.
       const pending = calls.find((tc) => toolMap[tc.function?.name] && (botNotOwned || toolMap[tc.function.name].permission_mode !== 'approve_all'));
@@ -376,18 +440,14 @@ Current date and time: ${new Date().toISOString()} (UTC).
         url,
       }];
     });
-    if (!reply.trim()) {
+    if (!reply.trim() && !structuredUi) {
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
         totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
         reply = sanitizeAssistantResponse(r.data.choices?.[0]?.message?.content || '');
       }
     }
-    if (!reply.trim()) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
-    if (sources.length && !reply.startsWith("I couldn't produce a clean answer")) {
-      const fence = String.fromCharCode(96).repeat(3);
-      reply += "\n\n" + fence + "hudby-sources\n" + JSON.stringify({ sources }) + "\n" + fence;
-    }
+    if (!reply.trim() && !structuredUi) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---
@@ -455,6 +515,8 @@ Current date and time: ${new Date().toISOString()} (UTC).
 
     return Response.json({
       reply,
+      ...(structuredUi ? { structured_ui: [structuredUi] } : {}),
+      ...(sources.length ? { sources } : {}),
       images: generatedImages,
       ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
       usage: {
