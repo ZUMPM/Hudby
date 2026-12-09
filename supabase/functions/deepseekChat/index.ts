@@ -3105,6 +3105,25 @@ ${parts.join("\n\n")}`;
 var PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
 var PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
 var FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
+function stripReasoningTagsOutsideCode(value) {
+  const text = String(value ?? "");
+  const fenceLine = /(^|\n)\s*\x60{3}[^\n]*(?:\n|$)/g;
+  const strip = (segment) => segment.replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "");
+  let output = "";
+  let cursor = 0;
+  let inFence = false;
+  let match;
+  while (match = fenceLine.exec(text)) {
+    const segment = text.slice(cursor, match.index);
+    output += inFence ? segment : strip(segment);
+    output += match[0];
+    inFence = !inFence;
+    cursor = match.index + match[0].length;
+  }
+  const remainder = text.slice(cursor);
+  output += inFence ? remainder : strip(remainder);
+  return output.trim();
+}
 function sanitizeAssistantResponse(value) {
   let output = String(value ?? "").replace(/^\uFEFF/, "").trim();
   const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
@@ -3123,8 +3142,7 @@ function sanitizeAssistantResponse(value) {
     const final = FINAL_HEADINGS.exec(body);
     return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
   }
-  output = output.replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "").trim();
-  return output;
+  return stripReasoningTagsOutsideCode(output);
 }
 function createSafeAssistantStreamFilter(onDelta) {
   let mode = "detect";
@@ -3505,9 +3523,6 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
         url
       }];
     });
-    if (sources.length) {
-      reply += "\n\n```hudby-sources\n" + JSON.stringify({ sources }) + "\n```";
-    }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: "disabled" });
       if (r.ok) {
@@ -3516,6 +3531,10 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
       }
     }
     if (!reply.trim()) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
+    if (sources.length && !reply.startsWith("I couldn't produce a clean answer")) {
+      const fence = String.fromCharCode(96).repeat(3);
+      reply += "\n\n" + fence + "hudby-sources\n" + JSON.stringify({ sources }) + "\n" + fence;
+    }
     const latencyMs = Date.now() - startTime;
     if (botId && conversationId && !isPreview) {
       try {
