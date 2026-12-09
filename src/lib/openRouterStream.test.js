@@ -80,7 +80,7 @@ test("supports multiline SSE data events", async () => {
 
 test("rejects an OpenRouter stream that omits the terminal DONE marker", async () => {
   const body = streamFrom([
-    'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"stop"}]}\\n\\n',
+    'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"stop"}]}\n\n',
   ]);
   const result = await readOpenRouterStream({ body });
   assert.equal(result.choices[0].message.content, "partial");
@@ -90,8 +90,8 @@ test("rejects an OpenRouter stream that omits the terminal DONE marker", async (
 
 test("captures provider errors inside streamed choices without throwing away usage", async () => {
   const body = streamFrom([
-    'data: {"choices":[{"delta":{},"error":{"message":"provider failed"},"finish_reason":"error"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}\\n\\n',
-    "data: [DONE]\\n\\n",
+    'data: {"choices":[{"delta":{},"error":{"message":"provider failed"},"finish_reason":"error"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}\n\n',
+    "data: [DONE]\n\n",
   ]);
   const result = await readOpenRouterStream({ body });
   assert.equal(result.usage.prompt_tokens, 4);
@@ -101,8 +101,8 @@ test("captures provider errors inside streamed choices without throwing away usa
 
 test("marks a DONE stream incomplete when it has no finish reason", async () => {
   const body = streamFrom([
-    'data: {"choices":[{"delta":{"content":"partial"}}]}\\n\\n',
-    "data: [DONE]\\n\\n",
+    'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n',
+    "data: [DONE]\n\n",
   ]);
   const result = await readOpenRouterStream({ body });
   assert.equal(result.stream_complete, false);
