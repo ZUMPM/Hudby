@@ -48,8 +48,6 @@ export default function Code() {
   const [builderConnectors, setBuilderConnectors] = useState(new Set());
   const [supabaseRequested, setSupabaseRequested] = useState(false);
   const [builderMode, setBuilderMode] = useState("build");
-  const [referenceUrls, setReferenceUrls] = useState([]);
-  const [sourceContext, setSourceContext] = useState("");
   const [sourceSelection, setSourceSelection] = useState({});
   const [botContext, setBotContext] = useState(null);
   const selectBot = (bot) => setBotContext({ id: bot.id, name: bot.name, image: bot.image_url || bot.image, description: bot.description || "" });
@@ -856,7 +854,7 @@ export default function Code() {
     setInput("");
     addMessage("user", prompt);
     try {
-      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: sourceContext ? prompt + "\n\nSelected sources:\n" + sourceContext : prompt, history: previousHistory, model, cost_tier: costTier,
+      const result = await codeBuilder("plan_chat", { project_id: activeProject?.id, message: prompt, history: previousHistory, model, cost_tier: costTier,
         cost_tier_explicit: costTierExplicit, bot_id: botContext?.id });
       if (!isCurrent() || stopRef.current) return;
       addMessage("assistant", result?.reply || "Let us work through the next part of the plan.");
@@ -886,7 +884,7 @@ export default function Code() {
     if (priorMessages[priorMessages.length - 1]?.role === "user" && priorMessages[priorMessages.length - 1]?.text === prompt) priorMessages.pop();
     const planningHistory = priorMessages.map((message) => message.role + ": " + String(message.text || "").slice(0, 1200)).join("\n");
     const promptWithPlan = planningHistory ? "Planning discussion so far:\n" + planningHistory + "\n\nBuild this request:\n" + prompt : prompt;
-    const fullPrompt = [promptWithPlan, referenceUrls.length ? "Reference links (selected by the user — use as context for this build): " + referenceUrls.join(", ") : "", sourceContext ? "Selected source material (use as primary context when relevant):\n\n" + sourceContext : ""].filter(Boolean).join("\n\n");
+    const fullPrompt = promptWithPlan;
 
     const isCurrent = startRun();
     if (!isCurrent) return;
@@ -1104,8 +1102,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
     const filesAtStart = codeFiles;
     const sourceSettingsAtStart = sourceSelection;
     const languageAtStart = codeLanguage;
-    const referencesAtStart = [...referenceUrls];
-    const sourceContextAtStart = sourceContext;
     const connectorsAtStart = [...activeConnectors];
     const botIdAtStart = botContext?.id;
     const costTierAtStart = costTier;
@@ -1114,9 +1110,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
     const limitedPrompt = maxFiles > 0
       ? `${prompt}\n\nFILE OUTPUT LIMIT: Return no more than ${maxFiles} changed or newly created files. Prioritize the most important files and do not exceed this limit.`
       : prompt;
-    const fullPrompt = referencesAtStart.length
-      ? `${limitedPrompt}\n\nReference links (selected by the user — use as context): ${referencesAtStart.join(", ")}`
-      : limitedPrompt;
+    const fullPrompt = limitedPrompt;
     const isCurrentRun = () => codeRunRef.current === runId;
 
     setCodeBusy(true);
@@ -1154,7 +1148,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
           : Array.isArray(projectAtStart?.source_settings?.__frozen_paths)
             ? projectAtStart.source_settings.__frozen_paths
             : [],
-        source_context: sourceContextAtStart,
         files: filesAtStart.map((file) => ({ path: file.path, content: file.content })),
         model,
         cost_tier: costTierAtStart,
@@ -1476,10 +1469,6 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
-            onEnabledUrlsChange={setReferenceUrls}
-            onSourceContextChange={setSourceContext}
-            sourceSelection={sourceSelection}
-            onSourceSelectionChange={setSourceSelection}
             projects={projects}
             activeProject={activeProject}
             onSelectProject={selectProject}
