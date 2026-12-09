@@ -935,8 +935,8 @@ async function deepseekRequest(payload, opts = {}) {
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
   const isRouterModel = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
-  if (resolvedModel === "openrouter/free") {
-    return { ok: false, status: 400, error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
+  if (["openrouter/free", "hudby-free"].includes(resolvedModel.toLowerCase())) {
+    return { ok: false, status: 400, code: "free_model_retired", error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
   }
   const run = async () => {
     const apiKey = secrets.get("OPENROUTER_API_KEY");
@@ -950,6 +950,11 @@ async function deepseekRequest(payload, opts = {}) {
         wallet = await getWallet(base44, userId);
         if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
         modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
+        const modelPromptPrice = Number(modelInfo?.pricing?.prompt);
+        const modelCompletionPrice = Number(modelInfo?.pricing?.completion);
+        if (!isRouterModel && Number.isFinite(modelPromptPrice) && modelPromptPrice === 0 && Number.isFinite(modelCompletionPrice) && modelCompletionPrice === 0) {
+          return { ok: false, status: 400, code: "free_model_retired", error: "Zero-priced AI models are no longer available on HUDBY. Please select a paid model." };
+        }
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const inputModalities = modelInfo?.architecture?.input_modalities;
         if (requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes("image")) {
@@ -1018,7 +1023,8 @@ async function deepseekRequest(payload, opts = {}) {
         const detailedTotal = modelCostFromDetails + serverToolCost;
         if (!Number.isFinite(providerCost) || providerCost < detailedTotal) providerCost = detailedTotal;
       }
-      if (!Number.isFinite(providerCost) || providerCost < 0) {
+      const reportedTokenCount = Number(rawUsage.total_tokens || 0) || Number(rawUsage.prompt_tokens || rawUsage.input_tokens || 0) + Number(rawUsage.completion_tokens || rawUsage.output_tokens || 0);
+      if (!Number.isFinite(providerCost) || providerCost < 0 || providerCost === 0 && reportedTokenCount > 0) {
         generation = await getOpenRouterGeneration(apiKey, generationId);
         if (generation) {
           actualModel = String(generation.model || actualModel);
@@ -1543,12 +1549,15 @@ async function updateKeyUsage(base44, keyRecord, chargeCents) {
   keyRecord.total_usage_cents = newTotalUsage;
 }
 async function finalizeApiUsage(base44, userId, wallet, model, usage, source, opts) {
+  if (usage.billing_mode === "free") {
+    throw new Error("HUDBY Free usage is no longer supported. Select a paid model and add credits to continue.");
+  }
   if (usage.provider === "openrouter") {
     if (usage.billing_settlement_pending) {
       throw new Error("OpenRouter usage settlement is pending reconciliation; no second charge was attempted.");
     }
     const settledBalance = usage.settled_balance_cents == null ? Number.NaN : Number(usage.settled_balance_cents);
-    const latestWallet = Number.isFinite(settledBalance) || usage.billing_mode === "free" ? null : await getWallet(base44, userId);
+    const latestWallet = Number.isFinite(settledBalance) ? null : await getWallet(base44, userId);
     return {
       balance_cents: Number.isFinite(settledBalance) ? settledBalance : Number(latestWallet?.balance ?? wallet?.balance ?? 0),
       customer_charge_cents: Number(usage.settled_customer_charge_cents ?? 0),
