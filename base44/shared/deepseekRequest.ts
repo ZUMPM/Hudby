@@ -8,6 +8,7 @@ import { secrets } from './runtime.ts';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
+import { hasVerifiedPaidPricing } from './billing.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
@@ -336,8 +337,7 @@ export async function deepseekRequest(payload, opts = {}) {
         const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
         const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || (
-          Number.isFinite(promptRate) && promptRate >= 0 &&
-          Number.isFinite(completionRate) && completionRate >= 0
+          hasVerifiedPaidPricing(promptRate, completionRate)
         ));
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing
