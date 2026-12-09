@@ -643,12 +643,13 @@ export async function deepseekRequest(payload, opts = {}) {
         const friendly = isFreeRouter && res.status === 429 ? "Hudby Free is temporarily rate-limited by OpenRouter. The request was not retried to protect the shared free allowance. Please wait a moment and try again." : res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Please wait a moment and try again." : detail || `${providerName} returned HTTP ${res.status}`;
         const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
         const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
+        const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
         last = {
           ok: false,
           status: res.status,
           error: friendly,
           ...(isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {}),
-          ...(unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : {}),
+          ...(unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {}),
           retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0,
         };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
@@ -707,10 +708,10 @@ export async function chatCompletion(
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
-  if (!r.ok && ["unsupported_image_input", "unsupported_tools"].includes(String(r.code || "")) &&
+  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) &&
       !["openrouter/auto", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
       !opts.signal?.aborted) {
-    const capability = r.code === "unsupported_image_input" ? "image understanding" : "tool execution";
+    const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
     const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
