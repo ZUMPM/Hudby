@@ -486,8 +486,12 @@ Current date and time: ${new Date().toISOString()} (UTC).
           throw new Error("OpenRouter usage settlement is pending reconciliation.");
         }
         newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
-        deductAmount += charged.customer_charge_cents;
-        providerCostUsd += charged.provider_cost_usd;
+        // Provider generations are settled atomically before this handler reaches
+        // chargeUsage. Include those existing settlements in the response summary;
+        // chargeUsage only returns the incremental amount, which is zero when all
+        // usage has already been settled by OpenRouter.
+        deductAmount += Number(totalUsage.settled_customer_charge_cents || 0) + charged.customer_charge_cents;
+        providerCostUsd += Number(totalUsage.settled_provider_cost_usd || 0) + charged.provider_cost_usd;
         if (continuationIncomplete) {
           try {
             const latestWallet = await getWallet(base44, user.id);
