@@ -131,7 +131,7 @@ async function getOpenRouterModelInfo(apiKey, modelId) {
 }
 export async function supportsOpenRouterTools(modelId: string) {
   const normalized = String(modelId || "").toLowerCase();
-  if (normalized === "openrouter/auto" || normalized === "openrouter/auto-code") return true;
+  if (normalized === "openrouter/auto" || normalized === "openrouter/auto-beta" || normalized === "openrouter/auto-code") return true;
   if (!normalized || normalized.startsWith("openrouter/")) return false;
   const apiKey = secrets.get("OPENROUTER_API_KEY");
   if (!apiKey) return false;
