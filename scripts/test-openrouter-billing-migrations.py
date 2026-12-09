@@ -138,7 +138,6 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
     assert tuple(cur.fetchone().values()) == (675, 200, 25), "Idempotent settlement charged twice"
 
     cur.execute("SELECT public.reserve_openrouter_credits('user-1','zero-charge',50)")
-    before = cur.execute("SELECT balance,reserved FROM public.wallets WHERE user_id='user-1'")
     cur.execute("SELECT balance,reserved FROM public.wallets WHERE user_id='user-1'")
     before_wallet = tuple(cur.fetchone().values())
     try:
