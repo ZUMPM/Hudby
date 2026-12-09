@@ -38,21 +38,36 @@ export async function callDeepSeek(
       ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}),
     };
     let r = await deepseekRequest(requestPayload, { budgetMs: remainingBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
-    // A zero-usage OpenRouter response is safe to fail over only after
-    // deepseekRequest has released its reservation. Do not replay billable or
-    // ambiguous requests. Use OpenRouter Auto as the single backup route.
-    if (!r.ok && opts.source === 'code' && (r as any).retryableZeroUsage === true) {
+    // Retry reasoning-only exhaustion once at low effort before changing models.
+    // The adapter marks empty completions as failed and settles provider cost with
+    // a zero customer charge, so this retry receives a fresh independent reservation.
+    if (!r.ok && (r as any).retryableReasoningFallback === true) {
+      const retryBudgetMs = generationDeadline - Date.now();
+      if (retryBudgetMs >= 15000) {
+        const lowEffortPayload = { ...requestPayload, reasoning: { effort: 'low' } };
+        delete lowEffortPayload.thinking;
+        r = await deepseekRequest(lowEffortPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
+      }
+    }
+    // Only retry confirmed failed/empty generations. Never replay ambiguous network
+    // outcomes or a generation with visible content. Auto Code is the recovery route
+    // for paid Code models; a selected Free route is never silently converted to paid.
+    const confirmedRetryableFailure = (r as any).retryableZeroUsage === true ||
+      (r as any).retryableAutoFallback === true ||
+      ((r as any).noGeneration === true && ([404, 429].includes(Number(r.status)) ||
+        (Number(r.status) === 503 && Number((r as any).retryAfterMs) > 0)));
+    if (!r.ok && opts.source === 'code' && confirmedRetryableFailure && !r.rateLimited) {
       const retryBudgetMs = generationDeadline - Date.now();
       const fallbackModel = getZeroUsageCodeFallbackModel(model);
       if (retryBudgetMs >= 15000 && fallbackModel && fallbackModel !== model) {
-        console.warn('[codeBuilder] confirmed zero-usage response; switching to backup coding route', {
+        console.warn('[codeBuilder] confirmed unusable Code generation; switching to Auto Code for this request', {
           primaryModel: model,
           fallbackModel,
           retryBudgetMs,
           sessionId: opts.sessionId || null,
         });
         const fallbackPayload = { ...requestPayload, model: fallbackModel };
-        if (fallbackModel === PARETO_CODE_MODEL) fallbackPayload.reasoning = { effort: 'minimal' };
+        delete fallbackPayload.thinking;
         r = await deepseekRequest(fallbackPayload, { budgetMs: retryBudgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'code', costTier: opts.costTier });
         if (r.ok) model = fallbackModel;
       }
