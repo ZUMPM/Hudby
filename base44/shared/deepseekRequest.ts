@@ -618,7 +618,7 @@ export async function deepseekRequest(payload, opts = {}) {
             }
             if (streamIncomplete) {
               const detail = safeProviderError(responseError?.message || responseError || "The stream ended before a confirmed completion.");
-              return { ok: false, status: 502, code: "stream_incomplete", error: `OpenRouter did not finish the response cleanly: ${detail}. You have not been charged for this incomplete answer.` };
+              return { ok: false, status: 502, code: "stream_incomplete", retryableAutoFallback: !content.trim() && !toolCalls.length, error: `OpenRouter did not finish the response cleanly: ${detail}. You have not been charged for this incomplete answer.` };
             }
             if (responseError) {
               const detail = safeProviderError(typeof responseError === "string" ? responseError : responseError?.message || JSON.stringify(responseError));
@@ -628,6 +628,7 @@ export async function deepseekRequest(payload, opts = {}) {
                 status: 502,
                 retryableZeroUsage: source === "code" && zeroUsageReservationReleased,
                 code: "provider_completion_error",
+                retryableAutoFallback: !content.trim() && !toolCalls.length,
                 error: `OpenRouter could not complete this request: ${detail || "provider returned an error"}. The failed generation was not charged to the user; provider cost was retained for accounting.`,
               };
             }
@@ -646,6 +647,7 @@ export async function deepseekRequest(payload, opts = {}) {
                 status: 502,
                 code: outputBudgetExhausted ? "empty_reasoning_completion" : "empty_completion",
                 retryableReasoningFallback: outputBudgetExhausted && supportsReasoningFallback,
+                retryableAutoFallback: true,
                 retryableZeroUsage: source === "code" && zeroUsageReservationReleased,
                 error: outputBudgetExhausted
                   ? "The model used its full output budget for reasoning and returned no visible answer. This failed attempt was not charged; Hudby can retry once with a lower reasoning effort."
@@ -786,6 +788,24 @@ export async function chatCompletion(
     console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
     const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
+  }
+  const emptyResponseNeedsAuto = !r.ok &&
+    (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
+  if (emptyResponseNeedsAuto &&
+      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      !opts.signal?.aborted) {
+    console.warn("[aiProvider] selected model returned no usable answer; trying OpenRouter Auto once.");
+    const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
+    const autoResult = await deepseekRequest(autoPayload, reqOpts);
+    if (autoResult.ok) return {
+      ...autoResult,
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability: "empty_response" } },
+      toolsUsed: withTools,
+    };
+    return {
+      ...autoResult,
+      error: `The selected model returned no usable answer, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
+    };
   }
   if (shouldStream && r.noGeneration && (rejected(r) || /stream/i.test(String(r.error || '')))) {
     console.warn('[aiProvider] streaming was rejected before generation; retrying once without streaming.');
