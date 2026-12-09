@@ -543,7 +543,8 @@ async function getVisionModel(modelId: string) {
   if (!model || !inputs.includes("image") || !outputs.includes("text") ||
       !Number.isFinite(promptPrice) || !Number.isFinite(completionPrice) ||
       !Number.isFinite(imagePrice) || !Number.isFinite(requestPrice) ||
-      promptPrice < 0 || completionPrice < 0 || imagePrice < 0 || requestPrice < 0) {
+      promptPrice < 0 || completionPrice < 0 || imagePrice < 0 || requestPrice < 0 ||
+      (promptPrice === 0 && completionPrice === 0 && imagePrice === 0 && requestPrice === 0)) {
     throw Object.assign(new Error("This model does not have verified image-input, text-output and token-pricing capabilities."), { status: 409, definitive: true });
   }
   return model;
@@ -583,7 +584,7 @@ async function getFinalProviderCost(apiKey: string, payload: any) {
   const rawCost = payload?.usage?.cost ?? payload?.usage?.total_cost;
   let cost = rawCost == null ? Number.NaN : Number(rawCost);
   const generationId = String(payload?.id || payload?.generation_id || "");
-  if ((!Number.isFinite(cost) || cost < 0) && generationId) {
+  if ((!Number.isFinite(cost) || cost <= 0) && generationId) {
     try {
       const response = await fetch(`${OPENROUTER_BASE}/generation?id=${encodeURIComponent(generationId)}`, {
         headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" },
@@ -642,8 +643,19 @@ Deno.serve(async (req: Request) => {
     if (action === "models") {
       const response = await openRouter("/images/models", { method: "GET" });
       const payload = await response.json();
+      const pricingResponse = await openRouter("/models", { method: "GET" });
+      const pricingPayload = await pricingResponse.json();
+      const pricingById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model.pricing || {}]));
       const models = (Array.isArray(payload?.data) ? payload.data : [])
-        .filter((model: any) => model?.id && model?.architecture?.output_modalities?.includes("image"))
+        .filter((model: any) => {
+          const pricing: any = pricingById.get(model?.id) || {};
+          const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
+          const image = Number(pricing.image ?? 0), request = Number(pricing.request ?? 0);
+          return model?.id && model?.architecture?.output_modalities?.includes("image") &&
+            Number.isFinite(prompt) && Number.isFinite(completion) && Number.isFinite(image) && Number.isFinite(request) &&
+            prompt >= 0 && completion >= 0 && image >= 0 && request >= 0 &&
+            (prompt > 0 || completion > 0 || image > 0 || request > 0);
+        })
         .map((model: any) => ({
           id: model.id,
           name: model.name || model.id,
@@ -670,7 +682,8 @@ Deno.serve(async (req: Request) => {
           return model?.id && input.includes("image") && output.includes("text") &&
             Number.isFinite(promptPrice) && Number.isFinite(completionPrice) &&
             Number.isFinite(imagePrice) && Number.isFinite(requestPrice) &&
-            promptPrice >= 0 && completionPrice >= 0 && imagePrice >= 0 && requestPrice >= 0;
+            promptPrice >= 0 && completionPrice >= 0 && imagePrice >= 0 && requestPrice >= 0 &&
+            (promptPrice > 0 || completionPrice > 0 || imagePrice > 0 || requestPrice > 0);
         })
         .map((model: any) => ({
           id: model.id,
@@ -730,21 +743,17 @@ Deno.serve(async (req: Request) => {
         return json({ error: "OpenRouter has not supplied a generation reference yet. The reservation remains protected; do not resubmit this request automatically." }, 409);
       }
       const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: generation.openrouter_generation_id });
-      if (!Number.isFinite(cost) || cost < 0) {
-        return json({ error: "OpenRouter has not returned final usage yet. Reserved credits remain held safely." }, 409);
+      if (!Number.isFinite(cost) || cost <= 0) {
+        return json({ error: "OpenRouter has not returned a verified positive image cost yet. Reserved credits remain held safely." }, 409);
       }
       const multiplierValue = await getMultiplier(db);
       try {
-        if (cost > 0) {
-          await settleImage(db, generation, cost, multiplierValue, new Date(generation.created_at).getTime(), generationId);
-        } else {
-          await releaseReservation(db, user.id, generation.request_id);
-        }
+        await settleImage(db, generation, cost, multiplierValue, new Date(generation.created_at).getTime(), generationId);
       } catch {
         return json({ error: "Final usage is available, but settlement is still pending. Reserved credits remain held safely." }, 202);
       }
       const providerCents = Math.ceil(cost * 100);
-      const customerCents = cost > 0 ? Math.ceil(providerCents * multiplierValue) : 0;
+      const customerCents = Math.ceil(providerCents * multiplierValue);
       const outputImages = Array.isArray(generation.output_images) ? generation.output_images : [];
       const hasLegacyOutput = Array.isArray(generation.storage_paths) && generation.storage_paths.length > 0;
       await updateGeneration(db, generation.id, {
@@ -1019,7 +1028,7 @@ Deno.serve(async (req: Request) => {
           ? "OpenRouter returned image output, but HUDBY could not safely store it. Provider usage will still be reconciled."
           : "OpenRouter completed the request but did not return a supported image output.";
 
-        if (!Number.isFinite(providerCost) || providerCost < 0) {
+        if (!Number.isFinite(providerCost) || providerCost <= 0) {
           await updateGeneration(db, generationId, {
             actual_model: actualModel,
             output_images: outputImages,
@@ -1039,11 +1048,7 @@ Deno.serve(async (req: Request) => {
 
         const multiplierValue = await getMultiplier(db);
         try {
-          if (providerCost > 0) {
-            await settleImage(db, { ...generation, actual_model: actualModel }, providerCost, multiplierValue, startedAt, openrouterGenerationId);
-          } else {
-            await releaseReservation(db, user.id, requestId);
-          }
+          await settleImage(db, { ...generation, actual_model: actualModel }, providerCost, multiplierValue, startedAt, openrouterGenerationId);
         } catch {
           await updateGeneration(db, generationId, {
             actual_model: actualModel,
@@ -1071,7 +1076,7 @@ Deno.serve(async (req: Request) => {
           output_images: outputImages,
           output_count: outputImages.length,
           provider_cost_cents: Math.ceil(providerCost * 100),
-          customer_charge_cents: providerCost > 0 ? Math.ceil(Math.ceil(providerCost * 100) * multiplierValue) : 0,
+          customer_charge_cents: Math.ceil(Math.ceil(providerCost * 100) * multiplierValue),
           openrouter_generation_id: openrouterGenerationId || null,
           status,
           error_message: outputError,
@@ -1123,8 +1128,8 @@ Deno.serve(async (req: Request) => {
         return json({ error: "This analysis does not have a reconciliable provider usage reference yet." }, 409);
       }
       const { cost, generationId } = await getFinalProviderCost(getOpenRouterKey(), { id: record.openrouter_generation_id });
-      if (!Number.isFinite(cost) || cost < 0) {
-        return json({ error: "OpenRouter has not returned final analysis usage yet. Reserved credits remain held safely." }, 409);
+      if (!Number.isFinite(cost) || cost <= 0) {
+        return json({ error: "OpenRouter has not returned a verified positive analysis cost yet. Reserved credits remain held safely." }, 409);
       }
       try {
         const settled = await settleAnalysis(db, record, cost, {
