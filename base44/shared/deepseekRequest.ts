@@ -489,6 +489,12 @@ export async function deepseekRequest(payload, opts = {}) {
           // default Mistral OCR parser. The page fee is included in usage.cost and
           // the full wallet is reserved above to cover unknown document page counts.
           delete body.thinking; delete body.user_id;
+          // OpenRouter supports excluding reasoning fields from Chat Completions
+          // while still allowing the model to reason internally. Apply only when
+          // the selected model advertises reasoning support; don't constrain auto-router.
+          if (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning")) {
+            body.reasoning = { ...(body.reasoning && typeof body.reasoning === "object" ? body.reasoning : {}), exclude: true };
+          }
           // Pareto may route to reasoning-first models. Chat Completions uses
           // OpenRouter's unified reasoning field, not the Messages-style thinking field.
           // Keep Pareto Code reasoning at minimal effort so visible source output has room
