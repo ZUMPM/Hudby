@@ -292,8 +292,8 @@ export async function deepseekRequest(payload, opts = {}) {
   const providerName = "OpenRouter";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
-  const isFreeRouter = resolvedModel === "openrouter/free";
-  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
+  const isFreeRouter = false;
+  const isRouterModel = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   const run = async () => {
     if (resolvedModel === "openrouter/free") {
       return { ok: false, status: 400, error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
