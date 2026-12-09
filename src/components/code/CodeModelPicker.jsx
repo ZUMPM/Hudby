@@ -71,7 +71,9 @@ export default function CodeModelPicker({ value, onChange, disabled, models }) {
     const id = String(model.id || "").toLowerCase();
     const prompt = Number(model.pricing?.prompt);
     const completion = Number(model.pricing?.completion);
-    return id !== "openrouter/free" && id !== "hudby-free" && !(Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0);
+    const request = Number(model.pricing?.request ?? 0);
+    return id !== "openrouter/free" && id !== "hudby-free" &&
+      !(Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 && Number.isFinite(request) && request === 0);
   });
   const options = paidOptions.length ? paidOptions : MODELS;
   const isOpenRouter = options.some((model) => String(model.id || "").includes("/"));
