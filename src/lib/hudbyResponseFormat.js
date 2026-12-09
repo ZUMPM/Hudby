@@ -77,7 +77,7 @@ function isSources(value) {
   return isRecord(value) && hasOnlyKeys(value, ["sources"]) &&
     Array.isArray(value.sources) && value.sources.length >= 1 && value.sources.length <= 10 &&
     value.sources.every((source) => {
-      if (!isRecord(source) || !hasOnlyKeys(source, ["title", "url"])) return false;
+      if (!isRecord(source) || !hasOnlyKeys(source, ["title", "url", "description"]) && (source.description == null || typeof source.description === "string")) return false;
       if (source.title != null && typeof source.title !== "string") return false;
       try { return ["http:", "https:"].includes(new URL(source.url).protocol); } catch { return false; }
     });
