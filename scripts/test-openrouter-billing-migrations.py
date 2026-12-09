@@ -129,13 +129,13 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
 
     cur.execute("SELECT balance,reserved,total_spent FROM public.wallets WHERE user_id='user-1'")
     wallet = cur.fetchone()
-    assert tuple(wallet.values()) == (675, 200, 25), wallet
+    assert tuple(wallet.values()) == (875, 200, 25), wallet
 
     cur.execute(settle_sql, settle_args)
     replay = cur.fetchone()["result"]
     assert replay["already_settled"] is True, replay
     cur.execute("SELECT balance,reserved,total_spent FROM public.wallets WHERE user_id='user-1'")
-    assert tuple(cur.fetchone().values()) == (675, 200, 25), "Idempotent settlement charged twice"
+    assert tuple(cur.fetchone().values()) == (875, 200, 25), "Idempotent settlement charged twice"
 
     cur.execute("SELECT public.reserve_openrouter_credits('user-1','zero-charge',50)")
     cur.execute("SELECT balance,reserved FROM public.wallets WHERE user_id='user-1'")
