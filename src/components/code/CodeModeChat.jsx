@@ -6,7 +6,6 @@ import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
 import BotPicker from "@/components/hudby/BotPicker";
-import LinkPicker from "@/components/hudby/LinkPicker";
 import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
 import VoiceButton from "@/components/hudby/VoiceButton";
 import RoutingTierControl from "@/components/hudby/RoutingTierControl";
@@ -22,7 +21,7 @@ import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTra
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
-export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, sourceSelection, onSourceSelectionChange, costTier = "high", onCostTierChange }) {
+export default function CodeModeChat({ messages, input, setInput, onSubmit, onStop, onRetry, busy, activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, costTier = "high", onCostTierChange }) {
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
   const C = useChatPalette();
@@ -218,7 +217,6 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
             <div className="flex items-center gap-1">
               <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
               <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-              <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
             </div>
             <div className="flex items-center gap-2">
               <VoiceButton value={input} onChange={setInput} />
