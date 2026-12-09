@@ -1,4 +1,4 @@
-import { chargeUsage, hasSpendableCreditBalance, invokeOpenRouterSettlementRpc, refundReservation, reserveCredits } from "./usageBilling.ts";
+import { chargeUsage, getWallet, hasSpendableCreditBalance, invokeOpenRouterSettlementRpc, refundReservation, reserveCredits } from "./usageBilling.ts";
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -164,4 +164,71 @@ Deno.test("OpenRouter settlement RPC fails closed when the database rejects sett
     failed = String(error).includes("reservation mismatch");
   }
   assert(failed, "A failed settlement must propagate and never be reported as successful");
+});
+
+
+Deno.test("positive Chat wallet reads do not call stale-reservation reconciliation", async () => {
+  let fetchCalls = 0;
+  let reconcileCalls = 0;
+  const wallet = await getWallet(null, "user-1", {
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "server-only-key",
+    fetchImpl: () => {
+      fetchCalls += 1;
+      return Promise.resolve(new Response(JSON.stringify([{ user_id: "user-1", balance: 2500, reserved: 0 }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    },
+    reconcileStaleReservations: () => {
+      reconcileCalls += 1;
+      return Promise.resolve({ balance_cents: 2500 });
+    },
+  });
+  assert(wallet?.balance === 2500, "The direct wallet read should be returned");
+  assert(fetchCalls === 1, "A positive wallet should require only one REST read");
+  assert(reconcileCalls === 0, "A positive wallet should not call the cleanup RPC");
+});
+
+Deno.test("zero-balance Chat wallet reads reconcile stale holds and refresh the wallet", async () => {
+  let fetchCalls = 0;
+  let reconcileCalls = 0;
+  const wallet = await getWallet(null, "user-1", {
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "server-only-key",
+    fetchImpl: () => {
+      fetchCalls += 1;
+      const balance = fetchCalls === 1 ? 0 : 500;
+      return Promise.resolve(new Response(JSON.stringify([{ user_id: "user-1", balance, reserved: 0 }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    },
+    reconcileStaleReservations: (userId) => {
+      reconcileCalls += 1;
+      assert(userId === "user-1", "Reconciliation must remain account-scoped");
+      return Promise.resolve({ balance_cents: 500 });
+    },
+  });
+  assert(wallet?.balance === 500, "The wallet should be refreshed after stale holds are released");
+  assert(fetchCalls === 2, "A zero-balance wallet should be re-read after reconciliation");
+  assert(reconcileCalls === 1, "A zero-balance wallet should reconcile exactly once");
+});
+
+Deno.test("wallet reads remain available when zero-balance cleanup fails", async () => {
+  let fetchCalls = 0;
+  const wallet = await getWallet(null, "user-1", {
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "server-only-key",
+    fetchImpl: () => {
+      fetchCalls += 1;
+      return Promise.resolve(new Response(JSON.stringify([{ user_id: "user-1", balance: 0, reserved: 0 }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    },
+    reconcileStaleReservations: () => Promise.reject(new Error("cleanup RPC unavailable")),
+  });
+  assert(wallet?.balance === 0, "A failed cleanup should preserve the actual wallet state");
+  assert(fetchCalls === 1, "A failed cleanup must not cause an unbounded wallet-read retry");
 });

@@ -323,35 +323,45 @@ async function tryAcquire(base44, scope, limit) {
 }
 
 // base44/shared/usageBilling.ts
-async function getWallet(_base44, userId) {
+async function getWallet(_base44, userId, runtime = {}) {
   const deno = globalThis.Deno;
-  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
-  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Supabase server credentials are unavailable for wallet reads.");
-  }
-  const reconciliation = await invokeOpenRouterRpc("reconcile_stale_openrouter_reservations", {
-    p_user_id: String(userId)
-  });
-  if (reconciliation?.reason !== "wallet_not_found" && !Number.isFinite(Number(reconciliation?.balance_cents))) {
-    throw new Error("OpenRouter reservation reconciliation returned an invalid wallet state.");
   }
   let root = String(supabaseUrl);
   while (root.endsWith("/")) root = root.slice(0, -1);
   const url = root + "/rest/v1/wallets?select=*&user_id=eq." + encodeURIComponent(String(userId)) + "&limit=1";
-  const response = await fetch(url, {
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
-      Accept: "application/json"
-    },
-    signal: AbortSignal.timeout(8e3)
-  });
-  if (!response.ok) {
-    throw new Error(`Wallet read failed (HTTP ${response.status}).`);
+  const readWallet = async () => {
+    const response = await (runtime.fetchImpl || fetch)(url, {
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        Accept: "application/json"
+      },
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (!response.ok) {
+      throw new Error(`Wallet read failed (HTTP ${response.status}).`);
+    }
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows[0] || null : null;
+  };
+  let wallet = await readWallet();
+  if (!wallet || Number(wallet.balance || 0) > 0) return wallet;
+  try {
+    const reconciliation = runtime.reconcileStaleReservations ? await runtime.reconcileStaleReservations(String(userId)) : await invokeOpenRouterRpc("reconcile_stale_openrouter_reservations", {
+      p_user_id: String(userId)
+    });
+    if (reconciliation?.reason !== "wallet_not_found" && !Number.isFinite(Number(reconciliation?.balance_cents))) {
+      throw new Error("OpenRouter reservation reconciliation returned an invalid wallet state.");
+    }
+    wallet = await readWallet();
+  } catch (error) {
+    console.warn("[billing] zero-balance reservation reconciliation deferred:", error?.message || error);
   }
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows[0] || null : null;
+  return wallet;
 }
 function estimateMaxCostCents(model, inputChars, maxOutputTokens = 8192) {
   const rates = getRates(model);
