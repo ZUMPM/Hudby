@@ -94,17 +94,12 @@ Deno.test(
   },
 );
 
-
 Deno.test(
   "OpenRouter model metadata uses the documented singular model endpoint",
   () => {
     const url = buildOpenRouterModelInfoUrl("openai/gpt-4o");
-    if (
-      url !== "https://openrouter.ai/api/v1/model/openai/gpt-4o"
-    ) {
-      throw new Error(
-        `Unexpected OpenRouter model metadata URL: ${url}`,
-      );
+    if (url !== "https://openrouter.ai/api/v1/model/openai/gpt-4o") {
+      throw new Error(`Unexpected OpenRouter model metadata URL: ${url}`);
     }
   },
 );
