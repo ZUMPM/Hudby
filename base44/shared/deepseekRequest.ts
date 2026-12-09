@@ -295,6 +295,9 @@ export async function deepseekRequest(payload, opts = {}) {
   const isFreeRouter = resolvedModel === "openrouter/free";
   const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   const run = async () => {
+    if (resolvedModel === "openrouter/free") {
+      return { ok: false, status: 400, error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
+    }
     const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
@@ -446,6 +449,12 @@ export async function deepseekRequest(payload, opts = {}) {
         if (Number.isFinite(inputRate) && Number.isFinite(outputRate) && (inputTokens > 0 || outputTokens > 0 || (inputRate === 0 && outputRate === 0))) { providerCost = inputTokens * inputRate + outputTokens * outputRate; estimated = true; }
       }
       const normalized = extractUsage({ ...rawUsage, provider: "openrouter", actual_model: actualModel, ...Number.isFinite(providerCost) && providerCost >= 0 ? { provider_cost_usd: providerCost } : {}, ...estimated ? { provider_cost_estimated: true } : {} });
+      if (response.ok && !settlementOptions.outcomeStatus && !hasBillableUsage(normalized)) {
+        throw new Error(`OpenRouter returned a completed generation without verifiable billable usage (generation ${generationId || "id unavailable"}; model ${actualModel}). Refusing to deliver an uncharged AI response.`);
+      }
+      if (response.ok && hasTokens(normalized) && providerCost === 0) {
+        throw new Error(`OpenRouter returned token usage at zero provider cost (generation ${generationId || "id unavailable"}; model ${actualModel}). Refusing to deliver an uncharged AI response.`);
+      }
       if (!Number.isFinite(providerCost) || providerCost < 0) {
         if (!hasBillableUsage(normalized) && !serverToolsExecuted) providerCost = 0;
         else throw new Error(`OpenRouter usage cost could not be verified (generation ${generationId || "id unavailable"}; model ${actualModel}).`);
