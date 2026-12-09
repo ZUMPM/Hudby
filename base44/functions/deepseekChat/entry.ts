@@ -376,9 +376,6 @@ Current date and time: ${new Date().toISOString()} (UTC).
         url,
       }];
     });
-    if (sources.length) {
-      reply += "\n\n```hudby-sources\n" + JSON.stringify({ sources }) + "\n```";
-    }
     if (!reply.trim()) {
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
@@ -387,6 +384,10 @@ Current date and time: ${new Date().toISOString()} (UTC).
       }
     }
     if (!reply.trim()) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
+    if (sources.length && !reply.startsWith("I couldn't produce a clean answer")) {
+      const fence = String.fromCharCode(96).repeat(3);
+      reply += "\n\n" + fence + "hudby-sources\n" + JSON.stringify({ sources }) + "\n" + fence;
+    }
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---
