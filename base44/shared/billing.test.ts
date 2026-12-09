@@ -13,7 +13,7 @@ Deno.test("one positive token rate is sufficient for a paid model", () => {
 });
 
 Deno.test("missing, negative, and non-finite rates are not verified", () => {
-  for (const rates of [[undefined, 0.2], [0.2, null], [-0.1, 0.2], [0.2, Number.NaN], [Number.POSITIVE_INFINITY, 0.2]]) {
+  for (const rates of [[undefined, 0.2], [0.2, null], ["", 0.2], [0.2, ""], [-0.1, 0.2], [0.2, Number.NaN], [Number.POSITIVE_INFINITY, 0.2]]) {
     if (hasVerifiedPaidPricing(rates[0], rates[1])) {
       throw new Error(`Invalid pricing was accepted: ${rates.join(", ")}`);
     }
