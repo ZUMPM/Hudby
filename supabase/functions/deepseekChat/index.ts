@@ -2058,7 +2058,7 @@ async function chatCompletion(messages, opts) {
         data: { ...fallbackResult.data, hudby_model_fallback: { from: selectedModel, to: fallbackModel, capability: "empty_response" } },
         toolsUsed: withTools
       };
-      const confirmedEmptyFailure = fallbackResult.retryableAutoFallback === true || ["empty_completion", "empty_reasoning_completion", "stream_incomplete", "provider_completion_error"].includes(String(fallbackResult.code || ""));
+      const confirmedEmptyFailure = fallbackResult.retryableAutoFallback === true;
       if (!confirmedEmptyFailure || fallbackResult.rateLimited || [401, 402, 403, 499].includes(Number(fallbackResult.status))) break;
     }
     return {
