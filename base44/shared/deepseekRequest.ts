@@ -766,7 +766,7 @@ export async function chatCompletion(
   }
   const modelUnavailable = [404, 429].includes(Number(r.status)) ||
     (Number(r.status) === 503 && Number(r.retryAfterMs) > 0);
-  if (!r.ok && modelUnavailable &&
+  if (!r.ok && modelUnavailable && !r.rateLimited &&
       !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
       !opts.signal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
