@@ -138,7 +138,8 @@ export default function Library() {
   }, [files, images, videos, audio]);
 
   const visibleItems = items.filter((item) => {
-    const categoryMatch = filter === "all" || filter === "files" && item.kind === "file" || filter === "images" && item.kind === "image" || filter === "videos" && item.kind === "video" || filter === "audio" && item.kind === "audio";
+    const uploadedImage = item.kind === "file" && String(item.mime_type || "").toLowerCase().startsWith("image/");
+    const categoryMatch = filter === "all" || filter === "files" && item.kind === "file" || filter === "images" && (item.kind === "image" || uploadedImage) || filter === "videos" && item.kind === "video" || filter === "audio" && item.kind === "audio";
     return categoryMatch && (item.title + " " + item.subtitle).toLowerCase().includes(search.trim().toLowerCase());
   });
 
@@ -197,7 +198,7 @@ export default function Library() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleItems.map((item) => {
-              const Icon = item.kind === "image" ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
+              const Icon = item.kind === "image" || String(item.mime_type || "").toLowerCase().startsWith("image/") ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
               const imageUrl = item.kind === "image" && !item.expired ? item.url : "";
               return (
                 <article key={item.id} className="hudby-border hudby-surface group overflow-hidden rounded-xl border transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]">
@@ -211,7 +212,7 @@ export default function Library() {
                     </div>
                   </button>
                   <div className="flex items-center justify-between border-t px-3 py-2 hudby-border">
-                    <span className="hudby-muted flex items-center gap-1 text-[10px] capitalize"><Icon size={11} />{item.kind === "audio" ? "Voice & Audio" : item.kind}</span>
+                    <span className="hudby-muted flex items-center gap-1 text-[10px] capitalize"><Icon size={11} />{item.kind === "audio" ? "Voice & Audio" : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? "Uploaded image" : item.kind}</span>
                     <button type="button" onClick={() => openPreview(item)} className="hudby-muted flex items-center gap-1 rounded-md px-2 py-1 text-[10.5px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.1)] hover:hudby-text">
                       {item.kind === "video" || item.kind === "audio" ? <Play size={11} /> : <ExternalLink size={11} />} Open
                     </button>
