@@ -510,7 +510,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     }
 
     // Image generation is a separate OpenRouter Images API request with its own
-    // full-wallet reservation and exact usage.cost settlement (same HUDBY multiplier).
+    // bounded safety hold and exact usage.cost settlement (same HUDBY multiplier).
     if (body.image_generation_enabled === true && imageRequest) {
       if (!isOpenRouter) {
         reply += "\n\nImage generation requires the OpenRouter provider.";
