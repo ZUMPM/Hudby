@@ -18,6 +18,15 @@ export async function getWallet(_base44: any, userId: string) {
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Supabase server credentials are unavailable for wallet reads.");
   }
+  // Reconcile only expired orphan Chat/Code holds before reading spendable balance.
+  // The database RPC protects durable Image/Video/Audio Studio generations.
+  const reconciliation = await invokeOpenRouterRpc("reconcile_stale_openrouter_reservations", {
+    p_user_id: String(userId),
+  });
+  if (reconciliation?.reason !== "wallet_not_found" && !Number.isFinite(Number(reconciliation?.balance_cents))) {
+    throw new Error("OpenRouter reservation reconciliation returned an invalid wallet state.");
+  }
+
   let root = String(supabaseUrl);
   while (root.endsWith("/")) root = root.slice(0, -1);
   const url = root + "/rest/v1/wallets?select=*&user_id=eq." + encodeURIComponent(String(userId)) + "&limit=1";
@@ -206,7 +215,7 @@ export async function invokeOpenRouterRpc(
   if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase server credentials are unavailable for OpenRouter billing.");
   const response = await (runtime.fetchImpl || fetch)(
     `${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/rpc/${rpcName}`,
-    { method: "POST", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload) },
+    { method: "POST", headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) },
   );
   const result = await response.json().catch(() => null);
   if (!response.ok) throw new Error(`OpenRouter ${rpcName} RPC failed (${response.status}): ${String(result?.message || result?.error || "database rejected request").slice(0, 240)}`);
