@@ -46,7 +46,16 @@ export default function Library() {
       invokeStudio("videoStudio", { action: "list" }),
       invokeStudio("audioStudio", { action: "list" }),
     ]);
-    if (fileResult.status === "fulfilled" && !fileResult.value.error) setFiles(fileResult.value.data || []);
+    if (fileResult.status === "fulfilled" && !fileResult.value.error) {
+      const savedFiles = fileResult.value.data || [];
+      const imageFiles = savedFiles.filter((file) => String(file.mime_type || "").toLowerCase().startsWith("image/") && file.storage_path).slice(0, 100);
+      const imagePreviews = await Promise.all(imageFiles.map(async (file) => {
+        const { data } = await supabase.storage.from("chat-attachments").createSignedUrl(file.storage_path, 3600);
+        return [file.id, data?.signedUrl || ""];
+      }).map((promise) => promise.catch(() => ["", ""])));
+      const previewMap = new Map(imagePreviews);
+      setFiles(savedFiles.map((file) => ({ ...file, preview_url: previewMap.get(file.id) || "" })));
+    }
     else setErrors((current) => [...current, "Your saved files could not be loaded."]);
     if (imageResult.status === "fulfilled") setImages(imageResult.value.generations || []);
     else setErrors((current) => [...current, "Image history could not be loaded."]);
@@ -71,7 +80,7 @@ export default function Library() {
   const openPreview = async (item) => {
     setPreview(item);
     setPreviewError("");
-    if (item.kind === "file" && item.content) return;
+    if (item.kind === "file" && item.content) return;\n    if (item.kind === "file" && item.preview_url) return;
     if (item.kind === "image" && item.url) return;
     if (item.kind === "file" && item.storage_path) {
       setPreviewLoading(true);
@@ -197,7 +206,7 @@ export default function Library() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleItems.map((item) => {
               const Icon = item.kind === "image" || String(item.mime_type || "").toLowerCase().startsWith("image/") ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
-              const imageUrl = item.kind === "image" && !item.expired ? item.url : "";
+              const imageUrl = item.kind === "image" && !item.expired ? item.url : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? item.preview_url : "";
               return (
                 <article key={item.id} className="hudby-border hudby-surface group overflow-hidden rounded-xl border transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]">
                   <button type="button" onClick={() => openPreview(item)} className="block w-full text-left">
@@ -234,7 +243,7 @@ export default function Library() {
             <div className="hudby-scroll min-h-40 overflow-auto p-4">
               {previewLoading ? <div className="flex min-h-40 items-center justify-center gap-2 hudby-muted text-[12px]"><Loader2 size={15} className="animate-spin" />Loading secure preview…</div>
                 : previewError ? <div className="flex min-h-40 items-center justify-center gap-2 text-[11.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}><AlertCircle size={14} />{previewError}</div>
-                : preview.kind === "image" ? <img src={preview.url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
+                : preview.kind === "image" ? <img src={preview.url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />\n                : preview.kind === "file" && String(preview.mime_type || "").startsWith("image/") && preview.preview_url ? <img src={preview.preview_url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
                 : preview.kind === "video" && previewUrl ? <video src={previewUrl} controls playsInline className="mx-auto max-h-[68vh] max-w-full rounded-lg" />
                 : preview.kind === "audio" && previewUrl ? <div className="flex min-h-40 items-center justify-center"><audio src={previewUrl} controls className="w-full max-w-xl" /></div>
                 : preview.kind === "file" && preview.content ? <pre className="hudby-text whitespace-pre-wrap break-words text-[11.5px] leading-relaxed">{preview.content}</pre>
