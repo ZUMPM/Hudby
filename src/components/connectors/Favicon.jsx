@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Globe } from "lucide-react";
 
-export default function Favicon({ domain, url, size = 32, style }) {
+export default function Favicon({ domain, url, size = 32, style = {} }) {
   const [failed, setFailed] = useState(false);
   const src = url || `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
 
