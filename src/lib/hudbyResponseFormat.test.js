@@ -52,7 +52,7 @@ test("preserves ordinary prose and removes embedded private tags", () => {
 });
 
 test("preserves reasoning-like markup inside fenced code examples", () => {
-  const code = "Example:\\n```xml\\n<think>literal XML example</think>\\n```";
+  const code = "Example:\n```xml\n<think>literal XML example</think>\n```";
   assert.equal(sanitizeAssistantResponse(code), code);
 });
 
