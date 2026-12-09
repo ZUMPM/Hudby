@@ -426,9 +426,8 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
-    const isFreeRouter = isOpenRouter && modelKey === 'openrouter/free';
     const wallet = await getWallet(base44, userId);
-    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
+    if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
     if (!isOpenRouter) {
