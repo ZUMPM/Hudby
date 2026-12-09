@@ -357,6 +357,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
     let structuredUi = null;
+    let modelFallbackNotice = null;
 
     for (let depth = 0; depth <= 3; depth++) {
       // Paid OpenRouter server tools run only on the initial model turn. MCP
@@ -374,6 +375,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
       choice = r.data.choices?.[0];
+      if (r.data.hudby_model_fallback) modelFallbackNotice = r.data.hudby_model_fallback;
       const calls = choice?.message?.tool_calls || [];
       if (!calls.length) break;
 
@@ -452,6 +454,9 @@ Current date and time: ${new Date().toISOString()} (UTC).
       }
     }
     if (!reply.trim() && !structuredUi) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
+    if (modelFallbackNotice) {
+      reply = `Compatibility note: your selected model does not support ${modelFallbackNotice.capability}, so this turn was handled by OpenRouter Auto. Your selected model has not been changed.\\n\\n${reply}`;
+    }
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---
@@ -524,7 +529,9 @@ Current date and time: ${new Date().toISOString()} (UTC).
       images: generatedImages,
       ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
       usage: {
-        model: toPublicModel(modelKey),
+        model: toPublicModel(totalUsage.actual_model || modelKey),
+        requested_model: toPublicModel(modelKey),
+        ...(totalUsage.actual_model ? { actual_model_id: totalUsage.actual_model } : {}),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,
         output_tokens: totalUsage.completion_tokens,
         total_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens + totalUsage.completion_tokens,
