@@ -172,9 +172,12 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     context_length: Number(model.context_length || 0),
     pricing: model.pricing || {},
     supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
-  })).filter((model: any) => model.id) : [];
+  })).filter((model: any) => {
+    const prompt = Number(model.pricing?.prompt);
+    const completion = Number(model.pricing?.completion);
+    return model.id && Number.isFinite(prompt) && prompt > 0 && Number.isFinite(completion) && completion > 0;
+  }) : [];
   const routerModels = [
-    { id: 'openrouter/free', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Free', description: 'OpenRouter Free model router.', context_length: 0, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools', 'response_format'] },
     { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
     { id: 'openrouter/auto-code', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Code', description: 'OpenRouter Auto Code router for coding agents and multi-step software development.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
   ];
@@ -277,9 +280,8 @@ export async function handleMessages(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
-    const isFreeRouter = isOpenRouter && modelKey === 'openrouter/free';
     const wallet = await getWallet(base44, userId);
-    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
+    if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
     if (!isOpenRouter) {
