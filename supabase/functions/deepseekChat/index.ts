@@ -1749,6 +1749,17 @@ async function deepseekRequest(payload, opts = {}) {
           const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream") ? await readOpenRouterStream(res, opts.onDelta) : await res.json().catch(() => null);
           {
             if (isFreeRouter && requestedServerToolTypes.size === 0) {
+              const freeChoice = data?.choices?.[0];
+              const freeContent = String(freeChoice?.message?.content || "");
+              const freeToolCalls = Array.isArray(freeChoice?.message?.tool_calls) ? freeChoice.message.tool_calls : [];
+              if (data?.error || data?.stream_complete === false || !data?.choices?.length || !freeContent.trim() && !freeToolCalls.length) {
+                return {
+                  ok: false,
+                  status: 502,
+                  code: data?.stream_complete === false ? "stream_incomplete" : "empty_completion",
+                  error: "The selected free model did not return a complete, usable answer. No HUDBY credits were charged; please retry or choose another available model."
+                };
+              }
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
               data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
               return { ok: true, data };
