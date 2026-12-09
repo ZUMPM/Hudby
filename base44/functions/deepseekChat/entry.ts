@@ -469,7 +469,10 @@ Current date and time: ${new Date().toISOString()} (UTC).
         : modelFallbackNotice.capability === "empty_response"
           ? "your selected model did not return a usable answer"
           : `your selected model does not support ${modelFallbackNotice.capability}`;
-      reply = `Compatibility note: ${fallbackReason}, so this turn was handled by OpenRouter Auto. Your selected model has not been changed.\\n\\n${reply}`;
+      const fallbackRoute = modelFallbackNotice.to === "openrouter/auto-code" ? "OpenRouter Auto Code"
+        : modelFallbackNotice.to === "openrouter/auto-beta" ? "OpenRouter Auto Beta"
+          : "OpenRouter Auto";
+      reply = `Compatibility note: ${fallbackReason}, so this turn was handled by ${fallbackRoute}. Your selected model has not been changed.\\n\\n${reply}`;
     }
     const latencyMs = Date.now() - startTime;
 
