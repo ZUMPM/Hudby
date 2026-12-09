@@ -306,7 +306,6 @@ async function checkRpm(base44, userId) {
     );
   }
 }
-var FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function throwIfAborted(signal) {
   if (signal?.aborted) throw new DOMException("The request was cancelled.", "AbortError");
@@ -327,24 +326,10 @@ function sleepWithSignal(ms, signal) {
     signal.addEventListener("abort", onAbort, { once: true });
   });
 }
-async function withConcurrency(base44, userId, model, fn, options = {}) {
+async function withConcurrency(base44, userId, _model, fn, options = {}) {
   const uc = `uc:${userId}`;
-  const isFreeModel = String(model || "") === "openrouter/free";
-  const globalScope = "global:openrouter";
-  const queueWaitMs = Math.max(0, Math.min(6e4, Number(options.queueWaitMs ?? 6e4)));
-  const queueDeadline = Date.now() + queueWaitMs;
-  let providerAcquired = false;
   let userAcquired = false;
   try {
-    if (isFreeModel) {
-      do {
-        throwIfAborted(options.signal);
-        providerAcquired = await tryAcquire(base44, globalScope, 4);
-        if (providerAcquired || Date.now() >= queueDeadline) break;
-        await sleepWithSignal(Math.min(500, 200 + Math.floor(Math.random() * 200)), options.signal);
-      } while (Date.now() < queueDeadline);
-      if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
-    }
     const userQueueWaitMs = Math.max(0, Math.min(3e4, Number(options.userQueueWaitMs ?? 0)));
     const userQueueDeadline = Date.now() + userQueueWaitMs;
     do {
@@ -355,33 +340,11 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
     } while (Date.now() < userQueueDeadline);
     if (!userAcquired) throw new RateLimitError("user_concurrency", "Another AI request is still running on this account. HUDBY waited briefly for a safe slot, but it is still occupied. Your new request was not started; try Continue again shortly.");
     throwIfAborted(options.signal);
-    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline, options.signal);
-    throwIfAborted(options.signal);
     return await fn();
   } finally {
     if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
     });
-    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
-    });
   }
-}
-async function reserveOpenRouterFreeSlot(base44, scope, deadline, signal) {
-  while (Date.now() < deadline) {
-    throwIfAborted(signal);
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
-    const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
-    if (claim.updated > 0) return;
-    const page = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1, fields: ["window_start"] }).catch(() => ({ items: [] }));
-    const scheduled = new Date(page.items?.[0]?.window_start || 0).getTime();
-    if (!page.items?.length) {
-      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {
-      });
-      continue;
-    }
-    await sleepWithSignal(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250, signal);
-  }
-  throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
 }
 async function tryAcquire(base44, scope, limit) {
   const result = await base44.asServiceRole.entities.RateLimitState.updateMany(
