@@ -650,7 +650,13 @@ export async function deepseekRequest(payload, opts = {}) {
         let errorPayload = null; try { errorPayload = JSON.parse(rawBody); } catch {}
         let failedRecord = null;
         if (!isFreeRouter) {
-          try { failedRecord = await settleUsage(errorPayload || {}, res); }
+          try {
+            failedRecord = await settleUsage(errorPayload || {}, res, {
+              customerChargeCentsOverride: 0,
+              outcomeStatus: "failed",
+              errorType: "provider_http_error",
+            });
+          }
           catch (error) {
             console.error("[aiProvider] OpenRouter failed-response usage reconciliation failed:", error?.message || error);
             return { ok: false, status: 502, error: "OpenRouter returned an error response, but Hudby could not safely reconcile its usage. The credit reservation has been retained and no automatic repeat was attempted." };
