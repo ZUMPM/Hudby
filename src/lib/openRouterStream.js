@@ -91,12 +91,34 @@ export async function readOpenRouterStream(response, onDelta) {
     usage: undefined,
   };
   const toolCalls = new Map();
+  let receivedDone = false;
+  let streamError = "";
 
   for await (const event of readSseEvents(response.body)) {
-    if (event.data === "[DONE]") break;
+    if (event.event === "error") {
+      try {
+        const payload = JSON.parse(event.data);
+        streamError ||= String(payload?.error?.message || payload?.error || payload?.message || "OpenRouter emitted a stream error.");
+      } catch {
+        streamError ||= "OpenRouter emitted an unreadable stream error.";
+      }
+      continue;
+    }
+    if (event.data === "[DONE]") {
+      receivedDone = true;
+      break;
+    }
     let chunk;
-    try { chunk = JSON.parse(event.data); } catch { continue; }
-    if (chunk.error) throw new Error(String(chunk.error.message || chunk.error));
+    try {
+      chunk = JSON.parse(event.data);
+    } catch {
+      streamError ||= "OpenRouter returned a malformed streaming event.";
+      continue;
+    }
+    if (chunk.error) {
+      streamError ||= String(chunk.error.message || chunk.error);
+      continue;
+    }
     if (chunk.id) completion.id = chunk.id;
     if (chunk.model) completion.model = chunk.model;
     if (chunk.usage && typeof chunk.usage === "object") completion.usage = chunk.usage;
@@ -104,6 +126,9 @@ export async function readOpenRouterStream(response, onDelta) {
     for (const choice of Array.isArray(chunk.choices) ? chunk.choices : []) {
       const target = completion.choices[0];
       const delta = choice.delta || {};
+      if (choice.error) {
+        streamError ||= String(choice.error.message || choice.error);
+      }
       if (typeof delta.content === "string" && delta.content) {
         target.message.content += delta.content;
         onDelta?.(delta.content);
@@ -130,6 +155,13 @@ export async function readOpenRouterStream(response, onDelta) {
       .sort(([a], [b]) => a - b)
       .map(([, call]) => call);
   }
+
+  const hasToolCalls = toolCalls.size > 0;
+  const hasTerminalReason = Boolean(completion.choices[0].finish_reason);
+  if (!receivedDone) streamError ||= "OpenRouter stream ended before its terminal [DONE] marker.";
+  if (!hasTerminalReason && !hasToolCalls) streamError ||= "OpenRouter stream ended without a completion finish reason.";
+  completion.stream_complete = receivedDone && hasTerminalReason && !streamError;
+  if (streamError) completion.error = { message: streamError };
   return completion;
 }
 
