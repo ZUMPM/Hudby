@@ -6,7 +6,6 @@ import { ChatModelPicker } from "@/components/hudby/ChatComposer";
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `knowledge-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export default function BotKnowledgeSection({ docs = [], onUpdate, language, onLanguageChange, modelId = "", modelOptions = [], onModelChange }) {
-  const [textTitle, setTextTitle] = useState("");
   const [textContent, setTextContent] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -14,9 +13,7 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, language, onL
   const addTextSource = () => {
     const content = textContent.trim();
     if (!content) return;
-    const title = textTitle.trim() || "Pasted text";
-    onUpdate?.([...docs, { id: makeId(), title, name: title, content, status: "ready", source_type: "text" }]);
-    setTextTitle("");
+    onUpdate?.([...docs, { id: makeId(), title: "Pasted text", name: "Pasted text", content, status: "ready", source_type: "text" }]);
     setTextContent("");
   };
 
@@ -66,8 +63,6 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, language, onL
       {uploadError && <p role="status" className="text-[10.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}>{uploadError}</p>}
 
       <div className="space-y-1.5">
-        <input value={textTitle} onChange={(event) => setTextTitle(event.target.value)} placeholder="Text title (optional)"
-          className="hudby-border hudby-surface-2 hudby-text w-full rounded-lg border px-3 py-2 text-[12px] outline-none" />
         <textarea value={textContent} onChange={(event) => setTextContent(event.target.value)}
           placeholder="Enter reference text, notes, instructions, or documentation…"
           rows={4} className="hudby-border hudby-surface-2 hudby-text w-full resize-y rounded-lg border px-3 py-2.5 text-[12px] leading-relaxed outline-none" />
