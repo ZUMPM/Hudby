@@ -38,6 +38,7 @@ BEGIN
         SELECT 1 FROM public.usage_records u
         WHERE u.provider = 'openrouter' AND u.request_id = r.request_id
       )
+      AND NOT EXISTS (SELECT 1 FROM public.image_analysis_requests a WHERE a.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.video_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.audio_generations g WHERE g.request_id = r.request_id)
@@ -53,6 +54,7 @@ BEGIN
         SELECT 1 FROM public.usage_records u
         WHERE u.provider = 'openrouter' AND u.request_id = r.request_id
       )
+      AND NOT EXISTS (SELECT 1 FROM public.image_analysis_requests a WHERE a.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.video_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.audio_generations g WHERE g.request_id = r.request_id);
@@ -71,7 +73,8 @@ BEGIN
           SELECT 1 FROM public.usage_records u
           WHERE u.provider = 'openrouter' AND u.request_id = r.request_id
         )
-        AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
+        AND NOT EXISTS (SELECT 1 FROM public.image_analysis_requests a WHERE a.request_id = r.request_id)
+      AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
         AND NOT EXISTS (SELECT 1 FROM public.video_generations g WHERE g.request_id = r.request_id)
         AND NOT EXISTS (SELECT 1 FROM public.audio_generations g WHERE g.request_id = r.request_id);
     GET DIAGNOSTICS v_expired_count = ROW_COUNT;
@@ -147,6 +150,7 @@ BEGIN
         SELECT 1 FROM public.usage_records u
         WHERE u.provider = 'openrouter' AND u.request_id = r.request_id
       )
+      AND NOT EXISTS (SELECT 1 FROM public.image_analysis_requests a WHERE a.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.video_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.audio_generations g WHERE g.request_id = r.request_id)
@@ -162,6 +166,7 @@ BEGIN
         SELECT 1 FROM public.usage_records u
         WHERE u.provider = 'openrouter' AND u.request_id = r.request_id
       )
+      AND NOT EXISTS (SELECT 1 FROM public.image_analysis_requests a WHERE a.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.video_generations g WHERE g.request_id = r.request_id)
       AND NOT EXISTS (SELECT 1 FROM public.audio_generations g WHERE g.request_id = r.request_id);
@@ -180,7 +185,8 @@ BEGIN
           SELECT 1 FROM public.usage_records u
           WHERE u.provider = 'openrouter' AND u.request_id = r.request_id
         )
-        AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
+        AND NOT EXISTS (SELECT 1 FROM public.image_analysis_requests a WHERE a.request_id = r.request_id)
+      AND NOT EXISTS (SELECT 1 FROM public.image_generations g WHERE g.request_id = r.request_id)
         AND NOT EXISTS (SELECT 1 FROM public.video_generations g WHERE g.request_id = r.request_id)
         AND NOT EXISTS (SELECT 1 FROM public.audio_generations g WHERE g.request_id = r.request_id);
     GET DIAGNOSTICS v_expired_count = ROW_COUNT;
