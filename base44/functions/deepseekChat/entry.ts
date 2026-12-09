@@ -462,7 +462,10 @@ Current date and time: ${new Date().toISOString()} (UTC).
     }
     if (!reply.trim() && !structuredUi) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
     if (modelFallbackNotice) {
-      reply = `Compatibility note: your selected model does not support ${modelFallbackNotice.capability}, so this turn was handled by OpenRouter Auto. Your selected model has not been changed.\\n\\n${reply}`;
+      const fallbackReason = modelFallbackNotice.capability === "availability"
+        ? "your selected model was temporarily unavailable"
+        : `your selected model does not support ${modelFallbackNotice.capability}`;
+      reply = `Compatibility note: ${fallbackReason}, so this turn was handled by OpenRouter Auto. Your selected model has not been changed.\\n\\n${reply}`;
     }
     const latencyMs = Date.now() - startTime;
 
