@@ -11,6 +11,7 @@ import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
 import { safeFetch } from '../../shared/mcpClient.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
+import { createSafeAssistantStreamFilter, sanitizeAssistantResponse } from '../../../src/lib/hudbyResponseFormat.js';
 
 // Fetch a URL safely: https-only, with DNS resolution and IP validation on every hop
 // (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
@@ -258,7 +259,7 @@ async function handleChatRequest(req, onDelta, onStatus) {
     // Keep these opt-in and task-appropriate; never fabricate progress or approvals.
     if (body.chat_surface === 'chat') {
       messages = withSystem(messages, `HUDBY RESPONSE UI:
-Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Do not emit these for ordinary short answers.
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic `json` fence for a HUDBY component; use its exact `hudby-*` tag. Use ordinary `json` only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or `<think>`, `<analysis>`, or `<reasoning>` blocks.
 
 - hudby-questionnaire: Ask for missing information when a decision genuinely cannot proceed. JSON shape: {"title":"...","description":"...","questions":[{"id":"unique_id","label":"Question","type":"single|multiple|text","required":false,"placeholder":"...","options":[{"label":"Choice","value":"choice"}]}]}. Use 1–4 concise questions. Use type "single" for one choice, "multiple" for multiple choices, and "text" for freeform. Do not ask questions whose answers are already in the conversation.
 - hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
@@ -297,12 +298,15 @@ Current date and time: ${new Date().toISOString()} (UTC).
     const startTime = Date.now();
     const requestTools = [...dsTools, ...serverTools];
     const canStream = body.stream === true && typeof onDelta === 'function';
-    const ask = (msgs, tools, thinking = modelConfig.thinking) => {
+    const ask = async (msgs, tools, thinking = modelConfig.thinking) => {
       const available = Array.isArray(tools) ? tools : [];
       const hasWebTools = available.some((tool) => String(tool?.type || '').startsWith('openrouter:'));
       const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:'));
       onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
-      return chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: canStream ? onDelta : undefined });
+      const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined });
+      streamFilter?.finish();
+      return result;
     };
     let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
@@ -353,7 +357,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     }
 
     // An empty answer (e.g. all tokens spent on reasoning) gets one plain retry.
-    let reply = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+    let reply = sanitizeAssistantResponse(typeof choice?.message?.content === 'string' ? choice.message.content : '');
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
@@ -370,7 +374,6 @@ Current date and time: ${new Date().toISOString()} (UTC).
       return [{
         title: String(citation.title || url).slice(0, 240),
         url,
-        description: String(citation.content || citation.description || "").replace(/\s+/g, " ").slice(0, 500),
       }];
     });
     if (sources.length) {
@@ -380,10 +383,10 @@ Current date and time: ${new Date().toISOString()} (UTC).
       const r = await ask(messages, [], { type: 'disabled' });
       if (r.ok) {
         totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
-        reply = r.data.choices?.[0]?.message?.content || '';
+        reply = sanitizeAssistantResponse(r.data.choices?.[0]?.message?.content || '');
       }
     }
-    if (!reply.trim()) reply = "I couldn't put an answer together for that one. Could you send it again or rephrase it?";
+    if (!reply.trim()) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---
