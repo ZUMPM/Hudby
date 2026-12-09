@@ -125,14 +125,15 @@ async function updateKeyUsage(base44: any, keyRecord: any, chargeCents: number):
 // OpenRouter settles its own request-scoped reservation inside deepseekRequest.
 // Never reserve or charge the same generation a second time in the public API layer.
 async function finalizeApiUsage(base44: any, userId: string, wallet: any, model: string, usage: any, source: string, opts: any) {
+  if (usage.billing_mode === 'free') {
+    throw new Error('HUDBY Free usage is no longer supported. Select a paid model and add credits to continue.');
+  }
   if (usage.provider === 'openrouter') {
     if (usage.billing_settlement_pending) {
       throw new Error('OpenRouter usage settlement is pending reconciliation; no second charge was attempted.');
     }
     const settledBalance = usage.settled_balance_cents == null ? Number.NaN : Number(usage.settled_balance_cents);
-    const latestWallet = Number.isFinite(settledBalance) || usage.billing_mode === 'free'
-      ? null
-      : await getWallet(base44, userId);
+    const latestWallet = Number.isFinite(settledBalance) ? null : await getWallet(base44, userId);
     return {
       balance_cents: Number.isFinite(settledBalance) ? settledBalance : Number(latestWallet?.balance ?? wallet?.balance ?? 0),
       customer_charge_cents: Number(usage.settled_customer_charge_cents ?? 0),
