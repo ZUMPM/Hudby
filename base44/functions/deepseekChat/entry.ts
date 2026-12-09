@@ -86,7 +86,7 @@ function isWebResearchRequest(value = '') {
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 
-async function handleChatRequest(req, onDelta, onStatus) {
+async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -343,13 +343,13 @@ Current date and time: ${new Date().toISOString()} (UTC).
     const startTime = Date.now();
     const requestTools = [...dsTools, ...serverTools];
     const canStream = body.stream === true && typeof onDelta === 'function';
-    const ask = async (msgs, tools, thinking = modelConfig.thinking) => {
+    const ask = async (msgs, tools, reasoningOverride) => {
       const available = Array.isArray(tools) ? tools : [];
       const hasWebTools = available.some((tool) => String(tool?.type || '').startsWith('openrouter:'));
       const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:') && tool?.function?.name !== 'hudby_ask_clarification');
       onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
       const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
-      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined });
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, reasoning: reasoningOverride, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined, signal });
       streamFilter?.finish();
       return result;
     };
@@ -367,6 +367,9 @@ Current date and time: ${new Date().toISOString()} (UTC).
         const providerError = String(r.error || '').replace(/\s+/g, ' ').slice(0, 500);
         const status = [400, 401, 402, 403, 404, 409, 422, 429, 503, 504].includes(Number(r.status)) ? Number(r.status) : 502;
         return Response.json({ error: status === 502 ? AI_BUSY_MESSAGE : (providerError || AI_BUSY_MESSAGE), details: providerError || undefined, code: r.code || (r.rateLimited ? 'openrouter_queue' : 'ai_provider_error') }, { status });
+      }
+      if (!r.toolsUsed && toolsOn) {
+        messages = withSystem(messages, "The selected model could not execute tools for this turn. Do not claim to have searched the web, read a file, contacted a connector, or performed an external action. Answer only from the information already available and clearly say when a tool-dependent result could not be verified.");
       }
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
@@ -442,7 +445,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
       }];
     });
     if (!reply.trim() && !structuredUi) {
-      const r = await ask(messages, [], { type: 'disabled' });
+      const r = await ask(messages, [], { effort: 'low' });
       if (r.ok) {
         totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
         reply = sanitizeAssistantResponse(r.data.choices?.[0]?.message?.content || '');
@@ -564,6 +567,10 @@ export default async function(req) {
   if (!wantsStream) return handleChatRequest(req);
 
   const encoder = new TextEncoder();
+  const abortController = new AbortController();
+  const abortFromRequest = () => abortController.abort(req.signal.reason);
+  if (req.signal.aborted) abortFromRequest();
+  else req.signal.addEventListener("abort", abortFromRequest, { once: true });
   const stream = new ReadableStream({
     start(controller) {
       let closed = false;
@@ -575,7 +582,7 @@ export default async function(req) {
       };
 
       send("status", { status: "Preparing your response" });
-      handleChatRequest(req, (delta) => send("delta", { delta }), (status) => send("status", { status }))
+      handleChatRequest(req, (delta) => send("delta", { delta }), (status) => send("status", { status }), abortController.signal)
         .then(async (response) => {
           const raw = await response.text();
           let data = {};
@@ -594,6 +601,9 @@ export default async function(req) {
             try { controller.close(); } catch {}
           }
         });
+    },
+    cancel(reason) {
+      abortController.abort(reason);
     },
   });
 
