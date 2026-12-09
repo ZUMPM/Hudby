@@ -111,3 +111,120 @@ export function resolveStructuredResponse(language, raw) {
   }
   return null;
 }
+
+
+const PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
+const PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
+const FINAL_HEADINGS = /(?:^|\\n)\\s*(?:final answer|final response)\\s*:\\s*/i;
+
+/**
+ * Remove explicit reasoning markup and fail closed when a response consists
+ * only of a clearly labelled private-reasoning section.
+ */
+export function sanitizeAssistantResponse(value) {
+  let output = String(value ?? "").replace(/^\\uFEFF/, "").trim();
+  const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
+  const opening = output.match(/^<(think|analysis|reasoning)\\b[^>]*>/i);
+
+  if (heading || opening) {
+    const body = heading ? output.slice(heading.length) : output.slice(opening[0].length);
+    const tagName = opening?.[1]?.toLowerCase();
+    if (tagName) {
+      const close = new RegExp("</" + tagName + "\\\\s*>", "i");
+      const match = close.exec(body);
+      if (match) return body.slice(match.index + match[0].length).trim();
+    } else {
+      const tagged = body.match(/<(think|analysis|reasoning)\\b[^>]*>([\\s\\S]*?)<\\/\\1\\s*>/i);
+      if (tagged) return body.slice(tagged.index + tagged[0].length).trim();
+    }
+    const final = FINAL_HEADINGS.exec(body);
+    return final ? body.slice(final.index + final[0].length).trim() : "";
+  }
+
+  output = output
+    .replace(/<(think|analysis|reasoning)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "")
+    .replace(/<(think|analysis|reasoning)\\b[^>]*>[\\s\\S]*$/gi, "")
+    .trim();
+  return output;
+}
+
+/**
+ * Hold only the first few characters while checking for explicit reasoning
+ * prefixes. Normal answers are forwarded immediately once the prefix is ruled
+ * out; reasoning-prefixed content is suppressed until a final answer boundary.
+ */
+export function createSafeAssistantStreamFilter(onDelta) {
+  let mode = "detect";
+  let pending = "";
+  let suppressedTag = "";
+  const emit = (value) => { if (value) onDelta?.(value); };
+
+  const consumePrivate = () => {
+    if (suppressedTag) {
+      const close = new RegExp("</" + suppressedTag + "\\\\s*>", "i").exec(pending);
+      if (!close) return;
+      const tail = pending.slice(close.index + close[0].length);
+      pending = "";
+      suppressedTag = "";
+      mode = "normal";
+      emit(tail);
+      return;
+    }
+
+    const tag = /<(think|analysis|reasoning)\\b[^>]*>/i.exec(pending);
+    if (tag) {
+      pending = pending.slice(tag.index + tag[0].length);
+      suppressedTag = tag[1].toLowerCase();
+      consumePrivate();
+      return;
+    }
+    const final = FINAL_HEADINGS.exec(pending);
+    if (final) {
+      const tail = pending.slice(final.index + final[0].length);
+      pending = "";
+      mode = "normal";
+      emit(tail);
+    }
+  };
+
+  return {
+    push(chunk) {
+      const value = String(chunk ?? "");
+      if (!value) return;
+      if (mode === "normal") { emit(value); return; }
+      pending += value;
+
+      if (mode === "reasoning") { consumePrivate(); return; }
+
+      const candidate = pending.trimStart().toLowerCase();
+      const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+      if (possiblePrefix) return;
+
+      const heading = PRIVATE_HEADINGS.find((marker) => candidate.startsWith(marker));
+      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\\b[^>]*>/i);
+      if (heading) {
+        pending = pending.trimStart().slice(heading.length);
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      if (tag) {
+        pending = pending.trimStart().slice(tag[0].length);
+        suppressedTag = tag[1].toLowerCase();
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+
+      mode = "normal";
+      emit(pending);
+      pending = "";
+    },
+    finish() {
+      // An unfinished possible prefix is ordinary text only when it never
+      // became an explicit reasoning heading/tag.
+      if (mode === "detect") emit(pending);
+      pending = "";
+    },
+  };
+}
