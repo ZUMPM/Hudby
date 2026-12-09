@@ -21,6 +21,8 @@ const isStatus = (value) => ["pending", "running", "completed", "error"].include
 
 function isQuestionnaire(value) {
   return isRecord(value) && hasOnlyKeys(value, ["title", "description", "questions"]) &&
+    (value.title == null || typeof value.title === "string") &&
+    (value.description == null || typeof value.description === "string") &&
     Array.isArray(value.questions) && value.questions.length >= 1 && value.questions.length <= 4 &&
     value.questions.every((question) =>
       isRecord(question) && hasOnlyKeys(question, ["id", "label", "type", "required", "placeholder", "options"]) &&
@@ -45,6 +47,8 @@ function isSuggestion(value) {
 
 function isPlan(value) {
   return isRecord(value) && hasOnlyKeys(value, ["title", "description", "steps"]) &&
+    (value.title == null || typeof value.title === "string") &&
+    (value.description == null || typeof value.description === "string") &&
     Array.isArray(value.steps) && value.steps.length >= 1 && value.steps.length <= 30 &&
     value.steps.every((step) => isRecord(step) && hasOnlyKeys(step, ["id", "title", "description", "status"]) &&
       isString(step.title) && (step.description == null || typeof step.description === "string") &&
@@ -62,6 +66,7 @@ function isTask(value) {
 
 function isQueue(value) {
   return isRecord(value) && hasOnlyKeys(value, ["title", "todo", "completed"]) &&
+    (value.title == null || typeof value.title === "string") &&
     (value.todo == null || (Array.isArray(value.todo) && value.todo.length <= 50 && value.todo.every(isString))) &&
     (value.completed == null || (Array.isArray(value.completed) && value.completed.length <= 50 && value.completed.every(isString))) &&
     (Array.isArray(value.todo) || Array.isArray(value.completed));
@@ -132,13 +137,13 @@ export function sanitizeAssistantResponse(value) {
     if (tagName) {
       const close = new RegExp("</" + tagName + "\\s*>", "i");
       const match = close.exec(body);
-      if (match) return body.slice(match.index + match[0].length).trim();
+      if (match) return sanitizeAssistantResponse(body.slice(match.index + match[0].length));
     } else {
       const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
-      if (tagged) return body.slice(tagged.index + tagged[0].length).trim();
+      if (tagged) return sanitizeAssistantResponse(body.slice(tagged.index + tagged[0].length));
     }
     const final = FINAL_HEADINGS.exec(body);
-    return final ? body.slice(final.index + final[0].length).trim() : "";
+    return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
   }
 
   output = output
