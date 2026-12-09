@@ -1,0 +1,15 @@
+.hudby-trace-shimmer {
+  background: linear-gradient(90deg, currentColor 0%, currentColor 35%, rgb(var(--hudby-text-bright-rgb)) 50%, currentColor 65%, currentColor 100%);
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: hudby-trace-shimmer 1.8s ease-in-out infinite;
+}
+@keyframes hudby-trace-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -120% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hudby-trace-shimmer { animation: none; color: inherit; background: none; }
+}

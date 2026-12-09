@@ -508,6 +508,30 @@ async function invokeOpenRouterRpc(rpcName, payload, runtime = {}) {
 async function invokeOpenRouterSettlementRpc(payload, runtime = {}) {
   return invokeOpenRouterRpc("settle_openrouter_usage", payload, runtime);
 }
+async function markOpenRouterUsageOutcome(userId, requestId, usageRecordId, status, errorType) {
+  const deno = globalThis.Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase server credentials are unavailable for usage outcome updates.");
+  const query = new URLSearchParams({
+    id: `eq.${usageRecordId}`,
+    user_id: `eq.${userId}`,
+    provider: "eq.openrouter",
+    request_id: `eq.${requestId}`
+  });
+  const response = await fetch(`${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/usage_records?${query.toString()}`, {
+    method: "PATCH",
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify({ status, ...errorType ? { error_type: errorType } : {} }),
+    signal: AbortSignal.timeout(8e3)
+  });
+  if (!response.ok) throw new Error(`OpenRouter usage outcome update failed (HTTP ${response.status}).`);
+}
 async function settleOpenRouterUsage(base44, userId, model, usage, source, opts) {
   const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
   if (!opts.requestId?.trim() || reservedCents <= 0) {
@@ -519,7 +543,8 @@ async function settleOpenRouterUsage(base44, userId, model, usage, source, opts)
   const date = opts.date || /* @__PURE__ */ new Date();
   const multiplier = await getMultiplier(base44);
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const calculatedCustomerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const customerChargeCents = Number.isFinite(opts.customerChargeCentsOverride) ? Math.max(0, Number(opts.customerChargeCentsOverride)) : calculatedCustomerChargeCents;
   const actualModel = usage.actual_model || model;
   const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
   const outputTokens = usage.completion_tokens;
@@ -543,6 +568,13 @@ async function settleOpenRouterUsage(base44, userId, model, usage, source, opts)
     p_cache_hit_tokens: usage.cache_hit_tokens,
     p_completion_tokens: usage.completion_tokens
   });
+  if (opts.outcomeStatus && result.usage_record_id) {
+    try {
+      await markOpenRouterUsageOutcome(userId, opts.requestId, String(result.usage_record_id), opts.outcomeStatus, opts.errorType);
+    } catch (error) {
+      console.error("[billing] OpenRouter usage outcome update failed:", error?.message || error);
+    }
+  }
   return {
     balance_cents: Number(result.balance_cents),
     customer_charge_cents: Number(result.customer_charge_cents),
@@ -894,6 +926,25 @@ async function checkRpm(base44, userId) {
 }
 var FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw new DOMException("The request was cancelled.", "AbortError");
+}
+function sleepWithSignal(ms, signal) {
+  if (!signal) return sleep(ms);
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      reject(new DOMException("The request was cancelled.", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 async function withConcurrency(base44, userId, model, fn, options = {}) {
   const uc = `uc:${userId}`;
   const isFreeModel = String(model || "") === "openrouter/free";
@@ -905,21 +956,25 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
   try {
     if (isFreeModel) {
       do {
+        throwIfAborted(options.signal);
         providerAcquired = await tryAcquire(base44, globalScope, 4);
         if (providerAcquired || Date.now() >= queueDeadline) break;
-        await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+        await sleepWithSignal(Math.min(500, 200 + Math.floor(Math.random() * 200)), options.signal);
       } while (Date.now() < queueDeadline);
       if (!providerAcquired) throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
     }
     const userQueueWaitMs = Math.max(0, Math.min(3e4, Number(options.userQueueWaitMs ?? 0)));
     const userQueueDeadline = Date.now() + userQueueWaitMs;
     do {
+      throwIfAborted(options.signal);
       userAcquired = await tryAcquire(base44, uc, LIMITS.perUserConcurrency);
       if (userAcquired || Date.now() >= userQueueDeadline) break;
-      await sleep(Math.min(500, 200 + Math.floor(Math.random() * 200)));
+      await sleepWithSignal(Math.min(500, 200 + Math.floor(Math.random() * 200)), options.signal);
     } while (Date.now() < userQueueDeadline);
     if (!userAcquired) throw new RateLimitError("user_concurrency", "Another AI request is still running on this account. HUDBY waited briefly for a safe slot, but it is still occupied. Your new request was not started; try Continue again shortly.");
-    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline);
+    throwIfAborted(options.signal);
+    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline, options.signal);
+    throwIfAborted(options.signal);
     return await fn();
   } finally {
     if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {
@@ -928,8 +983,9 @@ async function withConcurrency(base44, userId, model, fn, options = {}) {
     });
   }
 }
-async function reserveOpenRouterFreeSlot(base44, scope, deadline) {
+async function reserveOpenRouterFreeSlot(base44, scope, deadline, signal) {
   while (Date.now() < deadline) {
+    throwIfAborted(signal);
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
     const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
@@ -941,7 +997,7 @@ async function reserveOpenRouterFreeSlot(base44, scope, deadline) {
       });
       continue;
     }
-    await sleep(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250);
+    await sleepWithSignal(Number.isFinite(scheduled) ? Math.max(100, Math.min(1e3, scheduled - Date.now())) : 250, signal);
   }
   throw new RateLimitError("openrouter_free_queue_timeout", "Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.");
 }
@@ -1023,7 +1079,7 @@ function estimateOpenRouterInputTokens(payload) {
   return Math.ceil(serialized.length / 2.2) + messages.length * 8 + tools.length * 24 + attachmentTokens;
 }
 function getOpenRouterOutputBudget(payload, modelInfo) {
-  const requested = Number(payload?.max_tokens);
+  const requested = Number(payload?.max_tokens ?? payload?.max_completion_tokens);
   const requestedOutput = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 8192;
   const estimatedInputTokens = estimateOpenRouterInputTokens(payload);
   const contextLengthValue = Number(modelInfo?.context_length || 0);
@@ -1122,6 +1178,170 @@ function getParetoCodePricingCeiling(tier) {
   return normalizeParetoCodingTier(tier) === "high" ? { prompt: 8e-6, completion: 4e-5 } : { prompt: 3e-6, completion: 15e-6 };
 }
 
+// base44/shared/openRouterModelInfo.ts
+function buildOpenRouterModelInfoUrl(modelId) {
+  const normalized = String(modelId || "").trim();
+  if (!normalized || normalized.startsWith("openrouter/")) return null;
+  const [author, ...slugParts] = normalized.split("/");
+  const slug = slugParts.join("/");
+  if (!author || !slug) return null;
+  return [
+    "https://openrouter.ai/api/v1/model",
+    encodeURIComponent(author),
+    encodeURIComponent(slug)
+  ].join("/");
+}
+
+// src/lib/openRouterStream.js
+async function* readSseEvents(body) {
+  if (!body?.getReader) throw new Error("Streaming response body is unavailable.");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let dataLines = [];
+  let eventName = "message";
+  const dispatch = () => {
+    if (!dataLines.length) {
+      eventName = "message";
+      return null;
+    }
+    const event = { event: eventName, data: dataLines.join("\n") };
+    dataLines = [];
+    eventName = "message";
+    return event;
+  };
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      let boundary;
+      while ((boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
+        const frame = buffer.slice(0, boundary);
+        const separator = buffer.slice(boundary).match(/^\r?\n\r?\n/)[0];
+        buffer = buffer.slice(boundary + separator.length);
+        for (const line of frame.split(/\r?\n/)) {
+          if (!line || line.startsWith(":")) continue;
+          const colon = line.indexOf(":");
+          const field = colon < 0 ? line : line.slice(0, colon);
+          const raw = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+          if (field === "data") dataLines.push(raw);
+          else if (field === "event") eventName = raw || "message";
+        }
+        const event = dispatch();
+        if (event) yield event;
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) {
+        if (!line || line.startsWith(":")) continue;
+        const colon = line.indexOf(":");
+        const field = colon < 0 ? line : line.slice(0, colon);
+        const raw = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
+        if (field === "data") dataLines.push(raw);
+        else if (field === "event") eventName = raw || "message";
+      }
+    }
+    const finalEvent = dispatch();
+    if (finalEvent) yield finalEvent;
+  } finally {
+    reader.releaseLock?.();
+  }
+}
+function appendAnnotations(message, ...candidates) {
+  const current = Array.isArray(message.annotations) ? message.annotations : [];
+  const seen = new Set(current.map((annotation) => {
+    const citation = annotation?.url_citation || annotation || {};
+    return [citation.url || "", citation.start_index ?? "", citation.end_index ?? ""].join("|");
+  }));
+  for (const candidate of candidates) {
+    const values = Array.isArray(candidate) ? candidate : candidate && typeof candidate === "object" ? [candidate] : [];
+    for (const annotation of values) {
+      const citation = annotation?.url_citation || annotation || {};
+      const key = [citation.url || "", citation.start_index ?? "", citation.end_index ?? ""].join("|");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      current.push(annotation);
+    }
+  }
+  if (current.length) message.annotations = current;
+}
+async function readOpenRouterStream(response, onDelta) {
+  const completion = {
+    id: "",
+    model: "",
+    choices: [{ index: 0, message: { role: "assistant", content: "" }, finish_reason: null }],
+    usage: void 0
+  };
+  const toolCalls = /* @__PURE__ */ new Map();
+  let receivedDone = false;
+  let streamError = "";
+  for await (const event of readSseEvents(response.body)) {
+    if (event.event === "error") {
+      try {
+        const payload = JSON.parse(event.data);
+        streamError ||= String(payload?.error?.message || payload?.error || payload?.message || "OpenRouter emitted a stream error.");
+      } catch {
+        streamError ||= "OpenRouter emitted an unreadable stream error.";
+      }
+      continue;
+    }
+    if (event.data === "[DONE]") {
+      receivedDone = true;
+      break;
+    }
+    let chunk;
+    try {
+      chunk = JSON.parse(event.data);
+    } catch {
+      streamError ||= "OpenRouter returned a malformed streaming event.";
+      continue;
+    }
+    if (chunk.error) {
+      streamError ||= String(chunk.error.message || chunk.error);
+      continue;
+    }
+    if (chunk.id) completion.id = chunk.id;
+    if (chunk.model) completion.model = chunk.model;
+    if (chunk.usage && typeof chunk.usage === "object") completion.usage = chunk.usage;
+    for (const choice of Array.isArray(chunk.choices) ? chunk.choices : []) {
+      const target = completion.choices[0];
+      const delta = choice.delta || {};
+      if (choice.error) {
+        streamError ||= String(choice.error.message || choice.error);
+      }
+      if (typeof delta.content === "string" && delta.content) {
+        target.message.content += delta.content;
+        onDelta?.(delta.content);
+      }
+      if (Array.isArray(delta.tool_calls)) {
+        for (const part of delta.tool_calls) {
+          const index = Number(part.index || 0);
+          const current = toolCalls.get(index) || { id: "", type: "function", function: { name: "", arguments: "" } };
+          if (part.id) current.id = part.id;
+          if (part.type) current.type = part.type;
+          if (part.function?.name) current.function.name += part.function.name;
+          if (part.function?.arguments) current.function.arguments += part.function.arguments;
+          toolCalls.set(index, current);
+        }
+      }
+      if (choice.finish_reason) target.finish_reason = choice.finish_reason;
+      appendAnnotations(target.message, choice.annotations, choice.delta?.annotations, choice.message?.annotations);
+    }
+    appendAnnotations(completion.choices[0].message, chunk.annotations);
+  }
+  if (toolCalls.size) {
+    completion.choices[0].message.tool_calls = [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  }
+  const hasToolCalls = toolCalls.size > 0;
+  const hasTerminalReason = Boolean(completion.choices[0].finish_reason);
+  if (!receivedDone) streamError ||= "OpenRouter stream ended before its terminal [DONE] marker.";
+  if (!hasTerminalReason && !hasToolCalls) streamError ||= "OpenRouter stream ended without a completion finish reason.";
+  completion.stream_complete = receivedDone && hasTerminalReason && !streamError;
+  if (streamError) completion.error = { message: streamError };
+  return completion;
+}
+
 // base44/shared/deepseekRequest.ts
 var AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a moment.";
 var toText = (v) => typeof v === "string" ? v : v == null ? "" : JSON.stringify(v);
@@ -1195,13 +1415,13 @@ function backoffDelay(attempt, retryAfterMs) {
 }
 var openRouterModelInfoCache = /* @__PURE__ */ new Map();
 async function getOpenRouterModelInfo(apiKey, modelId) {
-  if (!modelId || modelId.startsWith("openrouter/")) return null;
+  if (!modelId) return null;
   const cached = openRouterModelInfoCache.get(modelId);
   if (cached && Date.now() - cached.at < 6e5) return cached.value;
-  const [author, ...slugParts] = modelId.split("/");
-  if (!author || !slugParts.length) return null;
+  const url = buildOpenRouterModelInfoUrl(modelId);
+  if (!url) return null;
   try {
-    const response = await fetch(`https://openrouter.ai/api/v1/models/${encodeURIComponent(author)}/${encodeURIComponent(slugParts.join("/"))}`, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
     if (!response.ok) return null;
     const payload = await response.json(), value = payload?.data || null;
     if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
@@ -1245,7 +1465,8 @@ async function generateOpenRouterImage(prompt, opts) {
   const apiKey = secrets.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("OpenRouter API key is not configured.");
   const wallet = await getWallet(base44, userId);
-  const reservedCents = Math.max(1, safeAvailableBalanceCents(wallet?.balance));
+  const spendableBalanceCents = safeAvailableBalanceCents(wallet?.balance);
+  const reservedCents = Math.min(spendableBalanceCents, Math.max(1, Math.ceil(spendableBalanceCents * 0.25)));
   if (!wallet || reservedCents <= 0) throw new Error("You need Hudby credits to generate an image.");
   const settlementRequestId = crypto.randomUUID();
   const reserved = await reserveCredits(base44, userId, reservedCents, settlementRequestId);
@@ -1350,12 +1571,13 @@ async function deepseekRequest(payload, opts = {}) {
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "high" : null;
   const requestedServerToolTypes = new Set((Array.isArray(payload?.tools) ? payload.tools : []).map((tool) => String(tool?.type || "")).filter((type) => type.startsWith("openrouter:")));
   const requestHasPdfInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "file"));
+  const requestHasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "image_url"));
   const providerSettings = await getAIProviderSettings(base44);
   const providerName = "OpenRouter";
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
   const isFreeRouter = resolvedModel === "openrouter/free";
-  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
+  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   const run = async () => {
     const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
@@ -1377,13 +1599,12 @@ async function deepseekRequest(payload, opts = {}) {
         if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
         modelInfo = isFreeRouter ? null : await getOpenRouterModelInfo(apiKey, resolvedModel);
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
-        const hasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === "image_url"));
         const inputModalities = modelInfo?.architecture?.input_modalities;
-        if (!isFreeRouter && hasImageInput && Array.isArray(inputModalities) && !inputModalities.includes("image")) {
-          return { ok: false, status: 422, error: "This OpenRouter model does not accept image inputs. Choose a model with image input/vision support; no provider generation was sent." };
+        if (!isFreeRouter && requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes("image")) {
+          return { ok: false, status: 422, code: "unsupported_image_input", error: "This OpenRouter model does not accept image inputs. Hudby can route this image request through Auto without changing your selected model." };
         }
         if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
-          return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
+          return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
         }
         const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
@@ -1403,9 +1624,20 @@ async function deepseekRequest(payload, opts = {}) {
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
-        const serverToolReserveUsd = hasWebSearch ? 3e-3 : 0;
+        const searchTool = (Array.isArray(payload?.tools) ? payload.tools : []).find((tool) => tool?.type === "openrouter:web_search");
+        const configuredSearchUses = Number(searchTool?.parameters?.max_uses);
+        const serverToolReserveUsd = hasWebSearch ? Math.max(1, Math.min(10, Number.isFinite(configuredSearchUses) ? configuredSearchUses : 3)) * 1e-3 : 0;
         const multiplier = await getMultiplier(base44);
-        reservedCents = requestHasPdfInput ? safeAvailableBalanceCents(wallet.balance) : isFreeRouter ? Math.max(1, Math.ceil(serverToolReserveUsd * multiplier * 100 * 1.5)) : hasVerifiedPricing ? Math.max(1, Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)) : safeAvailableBalanceCents(wallet.balance);
+        const spendableBalanceCents = safeAvailableBalanceCents(wallet.balance);
+        const boundedSafetyHoldCents = Math.min(
+          spendableBalanceCents,
+          Math.max(1, Math.ceil(spendableBalanceCents * 0.25))
+        );
+        const estimatedKnownReserveCents = Math.max(
+          serverToolReserveUsd > 0 ? 1 : 0,
+          Math.ceil((estimatedProviderCostUsd + serverToolReserveUsd) * multiplier * 100 * 1.5)
+        );
+        reservedCents = isFreeRouter && !requestHasPdfInput ? Math.max(1, estimatedKnownReserveCents) : requestHasPdfInput ? Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents) : hasVerifiedPricing ? Math.max(1, estimatedKnownReserveCents) : Math.max(boundedSafetyHoldCents, estimatedKnownReserveCents);
         if (!Number.isFinite(reservedCents) || reservedCents <= 0) {
           return { ok: false, status: 402, error: "Hudby could not calculate a safe positive credit reservation for this request. No OpenRouter request was sent." };
         }
@@ -1420,7 +1652,7 @@ async function deepseekRequest(payload, opts = {}) {
         return { ok: false, status: 503, error: "Hudby could not verify your credit balance before contacting OpenRouter. Please retry shortly." };
       }
     }
-    const settleUsage = async (data, response) => {
+    const settleUsage = async (data, response, settlementOptions = {}) => {
       const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {}, generationId = String(response.headers.get("x-generation-id") || data?.id || "");
       let generation = null, actualModel = String(data?.model || resolvedModel), providerCost = Number(rawUsage.provider_cost_usd ?? rawUsage.cost ?? rawUsage.total_cost), estimated = false;
       const costDetails = rawUsage.cost_details || {};
@@ -1476,7 +1708,10 @@ async function deepseekRequest(payload, opts = {}) {
             description: `OpenRouter ${actualModel} \u2014 ${normalized.completion_tokens} output tokens`,
             reservedCents,
             requestId: settlementRequestId,
-            generationId
+            generationId,
+            ...Number.isFinite(settlementOptions.customerChargeCentsOverride) ? { customerChargeCentsOverride: settlementOptions.customerChargeCentsOverride } : {},
+            ...settlementOptions.outcomeStatus ? { outcomeStatus: settlementOptions.outcomeStatus } : {},
+            ...settlementOptions.errorType ? { errorType: settlementOptions.errorType } : {}
           });
           normalized.settled_balance_cents = settlement.balance_cents;
           normalized.settled_customer_charge_cents = settlement.customer_charge_cents;
@@ -1509,8 +1744,20 @@ async function deepseekRequest(payload, opts = {}) {
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
+    let observedGenerationId = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt - 1, last.retryAfterMs)));
+      if (opts.signal?.aborted) {
+        if (reservedCents > 0) {
+          try {
+            await refundReservation(base44, userId, reservedCents, settlementRequestId);
+            reservedCents = 0;
+          } catch (error) {
+            console.error("[aiProvider] cancelled preflight reservation release failed:", error?.message || error);
+          }
+        }
+        return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled before a provider generation started." };
+      }
       const remaining = deadline - Date.now();
       if (remaining < 5e3) break;
       try {
@@ -1520,7 +1767,10 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "minimal" };
+          if (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning")) {
+            body.reasoning = { ...body.reasoning && typeof body.reasoning === "object" ? body.reasoning : {}, exclude: true };
+          }
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning?.effort) body.reasoning = { ...body.reasoning && typeof body.reasoning === "object" ? body.reasoning : {}, effort: "minimal" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format || body.reasoning) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -1529,7 +1779,7 @@ async function deepseekRequest(payload, opts = {}) {
             delete body.models;
             if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           } else if (fallbackModels.length) body.models = fallbackModels;
-          const routerPlugin = resolvedModel === "openrouter/auto" ? "auto-router" : null;
+          const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
             body.plugins = [...existingPlugins, { id: routerPlugin, cost_tier: costTier }];
@@ -1539,23 +1789,71 @@ async function deepseekRequest(payload, opts = {}) {
             body.plugins = [...existingPlugins, { id: "pareto-router", min_coding_score: getParetoCodingScore(costTier) }];
           }
         }
-        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
+        const supportedParameters = Array.isArray(modelInfo?.supported_parameters) ? modelInfo.supported_parameters : [];
+        if (supportedParameters.includes("max_completion_tokens") && !supportedParameters.includes("max_tokens")) {
+          body.max_completion_tokens = body.max_tokens;
+          delete body.max_tokens;
+        }
+        const streamResponse = opts.stream === true;
+        if (streamResponse) {
+          body.stream = true;
+          body.stream_options = { ...body.stream_options || {}, include_usage: true };
+        }
+        if (opts.signal?.aborted) {
+          if (reservedCents > 0) {
+            try {
+              await refundReservation(base44, userId, reservedCents, settlementRequestId);
+              reservedCents = 0;
+            } catch (error) {
+              console.error("[aiProvider] cancelled preflight reservation release failed:", error?.message || error);
+            }
+          }
+          return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled before OpenRouter received it." };
+        }
+        const requestSignal = opts.signal ? AbortSignal.any([AbortSignal.timeout(remaining), opts.signal]) : AbortSignal.timeout(remaining);
+        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
+        observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
-          const data = await res.json().catch(() => null);
+          const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream") ? await readOpenRouterStream(res, opts.onDelta) : await res.json().catch(() => null);
           {
             if (isFreeRouter && requestedServerToolTypes.size === 0) {
+              const freeChoice = data?.choices?.[0];
+              const freeContent = String(freeChoice?.message?.content || "");
+              const freeToolCalls = Array.isArray(freeChoice?.message?.tool_calls) ? freeChoice.message.tool_calls : [];
+              if (data?.error || data?.stream_complete === false || !data?.choices?.length || !freeContent.trim() && !freeToolCalls.length) {
+                return {
+                  ok: false,
+                  status: 502,
+                  code: data?.stream_complete === false ? "stream_incomplete" : "empty_completion",
+                  error: "The selected free model did not return a complete, usable answer. No HUDBY credits were charged; please retry or choose another available model."
+                };
+              }
               const rawUsage = data?.usage && typeof data.usage === "object" ? { ...data.usage } : {};
               data.usage = { ...rawUsage, provider: "openrouter", actual_model: String(data?.model || resolvedModel), provider_cost_usd: 0, billing_mode: "free" };
               return { ok: true, data };
             }
+            const choice = data?.choices?.[0];
+            const content = String(choice?.message?.content || "");
+            const toolCalls = Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [];
+            const responseError = data?.error || choice?.error || (choice?.finish_reason === "error" ? "The model ended this generation with an error." : "");
+            const streamIncomplete = data?.stream_complete === false;
+            const unusableCompletion = !data?.choices?.length || !content.trim() && !toolCalls.length;
+            const failedCompletion = Boolean(responseError || streamIncomplete || unusableCompletion);
             let record;
             try {
-              record = await settleUsage(data || {}, res);
+              record = await settleUsage(data || {}, res, failedCompletion ? {
+                customerChargeCentsOverride: 0,
+                outcomeStatus: "failed",
+                errorType: responseError ? "provider_error" : streamIncomplete ? "stream_incomplete" : "empty_completion"
+              } : {});
             } catch (error) {
               console.error("[aiProvider] OpenRouter usage reconciliation failed:", { model: data?.model || resolvedModel, generationId: res.headers.get("x-generation-id") || data?.id || null, error: error?.message || error });
               return { ok: false, status: 502, error: "OpenRouter returned a response, but Hudby could not verify its provider usage. The generation was not repeated to avoid duplicate provider charges. Please retry only after checking OpenRouter activity." };
             }
-            const choice = data?.choices?.[0], content = String(choice?.message?.content || ""), toolCalls = Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [], responseError = data?.error || choice?.error || (choice?.finish_reason === "error" ? "The model ended this generation with an error." : "");
+            if (streamIncomplete) {
+              const detail2 = safeProviderError(responseError?.message || responseError || "The stream ended before a confirmed completion.");
+              return { ok: false, status: 502, code: "stream_incomplete", retryableAutoFallback: !content.trim() && !toolCalls.length, error: `OpenRouter did not finish the response cleanly: ${detail2}. You have not been charged for this incomplete answer.` };
+            }
             if (responseError) {
               const detail2 = safeProviderError(typeof responseError === "string" ? responseError : responseError?.message || JSON.stringify(responseError));
               console.warn("[aiProvider] OpenRouter completion error", { model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, detail: detail2 });
@@ -1563,18 +1861,30 @@ async function deepseekRequest(payload, opts = {}) {
                 ok: false,
                 status: 502,
                 retryableZeroUsage: source === "code" && zeroUsageReservationReleased,
-                error: `OpenRouter could not complete this request: ${detail2 || "provider returned an error"}. Any reported provider usage has been recorded.`
+                code: "provider_completion_error",
+                retryableAutoFallback: !content.trim() && !toolCalls.length,
+                error: `OpenRouter could not complete this request: ${detail2 || "provider returned an error"}. The failed generation was not charged to the user; provider cost was retained for accounting.`
               };
             }
             if (!data?.choices?.length || !content.trim() && !toolCalls.length) {
               const detail2 = safeProviderError(data?.message || "");
               const reasoningTokens = Number(data?.usage?.completion_tokens_details?.reasoning_tokens ?? data?.usage?.reasoning_tokens ?? 0);
               const visibleCompletionTokens = Math.max(0, record.usage.completion_tokens - (Number.isFinite(reasoningTokens) ? reasoningTokens : 0));
-              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, reasoningTokens: Number.isFinite(reasoningTokens) ? reasoningTokens : null, visibleCompletionTokens, requestedMaxTokens: body.max_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
-              const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
-              return { ok: false, status: 502, retryableZeroUsage: source === "code" && zeroUsageReservationReleased, error: outputBudgetExhausted ? "The selected model used its full output-token budget for reasoning and returned no code. Any reported provider usage has been recorded. Hudby did not repeat the paid generation." : `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. Any reported provider usage has been recorded. Hudby did not repeat the paid generation.` };
+              console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, reasoningTokens: Number.isFinite(reasoningTokens) ? reasoningTokens : null, visibleCompletionTokens, requestedMaxTokens: body.max_tokens || body.max_completion_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail: detail2 });
+              const hasReasoningOutput = Number.isFinite(reasoningTokens) && reasoningTokens > 0 || Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
+              const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && hasReasoningOutput;
+              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel) || Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning");
+              return {
+                ok: false,
+                status: 502,
+                code: outputBudgetExhausted ? "empty_reasoning_completion" : "empty_completion",
+                retryableReasoningFallback: outputBudgetExhausted && supportsReasoningFallback,
+                retryableAutoFallback: true,
+                retryableZeroUsage: source === "code" && zeroUsageReservationReleased,
+                error: outputBudgetExhausted ? "The model used its full output budget for reasoning and returned no visible answer. This failed attempt was not charged; Hudby can retry once with a lower reasoning effort." : `OpenRouter returned no usable completion${detail2 ? `: ${detail2}` : ""}. This failed attempt was not charged to you.`
+              };
             }
-            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
+            console.info("[aiProvider] OpenRouter completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, completionTokens: record.usage.completion_tokens, finishReason: choice?.finish_reason || null, requestedMaxTokens: payload?.max_tokens || payload?.max_completion_tokens || null, reasoningConfig: body.reasoning || null, providerCostUsd: record.usage.provider_cost_usd, estimatedCost: record.usage.provider_cost_estimated === true });
             return { ok: true, data };
           }
           last = { ok: false, status: 502, error: "Empty response from OpenRouter" };
@@ -1589,7 +1899,11 @@ async function deepseekRequest(payload, opts = {}) {
         let failedRecord = null;
         if (!isFreeRouter) {
           try {
-            failedRecord = await settleUsage(errorPayload || {}, res);
+            failedRecord = await settleUsage(errorPayload || {}, res, {
+              customerChargeCentsOverride: 0,
+              outcomeStatus: "failed",
+              errorType: "provider_http_error"
+            });
           } catch (error) {
             console.error("[aiProvider] OpenRouter failed-response usage reconciliation failed:", error?.message || error);
             return { ok: false, status: 502, error: "OpenRouter returned an error response, but Hudby could not safely reconcile its usage. The credit reservation has been retained and no automatic repeat was attempted." };
@@ -1597,10 +1911,23 @@ async function deepseekRequest(payload, opts = {}) {
         }
         const detail = safeProviderError(errorPayload?.error?.message || errorPayload?.error || rawBody), lower = detail.toLowerCase();
         const friendly = isFreeRouter && res.status === 429 ? "Hudby Free is temporarily rate-limited by OpenRouter. The request was not retried to protect the shared free allowance. Please wait a moment and try again." : res.status === 402 && /in.?flight|budget exhausted/.test(lower) ? "OpenRouter has reached its shared in-flight request budget. Please retry shortly." : res.status === 402 ? "OpenRouter has insufficient provider credits. Please top up the OpenRouter account and retry." : res.status === 429 ? "The selected OpenRouter model/provider is rate-limited. Please wait a moment and try again." : detail || `${providerName} returned HTTP ${res.status}`;
-        last = { ok: false, status: res.status, error: friendly, ...isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {}, retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0 };
+        const unsupportedImageParameter = [400, 422].includes(res.status) && requestHasImageInput && /image|vision|modality|input.*type/i.test(detail);
+        const unsupportedToolParameter = [400, 422].includes(res.status) && Array.isArray(payload?.tools) && payload.tools.length > 0 && /tool|function call|function calling/i.test(detail);
+        const unsupportedPdfParameter = [400, 422].includes(res.status) && requestHasPdfInput && /pdf|file|document|modality|input.*type/i.test(detail);
+        last = {
+          ok: false,
+          status: res.status,
+          error: friendly,
+          ...isFreeRouter && res.status === 429 ? { rateLimited: true, code: "openrouter_free_rate_limit" } : {},
+          ...unsupportedImageParameter ? { code: "unsupported_image_input" } : unsupportedToolParameter ? { code: "unsupported_tools" } : unsupportedPdfParameter ? { code: "unsupported_pdf_input" } : {},
+          retryAfterMs: retryAfter ? parseFloat(retryAfter) * 1e3 : void 0
+        };
         console.warn(`[aiProvider] ${providerName} request failed`, { model: resolvedModel, status: res.status, generationId: res.headers.get("x-generation-id") || null, detail });
         const openRouterRetryable = !isFreeRouter && (res.status === 429 || res.status === 503 && !!retryAfter || res.status === 402 && !!retryAfter && errorPayload?.error?.metadata?.limit_source === "openrouter_in_flight_budget");
         const confirmedNoGeneration = [400, 401, 402, 403, 404, 422].includes(res.status) || res.status === 429 || res.status === 503 && !!retryAfter;
+        if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage)) {
+          last = { ...last, noGeneration: true };
+        }
         if (confirmedNoGeneration && !hasBillableUsage(failedRecord?.usage) && (!openRouterRetryable || attempt === 2) && reservedCents > 0) {
           try {
             await refundReservation(base44, userId, reservedCents, settlementRequestId);
@@ -1613,6 +1940,37 @@ async function deepseekRequest(payload, opts = {}) {
         if (!openRouterRetryable || hasBillableUsage(failedRecord?.usage)) return last;
       } catch (error) {
         const detail = safeProviderError(error?.message || "Network error");
+        if (opts.signal?.aborted) {
+          if (observedGenerationId && reservedCents > 0) {
+            try {
+              const generation = await getOpenRouterGeneration(apiKey, observedGenerationId);
+              const generationCost = Number(generation?.total_cost ?? generation?.usage?.cost);
+              if (generation && Number.isFinite(generationCost) && generationCost >= 0) {
+                const generationUsage = {
+                  ...generation.usage && typeof generation.usage === "object" ? generation.usage : {},
+                  prompt_tokens: Number(generation.tokens_prompt ?? generation.prompt_tokens ?? generation.usage?.prompt_tokens ?? 0),
+                  completion_tokens: Number(generation.tokens_completion ?? generation.completion_tokens ?? generation.usage?.completion_tokens ?? 0),
+                  provider_cost_usd: generationCost,
+                  provider: "openrouter",
+                  actual_model: String(generation.model || resolvedModel)
+                };
+                await settleUsage(
+                  { id: observedGenerationId, model: generationUsage.actual_model, usage: generationUsage },
+                  new Response(null, { status: 200, headers: { "x-generation-id": observedGenerationId } }),
+                  { customerChargeCentsOverride: 0, outcomeStatus: "failed", errorType: "cancelled_generation" }
+                );
+                if (reservedCents === 0) {
+                  console.info("[aiProvider] cancelled OpenRouter generation reconciled without customer charge:", { model: generationUsage.actual_model, generationId: observedGenerationId });
+                  return { ok: false, status: 499, code: "request_cancelled_reconciled", error: "The response was stopped. The provider usage was reconciled and no credits were charged for the incomplete answer." };
+                }
+              }
+            } catch (reconcileError) {
+              console.warn("[aiProvider] cancelled generation could not be reconciled immediately; reservation retained:", reconcileError?.message || reconcileError);
+            }
+          }
+          console.warn("[aiProvider] OpenRouter request was cancelled after dispatch; its provider outcome is uncertain and the reservation was retained:", { model: resolvedModel, generationId: observedGenerationId, detail });
+          return { ok: false, status: 499, code: "request_cancelled_uncertain", error: "The response was stopped. OpenRouter may already have processed the request, so its reservation is being retained until usage can be reconciled." };
+        }
         console.warn("[aiProvider] OpenRouter request outcome is uncertain; automatic retry suppressed:", { model: resolvedModel, detail });
         return { ok: false, status: 504, error: "OpenRouter did not return a confirmed response. The request may still have been processed, so Hudby did not automatically resubmit it. Check OpenRouter activity before retrying." };
       }
@@ -1622,8 +1980,9 @@ async function deepseekRequest(payload, opts = {}) {
   if (base44 && userId) {
     try {
       const queueWaitMs = Math.min(6e4, Math.max(0, budgetMs - 5e3));
-      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs, userQueueWaitMs: source === "code" ? 15e3 : 0 });
+      return await withConcurrency(base44, userId, resolvedModel, run, { queueWaitMs, userQueueWaitMs: source === "code" ? 15e3 : 0, signal: opts.signal });
     } catch (error) {
+      if (opts.signal?.aborted || error?.name === "AbortError") return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled while waiting for an AI slot." };
       return { ok: false, status: error.status || 429, error: error.message || "Rate limited", rateLimited: true, code: error.code || "rate_limited" };
     }
   }
@@ -1632,22 +1991,103 @@ async function deepseekRequest(payload, opts = {}) {
 var DEFAULT_MODEL_FALLBACK = "hudby-flash";
 async function chatCompletion(messages, opts) {
   const msgs = normalizeMessages(messages);
-  const base = { model: opts.model, stream: false, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.reasoning ? { reasoning: opts.reasoning } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
+  const withTools = !!opts.tools?.length;
+  const shouldStream = opts.stream === true && !opts.json;
+  const base = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...opts.thinking ? { thinking: opts.thinking } : {}, ...opts.reasoning ? { reasoning: opts.reasoning } : {}, ...opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {} };
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
-  const withTools = !!opts.tools?.length;
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
+  const autoFallbackModel = reqOpts.source === "code" ? "openrouter/auto-code" : "openrouter/auto";
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
-  if (r.ok) return { ...r, toolsUsed: withTools };
-  if (r.rateLimited) return r;
-  if (withTools && String(opts.model || "").includes("/") && (rejected(r) || r.status === 404 || r.status === 429)) {
-    const detail = String(r.error || "").replace(/\s+/g, " ").slice(0, 180);
+  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
+    const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
+    console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
+    const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+    const autoResult = await deepseekRequest(autoPayload, reqOpts);
+    if (autoResult.ok) return {
+      ...autoResult,
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability } },
+      toolsUsed: withTools
+    };
     return {
-      ...r,
-      error: `OpenRouter rejected or rate-limited the tool-enabled request for this model. Choose a model marked Tools supported or use Hudby Code (Auto Code). ${detail}`.trim()
+      ...autoResult,
+      error: `The selected model does not support ${capability}, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`
     };
   }
-  if (withTools && (rejected(r) || r.status === 429)) {
+  const modelUnavailable = [404, 429].includes(Number(r.status)) || Number(r.status) === 503 && Number(r.retryAfterMs) > 0;
+  if (!r.ok && modelUnavailable && !r.rateLimited && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
+    console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
+    const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+    const autoResult = await deepseekRequest(autoPayload, reqOpts);
+    if (autoResult.ok) return {
+      ...autoResult,
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability: "availability" } },
+      toolsUsed: withTools
+    };
+    return {
+      ...autoResult,
+      error: `The selected model was unavailable before generation, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`
+    };
+  }
+  if (!r.ok && r.retryableReasoningFallback && !opts.signal?.aborted) {
+    console.warn("[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.");
+    const fallbackBase = { ...base, reasoning: { ...base.reasoning || {}, effort: "low" } };
+    r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
+  }
+  const emptyResponseNeedsAuto = !r.ok && (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
+  if (emptyResponseNeedsAuto && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
+    const selectedModel = String(opts.model || "");
+    const firstFallbackModel = selectedModel === "openrouter/auto" ? "openrouter/auto-beta" : selectedModel === "openrouter/auto-beta" ? "openrouter/auto" : autoFallbackModel;
+    const fallbackModels = [
+      firstFallbackModel,
+      ...firstFallbackModel === "openrouter/auto" ? ["openrouter/auto-beta"] : []
+    ].filter(
+      (model, index, models) => model !== selectedModel && model !== "openrouter/free" && models.indexOf(model) === index
+    ).slice(0, 2);
+    let fallbackResult = r;
+    for (const fallbackModel of fallbackModels) {
+      if (opts.signal?.aborted) break;
+      console.warn("[aiProvider] selected route returned no usable answer; trying a bounded OpenRouter compatibility route.", {
+        from: selectedModel,
+        to: fallbackModel
+      });
+      const fallbackPayload = { ...base, model: fallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+      fallbackResult = await deepseekRequest(fallbackPayload, reqOpts);
+      if (fallbackResult.ok) return {
+        ...fallbackResult,
+        data: { ...fallbackResult.data, hudby_model_fallback: { from: selectedModel, to: fallbackModel, capability: "empty_response" } },
+        toolsUsed: withTools
+      };
+      const confirmedEmptyFailure = fallbackResult.retryableAutoFallback === true;
+      if (!confirmedEmptyFailure || fallbackResult.rateLimited || [401, 402, 403, 499].includes(Number(fallbackResult.status))) break;
+    }
+    return {
+      ...fallbackResult,
+      error: `The selected model returned no usable answer, and the available automatic compatibility routes could not complete the request: ${String(fallbackResult.error || "OpenRouter did not return a usable completion.")}`
+    };
+  }
+  if (shouldStream && r.noGeneration && (rejected(r) || /stream/i.test(String(r.error || "")))) {
+    console.warn("[aiProvider] streaming was rejected before generation; retrying once without streaming.");
+    const fallbackBase = { ...base, stream: false };
+    const fallbackOpts = { ...reqOpts, stream: false, onDelta: void 0 };
+    r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, fallbackOpts);
+  }
+  if (r.ok) return { ...r, toolsUsed: withTools };
+  if (r.rateLimited) return r;
+  if (withTools && rejected(r) && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
+    console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
+    const autoResult = await deepseekRequest({ ...base, model: autoFallbackModel, messages: msgs, tools: opts.tools }, reqOpts);
+    if (autoResult.ok) return {
+      ...autoResult,
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability: "tool execution" } },
+      toolsUsed: true
+    };
+    return {
+      ...autoResult,
+      error: `The selected model rejected the tool-enabled request, and the automatic compatibility route could not complete it: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`
+    };
+  }
+  if (withTools && rejected(r)) {
     console.warn("[aiProvider] tools rejected or rate-limited; retrying without tools:", r.error);
     r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
     if (r.ok) return { ...r, toolsUsed: false };
@@ -2972,6 +3412,195 @@ You have access to the following reference material. Use it to answer questions 
 ${parts.join("\n\n")}`;
 }
 
+// src/lib/hudbyResponseFormat.js
+var isRecord = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
+var isString = (value) => typeof value === "string" && value.trim().length > 0;
+var hasOnlyKeys = (value, allowed) => Object.keys(value).every((key) => allowed.includes(key));
+var isStatus = (value) => ["pending", "running", "completed", "error"].includes(value);
+function isQuestionnaire(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["title", "description", "questions"]) && (value.title == null || typeof value.title === "string") && (value.description == null || typeof value.description === "string") && Array.isArray(value.questions) && value.questions.length >= 1 && value.questions.length <= 4 && value.questions.every(
+    (question) => isRecord(question) && hasOnlyKeys(question, ["id", "label", "type", "required", "placeholder", "options"]) && isString(question.id) && isString(question.label) && ["single", "multiple", "text"].includes(question.type) && (question.required == null || typeof question.required === "boolean") && (question.placeholder == null || typeof question.placeholder === "string") && (question.options == null || Array.isArray(question.options) && question.options.length <= 12 && question.options.every((option) => isRecord(option) && hasOnlyKeys(option, ["label", "value"]) && isString(option.label) && isString(option.value)))
+  );
+}
+function isSuggestion(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["suggestions"]) && Array.isArray(value.suggestions) && value.suggestions.length >= 1 && value.suggestions.length <= 6 && value.suggestions.every(
+    (item) => isString(item) || isRecord(item) && hasOnlyKeys(item, ["label", "prompt", "title", "text"]) && isString(item.label || item.title) && isString(item.prompt || item.text || item.label || item.title)
+  );
+}
+function isPlan(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["title", "description", "steps"]) && (value.title == null || typeof value.title === "string") && (value.description == null || typeof value.description === "string") && Array.isArray(value.steps) && value.steps.length >= 1 && value.steps.length <= 30 && value.steps.every((step) => isRecord(step) && hasOnlyKeys(step, ["id", "title", "description", "status"]) && isString(step.title) && (step.description == null || typeof step.description === "string") && (step.status == null || isStatus(step.status)));
+}
+function isTask(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["title", "description", "status", "steps"]) && isString(value.title) && isStatus(value.status) && (value.description == null || typeof value.description === "string") && (value.steps == null || Array.isArray(value.steps) && value.steps.length <= 30 && value.steps.every((step) => isRecord(step) && hasOnlyKeys(step, ["title", "status"]) && isString(step.title) && (step.status == null || isStatus(step.status))));
+}
+function isQueue(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["title", "todo", "completed"]) && (value.title == null || typeof value.title === "string") && (value.todo == null || Array.isArray(value.todo) && value.todo.length <= 50 && value.todo.every(isString)) && (value.completed == null || Array.isArray(value.completed) && value.completed.length <= 50 && value.completed.every(isString)) && (Array.isArray(value.todo) || Array.isArray(value.completed));
+}
+function isConfirmation(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["title", "description", "confirmLabel", "cancelLabel", "confirmMessage", "cancelMessage"]) && isString(value.title) && ["description", "confirmLabel", "cancelLabel", "confirmMessage", "cancelMessage"].every((key) => value[key] == null || typeof value[key] === "string");
+}
+function isSources(value) {
+  return isRecord(value) && hasOnlyKeys(value, ["sources"]) && Array.isArray(value.sources) && value.sources.length >= 1 && value.sources.length <= 10 && value.sources.every((source) => {
+    if (!isRecord(source) || !hasOnlyKeys(source, ["title", "url", "description"]) || source.description != null && typeof source.description !== "string") return false;
+    if (source.title != null && typeof source.title !== "string") return false;
+    try {
+      return ["http:", "https:"].includes(new URL(source.url).protocol);
+    } catch {
+      return false;
+    }
+  });
+}
+var validators = {
+  questionnaire: isQuestionnaire,
+  suggestion: isSuggestion,
+  plan: isPlan,
+  task: isTask,
+  queue: isQueue,
+  confirmation: isConfirmation,
+  sources: isSources
+};
+function resolveStructuredResponse(language, raw) {
+  const tag = String(language || "").toLowerCase();
+  if (tag && tag !== "json" && !tag.startsWith("hudby-")) return null;
+  const source = String(raw ?? "").replace(/^\uFEFF/, "").trim();
+  if (!source) return null;
+  let payload;
+  try {
+    payload = JSON.parse(source);
+  } catch {
+    return null;
+  }
+  if (!isRecord(payload)) return null;
+  if (tag.startsWith("hudby-")) {
+    const type = tag.slice(6);
+    return validators[type]?.(payload) ? { type, payload } : null;
+  }
+  for (const [type, validate] of Object.entries(validators)) {
+    if (type !== "sources" && validate(payload)) return { type, payload };
+  }
+  return null;
+}
+var PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
+var PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
+var FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
+function stripReasoningTagsOutsideCode(value) {
+  const text = String(value ?? "");
+  const fenceLine = /(^|\n)\s*\x60{3}[^\n]*(?:\n|$)/g;
+  const strip = (segment) => segment.replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "");
+  let output = "";
+  let cursor = 0;
+  let inFence = false;
+  let match;
+  while (match = fenceLine.exec(text)) {
+    const segment = text.slice(cursor, match.index);
+    output += inFence ? segment : strip(segment);
+    output += match[0];
+    inFence = !inFence;
+    cursor = match.index + match[0].length;
+  }
+  const remainder = text.slice(cursor);
+  output += inFence ? remainder : strip(remainder);
+  return output.trim();
+}
+function sanitizeAssistantResponse(value) {
+  let output = String(value ?? "").replace(/^\uFEFF/, "").trim();
+  const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
+  const opening = output.match(/^<(think|analysis|reasoning)\b[^>]*>/i);
+  if (heading || opening) {
+    const body = heading ? output.slice(heading.length) : output.slice(opening[0].length);
+    const tagName = opening?.[1]?.toLowerCase();
+    if (tagName) {
+      const close = new RegExp("</" + tagName + "\\s*>", "i");
+      const match = close.exec(body);
+      if (match) return sanitizeAssistantResponse(body.slice(match.index + match[0].length));
+    } else {
+      const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
+      if (tagged) return sanitizeAssistantResponse(body.slice(tagged.index + tagged[0].length));
+    }
+    const final = FINAL_HEADINGS.exec(body);
+    return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
+  }
+  return stripReasoningTagsOutsideCode(output);
+}
+function createSafeAssistantStreamFilter(onDelta) {
+  let mode = "detect";
+  let pending = "";
+  let suppressedTag = "";
+  const emit = (value) => {
+    if (value) onDelta?.(value);
+  };
+  const consumePrivate = () => {
+    if (suppressedTag) {
+      const close = new RegExp("</" + suppressedTag + "\\s*>", "i").exec(pending);
+      if (!close) return;
+      const tail = pending.slice(close.index + close[0].length);
+      pending = "";
+      suppressedTag = "";
+      mode = "normal";
+      emit(tail);
+      return;
+    }
+    const tag = /<(think|analysis|reasoning)\b[^>]*>/i.exec(pending);
+    if (tag) {
+      pending = pending.slice(tag.index + tag[0].length);
+      suppressedTag = tag[1].toLowerCase();
+      consumePrivate();
+      return;
+    }
+    const final = FINAL_HEADINGS.exec(pending);
+    if (final) {
+      const tail = pending.slice(final.index + final[0].length);
+      pending = "";
+      mode = "normal";
+      emit(tail);
+    }
+  };
+  return {
+    push(chunk) {
+      const value = String(chunk ?? "");
+      if (!value) return;
+      if (mode === "normal") {
+        emit(value);
+        return;
+      }
+      pending += value;
+      if (mode === "reasoning") {
+        consumePrivate();
+        return;
+      }
+      const candidate = pending.trimStart().toLowerCase();
+      const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+      if (possiblePrefix) return;
+      const heading = PRIVATE_HEADINGS.find((marker) => candidate.startsWith(marker));
+      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\b[^>]*>/i);
+      if (heading) {
+        pending = pending.trimStart().slice(heading.length);
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      if (tag) {
+        pending = pending.trimStart().slice(tag[0].length);
+        suppressedTag = tag[1].toLowerCase();
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      mode = "normal";
+      emit(pending);
+      pending = "";
+    },
+    finish() {
+      if (mode === "detect") {
+        const candidate = pending.trimStart().toLowerCase();
+        const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+        if (!possiblePrefix) emit(pending);
+      }
+      pending = "";
+    }
+  };
+}
+
 // base44/functions/deepseekChat/entry.ts
 async function fetchUrlText(url) {
   if (!/^https?:\/\//i.test(url)) return null;
@@ -2998,6 +3627,10 @@ function latestUserText(messages = []) {
   if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === "text").map((part) => String(part.text || "")).join("\n");
   return String(lastUser?.text || "");
 }
+function getChatMaxTokens(value = "") {
+  const text = String(value).slice(0, 5e3);
+  return /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\b/i.test(text) ? 8192 : 4096;
+}
 function latestUserImageReferences(messages = []) {
   const lastUser = [...messages].reverse().find((message) => message?.role === "user");
   if (!Array.isArray(lastUser?.content)) return [];
@@ -3010,7 +3643,7 @@ function isImageGenerationRequest(value = "", hasImageReference = false) {
   const text = String(value).slice(0, 4e3);
   const action = "(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)";
   const subject = "(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)";
-  const directRequest = new RegExp("\\b" + action + "\\b.{0,120}\\b" + subject + "\\b", "i").test(text) || new RegExp("\\b" + subject + "\\b.{0,120}\\b" + action + "\\b", "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
+  const directRequest = new RegExp("\b" + action + "\b.{0,120}\b" + subject + "\b", "i").test(text) || new RegExp("\b" + subject + "\b.{0,120}\b" + action + "\b", "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
   const referenceEdit = hasImageReference && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text) && /\b(?:it|this|that|these|those|one|image|photo|picture|version|style|background|color|colours|colors)\b/i.test(text);
   return directRequest || referenceEdit;
 }
@@ -3019,7 +3652,7 @@ function isWebResearchRequest(value = "") {
   return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
 }
 var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
-async function entry_default(req) {
+async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -3056,8 +3689,7 @@ async function entry_default(req) {
     const webResearchRequest = isWebResearchRequest(requestText);
     const toolSuggestions = [];
     if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: "image_generation", label: "Image generation" });
-    const apiModel = MODEL_API_MAP[modelKey] || modelKey;
-    const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
+    let apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
     if (!isFreeModel && (!wallet || wallet.balance <= 0)) {
       return Response.json({
@@ -3144,8 +3776,57 @@ ${valid.join("\n\n")}`
       messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
     const serverTools = [];
+    const canRenderClarificationUi = body.chat_surface === "chat" && isOpenRouter && !isFreeModel;
+    if (canRenderClarificationUi) {
+      serverTools.push({
+        type: "function",
+        function: {
+          name: "hudby_ask_clarification",
+          description: "Render a native HUDBY questionnaire when essential information is missing. Presentation-only; it does not execute external actions.",
+          parameters: {
+            type: "object",
+            properties: {
+              title: { type: "string", maxLength: 100 },
+              description: { type: "string", maxLength: 240 },
+              questions: {
+                type: "array",
+                minItems: 1,
+                maxItems: 4,
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string", minLength: 1, maxLength: 48 },
+                    label: { type: "string", minLength: 1, maxLength: 180 },
+                    type: { type: "string", enum: ["single", "multiple", "text"] },
+                    required: { type: "boolean" },
+                    placeholder: { type: "string", maxLength: 120 },
+                    options: {
+                      type: "array",
+                      maxItems: 10,
+                      items: {
+                        type: "object",
+                        properties: {
+                          label: { type: "string", minLength: 1, maxLength: 100 },
+                          value: { type: "string", minLength: 1, maxLength: 100 }
+                        },
+                        required: ["label", "value"],
+                        additionalProperties: false
+                      }
+                    }
+                  },
+                  required: ["id", "label", "type"],
+                  additionalProperties: false
+                }
+              }
+            },
+            required: ["title", "questions"],
+            additionalProperties: false
+          }
+        }
+      });
+    }
     const shouldUseWebTools = body.web_tools_enabled === true || attachedReferenceUrls.length > 0;
-    const referenceToolUses = Math.max(3, Math.min(10, attachedReferenceUrls.length || 3));
+    const referenceToolUses = attachedReferenceUrls.length ? Math.min(10, attachedReferenceUrls.length) : 2;
     const referenceDomainParameters = referenceDomains.length ? { allowed_domains: referenceDomains } : {};
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
@@ -3160,13 +3841,40 @@ ${valid.join("\n\n")}`
       );
     }
     const language = body.language || effectiveBot?.language || "";
-    if (language && language !== "Auto") {
+    if ((body.chat_surface !== "chat" || effectiveBot) && language && language !== "Auto") {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
     if (body.image_generation_enabled === true) {
       messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
-    messages = withSystem(messages, hudbyIdentityForModel(modelKey));
+    if (body.chat_surface === "chat") {
+      messages = withSystem(messages, `HUDBY RESPONSE UI:
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or ``, ``, or `` blocks.
+
+- hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
+- hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
+- hudby-task: For a meaningful task update. JSON shape: {"title":"...","description":"...","status":"pending|running|completed|error","steps":[{"title":"...","status":"pending|running|completed|error"}]}.
+- hudby-queue: For a real set of remaining/completed actions. JSON shape: {"title":"...","todo":["..."],"completed":["..."]}.
+- hudby-confirmation: Only for non-security conversational choices. JSON shape: {"title":"...","description":"...","confirmLabel":"...","cancelLabel":"...","confirmMessage":"...","cancelMessage":"..."}. Never use this to authorize MCP, account, billing, or destructive operations; those require the real HUDBY approval flow.
+
+Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. For clarification, call hudby_ask_clarification; never output a questionnaire as code, fenced JSON, JSX, or source text. If tool calling is unavailable, ask one short natural-language question instead. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
+    }
+    if (body.chat_surface === "chat" && body.stream === true) {
+      const lastUserIndex = messages.map((message) => message?.role).lastIndexOf("user");
+      const freshnessContext = {
+        role: "system",
+        content: `RESPONSE QUALITY AND FRESHNESS:
+Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
+- Lead with the direct answer; avoid padded introductions and repeated conclusions.
+- Match the depth to the request: keep straightforward answers concise, but answer every part of complex requests with enough detail, assumptions, and calculations.
+- Do not repeat facts already established unless needed to explain a change.
+- For current or real-time questions, verify the publication/update date of each source. Never describe an old article, stale quote, or previous close as current or live.
+- Distinguish live/intraday data from the last verified close, and state the exact timestamp when available.
+- If sources are stale, conflicting, or insufficient, say what is verified and what cannot be confirmed instead of filling gaps with guesses.`
+      };
+      messages = lastUserIndex >= 0 ? [...messages.slice(0, lastUserIndex), freshnessContext, ...messages.slice(lastUserIndex)] : [...messages, freshnessContext];
+    }
+    if (body.chat_surface !== "chat" || effectiveBot) messages = withSystem(messages, hudbyIdentityForModel(modelKey));
     try {
       await checkRpm(base44, user.id);
     } catch (e) {
@@ -3174,11 +3882,24 @@ ${valid.join("\n\n")}`
       console.warn("[deepseekChat] checkRpm skipped:", e?.message);
     }
     const startTime = Date.now();
-    const ask = (msgs, tools, thinking = modelConfig.thinking) => chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier });
     const requestTools = [...dsTools, ...serverTools];
+    const canStream = body.stream === true && typeof onDelta === "function";
+    const ask = async (msgs, tools, reasoningOverride) => {
+      const available = Array.isArray(tools) ? tools : [];
+      const hasWebTools = available.some((tool) => String(tool?.type || "").startsWith("openrouter:"));
+      const hasConnectorTools = available.some((tool) => !String(tool?.type || "").startsWith("openrouter:") && tool?.function?.name !== "hudby_ask_clarification");
+      onStatus?.(hasWebTools && hasConnectorTools ? "Checking sources and connected services" : hasWebTools ? "Checking sources" : hasConnectorTools ? "Checking connected services" : "Writing your response");
+      const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, reasoning: reasoningOverride, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : void 0, signal });
+      if (result.data?.hudby_model_fallback?.to) apiModel = result.data.hudby_model_fallback.to;
+      streamFilter?.finish();
+      return result;
+    };
     let toolsOn = requestTools.length > 0;
     let totalUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
+    let structuredUi = null;
+    let modelFallbackNotice = null;
     for (let depth = 0; depth <= 3; depth++) {
       const availableTools = depth === 0 ? requestTools : dsTools;
       const r = await ask(messages, toolsOn && depth < 3 ? availableTools : []);
@@ -3187,11 +3908,34 @@ ${valid.join("\n\n")}`
         const status = [400, 401, 402, 403, 404, 409, 422, 429, 503, 504].includes(Number(r.status)) ? Number(r.status) : 502;
         return Response.json({ error: status === 502 ? AI_BUSY_MESSAGE : providerError || AI_BUSY_MESSAGE, details: providerError || void 0, code: r.code || (r.rateLimited ? "openrouter_queue" : "ai_provider_error") }, { status });
       }
+      if (!r.toolsUsed && toolsOn) {
+        messages = withSystem(messages, "The selected model could not execute tools for this turn. Do not claim to have searched the web, read a file, contacted a connector, or performed an external action. Answer only from the information already available and clearly say when a tool-dependent result could not be verified.");
+      }
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
       choice = r.data.choices?.[0];
+      if (r.data.hudby_model_fallback) modelFallbackNotice = r.data.hudby_model_fallback;
       const calls = choice?.message?.tool_calls || [];
       if (!calls.length) break;
+      const clarificationCall = calls.find((call) => call?.function?.name === "hudby_ask_clarification");
+      if (clarificationCall) {
+        try {
+          const rawArguments = clarificationCall.function?.arguments;
+          const payload = typeof rawArguments === "string" ? JSON.parse(rawArguments) : rawArguments;
+          const validated = resolveStructuredResponse("hudby-questionnaire", JSON.stringify(payload));
+          if (validated) {
+            structuredUi = validated;
+            break;
+          }
+        } catch {
+        }
+        messages = [
+          ...messages,
+          choice.message,
+          { role: "tool", tool_call_id: clarificationCall.id, content: "The questionnaire data was invalid. Ask one concise natural-language clarification question instead." }
+        ];
+        continue;
+      }
       const pending = calls.find((tc) => toolMap[tc.function?.name] && (botNotOwned || toolMap[tc.function.name].permission_mode !== "approve_all"));
       if (pending) {
         const info = toolMap[pending.function.name];
@@ -3214,11 +3958,12 @@ ${valid.join("\n\n")}`
       messages = [...messages, choice.message];
       for (const tc of calls) {
         const info = toolMap[tc.function?.name];
+        if (info) onStatus?.("Using a connected service");
         const content = info ? await runConnectorTool(base44, info, tc.function.arguments) : "Error: Unknown tool.";
         messages.push({ role: "tool", tool_call_id: tc.id, content });
       }
     }
-    let reply = typeof choice?.message?.content === "string" ? choice.message.content : "";
+    let reply = sanitizeAssistantResponse(typeof choice?.message?.content === "string" ? choice.message.content : "");
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
@@ -3231,21 +3976,22 @@ ${valid.join("\n\n")}`
       seenCitationUrls.add(url);
       return [{
         title: String(citation.title || url).slice(0, 240),
-        url,
-        description: String(citation.content || citation.description || "").replace(/\s+/g, " ").slice(0, 500)
+        url
       }];
     });
-    if (sources.length) {
-      reply += "\n\n```hudby-sources\n" + JSON.stringify({ sources }) + "\n```";
-    }
-    if (!reply.trim()) {
-      const r = await ask(messages, [], { type: "disabled" });
+    if (!reply.trim() && !structuredUi) {
+      const r = await ask(messages, [], { effort: "low" });
       if (r.ok) {
         totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
-        reply = r.data.choices?.[0]?.message?.content || "";
+        reply = sanitizeAssistantResponse(r.data.choices?.[0]?.message?.content || "");
       }
     }
-    if (!reply.trim()) reply = "I couldn't put an answer together for that one. Could you send it again or rephrase it?";
+    if (!reply.trim() && !structuredUi) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
+    if (modelFallbackNotice) {
+      const fallbackReason = modelFallbackNotice.capability === "availability" ? "your selected model was temporarily unavailable" : modelFallbackNotice.capability === "empty_response" ? "your selected model did not return a usable answer" : `your selected model does not support ${modelFallbackNotice.capability}`;
+      const fallbackRoute = modelFallbackNotice.to === "openrouter/auto-code" ? "OpenRouter Auto Code" : modelFallbackNotice.to === "openrouter/auto-beta" ? "OpenRouter Auto Beta" : "OpenRouter Auto";
+      reply = `Compatibility note: ${fallbackReason}, so this turn was handled by ${fallbackRoute}. Your selected model has not been changed.\\n\\n${reply}`;
+    }
     const latencyMs = Date.now() - startTime;
     if (botId && conversationId && !isPreview) {
       try {
@@ -3309,10 +4055,14 @@ Image generation could not be completed: ${String(error?.message || "unknown err
     }
     return Response.json({
       reply,
+      ...structuredUi ? { structured_ui: [structuredUi] } : {},
+      ...sources.length ? { sources } : {},
       images: generatedImages,
       ...toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {},
       usage: {
-        model: toPublicModel(modelKey),
+        model: toPublicModel(totalUsage.actual_model || modelKey),
+        requested_model: toPublicModel(modelKey),
+        ...totalUsage.actual_model ? { actual_model_id: totalUsage.actual_model } : {},
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,
         output_tokens: totalUsage.completion_tokens,
         total_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens + totalUsage.completion_tokens
@@ -3332,6 +4082,85 @@ Image generation could not be completed: ${String(error?.message || "unknown err
     }
     return Response.json({ error: error.message }, { status: 500 });
   }
+}
+async function entry_default(req) {
+  const origin = req.headers.get("origin") || "*";
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin"
+    } });
+  }
+  let wantsStream = false;
+  try {
+    wantsStream = (await req.clone().json())?.stream === true;
+  } catch {
+  }
+  if (!wantsStream) return handleChatRequest(req);
+  const encoder = new TextEncoder();
+  const abortController = new AbortController();
+  const abortFromRequest = () => abortController.abort(req.signal.reason);
+  if (req.signal.aborted) abortFromRequest();
+  else req.signal.addEventListener("abort", abortFromRequest, { once: true });
+  const stream = new ReadableStream({
+    start(controller) {
+      let closed = false;
+      const send = (event, payload) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(payload) + "\n\n"));
+        } catch {
+          closed = true;
+        }
+      };
+      send("status", { status: "Preparing your response" });
+      handleChatRequest(req, (delta) => send("delta", { delta }), (status) => send("status", { status }), abortController.signal).then(async (response) => {
+        const raw = await response.text();
+        let data = {};
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch {
+          data = { error: "The chat response could not be decoded." };
+        }
+        if (!response.ok) send("error", { error: data.error || "The chat request failed.", status: response.status, data });
+        else send("final", { data });
+        if (!closed) {
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+          }
+        }
+      }).catch((error) => {
+        send("error", { error: String(error?.message || "The chat request failed.") });
+        if (!closed) {
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+          }
+        }
+      });
+    },
+    cancel(reason) {
+      abortController.abort(reason);
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin"
+    }
+  });
 }
 
 // scripts/scripts/deepseekChat-runtime.ts

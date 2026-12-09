@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState } from "react";
+import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUp, Square } from "lucide-react";
 import { base44 } from "@/api/base44Client";
@@ -16,6 +17,8 @@ import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
+import ResponseCodeBlock from "@/components/hudby/ResponseCodeBlock";
+import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
 
 // Lightweight chat for Code mode — no projects, no deploy, no connection requirements.
 // The AI responds with code that appears in the playground panel.
@@ -232,6 +235,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
 function ChatMessage({ message, onRetry }) {
   const t = useT();
   const { role, text, code } = message;
+  const responseContent = role === "assistant" ? splitSourcesSection(text) : { body: text, sources: [] };
 
   if (role === "user") {
     return (
@@ -252,8 +256,19 @@ function ChatMessage({ message, onRetry }) {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
-      <div className="hudby-surface hudby-border max-w-[90%] rounded-2xl rounded-bl-md border px-3.5 py-2.5">
-        <p className="hudby-text text-[13px] leading-relaxed whitespace-pre-wrap">{text}</p>
+      <div className="hudby-code-assistant-response max-w-[94%] min-w-0">
+        <ReactMarkdown
+          components={{
+            pre: ({ children }) => <>{children}</>,
+            code: ({ className, children, ...props }) => {
+              const isBlock = Boolean(className) || String(children).includes("\n");
+              return isBlock
+                ? <ResponseCodeBlock code={String(children).replace(/\n$/, "")} language={className?.match(/language-([\w-]+)/)?.[1] || ""} />
+                : <code className={className} {...props}>{children}</code>;
+            },
+          }}
+        >{responseContent.body}</ReactMarkdown>
+        <SourcesTrace sources={responseContent.sources} />
       </div>
     </motion.div>
   );

@@ -116,17 +116,6 @@
 .hudby-chat-page .hudby-chat-message > div:first-child {
   margin-top: 3px;
 }
-.hudby-chat-page .assistant-message-bubble {
-  border-color: rgb(var(--hudby-border-rgb) / .88) !important;
-  border-radius: 12px !important;
-  background: rgb(var(--hudby-surface-rgb)) !important;
-  box-shadow: 0 5px 22px -22px rgb(0 0 0 / .36) !important;
-  padding: 15px 17px !important;
-  line-height: 1.78;
-}
-.hudby-chat-page .hudby-chat-message > .assistant-message-bubble {
-  min-width: 0;
-}
 .hudby-chat-page .hudby-markdown {
   color: rgb(var(--hudby-text-rgb));
   font-size: 13.5px;
@@ -204,6 +193,25 @@
 }
 .hudby-chat-page .hudby-chat-message > .max-w-\[86\%\] {
   overflow-wrap: anywhere;
+}
+
+/* Assistant output is an open reading surface; only user messages keep a chat bubble. */
+.hudby-chat-page .assistant-message-content {
+  max-width: 100%;
+  min-width: 0;
+  padding: 1px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.hudby-chat-page .assistant-message-content .hudby-markdown {
+  width: 100%;
+  min-width: 0;
+}
+.hudby-chat-page .assistant-message-content .hudby-code-panel {
+  max-width: 100%;
 }
 
 /* Composer — maintain the existing max width and tool layout. */

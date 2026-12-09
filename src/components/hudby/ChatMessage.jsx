@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
-import { useState, useRef, useEffect, useId, Children, isValidElement } from "react";
+import { useState, useRef, useEffect, useId, memo } from "react";
 import { useTheme } from "./ThemeProvider";
 import { createPortal } from "react-dom";
 import StructuredResponseBlock from "./StructuredResponseBlocks";
-import { Check, Copy, ChevronDown, Code2, FileText, Link as LinkIcon, Download, ExternalLink } from "lucide-react";
+import { Check, ChevronDown, Code2, FileText, Link as LinkIcon, Download, ExternalLink } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -12,8 +12,15 @@ import {
 import HudbyLogo from "./HudbyLogo";
 import BotAvatar from "@/components/bots/BotAvatar";
 import ConnectorText from "./ConnectorText";
+import { Reasoning } from "@/components/ui/reasoning";
+import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
+import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
+import { extractMarkdownText, resolveStructuredResponse } from "@/lib/hudbyResponseFormat";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import "@/components/hudby/SourcesTrace.css";
 
 let activeQuoteOwner = null;
+const EMPTY_ARRAY = [];
 
 function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -21,51 +28,29 @@ function formatBytes(bytes = 0) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function collectParagraphLinks(children) {
-  const found = [];
-  const visit = (node) => {
-    if (Array.isArray(node)) { node.forEach(visit); return; }
-    Children.forEach(node, (child) => {
-      if (!isValidElement(child)) return;
-      if (child.type === "a" && typeof child.props.href === "string") {
-        const label = Children.toArray(child.props.children).map((part) => typeof part === "string" ? part : "").join("").trim();
-        found.push({ href: child.props.href, label });
-      }
-      visit(child.props.children);
-    });
-  };
-  visit(children);
-  return [...new Map(found.map((item) => [item.href, item])).values()];
-}
-
-function MarkdownParagraph({ children, onOpenLink, ...props }) {
-  const [expanded, setExpanded] = useState(false);
-  const links = collectParagraphLinks(children);
+function InlineCitation({ href, title, onOpenLink }) {
+  let hostname = href;
+  try { hostname = new URL(href).hostname.replace(/^www\\./, ""); } catch {}
   return (
-    <>
-      <p {...props}>
-        {children}
-        {links.length > 0 && (
-          <button type="button" onClick={() => setExpanded((value) => !value)} className="ml-1.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-full border px-1.5 py-0.5 align-middle text-[9px] font-medium text-violet-300 border-violet-400/25 bg-violet-500/[.08] hover:bg-violet-500/[.15]" aria-expanded={expanded} title="View sources cited in this paragraph">
-            <LinkIcon size={9} /> {links.length === 1 ? "Source" : `Sources ${links.length}`}
-          </button>
-        )}
-      </p>
-      {expanded && links.length > 0 && (
-        <div className="mb-2 ml-0.5 flex flex-wrap gap-1.5 rounded-lg border border-violet-400/20 bg-violet-500/[.045] p-2">
-          {links.map((link) => {
-            let host = link.href;
-            try { host = new URL(link.href).hostname.replace(/^www\./, ""); } catch {}
-            return (
-              <button key={link.href} type="button" onClick={() => onOpenLink?.(link.href, link.label || host)} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-violet-400/20 px-2 py-1 text-left text-[10px] text-violet-300 hover:bg-violet-500/[.1]">
-                <ExternalLink size={9} className="shrink-0" />
-                <span className="max-w-[220px] truncate">{link.label || host}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </>
+    <HoverCard openDelay={120} closeDelay={100}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          onClick={() => onOpenLink?.(href, title || hostname)}
+          className="hudby-inline-citation inline-flex translate-y-[-1px] items-center rounded-md border px-1.5 py-0.5 align-middle text-[10px] font-medium hudby-border hudby-surface-2 hudby-muted transition-colors hover:hudby-text"
+          aria-label={`Citation: ${hostname}`}
+        >
+          {hostname}
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent className="hudby-surface hudby-border flex w-64 flex-col gap-1.5 p-3">
+        <div className="hudby-text text-xs font-semibold">{title || hostname}</div>
+        <div className="hudby-muted break-all text-[10px]">{href}</div>
+        <button type="button" onClick={() => onOpenLink?.(href, title || hostname)} className="inline-flex items-center gap-1.5 self-start text-[10px] font-medium text-violet-300 hover:text-violet-200">
+          Open source <ExternalLink size={10} />
+        </button>
+      </HoverCardContent>
+    </HoverCard>
   );
 }
 
@@ -95,40 +80,7 @@ function ToolSuggestionCard({ suggestions = [], enabledTools = {}, onEnableTool 
 }
 
 function CodePanel({ children }) {
-  const [copied, setCopied] = useState(false);
-  const codeNode = Array.isArray(children) ? children[0] : children;
-  const code = String(codeNode?.props?.children ?? "");
-  const className = codeNode?.props?.className || "";
-  const language = className.match(/language-([\w-]+)/)?.[1] || "code";
-  const lines = code.replace(/\n$/, "").split("\n");
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code.replace(/\n$/, ""));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch { /* Clipboard may be unavailable in embedded contexts. */ }
-  };
-  return (
-    <div className="hudby-code-panel group/code my-3 overflow-hidden rounded-xl border hudby-border">
-      <div className="hudby-code-header flex items-center justify-between border-b px-3.5 py-2.5 hudby-border hudby-surface-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Code2 size={12} className="hudby-muted shrink-0" />
-          <span className="hudby-code-language hudby-mono truncate text-[10px] uppercase tracking-[0.08em]">{language}</span>
-          <span className="hudby-code-line-count hudby-muted text-[9px]">{lines.length} lines</span>
-        </div>
-        <button type="button" onClick={copy} className="hudby-code-copy hudby-muted hover:hudby-text flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[10px] transition-colors">
-          {copied ? <Check size={11} /> : <Copy size={11} />}
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre className="hudby-code-pre hudby-scroll max-w-full overflow-x-auto px-0 py-3 text-[12px] leading-[1.75]"><code className={`hudby-mono ${className}`}>{lines.map((line, index) => (
-        <span className="hudby-code-line" key={index}>
-          <span className="hudby-code-line-number" aria-hidden="true">{index + 1}</span>
-          <span className="hudby-code-line-content">{line || " "}</span>
-        </span>
-      ))}</code></pre>
-    </div>
-  );
+  return <ResponseCodeBlockFromMarkdown>{children}</ResponseCodeBlockFromMarkdown>;
 }
 
 function formatImageTimeRemaining(expiresAt, now) {
@@ -140,7 +92,7 @@ function formatImageTimeRemaining(expiresAt, now) {
   return hours > 0 ? `${hours}h ${minutes}m remaining` : `${Math.max(1, minutes)}m remaining`;
 }
 
-export default function ChatMessage({ role, text, attachments = [], sources = [], toolSuggestions = [], enabledTools = {}, onEnableTool, botImage, botName, modelImage, userImage, onQuote, onAction }) {
+function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_ARRAY, structuredBlocks = EMPTY_ARRAY, toolSuggestions = EMPTY_ARRAY, enabledTools = {}, onEnableTool = undefined, botImage = undefined, botName = undefined, modelImage = undefined, userImage = undefined, onQuote = undefined, onAction = undefined, isStreaming = false, status = undefined }) {
   const { theme } = useTheme();
   const [selectedQuote, setSelectedQuote] = useState("");
   const [quotePosition, setQuotePosition] = useState(null);
@@ -226,6 +178,9 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
     window.getSelection()?.removeAllRanges();
   };
   const isUser = role === "user";
+  const responseContent = isUser ? { body: text, sources: [] } : splitSourcesSection(text);
+  // Citation chips already identify their source; avoid redundant surrounding "(source)" wrappers.
+  if (!isUser) responseContent.body = responseContent.body.replace(/\(\s*(\[[^\]]+\]\(https?:\/\/[^)]+\))\s*\)/gi, "$1").replace(/\(\s*source\s*\)/gi, "");
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -245,8 +200,10 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
         )}
       </div>
       <div
-        className={`min-w-0 max-w-[86%] overflow-hidden rounded-2xl text-[14px] leading-[1.75] hudby-text ${isUser ? "px-4 py-3" : "assistant-message-bubble min-w-0 flex-1 border px-4 py-3"}`}
-        style={isUser ? { background: "linear-gradient(135deg, rgba(139,92,246,0.14), rgba(109,40,217,0.06))", boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.18)" } : { background: "rgb(var(--hudby-surface-rgb))", borderColor: "rgb(var(--hudby-border-rgb))", boxShadow: "inset 0 1px 0 rgb(255 255 255 / .025), 0 8px 24px -22px rgba(0,0,0,.65)" }}
+        className={isUser
+          ? "min-w-0 max-w-[86%] overflow-hidden rounded-2xl px-4 py-3 text-[14px] leading-[1.75] hudby-text"
+          : "assistant-message-content min-w-0 w-full flex-1 overflow-visible text-[14px] leading-[1.75] hudby-text"}
+        style={isUser ? { background: "linear-gradient(135deg, rgba(139,92,246,0.14), rgba(109,40,217,0.06))", boxShadow: "inset 0 0 0 1px rgba(139,92,246,0.18)" } : undefined}
       >
         {isUser ? (
           <>
@@ -274,35 +231,35 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
             onMouseUp={captureSelection}>
             <ReactMarkdown components={{
               a: ({ href, children, ...props }) => (
-                <a
-                  {...props}
+                <InlineCitation
                   href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-violet-400 underline decoration-violet-400/40 underline-offset-4 transition-colors hover:text-violet-300 hover:decoration-violet-300"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    requestExternalLink(href, typeof children === "string" ? children : "");
-                  }}
-                >{children}</a>
+                  title={typeof children === "string" ? children : ""}
+                  onOpenLink={requestExternalLink}
+                />
               ),
-              p: ({ children, ...props }) => <MarkdownParagraph {...props} onOpenLink={requestExternalLink}>{children}</MarkdownParagraph>,
+              p: ({ children, ...props }) => <p {...props}>{children}</p>,
               pre: ({ children }) => {
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
               const language = className.match(/language-([\w-]+)/)?.[1] || "";
-              const raw = String(codeNode?.props?.children ?? "").trim();
-              if (language.startsWith("hudby-")) {
-                try {
-                  const payload = JSON.parse(raw);
-                  return <StructuredResponseBlock type={language.slice(6)} payload={payload} onAction={onAction} onOpenLink={requestExternalLink} />;
-                } catch {
-                  // Invalid or incomplete structured output stays visible as an ordinary code block.
-                }
+              const raw = extractMarkdownText(codeNode?.props?.children ?? children);
+              const structured = resolveStructuredResponse(language, raw);
+              if (structured) {
+                return <StructuredResponseBlock type={structured.type} payload={structured.payload} onAction={onAction} onOpenLink={requestExternalLink} />;
               }
+              // A malformed questionnaire payload must never become a visible code block.
+              if (language.toLowerCase() === "hudby-questionnaire") {
+                return <p className="my-2 text-[12px] hudby-muted">I need one quick detail before I can continue. Could you tell me a little more about what you need?</p>;
+              }
+              // Unknown tags, invalid JSON, and ordinary JSON/code remain visible as code.
               return <CodePanel>{children}</CodePanel>;
-            } }}>{text}</ReactMarkdown>
+            } }}>{responseContent.body}</ReactMarkdown>
           </div>
+          {!isUser && structuredBlocks.map((block, index) => (
+            <StructuredResponseBlock key={block?.type + "-" + index} type={block?.type} payload={block?.payload} onAction={onAction} onOpenLink={requestExternalLink} />
+          ))}
+          {!isUser && <SourcesTrace sources={[...sources, ...responseContent.sources]} />}
+          {!isUser && isStreaming && <Reasoning isStreaming label={status}>HUDBY is receiving the response from the selected model. Private model reasoning is not displayed.</Reasoning>}
           {selectedQuote && quotePosition && createPortal(<button type="button" onMouseDown={(event) => event.preventDefault()} onClick={applyQuote} className="hudby-quote-action hudby-quote-popover" style={{ position: "fixed", left: quotePosition.left, top: quotePosition.top, zIndex: 9999 }}><span>“</span> Quote</button>, document.body)}
           </>
         )}
@@ -377,15 +334,25 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
   );
 }
 
-export function ThinkingIndicator({ botImage, botName, modelImage }) {
-  const { theme } = useTheme();
+export default memo(ChatMessage);
+
+export function ThinkingIndicator({ botImage = undefined, botName = undefined, modelImage = undefined, status = undefined }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 py-2">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">{modelImage ? <img src={modelImage} alt={botName || "Selected AI model"} className="h-6 w-6 rounded-full object-contain" style={{ filter: theme !== "light" && (String(modelImage || "").toLowerCase().includes(".svg") || String(modelImage || "").toLowerCase().includes("@lobehub/") || String(modelImage || "").toLowerCase().includes("npmmirror.com")) ? "brightness(0) invert(1)" : undefined }} /> : botImage ? <BotAvatar image_url={botImage} name={botName} size={32} /> : <HudbyLogo size={18} />}</span>
-      <span className="hudby-thinking-shimmer text-[13px] font-medium">Thinking</span>
-      <span className="flex items-center gap-1" aria-hidden="true">
-        <span className="hudby-thinking-dot" /><span className="hudby-thinking-dot" /><span className="hudby-thinking-dot" />
-      </span>
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-start gap-3 py-2">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
+        {modelImage ? (
+          <img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full object-contain" />
+        ) : botImage ? (
+          <BotAvatar image_url={botImage} name={botName} size={32} />
+        ) : (
+          <HudbyLogo size={18} />
+        )}
+      </div>
+      <div className="min-w-0 pt-1">
+        <Reasoning isStreaming label={status}>
+          HUDBY is preparing and generating your response. Private model reasoning is not displayed.
+        </Reasoning>
+      </div>
     </motion.div>
   );
 }

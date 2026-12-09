@@ -1,8 +1,8 @@
-import { useRef, useEffect, useLayoutEffect, useState } from "react";
+import { useRef, useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Zap, Brain, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock,
+  ArrowUp, Square, Check, ChevronDown, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
@@ -17,10 +17,8 @@ import ModelPriceBadge from "./ModelPriceBadge";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 
-const MODELS = [
-  { id: "hudby-flash", name: "Flash", descKey: "model.flash.desc", icon: Zap, provider: "DeepSeek" },
-  { id: "hudby-pro", name: "Pro", descKey: "model.pro.desc", icon: Brain, provider: "DeepSeek" },
-];
+const MODELS = [];
+const LEGACY_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"]);
 const PROVIDER_BRANDS = {
   hudby: { name: "Hudby", logo: "hudby", aliases: ["hudby", "openrouter"] },
   openai: { name: "OpenAI", logo: "openai", aliases: ["openai"] },
@@ -358,14 +356,15 @@ export default function ChatComposer({
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
-  const availableModels = (Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS).filter((item) => {
+  const availableModels = useMemo(() => (Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS).filter((item) => {
+    if (LEGACY_MODEL_IDS.has(String(item?.id || "").toLowerCase())) return false;
     if (getProviderKey(item) !== "hudby") return true;
     const hiddenHudbyNames = new Set(["auto router beta", "body builder beta"]);
     const names = [item?.name, item?.label, getDisplayModelName(item)]
       .map((value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
     return !names.some((name) => hiddenHudbyNames.has(name));
-  });
-  const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || MODELS[0];
+  }), [modelOptions]);
+  const model = availableModels.find((m) => m.id === modelId) || availableModels[0] || { id: modelId || "openrouter/auto", name: "Loading models…", provider: "openrouter", icon: Zap };
   const [modelOpen, setModelOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
   const [expandedProviders, setExpandedProviders] = useState(() => new Set());
@@ -390,9 +389,9 @@ export default function ChatComposer({
     ).then((page) => setConnectors(page.items || [])).catch(() => {});
   }, []);
 
-  const mentionItems = mention
+  const mentionItems = useMemo(() => mention
     ? connectors.filter((c) => c.provider_name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 50)
-    : [];
+    : [], [mention, connectors]);
 
   const selectMention = (idx) => {
     const conn = mentionItems[idx];
@@ -463,7 +462,7 @@ export default function ChatComposer({
   const lit = canSend || busy;
   const ModelIcon = model.icon || Zap;
   const modelQuery = modelSearch.trim().toLowerCase();
-  const providerGroups = (() => {
+  const providerGroups = useMemo(() => {
     const groups = new Map();
     availableModels.forEach((item) => {
       const key = getProviderKey(item);
@@ -494,10 +493,10 @@ export default function ChatComposer({
       if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
       return a.info.name.localeCompare(b.info.name);
     });
-  })();
-  const filteredModels = modelQuery
+  }, [availableModels]);
+  const filteredModels = useMemo(() => modelQuery
     ? availableModels.filter((item) => [item.name, item.id, item.provider, getProviderInfo(getProviderKey(item)).name, item.description].some((value) => String(value || "").toLowerCase().includes(modelQuery)))
-    : [];
+    : [], [modelQuery, availableModels]);
 
   return (
     <div className={`hudby-chat-composer relative mx-auto w-full max-w-3xl ${draggingFiles ? "hudby-drop-active" : ""}`}

@@ -4,12 +4,16 @@ import { Circle } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-const RadioGroup = React.forwardRef(({ className, ...props }, ref) => {
-  return (<RadioGroupPrimitive.Root className={cn("grid gap-2", className)} {...props} ref={ref} />);
+/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root> & React.RefAttributes<React.ElementRef<typeof RadioGroupPrimitive.Root>>>} */
+const RadioGroup = React.forwardRef((props, ref) => {
+  const { className, ...rest } = /** @type {any} */ (props);
+  return <RadioGroupPrimitive.Root className={cn("grid gap-2", className)} {...rest} ref={ref} />;
 })
 RadioGroup.displayName = RadioGroupPrimitive.Root.displayName
 
-const RadioGroupItem = React.forwardRef(({ className, ...props }, ref) => {
+/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item> & React.RefAttributes<React.ElementRef<typeof RadioGroupPrimitive.Item>>>} */
+const RadioGroupItem = React.forwardRef((props, ref) => {
+  const { className, ...rest } = /** @type {any} */ (props);
   return (
     (<RadioGroupPrimitive.Item
       ref={ref}
@@ -17,7 +21,7 @@ const RadioGroupItem = React.forwardRef(({ className, ...props }, ref) => {
         "aspect-square h-4 w-4 rounded-full border border-primary text-primary shadow focus:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
-      {...props}>
+      {...rest}>
       <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
         <Circle className="h-3.5 w-3.5 fill-primary" />
       </RadioGroupPrimitive.Indicator>

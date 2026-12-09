@@ -6,6 +6,7 @@ type OpenRouterPayload = {
   messages?: unknown[];
   tools?: unknown[];
   max_tokens?: number | string;
+  max_completion_tokens?: number | string;
   [key: string]: unknown;
 };
 
@@ -84,7 +85,7 @@ export function getOpenRouterOutputBudget(
   contextLength: number;
   reason?: string;
 } {
-  const requested = Number(payload?.max_tokens);
+  const requested = Number(payload?.max_tokens ?? payload?.max_completion_tokens);
   const requestedOutput = Number.isFinite(requested) && requested > 0
     ? Math.floor(requested)
     : 8_192;

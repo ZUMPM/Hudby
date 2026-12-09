@@ -221,6 +221,31 @@ export async function invokeOpenRouterSettlementRpc(
   return invokeOpenRouterRpc("settle_openrouter_usage", payload, runtime);
 }
 
+async function markOpenRouterUsageOutcome(userId: string, requestId: string, usageRecordId: string, status: string, errorType?: string) {
+  const deno = (globalThis as any).Deno;
+  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase server credentials are unavailable for usage outcome updates.");
+  const query = new URLSearchParams({
+    id: `eq.${usageRecordId}`,
+    user_id: `eq.${userId}`,
+    provider: "eq.openrouter",
+    request_id: `eq.${requestId}`,
+  });
+  const response = await fetch(`${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/usage_records?${query.toString()}`, {
+    method: "PATCH",
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    },
+    body: JSON.stringify({ status, ...(errorType ? { error_type: errorType } : {}) }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error(`OpenRouter usage outcome update failed (HTTP ${response.status}).`);
+}
+
 export async function settleOpenRouterUsage(
   base44: any,
   userId: string,
@@ -234,6 +259,9 @@ export async function settleOpenRouterUsage(
     latencyMs?: number;
     date?: Date;
     reservedCents: number;
+    customerChargeCentsOverride?: number;
+    outcomeStatus?: string;
+    errorType?: string;
   },
 ) {
   const reservedCents = Math.max(0, Number(opts.reservedCents || 0));
@@ -246,7 +274,10 @@ export async function settleOpenRouterUsage(
   const date = opts.date || new Date();
   const multiplier = await getMultiplier(base44);
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const calculatedCustomerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const customerChargeCents = Number.isFinite(opts.customerChargeCentsOverride)
+    ? Math.max(0, Number(opts.customerChargeCentsOverride))
+    : calculatedCustomerChargeCents;
   const actualModel = usage.actual_model || model;
   const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
   const outputTokens = usage.completion_tokens;
@@ -270,6 +301,15 @@ export async function settleOpenRouterUsage(
     p_cache_hit_tokens: usage.cache_hit_tokens,
     p_completion_tokens: usage.completion_tokens,
   });
+  if (opts.outcomeStatus && result.usage_record_id) {
+    try {
+      await markOpenRouterUsageOutcome(userId, opts.requestId, String(result.usage_record_id), opts.outcomeStatus, opts.errorType);
+    } catch (error: any) {
+      // The atomic wallet settlement has already succeeded. Keep the response usable
+      // and log the metadata-only update failure for operational reconciliation.
+      console.error("[billing] OpenRouter usage outcome update failed:", error?.message || error);
+    }
+  }
   return {
     balance_cents: Number(result.balance_cents),
     customer_charge_cents: Number(result.customer_charge_cents),

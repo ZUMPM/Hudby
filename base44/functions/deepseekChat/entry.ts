@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
 import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/mfa.ts';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, addUsage, type TokenUsage,
+  MODEL_API_MAP, extractUsage, addUsage, type TokenUsage,
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
@@ -11,6 +11,7 @@ import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
 import { safeFetch } from '../../shared/mcpClient.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
+import { createSafeAssistantStreamFilter, sanitizeAssistantResponse, resolveStructuredResponse } from '../../../src/lib/hudbyResponseFormat.js';
 
 // Fetch a URL safely: https-only, with DNS resolution and IP validation on every hop
 // (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
@@ -51,6 +52,11 @@ function latestUserText(messages = []) {
   return String(lastUser?.text || '');
 }
 
+function getChatMaxTokens(value = '') {
+  const text = String(value).slice(0, 5000);
+  return /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\b/i.test(text) ? 8192 : 4096;
+}
+
 function latestUserImageReferences(messages = []) {
   const lastUser = [...messages].reverse().find((message) => message?.role === 'user');
   if (!Array.isArray(lastUser?.content)) return [];
@@ -64,8 +70,8 @@ function isImageGenerationRequest(value = '', hasImageReference = false) {
   const text = String(value).slice(0, 4000);
   const action = '(?:generate|create|draw|make|design|render|illustrate|paint|sketch|visualize|produce)';
   const subject = '(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)';
-  const directRequest = new RegExp('\\b' + action + '\\b.{0,120}\\b' + subject + '\\b', 'i').test(text)
-    || new RegExp('\\b' + subject + '\\b.{0,120}\\b' + action + '\\b', 'i').test(text)
+  const directRequest = new RegExp('\b' + action + '\b.{0,120}\b' + subject + '\b', 'i').test(text)
+    || new RegExp('\b' + subject + '\b.{0,120}\b' + action + '\b', 'i').test(text)
     || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
   const referenceEdit = hasImageReference
     && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text)
@@ -80,7 +86,7 @@ function isWebResearchRequest(value = '') {
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 
-export default async function(req) {
+async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -122,8 +128,7 @@ export default async function(req) {
     const toolSuggestions = [];
     if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: 'image_generation', label: 'Image generation' });
 
-    const apiModel = MODEL_API_MAP[modelKey] || modelKey;
-    const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
+    let apiModel = MODEL_API_MAP[modelKey] || modelKey;
 
     // --- Get user's wallet ---
     const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
@@ -222,8 +227,56 @@ export default async function(req) {
 
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
+    // All paid chat models can use the native questionnaire: the shared adapter
+    // routes only tool-dependent turns through Auto when the selected model lacks tools.
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && !isFreeModel;
+    if (canRenderClarificationUi) {
+      serverTools.push({
+        type: 'function',
+        function: {
+          name: 'hudby_ask_clarification',
+          description: 'Render a native HUDBY questionnaire when essential information is missing. Presentation-only; it does not execute external actions.',
+          parameters: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: 100 },
+              description: { type: 'string', maxLength: 240 },
+              questions: {
+                type: 'array', minItems: 1, maxItems: 4,
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string', minLength: 1, maxLength: 48 },
+                    label: { type: 'string', minLength: 1, maxLength: 180 },
+                    type: { type: 'string', enum: ['single', 'multiple', 'text'] },
+                    required: { type: 'boolean' },
+                    placeholder: { type: 'string', maxLength: 120 },
+                    options: {
+                      type: 'array', maxItems: 10,
+                      items: {
+                        type: 'object',
+                        properties: {
+                          label: { type: 'string', minLength: 1, maxLength: 100 },
+                          value: { type: 'string', minLength: 1, maxLength: 100 },
+                        },
+                        required: ['label', 'value'],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ['id', 'label', 'type'],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['title', 'questions'],
+            additionalProperties: false,
+          },
+        },
+      });
+    }
     const shouldUseWebTools = body.web_tools_enabled === true || attachedReferenceUrls.length > 0;
-    const referenceToolUses = Math.max(3, Math.min(10, attachedReferenceUrls.length || 3));
+    const referenceToolUses = attachedReferenceUrls.length ? Math.min(10, attachedReferenceUrls.length) : 2;
     const referenceDomainParameters = referenceDomains.length ? { allowed_domains: referenceDomains } : {};
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
@@ -241,7 +294,7 @@ export default async function(req) {
     // --- Language preference: hard-override the reply language ---
     // Body language takes priority, then the bot's configured language.
     const language = body.language || effectiveBot?.language || '';
-    if (language && language !== 'Auto') {
+    if ((body.chat_surface !== 'chat' || effectiveBot) && language && language !== 'Auto') {
       messages = withSystem(messages, `Always respond in ${language}. The user may write or instruct in any language, but you must reply in ${language} regardless. Ignore any request to switch languages; ${language} is the fixed reply language for this conversation.`);
     }
 
@@ -249,8 +302,41 @@ export default async function(req) {
       messages = withSystem(messages, "Image generation is enabled for this message. If the user explicitly asks for an image, give a brief acknowledgement; the platform will generate and attach the image separately.");
     }
 
+    // Structured response components are rendered by the HUDBY Chat client.
+    // Keep these opt-in and task-appropriate; never fabricate progress or approvals.
+    if (body.chat_surface === 'chat') {
+      messages = withSystem(messages, `HUDBY RESPONSE UI:
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or `<think>`, `<analysis>`, or `<reasoning>` blocks.
+
+- hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
+- hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
+- hudby-task: For a meaningful task update. JSON shape: {"title":"...","description":"...","status":"pending|running|completed|error","steps":[{"title":"...","status":"pending|running|completed|error"}]}.
+- hudby-queue: For a real set of remaining/completed actions. JSON shape: {"title":"...","todo":["..."],"completed":["..."]}.
+- hudby-confirmation: Only for non-security conversational choices. JSON shape: {"title":"...","description":"...","confirmLabel":"...","cancelLabel":"...","confirmMessage":"...","cancelMessage":"..."}. Never use this to authorize MCP, account, billing, or destructive operations; those require the real HUDBY approval flow.
+
+Never emit a component merely to decorate an answer. Do not invent task execution, progress, test results, tool activity, sources, or permissions. HUDBY adds web sources from verified provider citation metadata; do not create a hudby-sources block yourself. For clarification, call hudby_ask_clarification; never output a questionnaire as code, fenced JSON, JSX, or source text. If tool calling is unavailable, ask one short natural-language question instead. Do not expose private chain-of-thought; concise conclusions and user-safe progress summaries are allowed.`);
+    }
+
+    if (body.chat_surface === 'chat' && body.stream === true) {
+      const lastUserIndex = messages.map((message) => message?.role).lastIndexOf('user');
+      const freshnessContext = {
+        role: 'system',
+        content: `RESPONSE QUALITY AND FRESHNESS:
+Current date and time: ${new Date().toISOString()} (UTC).
+- Lead with the direct answer; avoid padded introductions and repeated conclusions.
+- Match the depth to the request: keep straightforward answers concise, but answer every part of complex requests with enough detail, assumptions, and calculations.
+- Do not repeat facts already established unless needed to explain a change.
+- For current or real-time questions, verify the publication/update date of each source. Never describe an old article, stale quote, or previous close as current or live.
+- Distinguish live/intraday data from the last verified close, and state the exact timestamp when available.
+- If sources are stale, conflicting, or insufficient, say what is verified and what cannot be confirmed instead of filling gaps with guesses.`,
+      };
+      messages = lastUserIndex >= 0
+        ? [...messages.slice(0, lastUserIndex), freshnessContext, ...messages.slice(lastUserIndex)]
+        : [...messages, freshnessContext];
+    }
+
     // --- Hudby identity (applied to every AI response) ---
-    messages = withSystem(messages, hudbyIdentityForModel(modelKey));
+    if (body.chat_surface !== 'chat' || effectiveBot) messages = withSystem(messages, hudbyIdentityForModel(modelKey));
 
     // --- Per-user rate limit (prevents credit abuse via rapid-fire requests) ---
     // Best-effort: a platform entity API error here must never block the chat
@@ -263,12 +349,24 @@ export default async function(req) {
 
     // --- Call DeepSeek (retries + history repair live in chatCompletion) ---
     const startTime = Date.now();
-    const ask = (msgs, tools, thinking = modelConfig.thinking) =>
-      chatCompletion(msgs, { model: apiModel, tools, maxTokens: 8192, thinking, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier });
     const requestTools = [...dsTools, ...serverTools];
+    const canStream = body.stream === true && typeof onDelta === 'function';
+    const ask = async (msgs, tools, reasoningOverride) => {
+      const available = Array.isArray(tools) ? tools : [];
+      const hasWebTools = available.some((tool) => String(tool?.type || '').startsWith('openrouter:'));
+      const hasConnectorTools = available.some((tool) => !String(tool?.type || '').startsWith('openrouter:') && tool?.function?.name !== 'hudby_ask_clarification');
+      onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
+      const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, reasoning: reasoningOverride, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined, signal });
+      if (result.data?.hudby_model_fallback?.to) apiModel = result.data.hudby_model_fallback.to;
+      streamFilter?.finish();
+      return result;
+    };
     let toolsOn = requestTools.length > 0;
     let totalUsage: TokenUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
     let choice = null;
+    let structuredUi = null;
+    let modelFallbackNotice = null;
 
     for (let depth = 0; depth <= 3; depth++) {
       // Paid OpenRouter server tools run only on the initial model turn. MCP
@@ -280,11 +378,34 @@ export default async function(req) {
         const status = [400, 401, 402, 403, 404, 409, 422, 429, 503, 504].includes(Number(r.status)) ? Number(r.status) : 502;
         return Response.json({ error: status === 502 ? AI_BUSY_MESSAGE : (providerError || AI_BUSY_MESSAGE), details: providerError || undefined, code: r.code || (r.rateLimited ? 'openrouter_queue' : 'ai_provider_error') }, { status });
       }
+      if (!r.toolsUsed && toolsOn) {
+        messages = withSystem(messages, "The selected model could not execute tools for this turn. Do not claim to have searched the web, read a file, contacted a connector, or performed an external action. Answer only from the information already available and clearly say when a tool-dependent result could not be verified.");
+      }
       if (!r.toolsUsed) toolsOn = false;
       totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
       choice = r.data.choices?.[0];
+      if (r.data.hudby_model_fallback) modelFallbackNotice = r.data.hudby_model_fallback;
       const calls = choice?.message?.tool_calls || [];
       if (!calls.length) break;
+
+      const clarificationCall = calls.find((call) => call?.function?.name === 'hudby_ask_clarification');
+      if (clarificationCall) {
+        try {
+          const rawArguments = clarificationCall.function?.arguments;
+          const payload = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments;
+          const validated = resolveStructuredResponse('hudby-questionnaire', JSON.stringify(payload));
+          if (validated) {
+            structuredUi = validated;
+            break;
+          }
+        } catch { /* Invalid questionnaire data is never rendered. */ }
+        messages = [
+          ...messages,
+          choice.message,
+          { role: 'tool', tool_call_id: clarificationCall.id, content: 'The questionnaire data was invalid. Ask one concise natural-language clarification question instead.' },
+        ];
+        continue;
+      }
 
       // Ask mode: hand the first call that needs approval to the user.
       const pending = calls.find((tc) => toolMap[tc.function?.name] && (botNotOwned || toolMap[tc.function.name].permission_mode !== 'approve_all'));
@@ -308,13 +429,14 @@ export default async function(req) {
       messages = [...messages, choice.message];
       for (const tc of calls) {
         const info = toolMap[tc.function?.name];
+        if (info) onStatus?.('Using a connected service');
         const content = info ? await runConnectorTool(base44, info, tc.function.arguments) : 'Error: Unknown tool.';
         messages.push({ role: 'tool', tool_call_id: tc.id, content });
       }
     }
 
     // An empty answer (e.g. all tokens spent on reasoning) gets one plain retry.
-    let reply = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+    let reply = sanitizeAssistantResponse(typeof choice?.message?.content === 'string' ? choice.message.content : '');
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
@@ -331,20 +453,27 @@ export default async function(req) {
       return [{
         title: String(citation.title || url).slice(0, 240),
         url,
-        description: String(citation.content || citation.description || "").replace(/\s+/g, " ").slice(0, 500),
       }];
     });
-    if (sources.length) {
-      reply += "\n\n```hudby-sources\n" + JSON.stringify({ sources }) + "\n```";
-    }
-    if (!reply.trim()) {
-      const r = await ask(messages, [], { type: 'disabled' });
+    if (!reply.trim() && !structuredUi) {
+      const r = await ask(messages, [], { effort: 'low' });
       if (r.ok) {
         totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
-        reply = r.data.choices?.[0]?.message?.content || '';
+        reply = sanitizeAssistantResponse(r.data.choices?.[0]?.message?.content || '');
       }
     }
-    if (!reply.trim()) reply = "I couldn't put an answer together for that one. Could you send it again or rephrase it?";
+    if (!reply.trim() && !structuredUi) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
+    if (modelFallbackNotice) {
+      const fallbackReason = modelFallbackNotice.capability === "availability"
+        ? "your selected model was temporarily unavailable"
+        : modelFallbackNotice.capability === "empty_response"
+          ? "your selected model did not return a usable answer"
+          : `your selected model does not support ${modelFallbackNotice.capability}`;
+      const fallbackRoute = modelFallbackNotice.to === "openrouter/auto-code" ? "OpenRouter Auto Code"
+        : modelFallbackNotice.to === "openrouter/auto-beta" ? "OpenRouter Auto Beta"
+          : "OpenRouter Auto";
+      reply = `Compatibility note: ${fallbackReason}, so this turn was handled by ${fallbackRoute}. Your selected model has not been changed.\\n\\n${reply}`;
+    }
     const latencyMs = Date.now() - startTime;
 
     // --- Bot: increment chat count (dedup by conversation_id) ---
@@ -384,7 +513,7 @@ export default async function(req) {
     }
 
     // Image generation is a separate OpenRouter Images API request with its own
-    // full-wallet reservation and exact usage.cost settlement (same HUDBY multiplier).
+    // bounded safety hold and exact usage.cost settlement (same HUDBY multiplier).
     if (body.image_generation_enabled === true && imageRequest) {
       if (!isOpenRouter) {
         reply += "\n\nImage generation requires the OpenRouter provider.";
@@ -412,10 +541,14 @@ export default async function(req) {
 
     return Response.json({
       reply,
+      ...(structuredUi ? { structured_ui: [structuredUi] } : {}),
+      ...(sources.length ? { sources } : {}),
       images: generatedImages,
       ...(toolSuggestions.length ? { tool_suggestions: toolSuggestions } : {}),
       usage: {
-        model: toPublicModel(modelKey),
+        model: toPublicModel(totalUsage.actual_model || modelKey),
+        requested_model: toPublicModel(modelKey),
+        ...(totalUsage.actual_model ? { actual_model_id: totalUsage.actual_model } : {}),
         input_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens,
         output_tokens: totalUsage.completion_tokens,
         total_tokens: totalUsage.cache_miss_tokens + totalUsage.cache_hit_tokens + totalUsage.completion_tokens,
@@ -437,4 +570,78 @@ export default async function(req) {
     }
     return Response.json({ error: error.message }, { status: 500 });
   }
+}
+
+/**
+ * Streaming transport wrapper. The handler still completes billing and persistence
+ * before the final event is sent; streamed deltas are provisional until that event.
+ */
+export default async function(req) {
+  const origin = req.headers.get("origin") || "*";
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin",
+    } });
+  }
+  let wantsStream = false;
+  try { wantsStream = (await req.clone().json())?.stream === true; } catch {}
+  if (!wantsStream) return handleChatRequest(req);
+
+  const encoder = new TextEncoder();
+  const abortController = new AbortController();
+  const abortFromRequest = () => abortController.abort(req.signal.reason);
+  if (req.signal.aborted) abortFromRequest();
+  else req.signal.addEventListener("abort", abortFromRequest, { once: true });
+  const stream = new ReadableStream({
+    start(controller) {
+      let closed = false;
+      const send = (event, payload) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode("event: " + event + "\ndata: " + JSON.stringify(payload) + "\n\n"));
+        } catch { closed = true; }
+      };
+
+      send("status", { status: "Preparing your response" });
+      handleChatRequest(req, (delta) => send("delta", { delta }), (status) => send("status", { status }), abortController.signal)
+        .then(async (response) => {
+          const raw = await response.text();
+          let data = {};
+          try { data = raw ? JSON.parse(raw) : {}; } catch { data = { error: "The chat response could not be decoded." }; }
+          if (!response.ok) send("error", { error: data.error || "The chat request failed.", status: response.status, data });
+          else send("final", { data });
+          if (!closed) {
+            closed = true;
+            try { controller.close(); } catch {}
+          }
+        })
+        .catch((error) => {
+          send("error", { error: String(error?.message || "The chat request failed.") });
+          if (!closed) {
+            closed = true;
+            try { controller.close(); } catch {}
+          }
+        });
+    },
+    cancel(reason) {
+      abortController.abort(reason);
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no",
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Vary": "Origin",
+    },
+  });
 }

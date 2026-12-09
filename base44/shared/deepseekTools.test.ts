@@ -2,6 +2,7 @@ import {
   getZeroUsageCodeFallbackModel,
   PARETO_CODE_MODEL,
 } from "./modelMapping.ts";
+import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import {
   CONNECTOR_TOOLS_REFRESH_TTL_MS,
   MAX_DEEPSEEK_CONNECTOR_TOOLS,
@@ -58,41 +59,77 @@ Deno.test("connector tool budget leaves room for the official docs tool", () => 
 });
 
 Deno.test(
-  "code generation fails over only after confirmed zero usage",
+  "Code generation uses Auto Code recovery without silently upgrading Free",
   () => {
     if (
-      getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !== "openrouter/auto"
+      getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !==
+        "openrouter/auto-code"
     ) {
-      throw new Error(
-        "Pareto Code must have one cost-tier-aware OpenRouter Auto fallback.",
-      );
+      throw new Error("Pareto Code must recover through OpenRouter Auto Code.");
     }
     if (
-      getZeroUsageCodeFallbackModel("openrouter/auto") !== PARETO_CODE_MODEL
+      getZeroUsageCodeFallbackModel("openrouter/auto") !==
+        "openrouter/auto-code"
     ) {
       throw new Error(
-        "OpenRouter Auto must have one Pareto Code fallback.",
+        "Generic Auto Code requests must recover through the coding router.",
       );
     }
-    if (
-      getZeroUsageCodeFallbackModel("openrouter/auto-code") !==
-        "openrouter/auto"
-    ) {
-      throw new Error(
-        "OpenRouter Auto Code must have one OpenRouter Auto fallback.",
-      );
+    if (getZeroUsageCodeFallbackModel("openrouter/auto-code") !== null) {
+      throw new Error("Auto Code must not recursively fall back to itself.");
     }
     if (
       getZeroUsageCodeFallbackModel("anthropic/claude-example") !==
-        "openrouter/auto"
+        "openrouter/auto-code"
     ) {
       throw new Error(
-        "A specific model must have one OpenRouter Auto fallback.",
+        "A fixed model must have one OpenRouter Auto Code fallback.",
       );
     }
     if (getZeroUsageCodeFallbackModel("openrouter/free") !== null) {
       throw new Error(
         "A user-selected free model must never silently fall back to a paid route.",
+      );
+    }
+  },
+);
+
+Deno.test(
+  "OpenRouter model metadata uses the documented singular model endpoint",
+  () => {
+    const url = buildOpenRouterModelInfoUrl("openai/gpt-4o");
+    if (url !== "https://openrouter.ai/api/v1/model/openai/gpt-4o") {
+      throw new Error(`Unexpected OpenRouter model metadata URL: ${url}`);
+    }
+  },
+);
+
+Deno.test(
+  "OpenRouter model metadata preserves encoded model variants",
+  () => {
+    const url = buildOpenRouterModelInfoUrl("google/gemini-2.5-flash:free");
+    if (
+      url !==
+        "https://openrouter.ai/api/v1/model/google/gemini-2.5-flash%3Afree"
+    ) {
+      throw new Error(
+        `Unexpected OpenRouter variant metadata URL: ${url}`,
+      );
+    }
+  },
+);
+
+Deno.test(
+  "OpenRouter router aliases skip single-model metadata lookup",
+  () => {
+    if (buildOpenRouterModelInfoUrl("openrouter/auto") !== null) {
+      throw new Error(
+        "OpenRouter router aliases must not request fixed-model metadata.",
+      );
+    }
+    if (buildOpenRouterModelInfoUrl("not-a-model-id") !== null) {
+      throw new Error(
+        "Model IDs without an author/slug must not produce metadata URLs.",
       );
     }
   },

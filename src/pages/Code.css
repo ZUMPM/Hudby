@@ -283,3 +283,22 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Response column: open, compact AI text and code cards; keep editor and preview untouched. */
+.hudby-code-chat-panel .hudby-code-assistant-response {
+  min-width: 0;
+  color: rgb(var(--hudby-text-rgb));
+  overflow-wrap: anywhere;
+}
+.hudby-code-chat-panel .hudby-code-assistant-response > p {
+  margin: 0;
+  line-height: 1.72;
+}
+.hudby-code-chat-panel .hudby-code-assistant-response .hudby-response-code {
+  max-width: 100%;
+  margin-block: 10px;
+}
+.hudby-code-chat-panel .hudby-code-assistant-response .hudby-response-code__pre {
+  max-height: 280px;
+  font-size: 10.5px;
+}
