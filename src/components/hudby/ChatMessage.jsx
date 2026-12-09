@@ -239,8 +239,7 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
                 fontSize={16}
                 step={75}
                 gap={1}
-                glow
-                glowColor="#220e43"
+                      glowColor="#220e43"
               />
             </div>
           )}
@@ -375,7 +374,6 @@ export function ThinkingIndicator({ botImage = undefined, botName = undefined, m
           fontSize={16}
           step={75}
           gap={1}
-          glow
           glowColor="#220e43"
         />
       </div>
