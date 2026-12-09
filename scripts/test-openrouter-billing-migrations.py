@@ -100,7 +100,7 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         privileges = tuple(cur.fetchone().values())
         assert privileges == (False, False, True, security_definer), (signature, privileges)
 
-    cur.execute("INSERT INTO public.wallets(user_id,balance,reserved) VALUES ('user-1',600,500),('user-2',100,50),('user-3',0,250)")
+    cur.execute("INSERT INTO public.wallets(user_id,balance,reserved) VALUES ('user-1',600,575),('user-2',100,50),('user-3',0,250)")
     cur.execute("""
       INSERT INTO public.openrouter_credit_reservations(request_id,user_id,reserved_cents,status,created_at)
       VALUES ('zero-balance-orphan','user-3',250,'reserved',now()-interval '1 hour')
@@ -134,11 +134,11 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
     assert reservation["expired_reservations_released_cents"] == 300, reservation
 
     cur.execute("SELECT balance,reserved FROM public.wallets WHERE user_id='user-1'")
-    assert tuple(cur.fetchone().values()) == (700, 400), "Only the orphan hold should be released before the new hold"
+    assert tuple(cur.fetchone().values()) == (700, 475), "Only the orphan hold should be released before the new hold"
 
     cur.execute("""
       SELECT request_id,status FROM public.openrouter_credit_reservations
-      WHERE request_id IN ('orphan-1','video-1','usage-1','user2-orphan')
+      WHERE request_id IN ('orphan-1','video-1','usage-1','image-analysis-1','user2-orphan')
       ORDER BY request_id
     """)
     states = {row["request_id"]: row["status"] for row in cur.fetchall()}
