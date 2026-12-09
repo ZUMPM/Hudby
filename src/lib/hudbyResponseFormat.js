@@ -112,7 +112,8 @@ export function resolveStructuredResponse(language, raw) {
     return validators[type]?.(payload) ? { type, payload } : null;
   }
   for (const [type, validate] of Object.entries(validators)) {
-    if (validate(payload)) return { type, payload };
+    // Sources are platform-authored metadata and must use the explicit hudby-sources tag.
+    if (type !== "sources" && validate(payload)) return { type, payload };
   }
   return null;
 }
