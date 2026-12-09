@@ -730,8 +730,10 @@ export async function deepseekRequest(payload, opts = {}) {
                   new Response(null, { status: 200, headers: { "x-generation-id": observedGenerationId } }),
                   { customerChargeCentsOverride: 0, outcomeStatus: "failed", errorType: "cancelled_generation" },
                 );
-                console.info("[aiProvider] cancelled OpenRouter generation reconciled without customer charge:", { model: generationUsage.actual_model, generationId: observedGenerationId });
-                return { ok: false, status: 499, code: "request_cancelled_reconciled", error: "The response was stopped. The provider usage was reconciled and no credits were charged for the incomplete answer." };
+                if (reservedCents === 0) {
+                  console.info("[aiProvider] cancelled OpenRouter generation reconciled without customer charge:", { model: generationUsage.actual_model, generationId: observedGenerationId });
+                  return { ok: false, status: 499, code: "request_cancelled_reconciled", error: "The response was stopped. The provider usage was reconciled and no credits were charged for the incomplete answer." };
+                }
               }
             } catch (reconcileError) {
               console.warn("[aiProvider] cancelled generation could not be reconciled immediately; reservation retained:", reconcileError?.message || reconcileError);
