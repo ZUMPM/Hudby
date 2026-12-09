@@ -61,7 +61,7 @@ export default function LinkPicker({
         aria-expanded={open} className={menuItem ? "relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" : "relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors"}
         style={{ color: count ? C.sparkle : C.icon, background: count ? "rgba(139,92,246,0.08)" : "transparent" }}>
         <LinkIcon size={15} />{menuItem && <><span className="flex-1" style={{ color: C.text }}>Sources & links</span><span className="text-[10px]" style={{ color: C.muted }}>{count ? count + " selected" : "Optional"}</span></>}
-        {count > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold text-white" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>{count > 99 ? "99+" : count}</span>}
+        {count > 0 && !menuItem && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold text-white" style={{ background: "rgb(var(--hudby-accent-rgb))" }}>{count > 99 ? "99+" : count}</span>}
       </button>
       {open && anchorRect && createPortal(
         <motion.div ref={popupRef} initial={{ opacity: 0, y: 7, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 7, scale: 0.985 }}
