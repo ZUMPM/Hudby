@@ -31,6 +31,7 @@ BEGIN
  END IF;
  SELECT user_id,reserved_cents,status INTO v_reservation_user_id,v_reservation_amount,v_reservation_status FROM public.openrouter_credit_reservations WHERE request_id=p_request_id FOR UPDATE;
  v_has_reservation:=FOUND;
+ IF NOT v_has_reservation THEN RAISE EXCEPTION 'OpenRouter request reservation was not found'; END IF;
  IF v_has_reservation THEN
   IF v_reservation_user_id IS DISTINCT FROM p_user_id THEN RAISE EXCEPTION 'OpenRouter reservation belongs to another user'; END IF;
   IF v_reservation_status<>'reserved' THEN RAISE EXCEPTION 'OpenRouter reservation has already been released or settled'; END IF;
