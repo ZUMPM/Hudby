@@ -82,7 +82,10 @@ export default function Library() {
     setPreviewError("");
     if (item.kind === "file" && item.content) return;
     if (item.kind === "file" && item.preview_url) return;
-    if (item.kind === "image" && item.url) {\n      if (item.expired) setPreviewError("This temporary image has expired and cannot be recovered.");\n      return;\n    }
+    if (item.kind === "image" && item.url) {
+      if (item.expired) setPreviewError("This temporary image has expired and cannot be recovered.");
+      return;
+    }
     if (item.kind === "file" && item.storage_path) {
       setPreviewLoading(true);
       try {
