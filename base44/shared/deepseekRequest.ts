@@ -291,7 +291,7 @@ export async function deepseekRequest(payload, opts = {}) {
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
   const isFreeRouter = resolvedModel === "openrouter/free";
-  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
+  const isRouterModel = ["openrouter/free", "openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
   const run = async () => {
     const apiKey = secrets.get("OPENROUTER_API_KEY");
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
@@ -319,7 +319,10 @@ export async function deepseekRequest(payload, opts = {}) {
         if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
           return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
         }
-        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
+        const routerBudgetInfo = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code"].includes(resolvedModel)
+          ? { context_length: 2_000_000, top_provider: { max_completion_tokens: 16_384 } }
+          : null;
+        const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo || routerBudgetInfo);
         if (!budget.ok) {
           return {
             ok: false,
@@ -540,7 +543,7 @@ export async function deepseekRequest(payload, opts = {}) {
             delete body.models;
             if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           } else if (fallbackModels.length) body.models = fallbackModels;
-          const routerPlugin = resolvedModel === "openrouter/auto" ? "auto-router" : null;
+          const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
             const existingPlugins = Array.isArray(body.plugins) ? body.plugins.filter((plugin) => plugin?.id !== routerPlugin) : [];
             body.plugins = [...existingPlugins, { id: routerPlugin, cost_tier: costTier }];
@@ -636,7 +639,7 @@ export async function deepseekRequest(payload, opts = {}) {
               const hasReasoningOutput = (Number.isFinite(reasoningTokens) && reasoningTokens > 0) ||
                 Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
               const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && hasReasoningOutput;
-              const supportsReasoningFallback = resolvedModel === "openrouter/auto" ||
+              const supportsReasoningFallback = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ||
                 (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning"));
               return {
                 ok: false,
