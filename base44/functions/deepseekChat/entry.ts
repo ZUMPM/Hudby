@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'hudby:supabase-compat';
 import { accountAccessErrorResponse, requireMfaForRequest } from '../../shared/mfa.ts';
 import {
-  DEFAULT_MODEL, MODEL_API_MAP, DEEPSEEK_PRICING, extractUsage, addUsage, type TokenUsage,
+  MODEL_API_MAP, extractUsage, addUsage, type TokenUsage,
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
@@ -129,7 +129,6 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: 'image_generation', label: 'Image generation' });
 
     let apiModel = MODEL_API_MAP[modelKey] || modelKey;
-    const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet ---
     const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
