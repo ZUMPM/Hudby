@@ -2035,18 +2035,35 @@ async function chatCompletion(messages, opts) {
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   }
   const emptyResponseNeedsAuto = !r.ok && (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
-  if (emptyResponseNeedsAuto && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
-    console.warn("[aiProvider] selected model returned no usable answer; trying OpenRouter Auto once.");
-    const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
-    const autoResult = await deepseekRequest(autoPayload, reqOpts);
-    if (autoResult.ok) return {
-      ...autoResult,
-      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability: "empty_response" } },
-      toolsUsed: withTools
-    };
+  if (emptyResponseNeedsAuto && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
+    const selectedModel = String(opts.model || "");
+    const firstFallbackModel = selectedModel === "openrouter/auto" ? "openrouter/auto-beta" : selectedModel === "openrouter/auto-beta" ? "openrouter/auto" : autoFallbackModel;
+    const fallbackModels = [
+      firstFallbackModel,
+      ...firstFallbackModel === "openrouter/auto" ? ["openrouter/auto-beta"] : []
+    ].filter(
+      (model, index, models) => model !== selectedModel && model !== "openrouter/free" && models.indexOf(model) === index
+    ).slice(0, 2);
+    let fallbackResult = r;
+    for (const fallbackModel of fallbackModels) {
+      if (opts.signal?.aborted) break;
+      console.warn("[aiProvider] selected route returned no usable answer; trying a bounded OpenRouter compatibility route.", {
+        from: selectedModel,
+        to: fallbackModel
+      });
+      const fallbackPayload = { ...base, model: fallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+      fallbackResult = await deepseekRequest(fallbackPayload, reqOpts);
+      if (fallbackResult.ok) return {
+        ...fallbackResult,
+        data: { ...fallbackResult.data, hudby_model_fallback: { from: selectedModel, to: fallbackModel, capability: "empty_response" } },
+        toolsUsed: withTools
+      };
+      const confirmedEmptyFailure = fallbackResult.retryableAutoFallback === true || ["empty_completion", "empty_reasoning_completion", "stream_incomplete", "provider_completion_error"].includes(String(fallbackResult.code || ""));
+      if (!confirmedEmptyFailure || fallbackResult.rateLimited || [401, 402, 403, 499].includes(Number(fallbackResult.status))) break;
+    }
     return {
-      ...autoResult,
-      error: `The selected model returned no usable answer, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`
+      ...fallbackResult,
+      error: `The selected model returned no usable answer, and the available automatic compatibility routes could not complete the request: ${String(fallbackResult.error || "OpenRouter did not return a usable completion.")}`
     };
   }
   if (shouldStream && r.noGeneration && (rejected(r) || /stream/i.test(String(r.error || "")))) {
