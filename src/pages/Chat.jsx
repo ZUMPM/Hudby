@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Copy, Check, Zap, ArrowRight, Wrench } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -143,6 +143,39 @@ export default function Chat() {
   const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
+  const streamingBufferRef = useRef("");
+  const streamingFrameRef = useRef(0);
+
+  const flushStreaming = useCallback(() => {
+    if (streamingFrameRef.current) cancelAnimationFrame(streamingFrameRef.current);
+    streamingFrameRef.current = 0;
+    const chunk = streamingBufferRef.current;
+    streamingBufferRef.current = "";
+    if (chunk) setStreaming((previous) => previous + chunk);
+  }, []);
+
+  const queueStreamingDelta = useCallback((delta) => {
+    if (typeof delta !== "string" || !delta) return;
+    streamingBufferRef.current += delta;
+    if (streamingFrameRef.current) return;
+    streamingFrameRef.current = requestAnimationFrame(() => {
+      streamingFrameRef.current = 0;
+      const chunk = streamingBufferRef.current;
+      streamingBufferRef.current = "";
+      if (chunk) setStreaming((previous) => previous + chunk);
+    });
+  }, []);
+
+  const clearStreamingBuffer = useCallback(() => {
+    if (streamingFrameRef.current) cancelAnimationFrame(streamingFrameRef.current);
+    streamingFrameRef.current = 0;
+    streamingBufferRef.current = "";
+    setStreaming("");
+  }, []);
+
+  useEffect(() => () => {
+    if (streamingFrameRef.current) cancelAnimationFrame(streamingFrameRef.current);
+  }, []);
 
   const selectedModel = modelOptions.find((model) => model.id === modelId) || modelOptions[0];
   const isHudbyModel = String(selectedModel?.id || "").startsWith("hudby-") || String(selectedModel?.provider || "").toLowerCase() === "hudby";
@@ -229,7 +262,8 @@ export default function Chat() {
   }, []);
 
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    const element = scrollRef.current;
+    if (element) element.scrollTo({ top: element.scrollHeight, behavior: "auto" });
   }, [activeMessages, streaming, busy]);
 
   useEffect(() => {
@@ -359,7 +393,7 @@ export default function Chat() {
     setActiveId(conv.id);
     setSourceSettingsReady(false);
     setSourceContext(""); setReferenceUrls([]);
-    setBusy(false); setStreaming(""); setStreamingStatus("");
+    setBusy(false); clearStreamingBuffer(); setStreamingStatus("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
       setActiveMessages(await hydrateAttachments(full.messages || []));
@@ -428,7 +462,7 @@ export default function Chat() {
     setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
-    setActiveId(null); setActiveMessages([]); setStreaming(""); setStreamingStatus(""); setBusy(false); setInput(""); setQuoteText("");
+    setActiveId(null); setActiveMessages([]); clearStreamingBuffer(); setStreamingStatus(""); setBusy(false); setInput(""); setQuoteText("");
     setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
     setBotContext(null);
     if (botParam) window.history.replaceState({}, "", "/chat");
@@ -455,7 +489,7 @@ export default function Chat() {
     const responseModelImage = modelImage;
     setStreamingModelImage(responseModelImage);
     if (!wallet || (wallet.balance || 0) <= 0) return;
-    setInput(""); setQuoteText(""); setBusy(true); setStreamingStatus("Preparing your response"); stopRef.current = false;
+    setInput(""); setQuoteText(""); setBusy(true); setStreamingStatus("Preparing your response"); stopRef.current = false; clearStreamingBuffer();
 
     const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
     const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
@@ -486,7 +520,8 @@ export default function Chat() {
         chatBody.bot_id = botContext.id;
         if (convId) chatBody.conversation_id = convId;
       }
-      const res = await invokeChatStream(chatBody, (delta) => { setStreaming((previous) => previous + delta); setStreamingStatus("Writing your response"); }, (status) => setStreamingStatus(status));
+      const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status));
+      flushStreaming();
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -511,10 +546,10 @@ export default function Chat() {
       }
 
       const finalText = stopRef.current ? "⏹ Response stopped." : reply;
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
-      setStreaming("");
+      clearStreamingBuffer();
 
       try {
         if (convId) {
@@ -527,7 +562,7 @@ export default function Chat() {
         loadConversations();
       } catch { /* persistence failed — chat visible in session */ }
     } catch (err) {
-      setStreaming("");
+      clearStreamingBuffer();
       const isInsufficient = err?.response?.status === 402 || err?.response?.data?.error === "insufficient_credits";
       if (isInsufficient) window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(err?.response?.data?.balance_cents ?? 0) } }));
       const code = isInsufficient ? "insufficient_credits" : err?.response ? "ai_unavailable" : "network";
@@ -544,7 +579,8 @@ export default function Chat() {
         chatBody.bot_id = botContext.id;
         if (activeId) chatBody.conversation_id = activeId;
       }
-      const res = await invokeChatStream(chatBody, (delta) => { setStreaming((previous) => previous + delta); setStreamingStatus("Writing your response"); }, (status) => setStreamingStatus(status));
+      const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status));
+      flushStreaming();
       const data = res.data;
       if (data?.requires_approval) {
         const toolCallMsg = {
@@ -569,10 +605,10 @@ export default function Chat() {
       const generatedAttachments = await persistGeneratedImages(data?.images || []);
       const finalText = stopRef.current ? "⏹ Response stopped." : reply;
       const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
       setActiveMessages(allMessages);
-      setStreaming("");
+      clearStreamingBuffer();
       try {
         if (activeId) {
           await base44.entities.Conversation.update(activeId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
@@ -585,7 +621,7 @@ export default function Chat() {
         loadConversations();
       } catch {}
     } catch (err) {
-      setStreaming("");
+      clearStreamingBuffer();
       setActiveMessages((prev) => [...prev, { role: "error", code: err?.response ? "ai_unavailable" : "network", text: err?.response?.data?.error || err?.message || "", created_at: new Date().toISOString() }]);
     }
   };
@@ -651,6 +687,18 @@ export default function Chat() {
       });
     } catch { /* non-critical — approve still runs */ }
   };
+
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const handleAssistantAction = useCallback((message, action) => {
+    if (action?.submit) sendRef.current(message);
+    else setInput(message);
+  }, []);
+  const handleEnableTool = useCallback((tool) => {
+    if (tool === "web_search") setWebToolsEnabled(true);
+    if (tool === "image_generation") setImageGenerationEnabled(true);
+  }, []);
+  const enabledTools = useMemo(() => ({ web_search: webToolsEnabled, image_generation: imageGenerationEnabled }), [webToolsEnabled, imageGenerationEnabled]);
 
   const copyMessage = (text, idx) => {
     navigator.clipboard.writeText(text);
@@ -829,7 +877,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} toolSuggestions={m.tool_suggestions} enabledTools={{ web_search: webToolsEnabled, image_generation: imageGenerationEnabled }} onEnableTool={(tool) => { if (tool === "web_search") setWebToolsEnabled(true); if (tool === "image_generation") setImageGenerationEnabled(true); }} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} structuredBlocks={m.structured_blocks} toolSuggestions={m.tool_suggestions} enabledTools={enabledTools} onEnableTool={handleEnableTool} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={handleAssistantAction} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -840,7 +888,7 @@ export default function Chat() {
                     </div>
                   );
                 })}
-                {busy && streaming && <ChatMessage role="assistant" text={streaming} isStreaming status={streamingStatus} botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={(message, action) => action?.submit ? send(message) : setInput(message)} />}
+                {busy && streaming && <ChatMessage role="assistant" text={streaming} isStreaming status={streamingStatus} botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={handleAssistantAction} />}
                 {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} status={streamingStatus} />}
               </motion.div>
             )}
