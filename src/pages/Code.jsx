@@ -236,7 +236,7 @@ export default function Code() {
       const full = await base44.entities.CodeProject.get(projectId);
       setActiveProject(full);
       setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
-      setSourceContext(""); setReferenceUrls([]);
+
       setBuilderConnectors(new Set((Array.isArray(full.active_connectors) ? full.active_connectors : []).filter((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase"))));
       setSupabaseRequested((Array.isArray(full.active_connectors) ? full.active_connectors : []).some((id) => (refreshedConnections?.connected_connectors || []).some((item) => item.id === id && item.provider_id === "supabase")));
       setPreviewUrl(full.deployment_url || null);
@@ -331,8 +331,7 @@ export default function Code() {
     setCodeFiles([]);
     setActiveFile(null);
     setInput("");
-    setSourceContext("");
-    setReferenceUrls([]);
+
     setBuilderConnectors(new Set());
     setSupabaseRequested(false);
     try {
@@ -398,8 +397,7 @@ export default function Code() {
     setCodeFiles([]);
     setActiveFile(null);
     setInput("");
-    setSourceContext("");
-    setReferenceUrls([]);
+
     setActiveConnectors(new Set());
     const refreshedConnections = await loadConnections();
     if (projectSelectionRef.current !== selectionId) return;
@@ -480,8 +478,7 @@ export default function Code() {
       setActiveProject(imported);
       pendingImportedBuildRef.current = true;
       setSourceSelection({});
-      setSourceContext("");
-      setReferenceUrls([]);
+
       syncMessages([]);
       setPreviewUrl(null);
       setDeployStatus(null);
@@ -585,8 +582,7 @@ export default function Code() {
     setCodeWorkspaceTab("editor");
     setCodeMessages([]);
     setSourceSelection({});
-    setSourceContext("");
-    setReferenceUrls([]);
+
     setBuilderConnectors(new Set());
     syncMessages([]);
     setPreviewUrl(null);
