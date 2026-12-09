@@ -6979,15 +6979,16 @@ async function chatCompletion(messages, opts) {
   const jsonFmt = opts.json ? { response_format: { type: "json_object" } } : {};
   const rejected = (r2) => !r2.ok && (r2.status === 400 || r2.status === 422);
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
+  const autoFallbackModel = reqOpts.source === "code" ? "openrouter/auto-code" : "openrouter/auto";
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
-  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) && !opts.signal?.aborted) {
+  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
-    const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+    const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
     if (autoResult.ok) return {
       ...autoResult,
-      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability } },
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability } },
       toolsUsed: withTools
     };
     return {
@@ -6996,13 +6997,13 @@ async function chatCompletion(messages, opts) {
     };
   }
   const modelUnavailable = [404, 429].includes(Number(r.status)) || Number(r.status) === 503 && Number(r.retryAfterMs) > 0;
-  if (!r.ok && modelUnavailable && !r.rateLimited && !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) && !opts.signal?.aborted) {
+  if (!r.ok && modelUnavailable && !r.rateLimited && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
-    const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+    const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
     if (autoResult.ok) return {
       ...autoResult,
-      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability: "availability" } },
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability: "availability" } },
       toolsUsed: withTools
     };
     return {
@@ -7016,13 +7017,13 @@ async function chatCompletion(messages, opts) {
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   }
   const emptyResponseNeedsAuto = !r.ok && (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
-  if (emptyResponseNeedsAuto && !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) && !opts.signal?.aborted) {
+  if (emptyResponseNeedsAuto && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
     console.warn("[aiProvider] selected model returned no usable answer; trying OpenRouter Auto once.");
-    const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
+    const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
     if (autoResult.ok) return {
       ...autoResult,
-      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability: "empty_response" } },
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability: "empty_response" } },
       toolsUsed: withTools
     };
     return {
@@ -7038,12 +7039,12 @@ async function chatCompletion(messages, opts) {
   }
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
-  if (withTools && rejected(r) && !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) && !opts.signal?.aborted) {
+  if (withTools && rejected(r) && String(opts.model || "") !== autoFallbackModel && String(opts.model || "") !== "openrouter/free" && !opts.signal?.aborted) {
     console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
-    const autoResult = await deepseekRequest({ ...base, model: "openrouter/auto", messages: msgs, tools: opts.tools }, reqOpts);
+    const autoResult = await deepseekRequest({ ...base, model: autoFallbackModel, messages: msgs, tools: opts.tools }, reqOpts);
     if (autoResult.ok) return {
       ...autoResult,
-      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability: "tool execution" } },
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: autoFallbackModel, capability: "tool execution" } },
       toolsUsed: true
     };
     return {
