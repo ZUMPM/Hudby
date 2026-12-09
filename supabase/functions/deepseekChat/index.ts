@@ -1235,8 +1235,9 @@ async function readOpenRouterStream(response, onDelta) {
         }
       }
       if (choice.finish_reason) target.finish_reason = choice.finish_reason;
-      appendAnnotations(target.message, choice.annotations, choice.delta?.annotations, choice.message?.annotations, chunk.annotations);
+      appendAnnotations(target.message, choice.annotations, choice.delta?.annotations, choice.message?.annotations);
     }
+    appendAnnotations(completion.choices[0].message, chunk.annotations);
   }
   if (toolCalls.size) {
     completion.choices[0].message.tool_calls = [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
@@ -1331,6 +1332,15 @@ async function getOpenRouterModelInfo(apiKey, modelId) {
   } catch {
     return null;
   }
+}
+async function supportsOpenRouterTools(modelId) {
+  const normalized = String(modelId || "").toLowerCase();
+  if (normalized === "openrouter/auto" || normalized === "openrouter/auto-code") return true;
+  if (!normalized || normalized.startsWith("openrouter/")) return false;
+  const apiKey = secrets.get("OPENROUTER_API_KEY");
+  if (!apiKey) return false;
+  const info = await getOpenRouterModelInfo(apiKey, String(modelId));
+  return Array.isArray(info?.supported_parameters) && info.supported_parameters.includes("tools");
 }
 async function getOpenRouterFreeDailyRemaining(apiKey) {
   try {
@@ -3479,7 +3489,8 @@ ${valid.join("\n\n")}`
       messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
     }
     const serverTools = [];
-    if (body.chat_surface === "chat") {
+    const canRenderClarificationUi = body.chat_surface === "chat" && isOpenRouter && !isFreeModel && await supportsOpenRouterTools(apiModel);
+    if (canRenderClarificationUi) {
       serverTools.push({
         type: "function",
         function: {

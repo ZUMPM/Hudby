@@ -6339,8 +6339,9 @@ async function readOpenRouterStream(response, onDelta) {
         }
       }
       if (choice.finish_reason) target.finish_reason = choice.finish_reason;
-      appendAnnotations(target.message, choice.annotations, choice.delta?.annotations, choice.message?.annotations, chunk.annotations);
+      appendAnnotations(target.message, choice.annotations, choice.delta?.annotations, choice.message?.annotations);
     }
+    appendAnnotations(completion.choices[0].message, chunk.annotations);
   }
   if (toolCalls.size) {
     completion.choices[0].message.tool_calls = [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
