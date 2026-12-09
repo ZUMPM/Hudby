@@ -88,7 +88,7 @@ export async function callDeepSeek(
         error.status = 402;
         throw error;
       }
-      if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'Hudby Free could not complete this Code request. Please try again shortly.');
+      if (r.status === 400 || r.status === 422 || r.status === 429 || r.rateLimited) throw new Error(detail || 'HUDBY could not complete this Code request. Please try again shortly.');
       throw new Error(AI_BUSY_MESSAGE + " (AI provider " + (r.status || "network") + " error)" + (detail ? ": " + detail : ""));
     }
 
