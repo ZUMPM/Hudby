@@ -546,7 +546,7 @@ export async function deepseekRequest(payload, opts = {}) {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
         {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || '').startsWith('openrouter:'));
-          if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 7 }];
+          if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 10 }];
           // Let OpenRouter select native PDF input when supported, otherwise its
           // default Mistral OCR parser. The page fee is included in usage.cost; PDF
           // requests use the bounded safety hold above and settle against the remaining
