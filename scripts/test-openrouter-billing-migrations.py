@@ -104,6 +104,31 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         privileges = tuple(cur.fetchone().values())
         assert privileges == (False, False, True, security_definer), (signature, privileges)
 
+    for row in (
+        ("user-integrity", "chat", 1, 0, 0, "failed", "positive-provider-cost-zero-charge"),
+        ("user-integrity", "chat", 0, 0, 20, "failed", "tokens-zero-provider-cost"),
+        ("user-integrity", "image", 0, 0, 0, "success", "zero-cost-image-success"),
+    ):
+        user_id, source, provider_cost, customer_charge, total_tokens, status, request_id = row
+        try:
+            cur.execute("""
+              INSERT INTO public.usage_records(
+                user_id,source,model,provider,input_tokens,output_tokens,total_tokens,
+                provider_cost_cents,customer_charge_cents,status,request_id
+              ) VALUES (%s,%s,'test-model','openrouter',0,0,%s,%s,%s,%s,%s)
+            """, (user_id, source, total_tokens, provider_cost, customer_charge, status, request_id))
+        except psycopg2.Error:
+            pass
+        else:
+            raise AssertionError(f"OpenRouter usage integrity trigger accepted invalid row: {row}")
+
+    cur.execute("""
+      INSERT INTO public.usage_records(
+        user_id,source,model,provider,input_tokens,output_tokens,total_tokens,
+        provider_cost_cents,customer_charge_cents,status,request_id
+      ) VALUES ('user-integrity','image','test-model','openrouter',0,0,0,1,5,'success','valid-image-charge')
+    """)
+
     cur.execute("INSERT INTO public.wallets(user_id,balance,reserved) VALUES ('user-1',600,575),('user-2',100,50),('user-3',0,250)")
     cur.execute("""
       INSERT INTO public.openrouter_credit_reservations(request_id,user_id,reserved_cents,status,created_at)
