@@ -80,7 +80,8 @@ export default function Library() {
   const openPreview = async (item) => {
     setPreview(item);
     setPreviewError("");
-    if (item.kind === "file" && item.content) return;\n    if (item.kind === "file" && item.preview_url) return;
+    if (item.kind === "file" && item.content) return;
+    if (item.kind === "file" && item.preview_url) return;
     if (item.kind === "image" && item.url) return;
     if (item.kind === "file" && item.storage_path) {
       setPreviewLoading(true);
@@ -243,7 +244,8 @@ export default function Library() {
             <div className="hudby-scroll min-h-40 overflow-auto p-4">
               {previewLoading ? <div className="flex min-h-40 items-center justify-center gap-2 hudby-muted text-[12px]"><Loader2 size={15} className="animate-spin" />Loading secure preview…</div>
                 : previewError ? <div className="flex min-h-40 items-center justify-center gap-2 text-[11.5px]" style={{ color: "rgb(var(--hudby-danger-rgb))" }}><AlertCircle size={14} />{previewError}</div>
-                : preview.kind === "image" ? <img src={preview.url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />\n                : preview.kind === "file" && String(preview.mime_type || "").startsWith("image/") && preview.preview_url ? <img src={preview.preview_url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
+                : preview.kind === "image" ? <img src={preview.url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
+                : preview.kind === "file" && String(preview.mime_type || "").startsWith("image/") && preview.preview_url ? <img src={preview.preview_url} alt={preview.title} className="mx-auto max-h-[68vh] max-w-full rounded-lg object-contain" />
                 : preview.kind === "video" && previewUrl ? <video src={previewUrl} controls playsInline className="mx-auto max-h-[68vh] max-w-full rounded-lg" />
                 : preview.kind === "audio" && previewUrl ? <div className="flex min-h-40 items-center justify-center"><audio src={previewUrl} controls className="w-full max-w-xl" /></div>
                 : preview.kind === "file" && preview.content ? <pre className="hudby-text whitespace-pre-wrap break-words text-[11.5px] leading-relaxed">{preview.content}</pre>
