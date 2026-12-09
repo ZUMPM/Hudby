@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square, FileCode2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "@/components/hudby/ConnectorPicker";
 import ConnectorMentionDropdown from "@/components/hudby/ConnectorMentionDropdown";
@@ -10,7 +10,7 @@ import LinkPicker from "@/components/hudby/LinkPicker";
 import ConnectorTokenTextarea from "@/components/hudby/ConnectorTokenTextarea";
 import VoiceButton from "@/components/hudby/VoiceButton";
 import RoutingTierControl from "@/components/hudby/RoutingTierControl";
-import CodeLogoLoader from "./CodeLogoLoader";
+import LatticeLoader from "@/components/hudby/LatticeLoader";
 import HudbyLogo from "@/components/hudby/HudbyLogo";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
@@ -150,8 +150,7 @@ export default function CodeModeChat({ messages, input, setInput, onSubmit, onSt
                   aria-label="Code generation in progress"
                   title="This request cannot be cancelled after it has been submitted."
                 >
-                  <CodeLogoLoader size={18} />
-                  <span className="hudby-muted text-[13px]">{t("code.writingCode")}</span>
+                  <LatticeLoader status="working" label={t("code.writingCode")} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
                 </div>
               </motion.div>
             )}
@@ -251,12 +250,18 @@ function ChatMessage({ message, onRetry }) {
   }
 
   if (role === "error") {
-    return <ErrorGuideCard code={code} message={text} onRetry={onRetry} retryLabel={t("code.tryAgain")} />;
+    return (
+      <div className="space-y-2">
+        {message.thinking_status && <LatticeLoader status={message.thinking_status} label="Code generation" elapsed={message.thinking_elapsed} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />}
+        <ErrorGuideCard code={code} message={text} onRetry={onRetry} retryLabel={t("code.tryAgain")} />
+      </div>
+    );
   }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
       <div className="hudby-code-assistant-response max-w-[94%] min-w-0">
+        {message.thinking_status && <div className="mb-2"><LatticeLoader status={message.thinking_status} label="Code generated" elapsed={message.thinking_elapsed} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" /></div>}
         <ReactMarkdown
           components={{
             pre: ({ children }) => <>{children}</>,
@@ -269,6 +274,19 @@ function ChatMessage({ message, onRetry }) {
           }}
         >{responseContent.body}</ReactMarkdown>
         <SourcesTrace sources={responseContent.sources} />
+        {Array.isArray(message.worked_on) && message.worked_on.length > 0 && (
+          <div className="mt-3 border-t pt-2 hudby-border">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium hudby-muted">
+              <FileCode2 size={11} /> Worked on
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {message.worked_on.slice(0, 12).map((path) => (
+                <span key={path} className="max-w-full truncate rounded-md border px-2 py-1 text-[10px] hudby-border hudby-surface-2 hudby-muted" title={path}>{path}</span>
+              ))}
+              {message.worked_on.length > 12 && <span className="px-1 py-1 text-[10px] hudby-muted">+{message.worked_on.length - 12} more</span>}
+            </div>
+          </div>
+        )}
       </div>
     </motion.div>
   );
