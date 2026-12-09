@@ -444,7 +444,13 @@ export default function Chat() {
       if (paths.length) await supabase.storage.from("chat-attachments").remove(paths);
     } catch {}
     try { await base44.entities.Conversation.delete(conv.id); } catch {}
-    if (activeId === conv.id) { setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSelectedSources([]); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false); }
+    if (activeId === conv.id) {
+      activeRequestControllerRef.current?.abort();
+      activeRequestControllerRef.current = null;
+      activeRequestTokenRef.current = null;
+      setBusy(false);
+      setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSelectedSources([]); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
+    }
     loadConversations();
   };
 
