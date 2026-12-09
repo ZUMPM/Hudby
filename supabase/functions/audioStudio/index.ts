@@ -269,24 +269,31 @@ async function fetchModelCatalog() {
   const [speechPayload, speechPricingPayload, transcriptionPayload, understandingPayload, translationPayload, creationPayload] = payloads;
   const speechModels = Array.isArray(speechPayload?.data) ? speechPayload.data : [];
   const speechPricing = new Map((Array.isArray(speechPricingPayload?.data) ? speechPricingPayload.data : []).map((item: ModelRecord) => [item.id, item]));
+  const hasPositiveEstimate = (estimate: any) =>
+    Number.isFinite(Number(estimate?.providerCostUsd)) && Number(estimate.providerCostUsd) > 0;
   const speech = speechModels
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.input_modalities?.some((input: any) => input === "text" || input?.type === "text") && item.output_modalities?.some((output: any) => output?.type === "speech" || output === "speech"))
-    .map((item: ModelRecord) => safeModel(speechPricing.get(item.id) || item, item));
+    .map((item: ModelRecord) => safeModel(speechPricing.get(item.id) || item, item))
+    .filter((model: ModelRecord) => model.pricing_basis !== "unknown" && hasPositiveEstimate(estimateSpeech(model, "HUDBY pricing validation", 1)));
   const transcription = (Array.isArray(transcriptionPayload?.data) ? transcriptionPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("transcription"))
-    .map((item: ModelRecord) => safeModel(item));
+    .map((item: ModelRecord) => safeModel(item))
+    .filter((model: ModelRecord) => hasPositiveEstimate(estimateTranscription(model, 60, 1)));
   const understanding = (Array.isArray(understandingPayload?.data) ? understandingPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("audio") && item.architecture?.output_modalities?.includes("text"))
-    .map((item: ModelRecord) => safeModel(item));
+    .map((item: ModelRecord) => safeModel(item))
+    .filter((model: ModelRecord) => hasPositiveEstimate(estimateUnderstanding(model, 1)));
   const translation = (Array.isArray(translationPayload?.data) ? translationPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" && item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("text") && Number(item.context_length || 0) > 0 && item.pricing?.prompt != null && item.pricing?.completion != null && item.pricing?.prompt !== "" && item.pricing?.completion !== "" && Number.isFinite(Number(item.pricing.prompt)) && Number.isFinite(Number(item.pricing.completion)))
     .slice(0, 80)
-    .map((item: ModelRecord) => safeModel(item));
+    .map((item: ModelRecord) => safeModel(item))
+    .filter((model: ModelRecord) => hasPositiveEstimate(estimateTranslation(model, 1)));
   const creation = (Array.isArray(creationPayload?.data) ? creationPayload.data : [])
     .filter((item: ModelRecord) => typeof item?.id === "string" &&
       ["google/lyria-3-pro-preview", "google/lyria-3-clip-preview"].includes(item.id) &&
       item.architecture?.input_modalities?.includes("text") && item.architecture?.output_modalities?.includes("audio"))
-    .map((item: ModelRecord) => safeModel(item));
+    .map((item: ModelRecord) => safeModel(item))
+    .filter((model: ModelRecord) => Number(AUDIO_CREATION_PRICES_USD[model.id]) > 0);
   const data = { speech, transcription, understanding, translation, creation };
   if (!speech.length && !transcription.length && !understanding.length && !translation.length && !creation.length) {
     throw httpError("OpenRouter audio model discovery is temporarily unavailable.", 503, false, "audio_catalog_unavailable");
