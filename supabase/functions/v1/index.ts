@@ -32,6 +32,12 @@ var secrets = {
 // base44/shared/billing.ts
 var CENTS_PER_CREDIT = 100;
 var MULTIPLIER = 10;
+function hasVerifiedPaidPricing(prompt, completion) {
+  if (prompt == null || completion == null || typeof prompt === "string" && !prompt.trim() || typeof completion === "string" && !completion.trim()) return false;
+  const promptRate = Number(prompt);
+  const completionRate = Number(completion);
+  return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && (promptRate > 0 || completionRate > 0);
+}
 var _cachedMultiplier = null;
 var _cacheTime = 0;
 async function getMultiplier(base44) {
@@ -956,7 +962,8 @@ async function deepseekRequest(payload, opts = {}) {
         modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
         const modelPromptPrice = Number(modelInfo?.pricing?.prompt);
         const modelCompletionPrice = Number(modelInfo?.pricing?.completion);
-        if (!isRouterModel && Number.isFinite(modelPromptPrice) && modelPromptPrice === 0 && Number.isFinite(modelCompletionPrice) && modelCompletionPrice === 0) {
+        const modelRequestPrice = Number(modelInfo?.pricing?.request ?? 0);
+        if (!isRouterModel && Number.isFinite(modelPromptPrice) && modelPromptPrice === 0 && Number.isFinite(modelCompletionPrice) && modelCompletionPrice === 0 && Number.isFinite(modelRequestPrice) && modelRequestPrice === 0) {
           return { ok: false, status: 400, code: "free_model_retired", error: "Zero-priced AI models are no longer available on HUDBY. Please select a paid model." };
         }
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
@@ -981,7 +988,7 @@ async function deepseekRequest(payload, opts = {}) {
         const promptRate = paretoCeiling ? paretoCeiling.prompt : Number(pricing?.prompt);
         const completionRate = paretoCeiling ? paretoCeiling.completion : Number(pricing?.completion);
         const hasUnpricedFallback = fallbackModels.some((model) => String(model).startsWith("openrouter/"));
-        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0);
+        const hasVerifiedPricing = !hasUnpricedFallback && (paretoCeiling !== null || hasVerifiedPaidPricing(promptRate, completionRate));
         const estimatedInputTokens = budget.estimatedInputTokens;
         const estimatedProviderCostUsd = hasVerifiedPricing ? estimatedInputTokens * promptRate + Number(budget.maxTokens || 0) * completionRate : 0;
         const hasWebSearch = requestedServerToolTypes.has("openrouter:web_search");
@@ -1603,7 +1610,8 @@ async function getOpenRouterApiModels() {
   })).filter((model) => {
     const prompt = Number(model.pricing?.prompt);
     const completion = Number(model.pricing?.completion);
-    return model.id && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 && (prompt > 0 || completion > 0);
+    const request = Number(model.pricing?.request ?? 0);
+    return model.id && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 && Number.isFinite(request) && request >= 0 && (prompt > 0 || completion > 0 || request > 0);
   }) : [];
   const routerModels = [
     { id: "openrouter/auto", object: "model", created: 0, owned_by: "hudby", name: "Hudby Auto", description: "OpenRouter Auto Router.", context_length: 0, pricing: {}, supported_parameters: ["tools", "response_format"] },

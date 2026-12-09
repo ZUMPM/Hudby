@@ -849,7 +849,8 @@ async function getAIProviderConfig(base44) {
       const id = String(model?.id || "").toLowerCase();
       const prompt = Number(model?.pricing?.prompt);
       const completion = Number(model?.pricing?.completion);
-      const freeModel = ["openrouter/free", "hudby-free"].includes(id) || Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0;
+      const request = Number(model?.pricing?.request ?? 0);
+      const freeModel = ["openrouter/free", "hudby-free"].includes(id) || Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 && Number.isFinite(request) && request === 0;
       return !freeModel && !["openrouter/auto", "openrouter/auto-code"].includes(id);
     });
     return [auto, autoCode, ...rest];
