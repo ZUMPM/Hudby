@@ -5,7 +5,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
-import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProviderSettings, supportsOpenRouterTools } from '../../shared/deepseekRequest.ts';
+import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
@@ -128,7 +128,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const toolSuggestions = [];
     if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: 'image_generation', label: 'Image generation' });
 
-    const apiModel = MODEL_API_MAP[modelKey] || modelKey;
+    let apiModel = MODEL_API_MAP[modelKey] || modelKey;
     const modelConfig = DEEPSEEK_PRICING[modelKey] || DEEPSEEK_PRICING[DEFAULT_MODEL];
 
     // --- Get user's wallet ---
@@ -228,7 +228,9 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
 
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
-    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && !isFreeModel && await supportsOpenRouterTools(apiModel);
+    // All paid chat models can use the native questionnaire: the shared adapter
+    // routes only tool-dependent turns through Auto when the selected model lacks tools.
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && !isFreeModel;
     if (canRenderClarificationUi) {
       serverTools.push({
         type: 'function',
@@ -357,6 +359,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
       onStatus?.(hasWebTools && hasConnectorTools ? 'Checking sources and connected services' : hasWebTools ? 'Checking sources' : hasConnectorTools ? 'Checking connected services' : 'Writing your response');
       const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
       const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, reasoning: reasoningOverride, budgetMs: 120000, base44, userId: user.id, sessionId: conversationId || undefined, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : undefined, signal });
+      if (result.data?.hudby_model_fallback?.to) apiModel = result.data.hudby_model_fallback.to;
       streamFilter?.finish();
       return result;
     };
