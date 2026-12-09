@@ -67,6 +67,7 @@ export default function Code() {
   const runActiveRef = useRef(false);
   const runRef = useRef(0);
   const codeRunRef = useRef(0);
+  const codeThinkingStartedAtRef = useRef(0);
   const projectSelectionRef = useRef(0);
   const messagesRef = useRef([]);
   const permissionResolver = useRef(null);
@@ -1098,6 +1099,7 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
     if (!prompt || codeBusy) return;
 
     const runId = ++codeRunRef.current;
+    codeThinkingStartedAtRef.current = performance.now();
     const projectAtStart = activeCodeProject;
     const filesAtStart = codeFiles;
     const sourceSettingsAtStart = sourceSelection;
@@ -1169,6 +1171,9 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
       const assistantMsg = {
         role: "assistant",
         text: res.reply || "Done.",
+        thinking_status: "done",
+        thinking_elapsed: Math.max(0, (performance.now() - codeThinkingStartedAtRef.current) / 1000),
+        worked_on: newFiles.map((file) => String(file?.path || "")).filter(Boolean),
         timestamp: new Date().toISOString(),
       };
       const updatedMessages = [...baseMessages, assistantMsg];
@@ -1225,6 +1230,8 @@ ${diagnostics || "The preview reported an error but did not provide a detailed d
         role: "error",
         text: error?.message || "Something went wrong.",
         code: error?.code,
+        thinking_status: "error",
+        thinking_elapsed: Math.max(0, (performance.now() - codeThinkingStartedAtRef.current) / 1000),
         timestamp: new Date().toISOString(),
       };
       const failedMessages = [...baseMessages, errorMessage];
