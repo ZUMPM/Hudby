@@ -160,13 +160,23 @@ async function getMultiplier(db: ReturnType<typeof getServiceClient>) {
 
 async function getModel(modelId: string) {
   if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) throw new Error("Choose a valid image model.");
-  const response = await openRouter("/images/models", { method: "GET" });
-  const payload = await response.json();
+  const [response, pricingResponse] = await Promise.all([
+    openRouter("/images/models", { method: "GET" }),
+    openRouter("/models", { method: "GET" }),
+  ]);
+  const [payload, pricingPayload] = await Promise.all([response.json(), pricingResponse.json()]);
   const model = (Array.isArray(payload?.data) ? payload.data : []).find((item: any) => item.id === modelId);
-  if (!model || !Array.isArray(model.architecture?.output_modalities) || !model.architecture.output_modalities.includes("image")) {
-    throw new Error("This image model is no longer available. Refresh the model list.");
+  const pricedModel = (Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).find((item: any) => item.id === modelId);
+  const pricing = pricedModel?.pricing || {};
+  const prompt = Number(pricing.prompt), completion = Number(pricing.completion);
+  const image = Number(pricing.image ?? 0), request = Number(pricing.request ?? 0);
+  if (!model || !Array.isArray(model.architecture?.output_modalities) || !model.architecture.output_modalities.includes("image") ||
+      !Number.isFinite(prompt) || !Number.isFinite(completion) || !Number.isFinite(image) || !Number.isFinite(request) ||
+      prompt < 0 || completion < 0 || image < 0 || request < 0 ||
+      (prompt === 0 && completion === 0 && image === 0 && request === 0)) {
+    throw new Error("This image model is no longer available with verified paid pricing. Refresh the model list and choose a paid model.");
   }
-  return model;
+  return { ...model, pricing };
 }
 
 async function getEndpoints(modelId: string) {
