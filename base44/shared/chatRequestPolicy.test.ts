@@ -1,4 +1,4 @@
-import { getChatMaxTokens } from "./chatRequestPolicy.ts";
+import { getChatMaxTokens, isWebResearchRequest } from "./chatRequestPolicy.ts";
 
 Deno.test("short conversational Chat keeps the normal output budget", () => {
   if (getChatMaxTokens("Hi, how are you?") !== 4096) throw new Error("Short Chat should use 4096 tokens");
@@ -25,4 +25,22 @@ Deno.test("code-building tasks receive the extended output budget", () => {
 
 Deno.test("ordinary image requests do not automatically receive the extended output budget", () => {
   if (getChatMaxTokens("Create an image of a mountain lake.") !== 4096) throw new Error("Image requests should keep the normal output budget");
+});
+
+Deno.test("web retrieval intent is detected even when the web toggle is off", () => {
+  if (!isWebResearchRequest("Retrieve and read web information, then summarize the sources.")) {
+    throw new Error("Explicit web retrieval requests must be detected");
+  }
+  if (!isWebResearchRequest("Read the API documentation and fetch the linked reference page.")) {
+    throw new Error("Documentation and fetch requests must be detected");
+  }
+});
+
+Deno.test("ordinary code-reading and conversational requests do not trigger web research", () => {
+  if (isWebResearchRequest("Read this code and explain the bug.")) {
+    throw new Error("Local code-reading should not trigger web search");
+  }
+  if (isWebResearchRequest("Hi, how are you?")) {
+    throw new Error("Ordinary conversation should not trigger web search");
+  }
 });
