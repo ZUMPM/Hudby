@@ -77,7 +77,7 @@ function isSources(value) {
   return isRecord(value) && hasOnlyKeys(value, ["sources"]) &&
     Array.isArray(value.sources) && value.sources.length >= 1 && value.sources.length <= 10 &&
     value.sources.every((source) => {
-      if (!isRecord(source) || !hasOnlyKeys(source, ["title", "url", "description"]) && (source.description == null || typeof source.description === "string")) return false;
+      if (!isRecord(source) || !hasOnlyKeys(source, ["title", "url", "description"]) || (source.description != null && typeof source.description !== "string")) return false;
       if (source.title != null && typeof source.title !== "string") return false;
       try { return ["http:", "https:"].includes(new URL(source.url).protocol); } catch { return false; }
     });
@@ -115,26 +115,26 @@ export function resolveStructuredResponse(language, raw) {
 
 const PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
 const PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
-const FINAL_HEADINGS = /(?:^|\\n)\\s*(?:final answer|final response)\\s*:\\s*/i;
+const FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
 
 /**
  * Remove explicit reasoning markup and fail closed when a response consists
  * only of a clearly labelled private-reasoning section.
  */
 export function sanitizeAssistantResponse(value) {
-  let output = String(value ?? "").replace(/^\\uFEFF/, "").trim();
+  let output = String(value ?? "").replace(/^\uFEFF/, "").trim();
   const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
-  const opening = output.match(/^<(think|analysis|reasoning)\\b[^>]*>/i);
+  const opening = output.match(/^<(think|analysis|reasoning)\b[^>]*>/i);
 
   if (heading || opening) {
     const body = heading ? output.slice(heading.length) : output.slice(opening[0].length);
     const tagName = opening?.[1]?.toLowerCase();
     if (tagName) {
-      const close = new RegExp("</" + tagName + "\\\\s*>", "i");
+      const close = new RegExp("</" + tagName + "\\s*>", "i");
       const match = close.exec(body);
       if (match) return body.slice(match.index + match[0].length).trim();
     } else {
-      const tagged = body.match(/<(think|analysis|reasoning)\\b[^>]*>([\\s\\S]*?)<\\/\\1\\s*>/i);
+      const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
       if (tagged) return body.slice(tagged.index + tagged[0].length).trim();
     }
     const final = FINAL_HEADINGS.exec(body);
@@ -142,16 +142,16 @@ export function sanitizeAssistantResponse(value) {
   }
 
   output = output
-    .replace(/<(think|analysis|reasoning)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, "")
-    .replace(/<(think|analysis|reasoning)\\b[^>]*>[\\s\\S]*$/gi, "")
+    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "")
     .trim();
   return output;
 }
 
 /**
- * Hold only the first few characters while checking for explicit reasoning
- * prefixes. Normal answers are forwarded immediately once the prefix is ruled
- * out; reasoning-prefixed content is suppressed until a final answer boundary.
+ * Hold the initial prefix while checking for explicit reasoning markers.
+ * Normal responses are streamed after the marker check; private reasoning is
+ * suppressed until a closing reasoning tag or a labelled final answer.
  */
 export function createSafeAssistantStreamFilter(onDelta) {
   let mode = "detect";
@@ -161,7 +161,7 @@ export function createSafeAssistantStreamFilter(onDelta) {
 
   const consumePrivate = () => {
     if (suppressedTag) {
-      const close = new RegExp("</" + suppressedTag + "\\\\s*>", "i").exec(pending);
+      const close = new RegExp("</" + suppressedTag + "\\s*>", "i").exec(pending);
       if (!close) return;
       const tail = pending.slice(close.index + close[0].length);
       pending = "";
@@ -171,7 +171,7 @@ export function createSafeAssistantStreamFilter(onDelta) {
       return;
     }
 
-    const tag = /<(think|analysis|reasoning)\\b[^>]*>/i.exec(pending);
+    const tag = /<(think|analysis|reasoning)\b[^>]*>/i.exec(pending);
     if (tag) {
       pending = pending.slice(tag.index + tag[0].length);
       suppressedTag = tag[1].toLowerCase();
@@ -201,7 +201,7 @@ export function createSafeAssistantStreamFilter(onDelta) {
       if (possiblePrefix) return;
 
       const heading = PRIVATE_HEADINGS.find((marker) => candidate.startsWith(marker));
-      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\\b[^>]*>/i);
+      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\b[^>]*>/i);
       if (heading) {
         pending = pending.trimStart().slice(heading.length);
         mode = "reasoning";
@@ -221,8 +221,6 @@ export function createSafeAssistantStreamFilter(onDelta) {
       pending = "";
     },
     finish() {
-      // An unfinished possible prefix is ordinary text only when it never
-      // became an explicit reasoning heading/tag.
       if (mode === "detect") emit(pending);
       pending = "";
     },
