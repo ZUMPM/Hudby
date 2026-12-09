@@ -29,3 +29,38 @@ test("accepts source metadata only with safe HTTP(S) URLs", () => {
   assert.equal(resolveStructuredResponse("hudby-sources", JSON.stringify({ sources: [{ title: "Docs", url: "https://example.com/docs" }] }))?.type, "sources");
   assert.equal(resolveStructuredResponse("hudby-sources", JSON.stringify({ sources: [{ title: "Bad", url: "javascript:alert(1)" }] })), null);
 });
+
+
+import { createSafeAssistantStreamFilter, sanitizeAssistantResponse } from "./hudbyResponseFormat.js";
+
+test("removes explicit reasoning sections while retaining the final answer", () => {
+  const leaked = "Thinking Process:\\n1. Private notes and deliberation.\\n\\n<think>more private text</think>\\n\\nHi there! How can I help?";
+  assert.equal(sanitizeAssistantResponse(leaked), "Hi there! How can I help?");
+});
+
+test("fails closed for a reasoning-only response with no final answer boundary", () => {
+  assert.equal(sanitizeAssistantResponse("Thinking Process:\\nLet me consider the options carefully."), "");
+  assert.equal(sanitizeAssistantResponse("<think>private reasoning</think>"), "");
+});
+
+test("preserves ordinary prose and removes embedded private tags", () => {
+  assert.equal(sanitizeAssistantResponse("The result is 42. <think>private</think>"), "The result is 42.");
+  assert.equal(sanitizeAssistantResponse("A normal explanation of analysis is useful."), "A normal explanation of analysis is useful.");
+});
+
+test("does not stream a leading reasoning section, then resumes at the final answer", () => {
+  const deltas = [];
+  const filter = createSafeAssistantStreamFilter((delta) => deltas.push(delta));
+  for (const chunk of ["Thinking ", "Process:", "\\nprivate notes ", "<think>hidden</think>", "\\nHello!"]) filter.push(chunk);
+  filter.finish();
+  assert.equal(deltas.join(""), "\\nHello!");
+});
+
+test("streams normal answers after checking the initial prefix", () => {
+  const deltas = [];
+  const filter = createSafeAssistantStreamFilter((delta) => deltas.push(delta));
+  filter.push("Hello ");
+  filter.push("there.");
+  filter.finish();
+  assert.equal(deltas.join(""), "Hello there.");
+});
