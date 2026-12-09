@@ -41,7 +41,7 @@ export default function BotBuilder() {
   useEffect(() => {
     if (!id) return;
     base44.functions.invoke("botDirectory", { action: "get", bot_id: id })
-      .then(res => { const { knowledge_links: _legacyKnowledgeLinks, ...botConfig } = res.data.bot || {}; setConfig({ ...EMPTY_CONFIG, ...botConfig }); setLoading(false); })
+      .then(res => { const botConfig = { ...(res.data.bot || {}) }; delete botConfig.knowledge_links; setConfig({ ...EMPTY_CONFIG, ...botConfig }); setLoading(false); })
       .catch(() => { setLoading(false); setError("Bot not found"); });
   }, [id]);
 
