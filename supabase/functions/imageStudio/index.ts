@@ -162,7 +162,7 @@ async function getModel(modelId: string) {
   if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) throw new Error("Choose a valid image model.");
   const [response, pricingResponse] = await Promise.all([
     openRouter("/images/models", { method: "GET" }),
-    openRouter("/models", { method: "GET" }),
+    openRouter("/models?output_modalities=image", { method: "GET" }),
   ]);
   const [payload, pricingPayload] = await Promise.all([response.json(), pricingResponse.json()]);
   const model = (Array.isArray(payload?.data) ? payload.data : []).find((item: any) => item.id === modelId);
@@ -541,7 +541,7 @@ async function getVisionModel(modelId: string) {
   if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) {
     throw Object.assign(new Error("Choose a valid image-analysis model."), { status: 400, definitive: true });
   }
-  const response = await openRouter("/models", { method: "GET" });
+  const response = await openRouter("/models?output_modalities=image", { method: "GET" });
   const payload = await response.json();
   const model = (Array.isArray(payload?.data) ? payload.data : []).find((item: any) => item.id === modelId);
   const inputs = model?.architecture?.input_modalities || [];
@@ -653,7 +653,7 @@ Deno.serve(async (req: Request) => {
     if (action === "models") {
       const response = await openRouter("/images/models", { method: "GET" });
       const payload = await response.json();
-      const pricingResponse = await openRouter("/models", { method: "GET" });
+      const pricingResponse = await openRouter("/models?output_modalities=image", { method: "GET" });
       const pricingPayload = await pricingResponse.json();
       const pricingById = new Map((Array.isArray(pricingPayload?.data) ? pricingPayload.data : []).map((model: any) => [model.id, model.pricing || {}]));
       const models = (Array.isArray(payload?.data) ? payload.data : [])
@@ -679,7 +679,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "vision_models") {
-      const response = await openRouter("/models", { method: "GET" });
+      const response = await openRouter("/models?input_modalities=image&output_modalities=text", { method: "GET" });
       const payload = await response.json();
       const models = (Array.isArray(payload?.data) ? payload.data : [])
         .filter((model: any) => {
