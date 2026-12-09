@@ -314,10 +314,10 @@ export async function deepseekRequest(payload, opts = {}) {
         const hasImageInput = (Array.isArray(payload?.messages) ? payload.messages : []).some((message) => Array.isArray(message?.content) && message.content.some((part) => part?.type === 'image_url'));
         const inputModalities = modelInfo?.architecture?.input_modalities;
         if (!isFreeRouter && hasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
-          return { ok: false, status: 422, error: "This OpenRouter model does not accept image inputs. Choose a model with image input/vision support; no provider generation was sent." };
+          return { ok: false, status: 422, code: "unsupported_image_input", error: "This OpenRouter model does not accept image inputs. Hudby can route this image request through Auto without changing your selected model." };
         }
         if (!isFreeRouter && requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
-          return { ok: false, status: 422, error: "This OpenRouter model does not support connector tools. Choose a model marked Tools supported or use Hudby Code (Auto Code). No provider generation was sent." };
+          return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
         }
         const budget = isFreeRouter ? { ok: true, maxTokens: 8192 } : getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
@@ -698,6 +698,19 @@ export async function chatCompletion(
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
+  if (!r.ok && ["unsupported_image_input", "unsupported_tools"].includes(String(r.code || "")) &&
+      !["openrouter/auto", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      !opts.signal?.aborted) {
+    const capability = r.code === "unsupported_image_input" ? "image understanding" : "tool execution";
+    console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
+    const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
+    const autoResult = await deepseekRequest(autoPayload, reqOpts);
+    if (autoResult.ok) return { ...autoResult, toolsUsed: withTools, modelFallback: { from: opts.model, to: "openrouter/auto", capability } };
+    return {
+      ...autoResult,
+      error: `The selected model does not support ${capability}, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
+    };
+  }
   if (!r.ok && r.retryableReasoningFallback && !opts.signal?.aborted) {
     console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
     const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
