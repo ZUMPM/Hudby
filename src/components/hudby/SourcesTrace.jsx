@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, Globe, ArrowUpRight } from "lucide-react";
-import * as Collapsible from "@radix-ui/react-collapsible";
+import { Globe, ArrowUpRight } from "lucide-react";
+import {
+  Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger,
+  TraceIcon, TraceLine, TraceTitle,
+} from "@/components/ui/trace";
 
 /**
  * shadcn AI Elements Sources pattern: one compact Trace line, expanding to links only.
@@ -69,35 +72,44 @@ export default function SourcesTrace({ sources = [] }) {
 
   return (
     <div className="hudby-sources-trace mt-3 max-w-full">
-      <Collapsible.Root open={open} onOpenChange={setOpen}>
-        <Collapsible.Trigger className="hudby-sources-trace__trigger" aria-label={open ? "Hide sources" : "Show sources"}>
-          <Globe size={12} aria-hidden="true" />
-          <span>Used {uniqueSources.length} {uniqueSources.length === 1 ? "source" : "sources"}</span>
-          <ChevronDown size={12} className={open ? "is-open" : ""} aria-hidden="true" />
-        </Collapsible.Trigger>
-        <Collapsible.Content className="hudby-sources-trace__list">
-          {uniqueSources.map((source) => {
-            let title = source.title;
-            let hostname = "";
-            try {
-              const parsed = new URL(source.url);
-              hostname = parsed.hostname.replace(/^www\./, "");
-              title = title || hostname;
-            } catch {}
-            return (
-              <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="hudby-sources-trace__link">
-                <Globe size={11} aria-hidden="true" />
-                <span className="hudby-sources-trace__details">
-                  <span>{title}</span>
-                  <span className="hudby-sources-trace__hostname">{hostname}</span>
-                </span>
-                <span className="sr-only"> (opens in a new tab)</span>
-                <ArrowUpRight size={11} aria-hidden="true" />
-              </a>
-            );
-          })}
-        </Collapsible.Content>
-      </Collapsible.Root>
+      <Trace>
+        <TraceCollapsible open={open} onOpenChange={setOpen}>
+          <TraceCollapsibleTrigger aria-label={open ? "Hide sources" : "View sources"}>
+            <TraceLine className="hudby-sources-trace__trigger">
+              <TraceIcon><Globe size={12} /></TraceIcon>
+              <TraceTitle>Used {uniqueSources.length} {uniqueSources.length === 1 ? "source" : "sources"}</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent className="hudby-sources-trace__list">
+            <Trace className="grid gap-0.5">
+              {uniqueSources.map((source) => {
+                let title = source.title;
+                let hostname = "";
+                try {
+                  const parsed = new URL(source.url);
+                  hostname = parsed.hostname.replace(/^www\./, "");
+                  title = title || hostname;
+                } catch {}
+                return (
+                  <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="hudby-sources-trace__link">
+                    <TraceLine className="w-full max-w-full">
+                      <TraceIcon><Globe size={11} /></TraceIcon>
+                      <TraceTitle>
+                        <span className="hudby-sources-trace__details">
+                          <span>{title}</span>
+                          <span className="hudby-sources-trace__hostname">{hostname}</span>
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </span>
+                      </TraceTitle>
+                      <TraceIcon><ArrowUpRight size={11} /></TraceIcon>
+                    </TraceLine>
+                  </a>
+                );
+              })}
+            </Trace>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
     </div>
   );
 }
