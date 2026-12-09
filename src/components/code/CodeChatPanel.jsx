@@ -13,7 +13,7 @@ import RoutingTierControl from "@/components/hudby/RoutingTierControl";
 import { useChatPalette } from "./codePalette";
 import ErrorGuideCard from "@/components/hudby/ErrorGuideCard";
 import ConnectorText from "@/components/hudby/ConnectorText";
-import ThoughtLine from "@/components/reactbits/ThoughtLine";
+import LatticeLoader from "@/components/hudby/LatticeLoader";
 import { useT } from "@/lib/i18n";
 import { useTypingPlaceholder } from "@/hooks/use-typing-placeholder";
 import CodeModeChat from "./CodeModeChat";
@@ -149,11 +149,16 @@ export default function CodeChatPanel({
                   if (i > 0 && messages[i - 1]?.role === "progress") return null;
                   let end = i;
                   while (end + 1 < messages.length && messages[end + 1]?.role === "progress") end += 1;
-                  return <CodeProgressTrace key={`activity-${i}`} messages={messages.slice(i, end + 1)} />;
+                  return <CodeProgressTrace key={`activity-${i}`} messages={messages.slice(i, end + 1)} busy={busy} failed={messages[end + 1]?.role === "error"} />;
                 }
                 return <Message key={i} message={m} onRetry={!busy && activeProject && i === messages.length - 1 ? (m.role === "error" && canRetryCodeError(m.text, activeProject) ? onRetry : undefined) : undefined} />;
               })}
             </AnimatePresence>
+            {busy && messages[messages.length - 1]?.role !== "progress" && (
+              <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start py-1">
+                <LatticeLoader status="working" label={isPlan ? "Thinking" : "Working"} pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
+              </motion.div>
+            )}
             {!busy && activeProject && onContinue && messages[messages.length - 1]?.role === "progress" && messages[messages.length - 1]?.type === "resume" && (
               <CodeContinueButton onClick={onContinue} />
             )}
@@ -228,16 +233,29 @@ export default function CodeChatPanel({
   );
 }
 
-function CodeProgressTrace({ messages = [] }) {
+function CodeProgressTrace({ messages = [], busy = false, failed = false }) {
   const steps = messages
     .map((message) => String(message?.text || "").trim())
     .filter(Boolean)
-    .slice(-8);
+    .slice(-6);
   const latest = steps[steps.length - 1] || "Working…";
   const label = latest.replace(/^✓\s*/, "").trim() || "Activity complete";
+  const status = busy ? "working" : failed ? "error" : "done";
   return (
-    <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="flex justify-start">
-      <ThoughtLine label={label} doneLabel={label} steps={steps} isThinking={!/^✓/.test(latest.trim())} />
+    <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-start gap-2">
+      <LatticeLoader status={status} label={label} doneLabel="Completed" errorLabel="Needs attention" pattern="sweep" grid={4} cellSize={3} fontSize={14} step={75} gap={1} glowColor="#220e43" />
+      <div className="ml-1 flex w-full flex-col gap-1 border-l border-white/10 pl-3">
+        {steps.map((step, index) => {
+          const complete = /^✓/.test(step);
+          const detail = step.replace(/^✓\s*/, "").trim();
+          return (
+            <div key={index} className="flex min-w-0 items-start gap-2 text-[10.5px] leading-relaxed">
+              <span className={complete ? "mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-400" : "mt-1.5 h-1 w-1 shrink-0 rounded-full bg-violet-400/70"} />
+              <span className="min-w-0 break-words hudby-muted">{detail}</span>
+            </div>
+          );
+        })}
+      </div>
     </motion.div>
   );
 }
@@ -281,8 +299,8 @@ function Message({ message, onRetry }) {
     return <ErrorGuideCard code={type} message={text} onRetry={onRetry} retryLabel={t("code.continue")} />;
   }
 
-  // Progress items are real builder events. Keep the active state subtle,
-  // using shimmer text rather than the old purple icon tile.
+  // Progress items are rendered in the activity trace above; keep any standalone
+  // event readable without introducing a second animated status treatment.
   const isDone = text?.startsWith("✓");
   return (
     <motion.div
@@ -290,9 +308,7 @@ function Message({ message, onRetry }) {
       animate={{ opacity: 1, y: 0 }}
       className="flex items-center"
     >
-      {isDone
-        ? <span className="hudby-muted text-[11px] leading-relaxed">{text}</span>
-        : <ThoughtLine label={text || "Working…"} />}
+      <span className="hudby-muted text-[11px] leading-relaxed">{isDone ? text : text || "Working…"}</span>
     </motion.div>
   );
 }

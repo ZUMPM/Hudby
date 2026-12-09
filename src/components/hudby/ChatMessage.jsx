@@ -194,7 +194,7 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
         ) : modelImage ? (
           <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline"><img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full rounded-full object-contain" style={{ filter: theme !== "light" && (String(modelImage || "").toLowerCase().includes(".svg") || String(modelImage || "").toLowerCase().includes("@lobehub/") || String(modelImage || "").toLowerCase().includes("npmmirror.com")) ? "brightness(0) invert(1)" : undefined }} onError={(event) => { event.currentTarget.style.display = "none"; }} /></div>
         ) : botImage ? (
-          <BotAvatar image_url={botImage} name={botName} size={32} />
+          <BotAvatar image_url={botImage} name={botName} size={28} />
         ) : (
           <div className="flex h-8 w-8 items-center justify-center rounded-full hudby-surface hudby-hairline"><HudbyLogo size={18} /></div>
         )}
@@ -228,15 +228,15 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
         ) : (
           <>
           {!isUser && (isStreaming || thinkingStatus) && (
-            <div className="mb-2 flex min-h-8 items-center">
+            <div className="mb-2 flex min-h-7 items-center">
               <LatticeLoader
                 status={isStreaming ? "working" : thinkingStatus}
                 label={status || "Thinking"}
                 elapsed={!isStreaming ? thinkingElapsed : undefined}
                 pattern="sweep"
                 grid={4}
-                cellSize={4}
-                fontSize={16}
+                cellSize={3}
+                fontSize={14}
                 step={75}
                 gap={1}
                 glowColor="#220e43"
@@ -353,25 +353,25 @@ export default memo(ChatMessage);
 
 export function ThinkingIndicator({ botImage = undefined, botName = undefined, modelImage = undefined, status = "working", label = "Thinking", elapsed = undefined }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 py-2">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
+    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 py-1.5">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full hudby-surface hudby-hairline">
         {modelImage ? (
           <img src={modelImage} alt={botName || "Selected AI model"} className="h-full w-full object-contain" />
         ) : botImage ? (
-          <BotAvatar image_url={botImage} name={botName} size={32} />
+          <BotAvatar image_url={botImage} name={botName} size={28} />
         ) : (
           <HudbyLogo size={18} />
         )}
       </div>
-      <div className="flex min-h-8 min-w-0 items-center">
+      <div className="flex min-h-7 min-w-0 items-center">
         <LatticeLoader
           status={status}
           label={label}
           elapsed={elapsed}
           pattern="sweep"
           grid={4}
-          cellSize={4}
-          fontSize={16}
+          cellSize={3}
+          fontSize={14}
           step={75}
           gap={1}
           glowColor="#220e43"
