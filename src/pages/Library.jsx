@@ -20,10 +20,10 @@ const invokeStudio = async (name, body) => {
   return data || {};
 };
 
-const formatDate = (value) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Saved";
+const formatDate = (value) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Saved";\nconst formatRemaining = (expiresAt, now) => {\n  if (!expiresAt) return "Temporary output";\n  const remaining = Date.parse(expiresAt) - now;\n  if (remaining <= 0) return "Expired";\n  const hours = Math.floor(remaining / 3_600_000);\n  const minutes = Math.floor((remaining % 3_600_000) / 60_000);\n  return hours > 0 ? `Expires in ${hours}h ${minutes}m` : `Expires in ${Math.max(1, minutes)}m`;\n};
 
 export default function Library() {
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("all");\n  const [now, setNow] = useState(Date.now());
   const [search, setSearch] = useState("");
   const [files, setFiles] = useState([]);
   const [images, setImages] = useState([]);
@@ -47,7 +47,7 @@ export default function Library() {
       invokeStudio("audioStudio", { action: "list" }),
     ]);
     if (fileResult.status === "fulfilled" && !fileResult.value.error) {
-      const savedFiles = (fileResult.value.data || []).filter((file) => ["file", "text"].includes(file.source_type));
+      const savedFiles = (fileResult.value.data || []).filter((file) => file.source_type === "file");
       const imageFiles = savedFiles.filter((file) => String(file.mime_type || "").toLowerCase().startsWith("image/") && file.storage_path).slice(0, 100);
       const imagePreviews = await Promise.all(imageFiles.map(async (file) => {
         const { data } = await supabase.storage.from("chat-attachments").createSignedUrl(file.storage_path, 3600);
@@ -67,7 +67,7 @@ export default function Library() {
     setRefreshing(false);
   }, []);
 
-  useEffect(() => { loadLibrary(); }, [loadLibrary]);
+  useEffect(() => { loadLibrary(); }, [loadLibrary]);\n\n  useEffect(() => {\n    const interval = window.setInterval(() => setNow(Date.now()), 30_000);\n    return () => window.clearInterval(interval);\n  }, []);
 
   useEffect(() => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -219,7 +219,7 @@ export default function Library() {
                     </div>
                     <div className="p-3">
                       <div className="hudby-text-bright truncate text-[12px] font-medium">{item.title}</div>
-                      <div className="hudby-muted mt-1 flex items-center justify-between gap-2 text-[10.5px]"><span className="truncate">{item.subtitle}</span><span className="shrink-0">{formatDate(item.date)}</span></div>
+                      <div className="hudby-muted mt-1 flex items-center justify-between gap-2 text-[10.5px]"><span className="truncate">{item.subtitle}</span><span className="shrink-0">{formatDate(item.date)}</span></div>{item.kind !== "file" && <div className="hudby-muted mt-2 flex items-center gap-1 text-[10px]"><Clock3 size={11} />{formatRemaining(item.expires_at || (item.kind === "image" ? item.generation?.expires_at : null), now)}</div>}
                     </div>
                   </button>
                   <div className="flex items-center justify-between border-t px-3 py-2 hudby-border">
