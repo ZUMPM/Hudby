@@ -274,7 +274,10 @@ export async function settleOpenRouterUsage(
   const date = opts.date || new Date();
   const multiplier = await getMultiplier(base44);
   const providerCostUsd = calcProviderCostUsd(model, usage, date);
-  const customerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const calculatedCustomerChargeCents = calcCustomerChargeCents(model, usage, date, multiplier);
+  const customerChargeCents = Number.isFinite(opts.customerChargeCentsOverride)
+    ? Math.max(0, Number(opts.customerChargeCentsOverride))
+    : calculatedCustomerChargeCents;
   const actualModel = usage.actual_model || model;
   const inputTokens = usage.cache_miss_tokens + usage.cache_hit_tokens;
   const outputTokens = usage.completion_tokens;
