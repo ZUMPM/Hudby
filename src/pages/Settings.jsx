@@ -3,13 +3,12 @@ import AnimatedPageTitle from "@/components/hudby/AnimatedPageTitle";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useLocation } from "react-router-dom";
 import {
-  Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles, Link as LinkIcon,
+  Wallet, ArrowUpRight, AlertCircle, TrendingDown, Sparkles,
   Plug, Folder, KeyRound, LogOut, LayoutDashboard, CreditCard, UserRound,
   ChevronRight, ShieldCheck, Search, X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import SourceLibrary from "@/components/hudby/SourceLibrary";
 import UsageBreakdownChart from "@/components/hudby/UsageBreakdownChart";
 import ConnectedConnectors from "@/components/settings/ConnectedConnectors";
 import ProjectsPanel from "@/components/settings/ProjectsPanel";
@@ -24,7 +23,6 @@ import "./AccountHub.css";
 const SECTIONS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, description: "Balance and usage" },
   { id: "billing", label: "Billing", icon: CreditCard, description: "Payments and history" },
-  { id: "sources", label: "Sources", icon: LinkIcon, description: "Saved documentation" },
   { id: "connectors", label: "Connectors", icon: Plug, description: "Connected services" },
   { id: "projects", label: "Projects", icon: Folder, description: "Webapps and code" },
   { id: "developer", label: "Developer", icon: KeyRound, description: "API access" },
@@ -194,11 +192,6 @@ export default function Settings() {
                     <SettingsBillingPanel />
                     <SettingsTransactionHistory />
                   </div>
-                )}
-                {activeSection === "sources" && (
-                  <Panel title="Sources" description="Keep links, files, text and Code references together in one reusable library." icon={LinkIcon}>
-                    <SourceLibrary standalone />
-                  </Panel>
                 )}
                 {activeSection === "connectors" && (
                   <Panel title="Connected services" description="Review the integrations currently connected to your account." icon={Plug}>
