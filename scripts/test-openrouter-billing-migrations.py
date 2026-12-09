@@ -108,6 +108,8 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         ("user-integrity", "chat", 1, 0, 0, "failed", "positive-provider-cost-zero-charge"),
         ("user-integrity", "chat", 0, 0, 20, "failed", "tokens-zero-provider-cost"),
         ("user-integrity", "image", 0, 0, 0, "success", "zero-cost-image-success"),
+        ("user-integrity", "video", 0, 0, 0, "success", "zero-cost-video-success"),
+        ("user-integrity", "voice_audio", 0, 0, 0, "success", "zero-cost-audio-success"),
     ):
         user_id, source, provider_cost, customer_charge, total_tokens, status, request_id = row
         try:
