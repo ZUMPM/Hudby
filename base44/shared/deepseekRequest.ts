@@ -730,11 +730,11 @@ export async function chatCompletion(
     const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   }
-  if (shouldStream && withTools && r.noGeneration && /stream/i.test(String(r.error || ''))) {
-    console.warn('[aiProvider] streaming tool request was rejected before generation; retrying the same tool request without streaming.');
+  if (shouldStream && r.noGeneration && (rejected(r) || /stream/i.test(String(r.error || '')))) {
+    console.warn('[aiProvider] streaming was rejected before generation; retrying once without streaming.');
     const fallbackBase = { ...base, stream: false };
     const fallbackOpts = { ...reqOpts, stream: false, onDelta: undefined };
-    r = await deepseekRequest({ ...fallbackBase, messages: msgs, tools: opts.tools }, fallbackOpts);
+    r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, fallbackOpts);
   }
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
