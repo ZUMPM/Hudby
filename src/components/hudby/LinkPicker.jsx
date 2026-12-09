@@ -8,7 +8,7 @@ import { useChatPalette } from "./chatPalette";
 export default function LinkPicker({
   onEnabledUrlsChange,
   onSourceContextChange,
-  onSelectedSourcesChange,
+  onSelectedSourcesChange = undefined,
   selection = {},
   onSelectionChange,
   menuItem = false,
