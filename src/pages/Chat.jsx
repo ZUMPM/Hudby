@@ -563,7 +563,9 @@ export default function Chat() {
       }
 
       const finalText = stopRef.current ? "⏹ Response stopped." : reply;
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
+      const actualModelId = data?.usage?.actual_model_id || responseModelId;
+      const actualModelImage = actualModelId === responseModelId ? responseModelImage : providerLogo(String(actualModelId).split("/")[0]);
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: actualModelId, model_image: actualModelImage, requested_model_id: responseModelId, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
       clearStreamingBuffer();
@@ -641,7 +643,11 @@ export default function Chat() {
       const generatedAttachments = await persistGeneratedImages(data?.images || []);
       const finalText = stopRef.current ? "⏹ Response stopped." : reply;
       const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
+      const actualModelId = data?.usage?.actual_model_id || priorModel?.model_id || modelId;
+      const actualModelImage = actualModelId === (priorModel?.model_id || modelId)
+        ? (priorModel?.model_image || modelImage)
+        : providerLogo(String(actualModelId).split("/")[0]);
+      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: actualModelId, model_image: actualModelImage, requested_model_id: priorModel?.model_id || modelId, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
       setActiveMessages(allMessages);
       clearStreamingBuffer();
