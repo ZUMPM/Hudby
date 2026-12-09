@@ -5,7 +5,7 @@ import {
 } from '../../shared/billing.ts';
 import { getWallet, chargeUsage } from '../../shared/usageBilling.ts';
 import { buildConnectorTools, resolveMentionedConnectors, runConnectorTool } from '../../shared/deepseekTools.ts';
-import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProviderSettings } from '../../shared/deepseekRequest.ts';
+import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProviderSettings, supportsOpenRouterTools } from '../../shared/deepseekRequest.ts';
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
@@ -228,7 +228,8 @@ async function handleChatRequest(req, onDelta, onStatus) {
 
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
-    if (body.chat_surface === 'chat') {
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && !isFreeModel && await supportsOpenRouterTools(apiModel);
+    if (canRenderClarificationUi) {
       serverTools.push({
         type: 'function',
         function: {

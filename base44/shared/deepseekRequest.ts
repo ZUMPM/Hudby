@@ -129,6 +129,15 @@ async function getOpenRouterModelInfo(apiKey, modelId) {
     return value;
   } catch { return null; }
 }
+export async function supportsOpenRouterTools(modelId: string) {
+  const normalized = String(modelId || "").toLowerCase();
+  if (normalized === "openrouter/auto" || normalized === "openrouter/auto-code") return true;
+  if (!normalized || normalized.startsWith("openrouter/")) return false;
+  const apiKey = secrets.get("OPENROUTER_API_KEY");
+  if (!apiKey) return false;
+  const info = await getOpenRouterModelInfo(apiKey, String(modelId));
+  return Array.isArray(info?.supported_parameters) && info.supported_parameters.includes("tools");
+}
 async function getOpenRouterFreeDailyRemaining(apiKey) {
   try {
     const response = await fetch("https://openrouter.ai/api/v1/key", {
