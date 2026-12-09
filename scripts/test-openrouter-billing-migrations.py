@@ -91,8 +91,8 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         RETURNS jsonb LANGUAGE sql AS $stub$ SELECT '{}'::jsonb $stub$;
     """)
 
-    cur.execute(Path("supabase/migrations/20261209000000_reject_zero_charge_openrouter_usage.sql").read_text())
-    cur.execute(Path("supabase/migrations/20261209000100_release_stale_orphan_openrouter_reservations.sql").read_text())
+    cur.execute(Path("supabase/migrations/20261209214719_reject_zero_charge_openrouter_usage.sql").read_text())
+    cur.execute(Path("supabase/migrations/20261209214723_release_stale_orphan_openrouter_reservations.sql").read_text())
 
     for signature, security_definer in (
         ("public.reconcile_stale_openrouter_reservations(text)", True),
