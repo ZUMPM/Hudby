@@ -9,7 +9,7 @@ import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProvider
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
-import { getChatMaxTokens } from '../../shared/chatRequestPolicy.ts';
+import { getChatMaxTokens, isWebResearchRequest } from '../../shared/chatRequestPolicy.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 import { createSafeAssistantStreamFilter, sanitizeAssistantResponse, resolveStructuredResponse } from '../../../src/lib/hudbyResponseFormat.js';
 
@@ -46,11 +46,6 @@ function isImageGenerationRequest(value = '', hasImageReference = false) {
     && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text)
     && /\b(?:it|this|that|these|those|one|image|photo|picture|version|style|background|color|colours|colors)\b/i.test(text);
   return directRequest || referenceEdit;
-}
-
-function isWebResearchRequest(value = '') {
-  const text = String(value).slice(0, 4000);
-  return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
 }
 
 const CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
