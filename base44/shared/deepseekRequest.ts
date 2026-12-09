@@ -764,6 +764,22 @@ export async function chatCompletion(
       error: `The selected model does not support ${capability}, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
     };
   }
+  if (!r.ok && r.noGeneration && [404, 429].includes(Number(r.status)) &&
+      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      !opts.signal?.aborted) {
+    console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
+    const autoPayload = { ...base, model: "openrouter/auto", messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
+    const autoResult = await deepseekRequest(autoPayload, reqOpts);
+    if (autoResult.ok) return {
+      ...autoResult,
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability: "availability" } },
+      toolsUsed: withTools,
+    };
+    return {
+      ...autoResult,
+      error: `The selected model was unavailable before generation, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
+    };
+  }
   if (!r.ok && r.retryableReasoningFallback && !opts.signal?.aborted) {
     console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
     const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
