@@ -107,7 +107,6 @@ export default function BotPicker({ botContext, onSelect, onClear, menuItem = fa
             <>
               <div className="px-2.5 pb-1 pt-2 text-[9px] font-semibold uppercase tracking-[0.12em]" style={{ color: C.placeholder }}>{tab === "created" ? "Your bots" : "Community bots"}</div>
               {visibleBots.filter((bot) => !selected(bot)).map(renderBot)}
-              {visibleBots.filter(selected).map(renderBot)}
             </>
           }
         </div>
