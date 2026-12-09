@@ -748,7 +748,7 @@ export async function deepseekRequest(payload, opts = {}) {
                 );
                 if (reservedCents === 0) {
                   console.info("[aiProvider] cancelled OpenRouter generation usage reconciled and charged:", { model: generationUsage.actual_model, generationId: observedGenerationId });
-                  return { ok: false, status: 499, code: "request_cancelled_reconciled", error: "The response was stopped. The provider usage was reconciled and no credits were charged for the incomplete answer." };
+                  return { ok: false, status: 499, code: "request_cancelled_reconciled", error: "The response was stopped. Any billable provider usage was reconciled and charged to your HUDBY balance." };
                 }
               }
             } catch (reconcileError) {
