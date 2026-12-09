@@ -63,7 +63,7 @@ export default function LatticeLoader({
   showTimer = true,
   elapsed,
   className = '',
-  style
+  style = undefined
 }) {
   const n = grid === 4 ? 4 : 3;
   const pat = resolvePattern(pattern, n);
