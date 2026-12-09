@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractMarkdownText, resolveStructuredResponse } from "./hudbyResponseFormat.js";
+import { createSafeAssistantStreamFilter, extractMarkdownText, resolveStructuredResponse, sanitizeAssistantResponse } from "./hudbyResponseFormat.js";
 
 test("extracts nested ReactMarkdown children without stringifying objects", () => {
   const node = { props: { children: ["{", { props: { children: ["\"title\"", ": \"Hi\""] } }, "}"] } };
@@ -34,12 +34,12 @@ test("accepts source metadata only with safe HTTP(S) URLs", () => {
 import { createSafeAssistantStreamFilter, sanitizeAssistantResponse } from "./hudbyResponseFormat.js";
 
 test("removes explicit reasoning sections while retaining the final answer", () => {
-  const leaked = "Thinking Process:\\n1. Private notes and deliberation.\\n\\n<think>more private text</think>\\n\\nHi there! How can I help?";
+  const leaked = "Thinking Process:\n1. Private notes and deliberation.\n\n<think>more private text</think>\n\nHi there! How can I help?";
   assert.equal(sanitizeAssistantResponse(leaked), "Hi there! How can I help?");
 });
 
 test("fails closed for a reasoning-only response with no final answer boundary", () => {
-  assert.equal(sanitizeAssistantResponse("Thinking Process:\\nLet me consider the options carefully."), "");
+  assert.equal(sanitizeAssistantResponse("Thinking Process:\nLet me consider the options carefully."), "");
   assert.equal(sanitizeAssistantResponse("<think>private reasoning</think>"), "");
 });
 
@@ -51,9 +51,9 @@ test("preserves ordinary prose and removes embedded private tags", () => {
 test("does not stream a leading reasoning section, then resumes at the final answer", () => {
   const deltas = [];
   const filter = createSafeAssistantStreamFilter((delta) => deltas.push(delta));
-  for (const chunk of ["Thinking ", "Process:", "\\nprivate notes ", "<think>hidden</think>", "\\nHello!"]) filter.push(chunk);
+  for (const chunk of ["Thinking ", "Process:", "\nprivate notes ", "<think>hidden</think>", "\nHello!"]) filter.push(chunk);
   filter.finish();
-  assert.equal(deltas.join(""), "\\nHello!");
+  assert.equal(deltas.join(""), "\nHello!");
 });
 
 test("streams normal answers after checking the initial prefix", () => {
