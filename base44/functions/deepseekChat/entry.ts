@@ -490,6 +490,11 @@ Current date and time: ${new Date().toISOString()} (UTC).
       ...(newBalance !== null ? { balance_cents: newBalance } : {}),
     });
   } catch (error) {
+    console.error("[deepseekChat] request handler failed:", {
+      name: error?.name || "Error",
+      message: String(error?.message || error).slice(0, 300),
+      stack: String(error?.stack || "").slice(0, 1600),
+    });
     const accountError = accountAccessErrorResponse(error);
     if (accountError) return accountError;
     // A platform entity API rate limit ("Rate limit exceeded") must never surface
