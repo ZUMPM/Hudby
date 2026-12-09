@@ -30,9 +30,6 @@ test("accepts source metadata only with safe HTTP(S) URLs", () => {
   assert.equal(resolveStructuredResponse("hudby-sources", JSON.stringify({ sources: [{ title: "Bad", url: "javascript:alert(1)" }] })), null);
 });
 
-
-import { createSafeAssistantStreamFilter, sanitizeAssistantResponse } from "./hudbyResponseFormat.js";
-
 test("removes explicit reasoning sections while retaining the final answer", () => {
   const leaked = "Thinking Process:\n1. Private notes and deliberation.\n\n<think>more private text</think>\n\nHi there! How can I help?";
   assert.equal(sanitizeAssistantResponse(leaked), "Hi there! How can I help?");
