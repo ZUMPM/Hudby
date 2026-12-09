@@ -15,6 +15,7 @@ import ConnectorText from "./ConnectorText";
 import { Reasoning } from "@/components/ui/reasoning";
 import { ResponseCodeBlockFromMarkdown } from "@/components/hudby/ResponseCodeBlock";
 import SourcesTrace, { splitSourcesSection } from "@/components/hudby/SourcesTrace";
+import { extractMarkdownText, resolveStructuredResponse } from "@/lib/hudbyResponseFormat";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import "@/components/hudby/SourcesTrace.css";
 
@@ -240,15 +241,12 @@ export default function ChatMessage({ role, text, attachments = [], sources = []
               const codeNode = Array.isArray(children) ? children[0] : children;
               const className = codeNode?.props?.className || "";
               const language = className.match(/language-([\w-]+)/)?.[1] || "";
-              const raw = String(codeNode?.props?.children ?? "").trim();
-              if (language.startsWith("hudby-")) {
-                try {
-                  const payload = JSON.parse(raw);
-                  return <StructuredResponseBlock type={language.slice(6)} payload={payload} onAction={onAction} onOpenLink={requestExternalLink} />;
-                } catch {
-                  // Invalid or incomplete structured output stays visible as an ordinary code block.
-                }
+              const raw = extractMarkdownText(codeNode?.props?.children ?? children);
+              const structured = resolveStructuredResponse(language, raw);
+              if (structured) {
+                return <StructuredResponseBlock type={structured.type} payload={structured.payload} onAction={onAction} onOpenLink={requestExternalLink} />;
               }
+              // Unknown tags, invalid JSON, and ordinary JSON/code remain visible as code.
               return <CodePanel>{children}</CodePanel>;
             } }}>{responseContent.body}</ReactMarkdown>
           </div>
