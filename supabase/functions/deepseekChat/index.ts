@@ -87,7 +87,11 @@ function createSafeAssistantStreamFilter(onDelta) {
       pending = "";
     },
     finish() {
-      if (mode === "detect") emit(pending);
+      if (mode === "detect") {
+        const candidate = pending.trimStart().toLowerCase();
+        const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+        if (!possiblePrefix) emit(pending);
+      }
       pending = "";
     },
   };
