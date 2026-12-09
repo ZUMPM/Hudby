@@ -60,20 +60,35 @@ Deno.test("connector tool budget leaves room for the official docs tool", () => 
 Deno.test(
   "Code generation uses Auto Code recovery without silently upgrading Free",
   () => {
-    if (getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !== "openrouter/auto-code") {
+    if (
+      getZeroUsageCodeFallbackModel(PARETO_CODE_MODEL) !==
+        "openrouter/auto-code"
+    ) {
       throw new Error("Pareto Code must recover through OpenRouter Auto Code.");
     }
-    if (getZeroUsageCodeFallbackModel("openrouter/auto") !== "openrouter/auto-code") {
-      throw new Error("Generic Auto Code requests must recover through the coding router.");
+    if (
+      getZeroUsageCodeFallbackModel("openrouter/auto") !==
+        "openrouter/auto-code"
+    ) {
+      throw new Error(
+        "Generic Auto Code requests must recover through the coding router.",
+      );
     }
     if (getZeroUsageCodeFallbackModel("openrouter/auto-code") !== null) {
       throw new Error("Auto Code must not recursively fall back to itself.");
     }
-    if (getZeroUsageCodeFallbackModel("anthropic/claude-example") !== "openrouter/auto-code") {
-      throw new Error("A fixed model must have one OpenRouter Auto Code fallback.");
+    if (
+      getZeroUsageCodeFallbackModel("anthropic/claude-example") !==
+        "openrouter/auto-code"
+    ) {
+      throw new Error(
+        "A fixed model must have one OpenRouter Auto Code fallback.",
+      );
     }
     if (getZeroUsageCodeFallbackModel("openrouter/free") !== null) {
-      throw new Error("A user-selected free model must never silently fall back to a paid route.");
+      throw new Error(
+        "A user-selected free model must never silently fall back to a paid route.",
+      );
     }
   },
 );
