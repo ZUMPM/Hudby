@@ -80,6 +80,9 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         CREATE TABLE public.image_generations (request_id text PRIMARY KEY);
         CREATE TABLE public.video_generations (request_id text PRIMARY KEY);
         CREATE TABLE public.audio_generations (request_id text PRIMARY KEY);
+        CREATE FUNCTION public.release_openrouter_credits(p_user_id text, p_request_id text)
+        RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+        AS $stub$ BEGIN RETURN jsonb_build_object('released', true); END; $stub$;
     """)
 
     cur.execute(Path("supabase/migrations/20261209000000_reject_zero_charge_openrouter_usage.sql").read_text())
@@ -88,6 +91,7 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
     for signature, security_definer in (
         ("public.reconcile_stale_openrouter_reservations(text)", True),
         ("public.reserve_openrouter_credits(text,text,numeric)", True),
+        ("public.release_openrouter_credits(text,text)", True),
         ("public.settle_openrouter_usage(text,text,numeric,numeric,numeric,text,text,text,numeric,numeric,numeric,numeric,text,boolean,text,numeric,numeric,numeric)", False),
     ):
         cur.execute(
