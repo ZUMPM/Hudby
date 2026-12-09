@@ -241,7 +241,7 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
               {conv.project_id && (
                 <MenuItem icon={<X size={12} />} label={t("sidebar.removeFromProject")} onClick={() => { setMenuOpen(false); onRemoveFromProject?.(conv); }} />
               )}
-              <div className="hudby-border my-1.5 border-t" />
+              <div className="hudby-border -mx-1.5 my-1.5 border-t" />
               <MenuItem icon={<Trash2 size={12} />} label={t("sidebar.deleteChat")} danger onClick={() => { setMenuOpen(false); onDelete?.(conv); }} />
             </>
           ) : (
@@ -262,7 +262,7 @@ function MenuItem({ icon, label, onClick, danger }) {
   return (
     <button
       onClick={onClick}
-      className={`flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.10)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(var(--hudby-accent-rgb),0.45)] ${
+      className={`flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] transition-colors hover:bg-[rgba(74,56,117,0.25)] focus-visible:bg-[rgba(74,56,117,0.25)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.45)] ${
         danger ? "text-[rgb(var(--hudby-danger-rgb))]" : "hudby-text"
       }`}
     >
@@ -296,7 +296,7 @@ function ProjectPicker({ conv, projects, onPick, onBack }) {
             <button
               key={p.id}
               onClick={() => onPick(p.name)}
-              className="hudby-text hover:bg-[rgba(var(--hudby-accent-rgb),0.08)] flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px]"
+              className="hudby-text hover:bg-[rgba(74,56,117,0.25)] focus-visible:bg-[rgba(74,56,117,0.25)] flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px]"
             >
               <Folder size={12} className="hudby-muted" /> {p.name}
             </button>
