@@ -247,6 +247,10 @@ function ChatMessage({ role, text, attachments = EMPTY_ARRAY, sources = EMPTY_AR
               if (structured) {
                 return <StructuredResponseBlock type={structured.type} payload={structured.payload} onAction={onAction} onOpenLink={requestExternalLink} />;
               }
+              // A malformed questionnaire payload must never become a visible code block.
+              if (language.toLowerCase() === "hudby-questionnaire") {
+                return <p className="my-2 text-[12px] hudby-muted">I need one quick detail before I can continue. Could you tell me a little more about what you need?</p>;
+              }
               // Unknown tags, invalid JSON, and ordinary JSON/code remain visible as code.
               return <CodePanel>{children}</CodePanel>;
             } }}>{responseContent.body}</ReactMarkdown>
