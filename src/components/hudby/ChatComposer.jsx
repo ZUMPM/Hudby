@@ -325,9 +325,9 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  const {theme}=useTheme(),C=theme==="light"?C_LIGHT:C_DARK;
  const availableModels=(Array.isArray(options)?options:[]).filter(item=>{
   const id=String(item?.id||"").toLowerCase();
-  const prompt=Number(item?.pricing?.prompt),completion=Number(item?.pricing?.completion);
+  const prompt=Number(item?.pricing?.prompt),completion=Number(item?.pricing?.completion),request=Number(item?.pricing?.request??0);
   const freeModel=id==="openrouter/free"||id==="hudby-free"||
-   (Number.isFinite(prompt)&&prompt===0&&Number.isFinite(completion)&&completion===0);
+   (Number.isFinite(prompt)&&prompt===0&&Number.isFinite(completion)&&completion===0&&Number.isFinite(request)&&request===0);
   if(freeModel)return false;
   if(showAllModels||getProviderKey(item)!=="hudby")return true;
   const hidden=new Set(["auto router beta","body builder beta"]);
