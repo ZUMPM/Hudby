@@ -123,6 +123,28 @@ const PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal re
 const PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
 const FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
 
+function stripReasoningTagsOutsideCode(value) {
+  const text = String(value ?? "");
+  const fenceLine = /(^|\n)\s*\x60{3}[^\n]*(?:\n|$)/g;
+  const strip = (segment) => segment
+    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "");
+  let output = "";
+  let cursor = 0;
+  let inFence = false;
+  let match;
+  while ((match = fenceLine.exec(text))) {
+    const segment = text.slice(cursor, match.index);
+    output += inFence ? segment : strip(segment);
+    output += match[0];
+    inFence = !inFence;
+    cursor = match.index + match[0].length;
+  }
+  const remainder = text.slice(cursor);
+  output += inFence ? remainder : strip(remainder);
+  return output.trim();
+}
+
 /**
  * Remove explicit reasoning markup and fail closed when a response consists
  * only of a clearly labelled private-reasoning section.
@@ -147,11 +169,7 @@ export function sanitizeAssistantResponse(value) {
     return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
   }
 
-  output = output
-    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "")
-    .trim();
-  return output;
+  return stripReasoningTagsOutsideCode(output);
 }
 
 /**
