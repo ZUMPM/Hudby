@@ -46,8 +46,8 @@ Deno.test("addUsage aggregates already-settled charges and keeps the latest sett
       settled_balance_cents: 985,
     },
   );
-  if (combined.settled_provider_cost_usd !== 0.03) throw new Error("Provider costs must aggregate across generations");
-  if (combined.settled_customer_charge_cents !== 0.15) throw new Error("Customer charges must aggregate across generations");
+  if (Math.abs(Number(combined.settled_provider_cost_usd) - 0.03) > 1e-9) throw new Error("Provider costs must aggregate across generations");
+  if (Math.abs(Number(combined.settled_customer_charge_cents) - 0.15) > 1e-9) throw new Error("Customer charges must aggregate across generations");
   if (combined.settled_balance_cents !== 985) throw new Error("The most recent settled wallet balance must win");
   if (combined.billing_settled !== true) throw new Error("All settled tokens should mark aggregate usage as settled");
 });
