@@ -16,7 +16,7 @@ export default function BotModelPicker({ value = "", options = [], onChange }) {
       const isHudby = id.startsWith("hudby-") || provider.toLowerCase() === "hudby" || provider.toLowerCase() === "openrouter";
       const prompt = Number(model.pricing?.prompt);
       const completion = Number(model.pricing?.completion);
-      const freeModel = id.toLowerCase() === "openrouter/free" || (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0);
+      const freeModel = ["openrouter/free", "hudby-free"].includes(id.toLowerCase()) || (Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0);
       const hiddenHudbyModel = isHudby && ["auto router beta", "body builder beta"].includes(normalizedName);
       return !freeModel && !hiddenHudbyModel && (!q || `${name} ${provider} ${id}`.toLowerCase().includes(q));
     }).slice(0, 100);
