@@ -8,41 +8,67 @@ import {
 } from './billing.ts';
 
 // Returns the user's wallet, or null.
-export async function getWallet(_base44: any, userId: string) {
-  // Read wallet rows directly through PostgREST. The compatibility shim's
-  // entity read can exhaust its optimistic retry loop while the same wallet
-  // is being updated by concurrent reservations/settlements.
+type WalletReadRuntime = {
+  supabaseUrl?: string;
+  serviceRoleKey?: string;
+  fetchImpl?: typeof fetch;
+  reconcileStaleReservations?: (userId: string) => Promise<any>;
+};
+
+export async function getWallet(_base44: any, userId: string, runtime: WalletReadRuntime = {}) {
+  // Keep the normal Chat preflight to one direct wallet read. Reservation
+  // creation already reconciles stale holds atomically; the extra RPC is only
+  // needed when the available balance is zero and the handler would otherwise
+  // reject the request before it reaches that reservation operation.
   const deno = (globalThis as any).Deno;
-  const supabaseUrl = deno?.env?.get?.("SUPABASE_URL");
-  const serviceRoleKey = deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
+  const supabaseUrl = runtime.supabaseUrl || deno?.env?.get?.("SUPABASE_URL");
+  const serviceRoleKey = runtime.serviceRoleKey || deno?.env?.get?.("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Supabase server credentials are unavailable for wallet reads.");
-  }
-  // Reconcile only expired orphan Chat/Code holds before reading spendable balance.
-  // The database RPC protects durable Image/Video/Audio Studio generations.
-  const reconciliation = await invokeOpenRouterRpc("reconcile_stale_openrouter_reservations", {
-    p_user_id: String(userId),
-  });
-  if (reconciliation?.reason !== "wallet_not_found" && !Number.isFinite(Number(reconciliation?.balance_cents))) {
-    throw new Error("OpenRouter reservation reconciliation returned an invalid wallet state.");
   }
 
   let root = String(supabaseUrl);
   while (root.endsWith("/")) root = root.slice(0, -1);
   const url = root + "/rest/v1/wallets?select=*&user_id=eq." + encodeURIComponent(String(userId)) + "&limit=1";
-  const response = await fetch(url, {
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
-      Accept: "application/json",
-    },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) {
-    throw new Error(`Wallet read failed (HTTP ${response.status}).`);
+  const readWallet = async () => {
+    const response = await (runtime.fetchImpl || fetch)(url, {
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      throw new Error(`Wallet read failed (HTTP ${response.status}).`);
+    }
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows[0] || null : null;
+  };
+
+  let wallet = await readWallet();
+  if (!wallet || Number(wallet.balance || 0) > 0) return wallet;
+
+  // Only zero-balance wallets need the recovery path: stale orphan holds may
+  // be the reason a returning user appears to have no spendable credits.
+  try {
+    const reconciliation = runtime.reconcileStaleReservations
+      ? await runtime.reconcileStaleReservations(String(userId))
+      : await invokeOpenRouterRpc("reconcile_stale_openrouter_reservations", {
+          p_user_id: String(userId),
+        });
+    if (reconciliation?.reason !== "wallet_not_found" && !Number.isFinite(Number(reconciliation?.balance_cents))) {
+      throw new Error("OpenRouter reservation reconciliation returned an invalid wallet state.");
+    }
+    wallet = await readWallet();
+  } catch (error: any) {
+    // A cleanup failure must not turn an ordinary wallet read into a Chat outage.
+    // The caller will still reject a genuinely empty wallet; the reservation RPC
+    // independently retries stale-hold recovery before accepting a new request.
+    console.warn("[billing] zero-balance reservation reconciliation deferred:", error?.message || error);
   }
-  const rows = await response.json();
-  return Array.isArray(rows) ? rows[0] || null : null;
+
+  return wallet;
 }
 
 // Estimate the maximum cost in cents for a request, using peak rates (worst case).
