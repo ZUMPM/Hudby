@@ -83,6 +83,12 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         CREATE FUNCTION public.release_openrouter_credits(p_user_id text, p_request_id text)
         RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
         AS $stub$ BEGIN RETURN jsonb_build_object('released', true); END; $stub$;
+        CREATE FUNCTION public.settle_openrouter_image_usage(text,text,numeric,numeric,numeric,text,text,numeric)
+        RETURNS jsonb LANGUAGE sql AS $stub$ SELECT '{}'::jsonb $stub$;
+        CREATE FUNCTION public.settle_openrouter_video_usage(text,text,numeric,numeric,numeric,text,text,numeric)
+        RETURNS jsonb LANGUAGE sql AS $stub$ SELECT '{}'::jsonb $stub$;
+        CREATE FUNCTION public.settle_openrouter_audio_usage(text,text,numeric,numeric,numeric,text,text,numeric,numeric,numeric,numeric,text,boolean,text,numeric,numeric,numeric)
+        RETURNS jsonb LANGUAGE sql AS $stub$ SELECT '{}'::jsonb $stub$;
     """)
 
     cur.execute(Path("supabase/migrations/20261209000000_reject_zero_charge_openrouter_usage.sql").read_text())
@@ -93,6 +99,9 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         ("public.reserve_openrouter_credits(text,text,numeric)", True),
         ("public.release_openrouter_credits(text,text)", True),
         ("public.settle_openrouter_usage(text,text,numeric,numeric,numeric,text,text,text,numeric,numeric,numeric,numeric,text,boolean,text,numeric,numeric,numeric)", False),
+        ("public.settle_openrouter_image_usage(text,text,numeric,numeric,numeric,text,text,numeric)", False),
+        ("public.settle_openrouter_video_usage(text,text,numeric,numeric,numeric,text,text,numeric)", False),
+        ("public.settle_openrouter_audio_usage(text,text,numeric,numeric,numeric,text,text,numeric,numeric,numeric,numeric,text,boolean,text,numeric,numeric,numeric)", False),
     ):
         cur.execute(
             "SELECT has_function_privilege('anon', %s::regprocedure, 'EXECUTE') AS anon_exec, "
