@@ -508,8 +508,9 @@ export async function deepseekRequest(payload, opts = {}) {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || '').startsWith('openrouter:'));
           if (hasServerTools) body.stop_server_tools_when = [{ type: 'step_count_is', step_count: 7 }];
           // Let OpenRouter select native PDF input when supported, otherwise its
-          // default Mistral OCR parser. The page fee is included in usage.cost and
-          // the full wallet is reserved above to cover unknown document page counts.
+          // default Mistral OCR parser. The page fee is included in usage.cost; PDF
+          // requests use the bounded safety hold above and settle against the remaining
+          // available balance without reserving the user's entire wallet.
           delete body.thinking; delete body.user_id;
           // OpenRouter supports excluding reasoning fields from Chat Completions
           // while still allowing the model to reason internally. Apply only when
