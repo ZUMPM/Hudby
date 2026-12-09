@@ -7,7 +7,17 @@ import * as Collapsible from "@radix-ui/react-collapsible";
  * Trailing source summaries/snippets are intentionally omitted from the rendered source list.
  */
 export function splitSourcesSection(markdown = "") {
-  const text = String(markdown || "");
+  let text = String(markdown || "");
+  const extracted = [];
+  const fence = String.fromCharCode(96).repeat(3);
+  const legacySourceBlock = new RegExp(fence + "hudby-sources\\s*([\\s\\S]*?)" + fence, "gi");
+  text = text.replace(legacySourceBlock, (_match, raw) => {
+    try {
+      const payload = JSON.parse(String(raw || "").trim());
+      if (Array.isArray(payload?.sources)) extracted.push(...payload.sources);
+    } catch { /* Ignore malformed legacy source metadata. */ }
+    return "";
+  });
   const lines = text.split("\n");
   let headingIndex = -1;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -16,10 +26,10 @@ export function splitSourcesSection(markdown = "") {
       break;
     }
   }
-  if (headingIndex < 0) return { body: text, sources: [] };
+  if (headingIndex < 0) return { body: text.trimEnd(), sources: [...new Map(extracted.map((source) => [source.url, source])).values()] };
 
   const sourceLines = lines.slice(headingIndex + 1);
-  const sources = [];
+  const sources = [...extracted];
   for (const line of sourceLines) {
     // Extract source links even when a provider appends descriptive snippets or metadata on the same line.
     const markdownLinks = [...line.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+[^)]*)?\)/gi)];
