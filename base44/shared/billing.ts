@@ -20,6 +20,9 @@ export const MULTIPLIER = 10;
 // A model may legitimately have one zero-priced token class, so either positive
 // prompt or completion pricing is sufficient when both values are present.
 export function hasVerifiedPaidPricing(prompt: unknown, completion: unknown): boolean {
+  if (prompt == null || completion == null ||
+      typeof prompt === "string" && !prompt.trim() ||
+      typeof completion === "string" && !completion.trim()) return false;
   const promptRate = Number(prompt);
   const completionRate = Number(completion);
   return Number.isFinite(promptRate) && promptRate >= 0 &&
