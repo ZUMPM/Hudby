@@ -871,6 +871,23 @@ async function readOpenRouterStream(response, onDelta) {
 var safeUserId = (u) => String(u || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "u";
 var safeAvailableBalanceCents = (value) => Math.floor(Math.max(0, Number(value) || 0) * 1e6) / 1e6;
 var safeProviderError = (value) => String(value || "").replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi, "Bearer [REDACTED]").replace(/((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s"',;]+/gi, "$1[REDACTED]").replace(/\s+/g, " ").slice(0, 300);
+function combineAbortSignals(signals) {
+  const active = signals.filter((signal) => Boolean(signal));
+  if (!active.length) return void 0;
+  if (active.length === 1) return active[0];
+  const controller = new AbortController();
+  const abortFrom = (signal) => {
+    if (!controller.signal.aborted) controller.abort(signal.reason);
+  };
+  for (const signal of active) {
+    if (signal.aborted) {
+      abortFrom(signal);
+      break;
+    }
+    signal.addEventListener("abort", () => abortFrom(signal), { once: true });
+  }
+  return controller.signal;
+}
 var providerSettingsCache = null;
 async function getAIProviderSettings(base44) {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15e3) return providerSettingsCache.value;
@@ -1185,7 +1202,10 @@ async function deepseekRequest(payload, opts = {}) {
           }
           return { ok: false, status: 499, code: "request_cancelled", error: "The request was cancelled before OpenRouter received it." };
         }
-        const requestSignal = opts.signal ? AbortSignal.any([AbortSignal.timeout(remaining), opts.signal]) : AbortSignal.timeout(remaining);
+        const requestSignal = combineAbortSignals([
+          AbortSignal.timeout(remaining),
+          opts.signal
+        ]) || AbortSignal.timeout(remaining);
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
