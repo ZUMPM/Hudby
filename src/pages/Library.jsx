@@ -21,6 +21,7 @@ const invokeStudio = async (name, body) => {
 };
 
 const formatDate = (value) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Saved";
+const isExpired = (item, now) => Boolean(item.expired || (item.expires_at && Date.parse(item.expires_at) <= now) || item.status === "expired");
 const formatRemaining = (expiresAt, now) => {
   if (!expiresAt) return "Temporary output";
   const remaining = Date.parse(expiresAt) - now;
@@ -187,7 +188,7 @@ export default function Library() {
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="hudby-muted mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em]"><LibraryBig size={13} /> Your workspace</div>
-            <h1 className="hudby-text-bright text-[25px] font-semibold tracking-tight">Library</h1>
+            <h1 className="hudby-thinking-shimmer text-[25px] font-semibold tracking-tight" style={{ fontFamily: "var(--font-heading)" }}>Library</h1>
             <p className="hudby-muted mt-1 text-[12px]">Your uploaded files and HUDBY creations, all in one place.</p>
           </div>
           <button type="button" onClick={() => loadLibrary(true)} disabled={refreshing} className="hudby-glass-btn-ghost flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] disabled:opacity-50">
@@ -226,14 +227,14 @@ export default function Library() {
               const Icon = item.kind === "image" || String(item.mime_type || "").toLowerCase().startsWith("image/") ? ImageIcon : item.kind === "video" ? Film : item.kind === "audio" ? AudioLines : FileText;
               const imageUrl = item.kind === "image" && !item.expired ? item.url : item.kind === "file" && String(item.mime_type || "").startsWith("image/") ? item.preview_url : "";
               return (
-                <article key={item.id} className="hudby-border hudby-surface group overflow-hidden rounded-xl border transition-colors hover:border-[rgba(var(--hudby-accent-rgb),0.35)]">
+                <article key={item.id} className="hudby-border hudby-surface group overflow-hidden rounded-xl border transition-colors hover:border-[rgba(139,92,246,0.28)]">
                   <button type="button" onClick={() => openPreview(item)} className="block w-full text-left">
                     <div className="flex h-36 items-center justify-center overflow-hidden hudby-surface-2">
                       {imageUrl ? <img src={imageUrl} alt={item.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <Icon size={30} className="hudby-muted opacity-70" />}
                     </div>
                     <div className="p-3">
                       <div className="hudby-text-bright truncate text-[12px] font-medium">{item.title}</div>
-                      <div className="hudby-muted mt-1 flex items-center justify-between gap-2 text-[10.5px]"><span className="truncate">{item.subtitle}</span><span className="shrink-0">{formatDate(item.date)}</span></div>{item.kind !== "file" && <div className="hudby-muted mt-2 flex items-center gap-1 text-[10px]"><Clock3 size={11} />{formatRemaining(item.expires_at || (item.kind === "image" ? item.generation?.expires_at : null), now)}</div>}
+                      <div className="hudby-muted mt-1 flex items-center justify-between gap-2 text-[10.5px]"><span className="truncate">{item.subtitle}</span><span className="shrink-0">{formatDate(item.date)}</span></div>{item.kind === "file" ? <div className="mt-2"><span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] hudby-border hudby-muted">File</span></div> : <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${isExpired(item, now) ? "border-[rgba(239,68,68,0.22)] bg-[rgba(239,68,68,0.07)] text-[rgb(248,113,113)]" : "border-[rgba(34,197,94,0.22)] bg-[rgba(34,197,94,0.07)] text-[rgb(74,222,128)]"}`}><span className={`h-1.5 w-1.5 rounded-full ${isExpired(item, now) ? "bg-red-400" : "bg-green-400"}`} />{isExpired(item, now) ? "Expired" : "Available"}</span><span className="hudby-muted flex items-center gap-1"><Clock3 size={11} />{formatRemaining(item.expires_at || (item.kind === "image" ? item.generation?.expires_at : null), now)}</span></div>}
                     </div>
                   </button>
                   <div className="flex items-center justify-between border-t px-3 py-2 hudby-border">
