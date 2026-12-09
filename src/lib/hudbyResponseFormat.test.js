@@ -51,6 +51,11 @@ test("preserves ordinary prose and removes embedded private tags", () => {
   assert.equal(sanitizeAssistantResponse("A normal explanation of analysis is useful."), "A normal explanation of analysis is useful.");
 });
 
+test("preserves reasoning-like markup inside fenced code examples", () => {
+  const code = "Example:\\n```xml\\n<think>literal XML example</think>\\n```";
+  assert.equal(sanitizeAssistantResponse(code), code);
+});
+
 test("does not stream a leading reasoning section, then resumes at the final answer", () => {
   const deltas = [];
   const filter = createSafeAssistantStreamFilter((delta) => deltas.push(delta));
