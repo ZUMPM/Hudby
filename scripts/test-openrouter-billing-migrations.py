@@ -76,6 +76,7 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
           type text,
           status text
         );
+        CREATE TABLE public.image_analysis_requests (request_id text PRIMARY KEY);
         CREATE TABLE public.image_generations (request_id text PRIMARY KEY);
         CREATE TABLE public.video_generations (request_id text PRIMARY KEY);
         CREATE TABLE public.audio_generations (request_id text PRIMARY KEY);
@@ -116,9 +117,11 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         ('orphan-1','user-1',300,'reserved',now()-interval '1 hour'),
         ('video-1','user-1',100,'reserved',now()-interval '1 hour'),
         ('usage-1','user-1',100,'reserved',now()-interval '1 hour'),
+        ('image-analysis-1','user-1',75,'reserved',now()-interval '1 hour'),
         ('user2-orphan','user-2',50,'reserved',now()-interval '1 hour')
     """)
     cur.execute("INSERT INTO public.video_generations(request_id) VALUES ('video-1')")
+    cur.execute("INSERT INTO public.image_analysis_requests(request_id) VALUES ('image-analysis-1')")
     cur.execute("""
       INSERT INTO public.usage_records(user_id,provider,request_id,status)
       VALUES ('user-1','openrouter','usage-1','failed')
@@ -142,6 +145,7 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
     assert states == {
         "orphan-1": "released",
         "usage-1": "reserved",
+        "image-analysis-1": "reserved",
         "user2-orphan": "reserved",
         "video-1": "reserved",
     }, states
