@@ -537,7 +537,10 @@ export async function deepseekRequest(payload, opts = {}) {
           body.stream = true;
           body.stream_options = { ...(body.stream_options || {}), include_usage: true };
         }
-        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: AbortSignal.timeout(remaining) });
+        const requestSignal = opts.signal
+          ? AbortSignal.any([AbortSignal.timeout(remaining), opts.signal])
+          : AbortSignal.timeout(remaining);
+        const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         if (res.ok) {
           const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream")
             ? await readOpenRouterStream(res, opts.onDelta)
@@ -671,9 +674,14 @@ export async function chatCompletion(
   const base: any = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
   const jsonFmt = opts.json ? { response_format: { type: 'json_object' } } : {};
   const rejected = (r: DSResult) => !r.ok && (r.status === 400 || r.status === 422);
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta };
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
+  if (!r.ok && r.retryableReasoningFallback && !opts.signal?.aborted) {
+    console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
+    const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
+    r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
+  }
   if (shouldStream && withTools && r.noGeneration && /stream/i.test(String(r.error || ''))) {
     console.warn('[aiProvider] streaming tool request was rejected before generation; retrying the same tool request without streaming.');
     const fallbackBase = { ...base, stream: false };
@@ -684,14 +692,7 @@ export async function chatCompletion(
   if (r.rateLimited) return r;
   // Tool definitions can exceed a model's context or capability limits. Retry without
   // tools so ordinary text generation remains available.
-  if (withTools && String(opts.model || '').includes('/') && (rejected(r) || r.status === 404 || r.status === 429)) {
-    const detail = String(r.error || '').replace(/\s+/g, ' ').slice(0, 180);
-    return {
-      ...r,
-      error: `OpenRouter rejected or rate-limited the tool-enabled request for this model. Choose a model marked Tools supported or use Hudby Code (Auto Code). ${detail}`.trim(),
-    };
-  }
-  if (withTools && (rejected(r) || r.status === 429)) {
+  if (withTools && rejected(r)) {
     console.warn('[aiProvider] tools rejected or rate-limited; retrying without tools:', r.error);
     r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
     if (r.ok) return { ...r, toolsUsed: false };
