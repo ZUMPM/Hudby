@@ -90,10 +90,10 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
         ("public.settle_openrouter_usage(text,text,numeric,numeric,numeric,text,text,text,numeric,numeric,numeric,numeric,text,boolean,text,numeric,numeric,numeric)", False),
     ):
         cur.execute(
-            "SELECT has_function_privilege('anon', %s::regprocedure, 'EXECUTE'), "
-            "has_function_privilege('authenticated', %s::regprocedure, 'EXECUTE'), "
-            "has_function_privilege('service_role', %s::regprocedure, 'EXECUTE'), "
-            "(SELECT prosecdef FROM pg_proc WHERE oid = %s::regprocedure)",
+            "SELECT has_function_privilege('anon', %s::regprocedure, 'EXECUTE') AS anon_exec, "
+            "has_function_privilege('authenticated', %s::regprocedure, 'EXECUTE') AS authenticated_exec, "
+            "has_function_privilege('service_role', %s::regprocedure, 'EXECUTE') AS service_exec, "
+            "(SELECT prosecdef FROM pg_proc WHERE oid = %s::regprocedure) AS security_definer",
             (signature, signature, signature, signature),
         )
         privileges = tuple(cur.fetchone().values())
