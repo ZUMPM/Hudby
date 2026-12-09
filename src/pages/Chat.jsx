@@ -29,7 +29,7 @@ function persistableMessages(messages = []) {
   } : message);
 }
 
-async function invokeChatStream(body, onDelta, onStatus) {
+async function invokeChatStream(body, onDelta, onStatus, signal) {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   const session = sessionData?.session;
@@ -45,6 +45,7 @@ async function invokeChatStream(body, onDelta, onStatus) {
         Authorization: "Bearer " + session.access_token,
       },
       body: JSON.stringify({ ...body, stream: true }),
+      signal,
     },
   );
 
@@ -143,6 +144,8 @@ export default function Chat() {
   const botParam = new URLSearchParams(location.search).get("bot");
   const scrollRef = useRef(null);
   const stopRef = useRef(false);
+  const activeRequestControllerRef = useRef(null);
+  const activeRequestTokenRef = useRef(null);
   const streamingBufferRef = useRef("");
   const streamingFrameRef = useRef(0);
 
@@ -386,7 +389,11 @@ export default function Chat() {
     return saved;
   };
 
-  const selectConversation = async (conv) => {    if (activeId === conv.id) return;
+  const selectConversation = async (conv) => {
+    if (activeId === conv.id) return;
+    activeRequestControllerRef.current?.abort();
+    activeRequestControllerRef.current = null;
+    activeRequestTokenRef.current = null;
     setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path && !attachment.source_id) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
@@ -459,6 +466,9 @@ export default function Chat() {
   };
 
   const newChat = () => {
+    activeRequestControllerRef.current?.abort();
+    activeRequestControllerRef.current = null;
+    activeRequestTokenRef.current = null;
     setMessageWindowSize(50);
     pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
@@ -468,7 +478,10 @@ export default function Chat() {
     if (botParam) window.history.replaceState({}, "", "/chat");
   };
 
-  const stop = () => { stopRef.current = true; };
+  const stop = () => {
+    stopRef.current = true;
+    activeRequestControllerRef.current?.abort();
+  };
 
   const toggleConnector = (id) => setActiveConnectors((prev) => {
     const next = new Set(prev);
@@ -490,6 +503,10 @@ export default function Chat() {
     setStreamingModelImage(responseModelImage);
     if (!wallet || (wallet.balance || 0) <= 0) return;
     setInput(""); setQuoteText(""); setBusy(true); setStreamingStatus("Preparing your response"); stopRef.current = false; clearStreamingBuffer();
+    const requestController = new AbortController();
+    const requestToken = crypto.randomUUID();
+    activeRequestControllerRef.current = requestController;
+    activeRequestTokenRef.current = requestToken;
 
     const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
     const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
@@ -502,25 +519,24 @@ export default function Chat() {
 
     try {
       let convId = activeId;
-      if (botContext && !convId) {
+      if (!convId) {
         const created = await base44.entities.Conversation.create({
           title, messages: persistableMessages(newMessages), preview: content.slice(0, 80),
           message_count: newMessages.length, model: modelId,
-          bot_id: botContext.id, bot_name: botContext.name, bot_image: botContext.image,
+          ...(botContext ? { bot_id: botContext.id, bot_name: botContext.name, bot_image: botContext.image } : {}),
           source_settings: sourceSelection,
         });
         convId = created.id;
-        setActiveId(convId);
-        setSourceSettingsReady(true);
+        if (activeRequestTokenRef.current === requestToken) {
+          setActiveId(convId);
+          setSourceSettingsReady(true);
+        }
       }
 
       const apiMessages = await buildApiMessages(newMessages, attachmentsToSend);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
-      if (botContext) {
-        chatBody.bot_id = botContext.id;
-        if (convId) chatBody.conversation_id = convId;
-      }
-      const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status));
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, conversation_id: convId };
+      if (botContext) chatBody.bot_id = botContext.id;
+      const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
       if (data?.requires_approval) {
@@ -567,18 +583,24 @@ export default function Chat() {
       if (isInsufficient) window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(err?.response?.data?.balance_cents ?? 0) } }));
       const code = isInsufficient ? "insufficient_credits" : err?.response ? "ai_unavailable" : "network";
       const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || "";
-      setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
-    } finally { setBusy(false); setStreamingStatus(""); }
+      if (activeRequestTokenRef.current === requestToken && !requestController.signal.aborted) {
+        setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
+      }
+    } finally {
+      if (activeRequestTokenRef.current === requestToken) {
+        activeRequestControllerRef.current = null;
+        activeRequestTokenRef.current = null;
+        setBusy(false);
+        setStreamingStatus("");
+      }
+    }
   };
 
   const continueConversation = async (apiMessages, currentMessages) => {
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled };
-      if (botContext) {
-        chatBody.bot_id = botContext.id;
-        if (activeId) chatBody.conversation_id = activeId;
-      }
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, ...(activeId ? { conversation_id: activeId } : {}) };
+      if (botContext) chatBody.bot_id = botContext.id;
       const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status));
       flushStreaming();
       const data = res.data;
