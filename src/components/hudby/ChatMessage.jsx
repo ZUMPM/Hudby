@@ -20,7 +20,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import "@/components/hudby/SourcesTrace.css";
 
 let activeQuoteOwner = null;
-const EMPTY_ARRAY = Object.freeze([]);
+const EMPTY_ARRAY = [];
 
 function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
