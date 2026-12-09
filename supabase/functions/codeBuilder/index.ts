@@ -6280,6 +6280,20 @@ function getParetoCodePricingCeiling(tier) {
   return normalizeParetoCodingTier(tier) === "high" ? { prompt: 8e-6, completion: 4e-5 } : { prompt: 3e-6, completion: 15e-6 };
 }
 
+// base44/shared/openRouterModelInfo.ts
+function buildOpenRouterModelInfoUrl(modelId) {
+  const normalized = String(modelId || "").trim();
+  if (!normalized || normalized.startsWith("openrouter/")) return null;
+  const [author, ...slugParts] = normalized.split("/");
+  const slug2 = slugParts.join("/");
+  if (!author || !slug2) return null;
+  return [
+    "https://openrouter.ai/api/v1/model",
+    encodeURIComponent(author),
+    encodeURIComponent(slug2)
+  ].join("/");
+}
+
 // src/lib/openRouterStream.js
 async function* readSseEvents(body) {
   if (!body?.getReader) throw new Error("Streaming response body is unavailable.");
@@ -6503,13 +6517,13 @@ function backoffDelay(attempt, retryAfterMs) {
 }
 var openRouterModelInfoCache = /* @__PURE__ */ new Map();
 async function getOpenRouterModelInfo(apiKey, modelId) {
-  if (!modelId || modelId.startsWith("openrouter/")) return null;
+  if (!modelId) return null;
   const cached = openRouterModelInfoCache.get(modelId);
   if (cached && Date.now() - cached.at < 6e5) return cached.value;
-  const [author, ...slugParts] = modelId.split("/");
-  if (!author || !slugParts.length) return null;
+  const url = buildOpenRouterModelInfoUrl(modelId);
+  if (!url) return null;
   try {
-    const response = await fetch(`https://openrouter.ai/api/v1/models/${encodeURIComponent(author)}/${encodeURIComponent(slugParts.join("/"))}`, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
     if (!response.ok) return null;
     const payload = await response.json(), value = payload?.data || null;
     if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
