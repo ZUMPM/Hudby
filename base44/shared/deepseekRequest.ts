@@ -502,6 +502,7 @@ export async function deepseekRequest(payload, opts = {}) {
       return { usage: normalized, generationId, actualModel };
     };
     let last = { ok: false, status: 0, error: "No response" };
+    let observedGenerationId: string | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt - 1, last.retryAfterMs)));
       if (opts.signal?.aborted) {
@@ -577,6 +578,7 @@ export async function deepseekRequest(payload, opts = {}) {
           ? AbortSignal.any([AbortSignal.timeout(remaining), opts.signal])
           : AbortSignal.timeout(remaining);
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
+        observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
           const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream")
             ? await readOpenRouterStream(res, opts.onDelta)
@@ -710,7 +712,32 @@ export async function deepseekRequest(payload, opts = {}) {
       } catch (error) {
         const detail = safeProviderError(error?.message || "Network error");
         if (opts.signal?.aborted) {
-          console.warn("[aiProvider] OpenRouter request was cancelled after dispatch; its provider outcome is uncertain and the reservation was retained:", { model: resolvedModel, detail });
+          if (observedGenerationId && reservedCents > 0) {
+            try {
+              const generation = await getOpenRouterGeneration(apiKey, observedGenerationId);
+              const generationCost = Number(generation?.total_cost ?? generation?.usage?.cost);
+              if (generation && Number.isFinite(generationCost) && generationCost >= 0) {
+                const generationUsage = {
+                  ...(generation.usage && typeof generation.usage === "object" ? generation.usage : {}),
+                  prompt_tokens: Number(generation.tokens_prompt ?? generation.prompt_tokens ?? generation.usage?.prompt_tokens ?? 0),
+                  completion_tokens: Number(generation.tokens_completion ?? generation.completion_tokens ?? generation.usage?.completion_tokens ?? 0),
+                  provider_cost_usd: generationCost,
+                  provider: "openrouter",
+                  actual_model: String(generation.model || resolvedModel),
+                };
+                await settleUsage(
+                  { id: observedGenerationId, model: generationUsage.actual_model, usage: generationUsage },
+                  new Response(null, { status: 200, headers: { "x-generation-id": observedGenerationId } }),
+                  { customerChargeCentsOverride: 0, outcomeStatus: "failed", errorType: "cancelled_generation" },
+                );
+                console.info("[aiProvider] cancelled OpenRouter generation reconciled without customer charge:", { model: generationUsage.actual_model, generationId: observedGenerationId });
+                return { ok: false, status: 499, code: "request_cancelled_reconciled", error: "The response was stopped. The provider usage was reconciled and no credits were charged for the incomplete answer." };
+              }
+            } catch (reconcileError) {
+              console.warn("[aiProvider] cancelled generation could not be reconciled immediately; reservation retained:", reconcileError?.message || reconcileError);
+            }
+          }
+          console.warn("[aiProvider] OpenRouter request was cancelled after dispatch; its provider outcome is uncertain and the reservation was retained:", { model: resolvedModel, generationId: observedGenerationId, detail });
           return { ok: false, status: 499, code: "request_cancelled_uncertain", error: "The response was stopped. OpenRouter may already have processed the request, so its reservation is being retained until usage can be reconciled." };
         }
         console.warn("[aiProvider] OpenRouter request outcome is uncertain; automatic retry suppressed:", { model: resolvedModel, detail });
