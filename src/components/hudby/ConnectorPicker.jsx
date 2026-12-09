@@ -51,7 +51,7 @@ export default function ConnectorPicker({ activeConnectors, onToggle, menuItem =
         className={menuItem ? "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" : "flex h-8 w-8 items-center justify-center rounded-lg transition-colors"}
         style={{ color: active ? C.sparkle : C.icon, background: active ? "rgba(139,92,246,0.08)" : "transparent" }}
       >
-        <Plug size={15} />{menuItem && <><span className="flex-1" style={{ color: C.text }}>Connected services</span><span className="text-[10px]" style={{ color: C.muted }}>{active ? activeConnectors.size + " active" : "Choose"}</span></>}
+        <Plug size={15} />{menuItem && <><span className="flex-1" style={{ color: C.text }}>Connected services</span><span className="text-[10px]" style={{ color: C.muted }}>{active ? (activeConnectors?.size || 0) + " active" : "Choose"}</span></>}
       </motion.button>
 
       <AnimatePresence>
