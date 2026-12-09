@@ -664,7 +664,7 @@ async function getAIProviderConfig(base44: any) {
       if (Array.isArray(outputs) && !outputs.includes('text')) return false;
       const promptRate = Number(model.pricing?.prompt);
       const completionRate = Number(model.pricing?.completion);
-      return Number.isFinite(promptRate) && promptRate > 0 && Number.isFinite(completionRate) && completionRate > 0;
+      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && (promptRate > 0 || completionRate > 0);
     }).map((model: any) => {
       const provider = String(model.id || '').split('/')[0] || 'OpenRouter';
       const logoAliases: Record<string, string> = {
