@@ -17,6 +17,12 @@ test("preserves ordinary JSON as code", () => {
   assert.equal(resolveStructuredResponse("json", JSON.stringify({ questions: [{ id: "x", label: "Pick", type: "single", options: [{ label: "A", value: "a" }] }], internal: true })), null);
 });
 
+test("keeps generic source-list JSON as an ordinary code block", () => {
+  const payload = { sources: [{ title: "Docs", url: "https://example.com/docs" }] };
+  assert.equal(resolveStructuredResponse("json", JSON.stringify(payload)), null);
+  assert.equal(resolveStructuredResponse("hudby-sources", JSON.stringify(payload))?.type, "sources");
+});
+
 test("validates explicit HUDBY tags and rejects malformed payloads", () => {
   const valid = JSON.stringify({ suggestions: [{ label: "Summarize", prompt: "Summarize this" }] });
   assert.equal(resolveStructuredResponse("hudby-suggestion", valid)?.type, "suggestion");
