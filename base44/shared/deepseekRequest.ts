@@ -284,8 +284,8 @@ export async function deepseekRequest(payload, opts = {}) {
   const requestedModel = String(payload?.model || DEFAULT_MODEL_FALLBACK);
   const resolvedModel = isLegacyDeepSeekModel(requestedModel) ? providerSettings.openrouterDefaultModel : requestedModel;
   const isRouterModel = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(resolvedModel);
-  if (resolvedModel === "openrouter/free") {
-    return { ok: false, status: 400, error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
+  if (["openrouter/free", "hudby-free"].includes(resolvedModel.toLowerCase())) {
+    return { ok: false, status: 400, code: "free_model_retired", error: "Free AI models are no longer available on HUDBY. Please select a paid model and add credits to continue." };
   }
   const run = async () => {
     const apiKey = secrets.get("OPENROUTER_API_KEY");
@@ -299,6 +299,12 @@ export async function deepseekRequest(payload, opts = {}) {
         wallet = await getWallet(base44, userId);
         if (!wallet || safeAvailableBalanceCents(wallet.balance) <= 0) return { ok: false, status: 402, error: "Your available Hudby credit balance is too low to reserve this OpenRouter request. Add credits and try again; no provider request was sent." };
         modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
+        const modelPromptPrice = Number(modelInfo?.pricing?.prompt);
+        const modelCompletionPrice = Number(modelInfo?.pricing?.completion);
+        if (!isRouterModel && Number.isFinite(modelPromptPrice) && modelPromptPrice === 0 &&
+            Number.isFinite(modelCompletionPrice) && modelCompletionPrice === 0) {
+          return { ok: false, status: 400, code: "free_model_retired", error: "Zero-priced AI models are no longer available on HUDBY. Please select a paid model." };
+        }
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const inputModalities = modelInfo?.architecture?.input_modalities;
         if (requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
