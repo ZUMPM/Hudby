@@ -23,6 +23,15 @@ conn.autocommit = True
 with conn.cursor(cursor_factory=RealDictCursor) as cur:
     cur.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
     cur.execute("""
+      DO $roles$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+      END
+      $roles$;
+    """)
+    cur.execute("""
         CREATE TABLE public.wallets (
           id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
           user_id text UNIQUE NOT NULL,
