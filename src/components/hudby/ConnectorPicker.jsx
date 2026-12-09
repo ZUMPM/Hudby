@@ -9,7 +9,7 @@ import { useChatPalette } from "./chatPalette";
 // Plug toggle for the chat composer. Lists the user's connected connectors with
 // on/off switches; toggled-on connectors are passed to the AI for that message.
 // When no connectors are connected, shows a simple empty-state message.
-export default function ConnectorPicker({ activeConnectors, onToggle }) {
+export default function ConnectorPicker({ activeConnectors, onToggle, menuItem = false }) {
   const [open, setOpen] = useState(false);
   const [connections, setConnections] = useState([]);
   const [search, setSearch] = useState("");
@@ -48,13 +48,10 @@ export default function ConnectorPicker({ activeConnectors, onToggle }) {
         whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
         onClick={() => setOpen((o) => !o)}
         title="Connector" aria-label="Connector"
-        className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
-        style={{
-          color: active ? C.sparkle : C.icon,
-          background: active ? "rgba(139,92,246,0.18)" : "transparent",
-        }}
+        className={menuItem ? "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" : "flex h-8 w-8 items-center justify-center rounded-lg transition-colors"}
+        style={{ color: active ? C.sparkle : C.icon, background: active ? "rgba(139,92,246,0.08)" : "transparent" }}
       >
-        <Plug size={16} />
+        <Plug size={15} />{menuItem && <><span className="flex-1" style={{ color: C.text }}>Connected services</span><span className="text-[10px]" style={{ color: C.muted }}>{active ? activeConnectors.size + " active" : "Choose"}</span></>}
       </motion.button>
 
       <AnimatePresence>
