@@ -89,7 +89,6 @@ export async function checkRpm(base44: any, userId: string): Promise<void> {
 
 // Per-user concurrency is enforced per account. Only the shared Free-model queue
 // uses an app-wide semaphore; paid OpenRouter traffic relies on provider routing/failover.
-const FREE_MODEL_SLOT_INTERVAL_MS = 3100;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function throwIfAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("The request was cancelled.", "AbortError");
@@ -110,29 +109,11 @@ function sleepWithSignal(ms: number, signal?: AbortSignal) {
     signal.addEventListener("abort", onAbort, { once: true });
   });
 }
-export async function withConcurrency(base44: any, userId: string, model: string, fn: () => Promise<any>, options: { queueWaitMs?: number; userQueueWaitMs?: number; signal?: AbortSignal } = {}): Promise<any> {
+export async function withConcurrency(base44: any, userId: string, _model: string, fn: () => Promise<any>, options: { queueWaitMs?: number; userQueueWaitMs?: number; signal?: AbortSignal } = {}): Promise<any> {
   const uc = `uc:${userId}`;
-  const isFreeModel = String(model || '') === 'openrouter/free';
-  const globalScope = 'global:openrouter';
-  const queueWaitMs = Math.max(0, Math.min(60000, Number(options.queueWaitMs ?? 60000)));
-  const queueDeadline = Date.now() + queueWaitMs;
-  let providerAcquired = false;
   let userAcquired = false;
   try {
-    // Paid OpenRouter requests rely on OpenRouter provider routing and failover.
-    // Only the shared Free router uses an account-wide semaphore and paced queue.
-    if (isFreeModel) {
-      do {
-        throwIfAborted(options.signal);
-        providerAcquired = await tryAcquire(base44, globalScope, 4);
-        if (providerAcquired || Date.now() >= queueDeadline) break;
-        await sleepWithSignal(Math.min(500, 200 + Math.floor(Math.random() * 200)), options.signal);
-      } while (Date.now() < queueDeadline);
-      if (!providerAcquired) throw new RateLimitError('openrouter_free_queue_timeout', 'Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.');
-    }
-    // Briefly queue a same-account request instead of failing instantly when
-    // two legitimate requests overlap (e.g. a build checkpoint and preview repair).
-    // The hard concurrency cap remains unchanged; this only waits for a slot.
+    // One per-account concurrency gate for every paid OpenRouter model.
     const userQueueWaitMs = Math.max(0, Math.min(30000, Number(options.userQueueWaitMs ?? 0)));
     const userQueueDeadline = Date.now() + userQueueWaitMs;
     do {
@@ -143,32 +124,12 @@ export async function withConcurrency(base44: any, userId: string, model: string
     } while (Date.now() < userQueueDeadline);
     if (!userAcquired) throw new RateLimitError('user_concurrency', 'Another AI request is still running on this account. HUDBY waited briefly for a safe slot, but it is still occupied. Your new request was not started; try Continue again shortly.');
     throwIfAborted(options.signal);
-    if (isFreeModel) await reserveOpenRouterFreeSlot(base44, globalScope, queueDeadline, options.signal);
-    throwIfAborted(options.signal);
     return await fn();
   } finally {
     if (userAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: uc }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {});
-    if (providerAcquired) await base44.asServiceRole.entities.RateLimitState.updateMany({ scope: globalScope }, { $inc: { active: -1 }, $set: { updated_at: nowIso() } }).catch(() => {});
   }
 }
 
-async function reserveOpenRouterFreeSlot(base44: any, scope: string, deadline: number, signal?: AbortSignal): Promise<void> {
-  while (Date.now() < deadline) {
-    throwIfAborted(signal);
-    const now = new Date().toISOString();
-    const nextSlot = new Date(Date.now() + FREE_MODEL_SLOT_INTERVAL_MS).toISOString();
-    const claim = await base44.asServiceRole.entities.RateLimitState.updateMany({ scope, window_start: { $lt: now } }, { $set: { window_start: nextSlot, updated_at: now } }).catch(() => ({ updated: 0 }));
-    if (claim.updated > 0) return;
-    const page = await base44.asServiceRole.entities.RateLimitState.filter({ scope }, { limit: 1, fields: ['window_start'] }).catch(() => ({ items: [] }));
-    const scheduled = new Date(page.items?.[0]?.window_start || 0).getTime();
-    if (!page.items?.length) {
-      await base44.asServiceRole.entities.RateLimitState.create({ scope, active: 0, waiting: 0, count: 0, window_start: now, updated_at: now }).catch(() => {});
-      continue;
-    }
-    await sleepWithSignal(Number.isFinite(scheduled) ? Math.max(100, Math.min(1000, scheduled - Date.now())) : 250, signal);
-  }
-  throw new RateLimitError('openrouter_free_queue_timeout', 'Hudby Free is still processing earlier requests. Your request waited in the shared queue but timed out. Please try again shortly.');
-}
 // Atomic conditional acquire: 1 DB call in the common case (slot available).
 // Only if the first attempt fails (slot full or document missing) do we
 // reclaim stale slots (1 call) and retry (1 call) — 3 total in the rare case.
