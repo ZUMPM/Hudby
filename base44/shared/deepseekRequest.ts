@@ -621,7 +621,6 @@ export async function deepseekRequest(payload, opts = {}) {
             let record;
             try {
               record = await settleUsage(data || {}, res, failedCompletion ? {
-                customerChargeCentsOverride: 0,
                 outcomeStatus: "failed",
                 errorType: responseError ? "provider_error" : streamIncomplete ? "stream_incomplete" : "empty_completion",
               } : {});
