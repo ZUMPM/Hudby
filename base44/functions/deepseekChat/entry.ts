@@ -91,7 +91,6 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
     const providerSettings = await getAIProviderSettings(base44);
     const isOpenRouter = providerSettings.provider === 'openrouter';
-    const isFreeModel = false;
 
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
@@ -160,7 +159,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const serverTools = [];
     // All paid chat models can use the native questionnaire: the shared adapter
     // routes only tool-dependent turns through Auto when the selected model lacks tools.
-    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && !isFreeModel;
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter;
     if (canRenderClarificationUi) {
       serverTools.push({
         type: 'function',
@@ -427,7 +426,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : (wallet?.balance ?? null);
     let deductAmount = Number(totalUsage.settled_customer_charge_cents || 0);
     let providerCostUsd = Number(totalUsage.settled_provider_cost_usd || 0);
-    if (!isFreeModel) {
+    {
       try {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
           latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
