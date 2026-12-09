@@ -857,8 +857,7 @@ export async function chatCompletion(
 
       // Never replay an ambiguous provider/network outcome or a billing/auth failure.
       // Continue only when OpenRouter explicitly confirmed an empty/incomplete result.
-      const confirmedEmptyFailure = fallbackResult.retryableAutoFallback === true ||
-        ["empty_completion", "empty_reasoning_completion", "stream_incomplete", "provider_completion_error"].includes(String(fallbackResult.code || ""));
+      const confirmedEmptyFailure = fallbackResult.retryableAutoFallback === true;
       if (!confirmedEmptyFailure || fallbackResult.rateLimited || [401, 402, 403, 499].includes(Number(fallbackResult.status))) break;
     }
     return {
