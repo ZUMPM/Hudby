@@ -66,7 +66,14 @@ export default function CodeModelPicker({ value, onChange, disabled, models }) {
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const options = Array.isArray(models) && models.length ? models : MODELS;
+  const rawOptions = Array.isArray(models) && models.length ? models : MODELS;
+  const paidOptions = rawOptions.filter((model) => {
+    const id = String(model.id || "").toLowerCase();
+    const prompt = Number(model.pricing?.prompt);
+    const completion = Number(model.pricing?.completion);
+    return id !== "openrouter/free" && !(Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0);
+  });
+  const options = paidOptions.length ? paidOptions : MODELS;
   const isOpenRouter = options.some((model) => String(model.id || "").includes("/"));
   const selected = options.find((model) => model.id === value) || options[0];
 
