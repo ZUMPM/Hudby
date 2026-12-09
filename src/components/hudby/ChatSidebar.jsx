@@ -177,7 +177,9 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
   const openMenu = (e) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    setMenuPos({ top: r.bottom + 4, left: Math.min(r.right - 180, window.innerWidth - 196) });
+    const menuHeight = conv.project_id ? 190 : 160;
+    const top = r.bottom + menuHeight > window.innerHeight - 12 ? Math.max(12, r.top - menuHeight - 4) : r.bottom + 4;
+    setMenuPos({ top, left: Math.max(12, Math.min(r.right - 196, window.innerWidth - 208)) });
     setPicker(false);
     setMenuOpen(true);
   };
@@ -227,8 +229,8 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
       {menuOpen && menuPos && (
         <div
           ref={menuRef}
-          style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: 180 }}
-          className="hudby-border hudby-surface z-50 rounded-lg border p-1 shadow-xl"
+          style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: 180, boxShadow: "0 18px 48px -20px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.035)" }}
+          className="hudby-popover-panel hudby-border hudby-surface z-50 rounded-xl border p-1.5 shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           {!picker ? (
@@ -239,7 +241,7 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
               {conv.project_id && (
                 <MenuItem icon={<X size={12} />} label={t("sidebar.removeFromProject")} onClick={() => { setMenuOpen(false); onRemoveFromProject?.(conv); }} />
               )}
-              <div className="hudby-border my-1 border-t" />
+              <div className="hudby-border -mx-1.5 my-1.5 border-t" />
               <MenuItem icon={<Trash2 size={12} />} label={t("sidebar.deleteChat")} danger onClick={() => { setMenuOpen(false); onDelete?.(conv); }} />
             </>
           ) : (
@@ -260,7 +262,7 @@ function MenuItem({ icon, label, onClick, danger }) {
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] transition-colors hover:bg-[rgba(var(--hudby-accent-rgb),0.08)] ${
+      className={`flex min-h-8 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] transition-colors hover:bg-[rgba(74,56,117,0.25)] focus-visible:bg-[rgba(74,56,117,0.25)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.45)] ${
         danger ? "text-[rgb(var(--hudby-danger-rgb))]" : "hudby-text"
       }`}
     >
@@ -294,7 +296,7 @@ function ProjectPicker({ conv, projects, onPick, onBack }) {
             <button
               key={p.id}
               onClick={() => onPick(p.name)}
-              className="hudby-text hover:bg-[rgba(var(--hudby-accent-rgb),0.08)] flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px]"
+              className="hudby-text hover:bg-[rgba(74,56,117,0.25)] focus-visible:bg-[rgba(74,56,117,0.25)] flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px]"
             >
               <Folder size={12} className="hudby-muted" /> {p.name}
             </button>

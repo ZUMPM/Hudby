@@ -10,6 +10,7 @@ import {
   Wallet,
   Sparkles,
   BookOpen,
+  LibraryBig,
   Settings,
   PanelLeftClose,
   Sun,
@@ -20,7 +21,6 @@ import {
   Gift,
   Search,
   ArrowRight,
-  FileText,
   RefreshCw,
   Clapperboard,
   Image as ImageIcon,
@@ -43,6 +43,7 @@ const mainNav = [
   { to: "/video", key: "nav.video", label: "Video", icon: Clapperboard },
   { to: "/voice-audio", key: "nav.voiceAudio", label: "Voice & Audio", icon: AudioLines },
   { to: "/bots", key: "nav.bots", label: "Bots", icon: Bot },
+  { to: "/library", key: "nav.library", label: "Library", icon: LibraryBig },
   { to: "/api-keys", key: "nav.apiKeys", label: "API Keys", icon: KeyRound },
   { to: "/connectors", key: "nav.connectors", label: "Connectors", icon: Plug },
   { to: "/admin", key: "nav.admin", label: "Admin", icon: Users, adminOnly: true },
@@ -62,7 +63,7 @@ export default function AppShell({ children }) {
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandActiveIndex, setCommandActiveIndex] = useState(0);
-  const [commandData, setCommandData] = useState({ chats: [], projects: [], sources: [], connectors: [] });
+  const [commandData, setCommandData] = useState({ chats: [], projects: [], connectors: [] });
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -71,7 +72,7 @@ export default function AppShell({ children }) {
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [walletBalance, setWalletBalance] = useState(null);
   const [walletLoaded, setWalletLoaded] = useState(false);
-  const commandItems = [...mainNav, ...accountNav, { to: "/settings?section=sources", label: "Sources", icon: FileText }]
+  const commandItems = [...mainNav, ...accountNav]
     .filter((item) => !item.adminOnly || user?.role === "admin")
     .filter((item) => (item.label + " " + item.to).toLowerCase().includes(commandQuery.trim().toLowerCase()));
   const query = commandQuery.trim().toLowerCase();
@@ -79,7 +80,6 @@ export default function AppShell({ children }) {
   const commandResults = query ? [
     ...commandData.chats.filter((item) => matches(item.title)).map((item) => ({ kind: "Chats", label: item.title || "New chat", detail: "Conversation", icon: MessageSquare, to: "/chat?conversation=" + encodeURIComponent(item.id) })),
     ...commandData.projects.filter((item) => matches(item.title)).map((item) => ({ kind: "Projects", label: item.title || "Untitled project", detail: item.mode === "builder" ? "Webapp project" : "Code project", icon: Code2, to: "/code?project=" + encodeURIComponent(item.id) + "&mode=" + (item.mode === "builder" ? "builder" : "code") + (item.mode === "builder" ? "#VIBE" : "") })),
-    ...commandData.sources.filter((item) => matches(item.title) || matches(item.source_type) || matches(item.source_url)).map((item) => ({ kind: "Sources", label: item.title || "Untitled source", detail: (item.source_type || "source") + " · Manage in Settings", icon: FileText, to: "/settings?section=sources&source=" + encodeURIComponent(item.id) })),
     ...commandData.connectors.filter((item) => matches(item.provider_name) || matches(item.description) || matches(item.category)).map((item) => ({ kind: "Connectors", label: item.provider_name || "Connector", detail: "Connected service · Manage connector", icon: Plug, to: "/connectors?manage=" + encodeURIComponent(item.id) })),
   ] : [];
   const selectableCount = commandItems.length + commandResults.length;
@@ -160,18 +160,10 @@ export default function AppShell({ children }) {
     Promise.all([
       base44.entities.Conversation.filter({ status: { $ne: "deleted" } }, { sort: "-updated_date", limit: 100, fields: ["title"] }).catch(() => ({ items: [] })),
       base44.entities.CodeProject.filter({}, { sort: "-updated_date", limit: 200, fields: ["title", "mode", "status"] }).catch(() => ({ items: [] })),
-      supabase.from("user_sources").select("id,title,source_type,source_url").order("created_at", { ascending: false }).limit(500).then((result) => result.data || []).catch(() => []),
-      base44.entities.LinkProject.filter({}, { sort: "-created_date", limit: 200 }).catch(() => ({ items: [] })),
       base44.entities.ConnectorConnection.filter({ status: { $ne: "deleted" } }, { sort: "-created_date", limit: 100 }).catch(() => ({ items: [] })),
-    ]).then(([chats, projects, sources, linkProjects, connectors]) => {
+    ]).then(([chats, projects, connectors]) => {
       if (!active) return;
-      const legacySources = (linkProjects.items || []).flatMap((project) => (project.links || []).filter((link) => link.url).map((link) => ({
-        id: "legacy-link:" + project.id + ":" + link.url,
-        title: link.title || link.label || link.url,
-        source_type: "link",
-        source_url: link.url,
-      })));
-      setCommandData({ chats: chats.items || [], projects: projects.items || [], sources: [...(sources || []), ...legacySources], connectors: connectors.items || [] });
+      setCommandData({ chats: chats.items || [], projects: projects.items || [], connectors: connectors.items || [] });
     });
     return () => { active = false; };
   }, [commandOpen]);
@@ -341,7 +333,7 @@ export default function AppShell({ children }) {
                 {selectableCount === 0 && (
                   <div className="px-3 py-8 text-center">
                     <div className="hudby-text text-[12px] font-medium">{query ? "No matching results" : "Search your workspace"}</div>
-                    <div className="hudby-muted mt-1 text-[10.5px]">{query ? "Try a different search." : "Find pages, chats, projects, sources and connectors."}</div>
+                    <div className="hudby-muted mt-1 text-[10.5px]">{query ? "Try a different search." : "Find pages, chats, projects, your Library and connectors."}</div>
                   </div>
                 )}
               </div>

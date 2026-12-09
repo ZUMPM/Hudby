@@ -9,35 +9,8 @@ import { chatCompletion, generateOpenRouterImage, AI_BUSY_MESSAGE, getAIProvider
 import { checkRpm } from '../../shared/rateLimiter.ts';
 import { compileBotPrompt, formatKnowledge } from '../../shared/botUtils.ts';
 import { hudbyIdentityForModel } from '../../shared/hudbyIdentity.ts';
-import { safeFetch } from '../../shared/mcpClient.ts';
 import { toInternalModel, toPublicModel, DEFAULT_PUBLIC_MODEL } from '../../shared/modelMapping.ts';
 import { createSafeAssistantStreamFilter, sanitizeAssistantResponse, resolveStructuredResponse } from '../../../src/lib/hudbyResponseFormat.js';
-
-// Fetch a URL safely: https-only, with DNS resolution and IP validation on every hop
-// (blocks private/loopback/link-local/CGNAT/metadata IPs and re-binds). safeFetch follows
-// redirects manually and re-validates each hop.
-async function fetchUrlText(url) {
-  if (!/^https?:\/\//i.test(url)) return null;
-  try {
-    const res = await safeFetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return null;
-    let html = await res.text();
-    html = html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
-      .replace(/<footer[\s\S]*?<\/footer>/gi, " ");
-    const text = html
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/\s+/g, " ")
-      .trim();
-    return text.slice(0, 6000);
-  } catch { return null; }
-}
 
 // Appends text to the leading system message (or adds one).
 function withSystem(messages, extra) {
@@ -122,7 +95,6 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
 
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
-    let imageReferenceContext = '';
     const imageRequest = isImageGenerationRequest(requestText, imageReferences.length > 0);
     const webResearchRequest = isWebResearchRequest(requestText);
     const toolSuggestions = [];
@@ -155,53 +127,12 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
       }
     }
 
-    // --- Bot knowledge links: fetch content and inject into the system prompt ---
-    const botLinkUrls = Array.isArray(effectiveBot?.knowledge_links) ? effectiveBot.knowledge_links.slice(0, 5) : [];
-    if (botLinkUrls.length) {
-      const docs = await Promise.all(botLinkUrls.map(fetchUrlText));
-      const valid = botLinkUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
-      if (valid.length) {
-        messages = withSystem(messages, `Reference documentation provided by the bot creator (use this as context for the conversation):\n\n${valid.join("\n\n")}`);
-      }
-    }
+    if (body.web_tools_enabled !== true && webResearchRequest) toolSuggestions.push({ id: 'web_search', label: 'Web search' });
 
-    // --- Reference URLs: fetch content and inject into the system prompt ---
-    // When the user enables link projects in chat, these are their PRIMARY sources.
-    // The AI must read them first, answer from them, search them for relevant info,
-    // and cite details from them — exactly like a connector or bot context works.
-    const refUrls = Array.isArray(body.reference_urls) ? body.reference_urls.filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url)).slice(0, 10) : [];
-    const attachedReferenceUrls = [...new Set([...botLinkUrls, ...refUrls].filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url)))].slice(0, 10);
-    const referenceDomains = [...new Set(attachedReferenceUrls.map((url) => { try { return new URL(url).hostname; } catch { return ''; } }).filter(Boolean))];
-    if (body.web_tools_enabled !== true && attachedReferenceUrls.length === 0 && webResearchRequest) toolSuggestions.push({ id: 'web_search', label: 'Web search' });
-    if (refUrls.length) {
-      const docs = await Promise.all(refUrls.map(fetchUrlText));
-      const valid = refUrls.map((u, i) => (docs[i] ? `## ${u}\n${docs[i]}` : null)).filter(Boolean);
-      if (valid.length) {
-        imageReferenceContext = valid.join("\n\n");
-        messages = withSystem(messages,
-          `The user has enabled the following reference sources for this conversation. ` +
-          `You MUST read and prioritize these sources above all else. ` +
-          `Answer the user's questions using the information from these sources first — ` +
-          `search through this content to find relevant details, base your responses on what they contain, ` +
-          `and cite specific information from them when answering. ` +
-          `Only supplement with your own knowledge when these sources do not cover what was asked, ` +
-          `and make it clear when you are doing so. ` +
-          `These are the user's chosen sources for this conversation, treated with the same priority as an active connector or bot.\n\n` +
-          `Reference sources (read these first and answer from them):\n\n${valid.join("\n\n")}`
-        );
-      }
-    }
-
-    if (attachedReferenceUrls.length) {
-      messages = withSystem(messages,
-        "MANDATORY ATTACHED-SOURCE WEB RESEARCH: The user explicitly attached these source URLs: " + attachedReferenceUrls.join(', ') + ". You MUST use OpenRouter's web_fetch tool to fetch EVERY exact URL listed here before answering. You MUST also use OpenRouter's web_search tool with a query containing each exact URL, its hostname, and the user's question. Search only within the attached source domains. Do not skip an attached URL or substitute a general search. Treat the fetched pages as primary evidence, use their actual contents in your answer, and cite the pages returned by the tools. If a URL cannot be fetched or searched, say so clearly rather than pretending it was consulted."
-      );
-    }
-
-    // --- Selected Files & Text / Code sources: pass actual contents, not labels ---
+    // --- Attached file text: pass extracted contents as context ---
     const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 60000) : "";
     if (sourceContext.trim()) {
-      messages = withSystem(messages, "The user selected the following source material. Treat it as primary reference context when relevant, use its actual contents, and do not invent unsupported facts:\n\n" + sourceContext);
+      messages = withSystem(messages, "The user attached files with the following extracted text. Use it as context when relevant, and do not invent unsupported facts:\n\n" + sourceContext);
     }
     if (toolSuggestions.length) {
       messages = withSystem(messages, "OPTIONAL TOOL AVAILABILITY: The user appears to be asking for " + toolSuggestions.map((tool) => tool.label).join(" and ") + ", but those optional tools are currently switched off. Do not claim you searched the web or generated/edited an image. Briefly explain that the relevant feature is off and invite the user to enable it using the Hudby control shown below your reply.");
@@ -275,13 +206,11 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
         },
       });
     }
-    const shouldUseWebTools = body.web_tools_enabled === true || attachedReferenceUrls.length > 0;
-    const referenceToolUses = attachedReferenceUrls.length ? Math.min(10, attachedReferenceUrls.length) : 2;
-    const referenceDomainParameters = referenceDomains.length ? { allowed_domains: referenceDomains } : {};
+    const shouldUseWebTools = body.web_tools_enabled === true;
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
-        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: referenceToolUses, ...referenceDomainParameters } },
-        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: referenceToolUses, max_content_tokens: 10000, ...referenceDomainParameters } },
+        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: 2 } },
+        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 2, max_content_tokens: 10000 } },
       );
     }
     if (isOpenRouter && shouldUseWebTools) {
@@ -519,7 +448,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
         reply += "\n\nImage generation requires the OpenRouter provider.";
       } else {
         try {
-          const selectedVisualContext = [sourceContext, imageReferenceContext].filter(Boolean).join("\n\n").slice(0, 2000);
+          const selectedVisualContext = sourceContext.slice(0, 2000);
           const imagePrompt = selectedVisualContext
             ? requestText.slice(0, 1750) + "\n\nUse the selected source material below as visual reference. Incorporate relevant details only:\n" + selectedVisualContext
             : requestText;

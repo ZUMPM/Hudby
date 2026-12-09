@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { dicebearAvatarUrl } from "@/lib/dicebearAvatars";
 
-export default function BotAvatar({ image_url, name, seed, size = 40, className = "" }) {
+export default function BotAvatar({ image_url, name, seed = name || "hudby-bot", size = 40, className = "" }) {
   const [err, setErr] = useState(false);
   const avatarUrl = image_url || dicebearAvatarUrl("voxel-bot", seed || name || "hudby-bot");
 

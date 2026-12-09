@@ -2,13 +2,12 @@ import { useRef, useEffect, useLayoutEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowUp, Square, Check, ChevronDown, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock,
+  ArrowUp, Square, Check, ChevronDown, ChevronRight, Zap, Paperclip, FileText, X, Loader2, Globe, ImagePlus, Lock, Plus, Plug, Bot,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import ConnectorPicker from "./ConnectorPicker";
 import ConnectorMentionDropdown from "./ConnectorMentionDropdown";
 import BotPicker from "./BotPicker";
-import LinkPicker from "./LinkPicker";
 import ConnectorTokenTextarea from "./ConnectorTokenTextarea";
 import VoiceButton from "./VoiceButton";
 import { useTheme } from "./ThemeProvider";
@@ -347,15 +346,49 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  <div className="hudby-scroll min-h-0 flex-1 overflow-y-auto">{!required&&<button type="button" onClick={()=>select("")} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[rgba(74,56,117,0.25)]"><span className="h-5 w-5 rounded-md border" style={{borderColor:C.border}}/><span className="hudby-text-bright flex-1">Use chat default</span>{!value&&<Check size={15} style={{color:C.sparkle}}/>}</button>}
  {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} data-provider={group.key} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>}</div>;
 }
+
+function ToolSwitch({ icon, label, description, checked, onChange, C }) {
+  return (
+    <button type="button" role="switch" aria-checked={!!checked} onClick={() => onChange?.(!checked)}
+      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(139,92,246,0.11)]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ color: checked ? C.sparkle : C.icon, background: checked ? "rgba(139,92,246,0.13)" : "rgba(127,127,127,0.08)" }}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-medium" style={{ color: C.text }}>{label}</span>
+        <span className="mt-0.5 block text-[10px]" style={{ color: C.muted }}>{description}</span>
+      </span>
+      <span className="relative h-[18px] w-[31px] shrink-0 rounded-full transition-colors" style={{ background: checked ? C.sparkle : "rgba(127,127,127,0.28)" }}>
+        <span className="absolute top-[3px] h-3 w-3 rounded-full bg-white shadow-sm transition-transform" style={{ left: 3, transform: checked ? "translateX(13px)" : "translateX(0)" }} />
+      </span>
+    </button>
+  );
+}
+
+function ToolMenuRow({ icon, label, detail, onClick, C }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-[rgba(139,92,246,0.11)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.42)]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ color: C.icon, background: "rgba(127,127,127,0.08)" }}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-medium" style={{ color: C.text }}>{label}</span>
+        <span className="mt-0.5 block truncate text-[10px]" style={{ color: C.muted }}>{detail}</span>
+      </span>
+      <ChevronRight size={14} style={{ color: C.muted }} />
+    </button>
+  );
+}
+
 export default function ChatComposer({
   value, onChange, onSubmit, onStop, busy, placeholder, modelId, onModelChange,
-  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot, onEnabledUrlsChange, onSourceContextChange, onSelectedSourcesChange, sourceSelection, onSourceSelectionChange,
+  activeConnectors, onToggleConnector, botContext, onSelectBot, onClearBot,
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
   modelOptions = MODELS, costTier = "low", onCostTierChange, modelLocked = false,
   webToolsEnabled = false, onWebToolsEnabledChange, imageGenerationEnabled = false, onImageGenerationEnabledChange,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsView, setToolsView] = useState("main");
+  const toolsMenuRef = useRef(null);
   const availableModels = useMemo(() => (Array.isArray(modelOptions) && modelOptions.length ? modelOptions : MODELS).filter((item) => {
     if (LEGACY_MODEL_IDS.has(String(item?.id || "").toLowerCase())) return false;
     if (getProviderKey(item) !== "hudby") return true;
@@ -381,6 +414,20 @@ export default function ChatComposer({
     "Ask me anything...",
     "What's on your mind?",
   ]);
+
+  useEffect(() => {
+    if (!toolsOpen) return undefined;
+    const close = (event) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target)) { setToolsOpen(false); setToolsView("main"); }
+    };
+    const onKeyDown = (event) => { if (event.key === "Escape") { setToolsOpen(false); setToolsView("main"); } };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [toolsOpen]);
 
   useEffect(() => {
     base44.entities.ConnectorConnection.filter(
@@ -453,11 +500,6 @@ export default function ChatComposer({
     }
   };
 
-  const countEnabledItems = (group) => Object.values(group || {}).reduce((total, config) => {
-    if (!config?.enabled) return total;
-    return total + Object.values(config.items || {}).filter(Boolean).length;
-  }, 0);
-  const selectedSourceCount = Object.values(sourceSelection?.sources || {}).filter(Boolean).length || (countEnabledItems(sourceSelection?.links) + countEnabledItems(sourceSelection?.files) + Object.values(sourceSelection?.code || {}).filter(Boolean).length);
   const canSend = value.trim().length > 0 || Boolean(quoteText) || attachments.length > 0;
   const lit = canSend || busy;
   const ModelIcon = model.icon || Zap;
@@ -563,25 +605,48 @@ export default function ChatComposer({
           </div>
         )}
 
-        {selectedSourceCount > 0 && (
-          <div className="relative z-10 flex items-center gap-2 px-5 pb-1 pt-1">
-            <span className="flex h-5 items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium hudby-border hudby-surface-2 hudby-muted">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: "rgb(var(--hudby-accent-bright-rgb))" }} />
-              {selectedSourceCount} selected source{selectedSourceCount === 1 ? "" : "s"}
-            </span>
-            <span className="hudby-muted text-[9.5px]">Included with this chat</span>
-          </div>
-        )}
-
-        {/* toolbar */}
-        <div className="relative z-10 flex items-center gap-1 px-3 pb-3 pt-1.5">
+        {/* Tools menu — keep the model selector independent and unchanged. */}
+        <div className="relative z-20 flex items-center gap-1 px-3 pb-3 pt-1.5">
           <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(event) => { if (event.target.files?.length) onAddAttachments?.(event.target.files); event.target.value = ""; }} />
-          <button type="button" onClick={() => fileInputRef.current?.click()} title="Attach files" aria-label="Attach files" className="hudby-composer-tool"><Paperclip size={15} /></button>
-          <button type="button" onClick={() => onWebToolsEnabledChange?.(!webToolsEnabled)} title={webToolsEnabled ? "Turn off web search and page reading" : "Enable web search and page reading (usage-based charges)"} aria-label="Toggle web search" aria-pressed={webToolsEnabled} className="hudby-composer-tool" style={webToolsEnabled ? { color: C.sparkle, background: "rgba(139,92,246,0.13)", borderColor: "rgba(139,92,246,0.35)" } : undefined}><Globe size={15} /></button>
-          <button type="button" onClick={() => onImageGenerationEnabledChange?.(!imageGenerationEnabled)} title={imageGenerationEnabled ? "Turn off image generation" : "Enable paid image generation"} aria-label="Toggle image generation" aria-pressed={imageGenerationEnabled} className="hudby-composer-tool" style={imageGenerationEnabled ? { color: C.sparkle, background: "rgba(139,92,246,0.13)", borderColor: "rgba(139,92,246,0.35)" } : undefined}><ImagePlus size={15} /></button>
-          <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} />
-          <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} />
-          <LinkPicker onEnabledUrlsChange={onEnabledUrlsChange} onSourceContextChange={onSourceContextChange} onSelectedSourcesChange={onSelectedSourcesChange} selection={sourceSelection} onSelectionChange={onSourceSelectionChange} />
+          <div ref={toolsMenuRef} className="relative">
+            <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => { setToolsOpen((open) => { if (open) setToolsView("main"); return !open; }); }}
+              aria-label="Open tools" aria-expanded={toolsOpen} title="Tools"
+              className="hudby-composer-tool flex h-8 w-8 items-center justify-center rounded-lg border transition-all"
+              style={{ color: toolsOpen ? C.sparkle : C.icon, background: toolsOpen ? "rgba(139,92,246,0.13)" : "transparent", borderColor: toolsOpen ? "rgba(139,92,246,0.28)" : "transparent" }}>
+              <motion.span animate={{ rotate: toolsOpen ? 45 : 0 }} transition={{ duration: 0.16 }}><Plus size={18} /></motion.span>
+              {(webToolsEnabled || imageGenerationEnabled || (activeConnectors?.size || 0) > 0 || !!botContext) && (
+                <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full" style={{ background: C.sparkle, boxShadow: "0 0 7px rgba(166,149,197,.65)" }} />
+              )}
+            </motion.button>
+            <AnimatePresence>
+              {toolsOpen && (
+                <motion.div initial={{ opacity: 0, y: 7, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 5, scale: 0.98 }}
+                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                  className="hudby-popover-panel absolute bottom-full left-0 z-[80] mb-2 w-[min(304px,calc(100vw-28px))] max-h-[min(72vh,560px)] overflow-y-auto rounded-xl border p-1.5 shadow-2xl"
+                  style={{ background: C.bg, borderColor: C.border, boxShadow: "0 18px 48px -20px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.035)" }}>
+                  {toolsView === "main" ? (
+                    <>
+                      <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: C.placeholder }}>Tools & attachments</div>
+                      <button type="button" onClick={() => { setToolsOpen(false); setToolsView("main"); fileInputRef.current?.click(); }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" style={{ color: C.text }}>
+                        <Paperclip size={15} style={{ color: C.icon }} /><span className="min-w-0 flex-1">Attach files</span>
+                      </button>
+                      <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
+                      <ToolSwitch icon={<Globe size={15} />} label="Web search" description="Search the web and read pages" checked={webToolsEnabled} onChange={onWebToolsEnabledChange} C={C} />
+                      <ToolSwitch icon={<ImagePlus size={15} />} label="Image generation" description="Create images from your prompt" checked={imageGenerationEnabled} onChange={onImageGenerationEnabledChange} C={C} />
+                      <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
+                      <ToolMenuRow icon={<Plug size={15} />} label="Connected services" detail={activeConnectors?.size ? `${activeConnectors.size} enabled` : "Choose services"} onClick={() => setToolsView("connectors")} C={C} />
+                      <ToolMenuRow icon={<Bot size={15} />} label="Bots" detail={botContext?.name || "Choose a bot"} onClick={() => setToolsView("bots")} C={C} />
+                    </>
+                  ) : toolsView === "connectors" ? (
+                    <ConnectorPicker activeConnectors={activeConnectors} onToggle={onToggleConnector} panel onBack={() => setToolsView("main")} />
+                  ) : (
+                    <BotPicker botContext={botContext} onSelect={onSelectBot} onClear={onClearBot} panel onBack={() => setToolsView("main")} />
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           {/* Model selector */}
           <div className="relative ml-1">

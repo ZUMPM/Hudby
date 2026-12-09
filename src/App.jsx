@@ -19,6 +19,7 @@ const ApiKeys = lazy(() => import("@/pages/ApiKeys"));
 const Billing = lazy(() => import("@/pages/Billing"));
 const Connectors = lazy(() => import("@/pages/Connectors"));
 const Bots = lazy(() => import("@/pages/Bots"));
+const Library = lazy(() => import("@/pages/Library"));
 const BotBuilder = lazy(() => import("@/pages/BotBuilder"));
 const Code = lazy(() => import("@/pages/Code"));
 const Video = lazy(() => import("@/pages/Video"));
@@ -165,6 +166,7 @@ const AuthenticatedApp = () => {
         <Route path="/billing" element={<Billing />} />
         <Route path="/connectors" element={<Connectors />} />
         <Route path="/bots" element={<Bots />} />
+        <Route path="/library" element={<Library />} />
         <Route path="/bots/new" element={<BotBuilder />} />
         <Route path="/bots/:id/edit" element={<BotBuilder />} />
         <Route path="/code" element={<Code />} />
