@@ -541,7 +541,7 @@ async function getVisionModel(modelId: string) {
   if (!/^[a-z0-9._-]+\/[a-z0-9._:/-]+$/i.test(modelId)) {
     throw Object.assign(new Error("Choose a valid image-analysis model."), { status: 400, definitive: true });
   }
-  const response = await openRouter("/models?output_modalities=image", { method: "GET" });
+  const response = await openRouter("/models?input_modalities=image&output_modalities=text", { method: "GET" });
   const payload = await response.json();
   const model = (Array.isArray(payload?.data) ? payload.data : []).find((item: any) => item.id === modelId);
   const inputs = model?.architecture?.input_modalities || [];
