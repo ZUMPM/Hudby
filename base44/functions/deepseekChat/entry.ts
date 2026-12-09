@@ -204,8 +204,8 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const shouldUseWebTools = body.web_tools_enabled === true;
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
-        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 10, max_uses: 2 } },
-        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 2, max_content_tokens: 10000 } },
+        { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 15, max_uses: 3 } },
+        { type: 'openrouter:web_fetch', parameters: { engine: 'openrouter', max_uses: 4, max_content_tokens: 8000 } },
       );
     }
     if (isOpenRouter && shouldUseWebTools) {
