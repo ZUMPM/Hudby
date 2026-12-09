@@ -677,7 +677,6 @@ export async function deepseekRequest(payload, opts = {}) {
         if (!isFreeRouter) {
           try {
             failedRecord = await settleUsage(errorPayload || {}, res, {
-              customerChargeCentsOverride: 0,
               outcomeStatus: "failed",
               errorType: "provider_http_error",
             });
@@ -738,7 +737,7 @@ export async function deepseekRequest(payload, opts = {}) {
                 await settleUsage(
                   { id: observedGenerationId, model: generationUsage.actual_model, usage: generationUsage },
                   new Response(null, { status: 200, headers: { "x-generation-id": observedGenerationId } }),
-                  { customerChargeCentsOverride: 0, outcomeStatus: "failed", errorType: "cancelled_generation" },
+                  { outcomeStatus: "failed", errorType: "cancelled_generation" },
                 );
                 if (reservedCents === 0) {
                   console.info("[aiProvider] cancelled OpenRouter generation reconciled without customer charge:", { model: generationUsage.actual_model, generationId: observedGenerationId });
