@@ -2,7 +2,7 @@
 import { addUsage, extractUsage, type TokenUsage } from './billing.ts';
 import { deepseekRequest, AI_BUSY_MESSAGE } from './deepseekRequest.ts';
 import { hudbyIdentityForModel } from './hudbyIdentity.ts';
-import { toInternalModel, getZeroUsageCodeFallbackModel, PARETO_CODE_MODEL } from './modelMapping.ts';
+import { toInternalModel, getZeroUsageCodeFallbackModel } from './modelMapping.ts';
 
 // Internal provider model IDs — never exposed to users.
 export const CODE_MODELS = ['deepseek-flash', 'deepseek-v4-pro'];
