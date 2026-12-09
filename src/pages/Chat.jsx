@@ -177,6 +177,7 @@ export default function Chat() {
   }, []);
 
   useEffect(() => () => {
+    activeRequestControllerRef.current?.abort();
     if (streamingFrameRef.current) cancelAnimationFrame(streamingFrameRef.current);
   }, []);
 
@@ -517,8 +518,8 @@ export default function Chat() {
     setStreaming("");
     const title = content.slice(0, 40) + (content.length > 40 ? "…" : "");
 
+    let convId = activeId;
     try {
-      let convId = activeId;
       if (!convId) {
         const created = await base44.entities.Conversation.create({
           title, messages: persistableMessages(newMessages), preview: content.slice(0, 80),
@@ -583,8 +584,17 @@ export default function Chat() {
       if (isInsufficient) window.dispatchEvent(new CustomEvent("hudby-wallet-updated", { detail: { balance: Number(err?.response?.data?.balance_cents ?? 0) } }));
       const code = isInsufficient ? "insufficient_credits" : err?.response ? "ai_unavailable" : "network";
       const msg = err?.response?.data?.message || err?.response?.data?.error || err?.message || "";
-      if (activeRequestTokenRef.current === requestToken && !requestController.signal.aborted) {
-        setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
+      if (activeRequestTokenRef.current === requestToken) {
+        if (requestController.signal.aborted) {
+          const stoppedMessage = { role: "assistant", text: "Response stopped.", model_id: responseModelId, model_image: responseModelImage, created_at: new Date().toISOString() };
+          const stoppedMessages = [...newMessages, stoppedMessage];
+          setActiveMessages(stoppedMessages);
+          if (convId) {
+            base44.entities.Conversation.update(convId, { messages: persistableMessages(stoppedMessages), preview: "Response stopped.", message_count: stoppedMessages.length }).catch(() => {});
+          }
+        } else {
+          setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
+        }
       }
     } finally {
       if (activeRequestTokenRef.current === requestToken) {
@@ -597,11 +607,15 @@ export default function Chat() {
   };
 
   const continueConversation = async (apiMessages, currentMessages) => {
+    const requestController = new AbortController();
+    const requestToken = crypto.randomUUID();
+    activeRequestControllerRef.current = requestController;
+    activeRequestTokenRef.current = requestToken;
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
       const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, ...(activeId ? { conversation_id: activeId } : {}) };
       if (botContext) chatBody.bot_id = botContext.id;
-      const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status));
+      const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
       if (data?.requires_approval) {
@@ -644,7 +658,26 @@ export default function Chat() {
       } catch {}
     } catch (err) {
       clearStreamingBuffer();
-      setActiveMessages((prev) => [...prev, { role: "error", code: err?.response ? "ai_unavailable" : "network", text: err?.response?.data?.error || err?.message || "", created_at: new Date().toISOString() }]);
+      if (activeRequestTokenRef.current === requestToken) {
+        if (requestController.signal.aborted) {
+          const priorModel = [...currentMessages].reverse().find((message) => message.model_id || message.model_image);
+          const stoppedMessage = { role: "assistant", text: "Response stopped.", model_id: priorModel?.model_id || modelId, model_image: priorModel?.model_image || modelImage, created_at: new Date().toISOString() };
+          const stoppedMessages = [...currentMessages, stoppedMessage];
+          setActiveMessages(stoppedMessages);
+          if (activeId) {
+            base44.entities.Conversation.update(activeId, { messages: persistableMessages(stoppedMessages), preview: "Response stopped.", message_count: stoppedMessages.length }).catch(() => {});
+          }
+        } else {
+          setActiveMessages((prev) => [...prev, { role: "error", code: err?.response ? "ai_unavailable" : "network", text: err?.response?.data?.error || err?.message || "", created_at: new Date().toISOString() }]);
+        }
+      }
+    } finally {
+      if (activeRequestTokenRef.current === requestToken) {
+        activeRequestControllerRef.current = null;
+        activeRequestTokenRef.current = null;
+        setBusy(false);
+        setStreamingStatus("");
+      }
     }
   };
 
