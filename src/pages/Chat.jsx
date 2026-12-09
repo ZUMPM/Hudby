@@ -129,11 +129,6 @@ export default function Chat() {
   const [pendingApproval, setPendingApproval] = useState(null);
   const [botContext, setBotContext] = useState(null);
   const [activeConnectors, setActiveConnectors] = useState(new Set());
-  const [referenceUrls, setReferenceUrls] = useState([]);
-  const [sourceContext, setSourceContext] = useState("");
-  const [sourceSelection, setSourceSelection] = useState({});
-  const [selectedSources, setSelectedSources] = useState([]);
-  const [sourceSettingsReady, setSourceSettingsReady] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState([]);
   const [webToolsEnabled, setWebToolsEnabled] = useState(false);
   const [imageGenerationEnabled, setImageGenerationEnabled] = useState(false);
@@ -250,15 +245,6 @@ export default function Chat() {
       .catch(() => {});
     return () => { active = false; };
   }, [botContext?.model_id]);
-  useEffect(() => {
-    if (!activeId || !sourceSettingsReady) return;
-    const timer = setTimeout(() => {
-      base44.entities.Conversation.update(activeId, { source_settings: sourceSelection }).catch(() => {});
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [activeId, sourceSettingsReady, sourceSelection]);
-
-
 
   useEffect(() => {
     base44.entities.Wallet.filter({}, { limit: 1 })
@@ -327,20 +313,7 @@ export default function Chat() {
         if (file.type.startsWith("text/") || /\.(txt|md|markdown|csv|json|ya?ml|xml|html|log|toml)$/i.test(file.name)) {
           try { textContent = (await file.text()).slice(0, 60000); } catch {}
         }
-        const { data: savedSource, error: sourceError } = await supabase.from("user_sources").insert({
-          user_id: authData.user.id,
-          title: file.name,
-          content: textContent,
-          source_type: "file",
-          mime_type: file.type || "application/octet-stream",
-          storage_path: path,
-          enabled: true,
-        }).select("id").single();
-        if (sourceError) {
-          await supabase.storage.from("chat-attachments").remove([path]);
-          throw sourceError;
-        }
-        uploaded.push({ id: path, source_id: savedSource.id, name: file.name, type: file.type || "application/octet-stream", size: file.size, path, preview_url: signed?.signedUrl || "", text_content: textContent });
+        uploaded.push({ id: path, name: file.name, type: file.type || "application/octet-stream", size: file.size, path, preview_url: signed?.signedUrl || "", text_content: textContent });
       }
       setPendingAttachments((current) => [...current, ...uploaded]);
     } catch (error) {
@@ -400,15 +373,10 @@ export default function Chat() {
     pendingAttachments.forEach((attachment) => { if (attachment.path && !attachment.source_id) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
     setActiveId(conv.id);
-    setSourceSettingsReady(false);
-    setSourceContext(""); setReferenceUrls([]);
     setBusy(false); clearStreamingBuffer(); setStreamingStatus("");
     try {
       const full = await base44.entities.Conversation.get(conv.id);
       setActiveMessages(await hydrateAttachments(full.messages || []));
-      setSourceSelection(full.source_settings && typeof full.source_settings === "object" ? full.source_settings : {});
-      setSelectedSources([]);
-      setSourceSettingsReady(true);
       if (full.bot_id) {
         let bot = null;
         try {
@@ -420,7 +388,7 @@ export default function Chat() {
       } else {
         setBotContext(null);
       }
-    } catch { setActiveMessages([]); setSourceSelection({}); setSourceSettingsReady(true); }
+    } catch { setActiveMessages([]); }
   };
 
   useEffect(() => {
@@ -450,7 +418,7 @@ export default function Chat() {
       activeRequestControllerRef.current = null;
       activeRequestTokenRef.current = null;
       setBusy(false);
-      setActiveId(null); setActiveMessages([]); setSourceSelection({}); setSelectedSources([]); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
+      setActiveId(null); setActiveMessages([]);
     }
     loadConversations();
   };
@@ -481,7 +449,6 @@ export default function Chat() {
     pendingAttachments.forEach((attachment) => { if (attachment.path) supabase.storage.from("chat-attachments").remove([attachment.path]).catch(() => {}); });
     setPendingAttachments([]);
     setActiveId(null); setActiveMessages([]); clearStreamingBuffer(); setStreamingStatus(""); setBusy(false); setInput(""); setQuoteText("");
-    setSourceSelection({}); setSourceContext(""); setReferenceUrls([]); setSourceSettingsReady(false);
     setBotContext(null);
     if (botParam) window.history.replaceState({}, "", "/chat");
   };
@@ -517,8 +484,7 @@ export default function Chat() {
     activeRequestControllerRef.current = requestController;
     activeRequestTokenRef.current = requestToken;
 
-    const messageSources = [...selectedSources, ...attachmentsToSend.filter((attachment) => attachment.source_id).map((attachment) => ({ id: attachment.source_id, title: attachment.name, source_type: "file", detail: attachment.type || "Uploaded file" }))];
-    const userMsg = { role: "user", text: content, attachments: attachmentsToSend, sources: messageSources, created_at: new Date().toISOString() };
+    const userMsg = { role: "user", text: content, attachments: attachmentsToSend, created_at: new Date().toISOString() };
     const attachmentContext = buildAttachmentContext([{ role: "user", attachments: attachmentsToSend }]);
     setPendingAttachments([]);
     const newMessages = [...base.filter((m) => m.role !== "error"), userMsg];
@@ -533,18 +499,16 @@ export default function Chat() {
           title, messages: persistableMessages(newMessages), preview: content.slice(0, 80),
           message_count: newMessages.length, model: modelId,
           ...(botContext ? { bot_id: botContext.id, bot_name: botContext.name, bot_image: botContext.image } : {}),
-          source_settings: sourceSelection,
         });
         convId = created.id;
         if (activeRequestTokenRef.current === requestToken) {
           setActiveId(convId);
-          setSourceSettingsReady(true);
           loadConversations();
         }
       }
 
       const apiMessages = await buildApiMessages(newMessages, attachmentsToSend);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, conversation_id: convId, ...(botContext ? { bot_id: botContext.id } : {}) };
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), source_context: attachmentContext, language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, conversation_id: convId, ...(botContext ? { bot_id: botContext.id } : {}) };
       const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
@@ -580,11 +544,10 @@ export default function Chat() {
 
       try {
         if (convId) {
-          await base44.entities.Conversation.update(convId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
+          await base44.entities.Conversation.update(convId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, });
         } else {
-          const created = await base44.entities.Conversation.create({ title, messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
+          const created = await base44.entities.Conversation.create({ title, messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, });
           setActiveId(created.id);
-          setSourceSettingsReady(true);
         }
         loadConversations();
       } catch { /* persistence failed — chat visible in session */ }
@@ -661,12 +624,11 @@ export default function Chat() {
       clearStreamingBuffer();
       try {
         if (activeId) {
-          await base44.entities.Conversation.update(activeId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, source_settings: sourceSelection });
+          await base44.entities.Conversation.update(activeId, { messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, });
         } else {
           const title = (currentMessages[0]?.text || "Conversation").slice(0, 40);
-          const created = await base44.entities.Conversation.create({ title, messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, source_settings: sourceSelection });
+          const created = await base44.entities.Conversation.create({ title, messages: persistableMessages(allMessages), preview: finalText.slice(0, 80), message_count: allMessages.length, model: modelId, });
           setActiveId(created.id);
-          setSourceSettingsReady(true);
         }
         loadConversations();
       } catch {}
@@ -992,11 +954,6 @@ export default function Chat() {
             botContext={botContext}
             onSelectBot={selectBot}
             onClearBot={clearBot}
-            onEnabledUrlsChange={setReferenceUrls}
-            onSourceContextChange={setSourceContext}
-            onSelectedSourcesChange={setSelectedSources}
-            sourceSelection={sourceSelection}
-            onSourceSelectionChange={setSourceSelection}
             webToolsEnabled={webToolsEnabled}
             onWebToolsEnabledChange={setWebToolsEnabled}
             imageGenerationEnabled={imageGenerationEnabled}
