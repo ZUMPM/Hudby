@@ -6,9 +6,8 @@
 // rateLimiter.ts (atomic counters in the RateLimitState entity — no in-memory state).
 import { secrets } from './runtime.ts';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
-import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './billing.ts';
+import { extractUsage, hasTokens, hasBillableUsage, getMultiplier, hasVerifiedPaidPricing } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
-import { hasVerifiedPaidPricing } from './billing.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
