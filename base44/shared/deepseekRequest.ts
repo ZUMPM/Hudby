@@ -610,7 +610,9 @@ export async function deepseekRequest(payload, opts = {}) {
               const reasoningTokens = Number(data?.usage?.completion_tokens_details?.reasoning_tokens ?? data?.usage?.reasoning_tokens ?? 0);
               const visibleCompletionTokens = Math.max(0, record.usage.completion_tokens - (Number.isFinite(reasoningTokens) ? reasoningTokens : 0));
               console.warn("[aiProvider] OpenRouter returned no usable completion", { requestId: settlementRequestId || null, model: record.actualModel, generationId: record.generationId, finishReason: choice?.finish_reason || null, completionTokens: record.usage.completion_tokens, reasoningTokens: Number.isFinite(reasoningTokens) ? reasoningTokens : null, visibleCompletionTokens, requestedMaxTokens: body.max_tokens || null, reasoningConfig: body.reasoning || null, reasoningDetailsPresent: Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details), messageKeys: Object.keys(choice?.message || {}).slice(0, 12), contentType: typeof choice?.message?.content, detail });
-              const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && Number.isFinite(reasoningTokens) && reasoningTokens > 0;
+              const hasReasoningOutput = (Number.isFinite(reasoningTokens) && reasoningTokens > 0) ||
+                Boolean(choice?.message?.reasoning || choice?.message?.reasoning_details);
+              const outputBudgetExhausted = choice?.finish_reason === "length" && !content.trim() && hasReasoningOutput;
               const supportsReasoningFallback = resolvedModel === "openrouter/auto" ||
                 (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning"));
               return {
