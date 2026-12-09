@@ -9,7 +9,7 @@ import { useChatPalette } from "./chatPalette";
 
 // Bot picker for the chat composer. Created = your own bots; Discover = public directory.
 // Selecting a bot routes the conversation through that bot's persona; unselecting reverts.
-export default function BotPicker({ botContext, onSelect, onClear }) {
+export default function BotPicker({ botContext, onSelect, onClear, menuItem = false }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("created");
   const [search, setSearch] = useState("");
@@ -64,13 +64,10 @@ export default function BotPicker({ botContext, onSelect, onClear }) {
         whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
         onClick={() => setOpen((o) => !o)}
         title="Bot" aria-label="Bot"
-        className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors"
-        style={{
-          color: active ? C.sparkle : C.icon,
-          background: active ? "rgba(139,92,246,0.18)" : "transparent",
-        }}
+        className={menuItem ? "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" : "flex h-8 w-8 items-center justify-center rounded-lg transition-colors"}
+        style={{ color: active ? C.sparkle : C.icon, background: active ? "rgba(139,92,246,0.08)" : "transparent" }}
       >
-        <BotIcon size={16} />
+        <BotIcon size={15} />{menuItem && <><span className="flex-1 text-left" style={{ color: C.text }}>Choose a bot</span><span className="text-[10px]" style={{ color: C.muted }}>{active ? "Active" : "Optional"}</span></>}
       </motion.button>
 
       <AnimatePresence>
