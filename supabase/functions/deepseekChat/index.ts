@@ -1,103 +1,5 @@
 // Generated from base44/functions/deepseekChat/entry.ts by scripts/build-provider-functions.mjs. Do not edit by hand.
 
-var PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
-var PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
-var FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
-function sanitizeAssistantResponse(value) {
-  let output = String(value ?? "").replace(/^\uFEFF/, "").trim();
-  const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
-  const opening = output.match(/^<(think|analysis|reasoning)\b[^>]*>/i);
-  if (heading || opening) {
-    const body = heading ? output.slice(heading.length) : output.slice(opening[0].length);
-    const tagName = opening?.[1]?.toLowerCase();
-    if (tagName) {
-      const close = new RegExp("</" + tagName + "\\s*>", "i");
-      const match = close.exec(body);
-      if (match) return sanitizeAssistantResponse(body.slice(match.index + match[0].length));
-    } else {
-      const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
-      if (tagged) return sanitizeAssistantResponse(body.slice(tagged.index + tagged[0].length));
-    }
-    const final = FINAL_HEADINGS.exec(body);
-    return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
-  }
-  return output
-    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "")
-    .trim();
-}
-function createSafeAssistantStreamFilter(onDelta) {
-  let mode = "detect";
-  let pending = "";
-  let suppressedTag = "";
-  const emit = (value) => { if (value) onDelta?.(value); };
-  const consumePrivate = () => {
-    if (suppressedTag) {
-      const close = new RegExp("</" + suppressedTag + "\\s*>", "i").exec(pending);
-      if (!close) return;
-      const tail = pending.slice(close.index + close[0].length);
-      pending = "";
-      suppressedTag = "";
-      mode = "normal";
-      emit(tail);
-      return;
-    }
-    const tag = /<(think|analysis|reasoning)\b[^>]*>/i.exec(pending);
-    if (tag) {
-      pending = pending.slice(tag.index + tag[0].length);
-      suppressedTag = tag[1].toLowerCase();
-      consumePrivate();
-      return;
-    }
-    const final = FINAL_HEADINGS.exec(pending);
-    if (final) {
-      const tail = pending.slice(final.index + final[0].length);
-      pending = "";
-      mode = "normal";
-      emit(tail);
-    }
-  };
-  return {
-    push(chunk) {
-      const value = String(chunk ?? "");
-      if (!value) return;
-      if (mode === "normal") { emit(value); return; }
-      pending += value;
-      if (mode === "reasoning") { consumePrivate(); return; }
-      const candidate = pending.trimStart().toLowerCase();
-      const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
-      if (possiblePrefix) return;
-      const heading = PRIVATE_HEADINGS.find((marker) => candidate.startsWith(marker));
-      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\b[^>]*>/i);
-      if (heading) {
-        pending = pending.trimStart().slice(heading.length);
-        mode = "reasoning";
-        consumePrivate();
-        return;
-      }
-      if (tag) {
-        pending = pending.trimStart().slice(tag[0].length);
-        suppressedTag = tag[1].toLowerCase();
-        mode = "reasoning";
-        consumePrivate();
-        return;
-      }
-      mode = "normal";
-      emit(pending);
-      pending = "";
-    },
-    finish() {
-      if (mode === "detect") {
-        const candidate = pending.trimStart().toLowerCase();
-        const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
-        if (!possiblePrefix) emit(pending);
-      }
-      pending = "";
-    },
-  };
-}
-
-
 
 // hudby-virtual:hudby:supabase-compat
 import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
@@ -3199,6 +3101,110 @@ You have access to the following reference material. Use it to answer questions 
 ${parts.join("\n\n")}`;
 }
 
+// src/lib/hudbyResponseFormat.js
+var PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
+var PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
+var FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
+function sanitizeAssistantResponse(value) {
+  let output = String(value ?? "").replace(/^\uFEFF/, "").trim();
+  const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
+  const opening = output.match(/^<(think|analysis|reasoning)\b[^>]*>/i);
+  if (heading || opening) {
+    const body = heading ? output.slice(heading.length) : output.slice(opening[0].length);
+    const tagName = opening?.[1]?.toLowerCase();
+    if (tagName) {
+      const close = new RegExp("</" + tagName + "\\s*>", "i");
+      const match = close.exec(body);
+      if (match) return sanitizeAssistantResponse(body.slice(match.index + match[0].length));
+    } else {
+      const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
+      if (tagged) return sanitizeAssistantResponse(body.slice(tagged.index + tagged[0].length));
+    }
+    const final = FINAL_HEADINGS.exec(body);
+    return final ? sanitizeAssistantResponse(body.slice(final.index + final[0].length)) : "";
+  }
+  output = output.replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "").replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "").trim();
+  return output;
+}
+function createSafeAssistantStreamFilter(onDelta) {
+  let mode = "detect";
+  let pending = "";
+  let suppressedTag = "";
+  const emit = (value) => {
+    if (value) onDelta?.(value);
+  };
+  const consumePrivate = () => {
+    if (suppressedTag) {
+      const close = new RegExp("</" + suppressedTag + "\\s*>", "i").exec(pending);
+      if (!close) return;
+      const tail = pending.slice(close.index + close[0].length);
+      pending = "";
+      suppressedTag = "";
+      mode = "normal";
+      emit(tail);
+      return;
+    }
+    const tag = /<(think|analysis|reasoning)\b[^>]*>/i.exec(pending);
+    if (tag) {
+      pending = pending.slice(tag.index + tag[0].length);
+      suppressedTag = tag[1].toLowerCase();
+      consumePrivate();
+      return;
+    }
+    const final = FINAL_HEADINGS.exec(pending);
+    if (final) {
+      const tail = pending.slice(final.index + final[0].length);
+      pending = "";
+      mode = "normal";
+      emit(tail);
+    }
+  };
+  return {
+    push(chunk) {
+      const value = String(chunk ?? "");
+      if (!value) return;
+      if (mode === "normal") {
+        emit(value);
+        return;
+      }
+      pending += value;
+      if (mode === "reasoning") {
+        consumePrivate();
+        return;
+      }
+      const candidate = pending.trimStart().toLowerCase();
+      const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+      if (possiblePrefix) return;
+      const heading = PRIVATE_HEADINGS.find((marker) => candidate.startsWith(marker));
+      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\b[^>]*>/i);
+      if (heading) {
+        pending = pending.trimStart().slice(heading.length);
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      if (tag) {
+        pending = pending.trimStart().slice(tag[0].length);
+        suppressedTag = tag[1].toLowerCase();
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      mode = "normal";
+      emit(pending);
+      pending = "";
+    },
+    finish() {
+      if (mode === "detect") {
+        const candidate = pending.trimStart().toLowerCase();
+        const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+        if (!possiblePrefix) emit(pending);
+      }
+      pending = "";
+    }
+  };
+}
+
 // base44/functions/deepseekChat/entry.ts
 async function fetchUrlText(url) {
   if (!/^https?:\/\//i.test(url)) return null;
@@ -3399,10 +3405,10 @@ ${valid.join("\n\n")}`
     }
     if (body.chat_surface === "chat") {
       messages = withSystem(messages, `HUDBY RESPONSE UI:
-Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or `<think>`, `<analysis>`, or `<reasoning>` blocks.
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic JSON fence for a HUDBY component; use its exact hudby-* tag. Use ordinary JSON only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or ``, ``, or `` blocks.
 
-- hudby-questionnaire: Ask for missing information when a decision genuinely cannot proceed. JSON shape: {"title":"...","description":"...","questions":[{"id":"unique_id","label":"Question","type":"single|multiple|text","required":false,"placeholder":"...","options":[{"label":"Choice","value":"choice"}]}]}. Use 1\u20134 concise questions. Use type "single" for one choice, "multiple" for multiple choices, and "text" for freeform. Do not ask questions whose answers are already in the conversation.
-- hudby-suggestion: Offer 2\u20134 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
+- hudby-questionnaire: Ask for missing information when a decision genuinely cannot proceed. JSON shape: {"title":"...","description":"...","questions":[{"id":"unique_id","label":"Question","type":"single|multiple|text","required":false,"placeholder":"...","options":[{"label":"Choice","value":"choice"}]}]}. Use 1–4 concise questions. Use type "single" for one choice, "multiple" for multiple choices, and "text" for freeform. Do not ask questions whose answers are already in the conversation.
+- hudby-suggestion: Offer 2–4 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
 - hudby-plan: For substantial multi-step work only. JSON shape: {"title":"...","description":"...","steps":[{"title":"...","description":"...","status":"pending|running|completed|error"}]}.
 - hudby-task: For a meaningful task update. JSON shape: {"title":"...","description":"...","status":"pending|running|completed|error","steps":[{"title":"...","status":"pending|running|completed|error"}]}.
 - hudby-queue: For a real set of remaining/completed actions. JSON shape: {"title":"...","todo":["..."],"completed":["..."]}.
