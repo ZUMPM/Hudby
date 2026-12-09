@@ -542,8 +542,7 @@ export default function Chat() {
       }
 
       const apiMessages = await buildApiMessages(newMessages, attachmentsToSend);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, conversation_id: convId };
-      if (botContext) chatBody.bot_id = botContext.id;
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, conversation_id: convId, ...(botContext ? { bot_id: botContext.id } : {}) };
       const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
@@ -622,8 +621,7 @@ export default function Chat() {
     activeRequestTokenRef.current = requestToken;
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, ...(activeId ? { conversation_id: activeId } : {}) };
-      if (botContext) chatBody.bot_id = botContext.id;
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), reference_urls: referenceUrls, source_context: [sourceContext, attachmentContext].filter(Boolean).join("\n\n"), language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, ...(activeId ? { conversation_id: activeId } : {}), ...(botContext ? { bot_id: botContext.id } : {}) };
       const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
