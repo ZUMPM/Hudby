@@ -91,7 +91,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
     const providerSettings = await getAIProviderSettings(base44);
     const isOpenRouter = providerSettings.provider === 'openrouter';
-    const isFreeModel = modelKey === 'openrouter/free' && isOpenRouter;
+    const isFreeModel = false;
 
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
@@ -103,8 +103,8 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     let apiModel = MODEL_API_MAP[modelKey] || modelKey;
 
     // --- Get user's wallet ---
-    const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
-    if (!isFreeModel && (!wallet || wallet.balance <= 0)) {
+    const wallet = await getWallet(base44, user.id);
+    if (!wallet || wallet.balance <= 0) {
       return Response.json({
         error: 'insufficient_credits',
         message: 'You need credits to chat. Visit the billing page to add credits.',
