@@ -9,7 +9,7 @@ import { useChatPalette } from "./chatPalette";
 
 // Bot picker for the chat composer. Created = your own bots; Discover = public directory.
 // Selecting a bot routes the conversation through that bot's persona; unselecting reverts.
-export default function BotPicker({ botContext, onSelect, onClear, menuItem = false, panel = false, onBack }) {
+export default function BotPicker({ botContext, onSelect, onClear, menuItem = false, panel = false, onBack = () => {} }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("created");
   const [search, setSearch] = useState("");
