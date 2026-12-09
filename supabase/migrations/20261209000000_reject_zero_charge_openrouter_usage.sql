@@ -1,5 +1,40 @@
 -- Reject OpenRouter settlements that claim token/provider usage but bill the user zero.
 -- This protects the wallet even if a caller-side price resolver regresses.
+-- Apply the same integrity rule to every OpenRouter usage writer, including
+-- the dedicated Image and Video settlement RPCs.
+CREATE OR REPLACE FUNCTION public.enforce_openrouter_usage_charge_integrity()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'pg_catalog', 'public'
+AS $function$
+DECLARE
+  v_provider_cost numeric := coalesce(NEW.provider_cost_cents, 0);
+  v_customer_charge numeric := coalesce(NEW.customer_charge_cents, 0);
+  v_total_tokens numeric := coalesce(NEW.total_tokens, 0);
+BEGIN
+  IF lower(coalesce(NEW.provider, '')) = 'openrouter' THEN
+    IF v_provider_cost > 0 AND v_customer_charge <= 0 THEN
+      RAISE EXCEPTION 'OpenRouter provider usage cannot be recorded with a zero customer charge';
+    END IF;
+    IF v_total_tokens > 0 AND v_provider_cost <= 0 THEN
+      RAISE EXCEPTION 'OpenRouter token usage cannot be recorded with zero provider cost';
+    END IF;
+    IF lower(coalesce(NEW.status, '')) = 'success'
+       AND lower(coalesce(NEW.source, '')) IN ('image', 'video', 'voice_audio', 'image_analysis')
+       AND v_provider_cost <= 0 THEN
+      RAISE EXCEPTION 'A successful OpenRouter Studio generation requires verified positive provider cost';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS enforce_openrouter_usage_charge_integrity ON public.usage_records;
+CREATE TRIGGER enforce_openrouter_usage_charge_integrity
+BEFORE INSERT OR UPDATE OF provider, provider_cost_cents, customer_charge_cents, total_tokens, source, status
+ON public.usage_records
+FOR EACH ROW EXECUTE FUNCTION public.enforce_openrouter_usage_charge_integrity();
+
 CREATE OR REPLACE FUNCTION public.settle_openrouter_usage(
  p_user_id text, p_request_id text, p_reserved_cents numeric,
  p_customer_charge_cents numeric, p_provider_cost_cents numeric,
