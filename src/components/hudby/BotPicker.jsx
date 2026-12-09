@@ -61,7 +61,7 @@ export default function BotPicker({ botContext, onSelect, onClear, menuItem = fa
   return (
     <div className="relative" ref={ref}>
       <motion.button
-        whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
+        whileHover={menuItem ? undefined : { scale: 1.1 }} whileTap={menuItem ? undefined : { scale: 0.9 }}
         onClick={() => setOpen((o) => !o)}
         title="Bot" aria-label="Bot"
         className={menuItem ? "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" : "flex h-8 w-8 items-center justify-center rounded-lg transition-colors"}
