@@ -426,8 +426,7 @@ Current date and time: ${new Date().toISOString()} (UTC).
     let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : (wallet?.balance ?? null);
     let deductAmount = Number(totalUsage.settled_customer_charge_cents || 0);
     let providerCostUsd = Number(totalUsage.settled_provider_cost_usd || 0);
-    {
-      try {
+    try {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
           latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
         });
@@ -440,7 +439,6 @@ Current date and time: ${new Date().toISOString()} (UTC).
       } catch (error) {
         console.error("[deepseekChat] Usage settlement failed; withholding the unverified response:", error?.message || error);
         throw new Error("HUDBY could not confirm billing for this generation. Check your wallet before retrying.");
-      }
     }
 
     // Image generation is a separate OpenRouter Images API request with its own
