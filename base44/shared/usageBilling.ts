@@ -232,7 +232,7 @@ async function markOpenRouterUsageOutcome(userId: string, requestId: string, usa
     provider: "eq.openrouter",
     request_id: `eq.${requestId}`,
   });
-  const response = await fetch(`${String(supabaseUrl).replace(/\\/+$/, "")}/rest/v1/usage_records?${query.toString()}`, {
+  const response = await fetch(`${String(supabaseUrl).replace(/\/+$/, "")}/rest/v1/usage_records?${query.toString()}`, {
     method: "PATCH",
     headers: {
       apikey: serviceRoleKey,
