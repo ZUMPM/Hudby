@@ -750,13 +750,21 @@ export async function chatCompletion(
   const base: any = { model: opts.model, stream: shouldStream, max_tokens: opts.maxTokens || 8192, ...(opts.thinking ? { thinking: opts.thinking } : {}), ...(opts.reasoning ? { reasoning: opts.reasoning } : {}), ...(opts.sessionId ? { session_id: String(opts.sessionId).slice(0, 128) } : {}) };
   const jsonFmt = opts.json ? { response_format: { type: 'json_object' } } : {};
   const rejected = (r: DSResult) => !r.ok && (r.status === 400 || r.status === 422);
-  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: opts.signal };
+  // Keep the entire Chat/API request (including retries and compatibility routes)
+  // below the Supabase Edge wall-clock limit. Code Builder retains its own workflow budget.
+  const requestTimeout = opts.source === "code" ? null : AbortSignal.timeout(110_000);
+  const requestSignal = opts.source === "code"
+    ? opts.signal
+    : opts.signal && requestTimeout
+      ? AbortSignal.any([opts.signal, requestTimeout])
+      : requestTimeout || opts.signal;
+  const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: requestSignal };
   const autoFallbackModel = reqOpts.source === "code" ? "openrouter/auto-code" : "openrouter/auto";
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) &&
       String(opts.model || "") !== autoFallbackModel &&
-      !opts.signal?.aborted) {
+      !requestSignal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
@@ -775,7 +783,7 @@ export async function chatCompletion(
     (Number(r.status) === 503 && Number(r.retryAfterMs) > 0);
   if (!r.ok && modelUnavailable && !r.rateLimited &&
       String(opts.model || "") !== autoFallbackModel &&
-      !opts.signal?.aborted) {
+      !requestSignal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
@@ -789,7 +797,7 @@ export async function chatCompletion(
       error: `The selected model was unavailable before generation, and the automatic compatibility route could not complete the request: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
     };
   }
-  if (!r.ok && r.retryableReasoningFallback && !opts.signal?.aborted) {
+  if (!r.ok && r.retryableReasoningFallback && !requestSignal?.aborted) {
     console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
     const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
@@ -798,7 +806,7 @@ export async function chatCompletion(
     (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
   if (emptyResponseNeedsAuto &&
       String(opts.model || "") !== autoFallbackModel &&
-      !opts.signal?.aborted) {
+      !requestSignal?.aborted) {
     // Preserve the previous bounded fallback behavior: a fixed model may fall back
     // to Auto once, but a selected Auto router is never sent through another router.
     console.warn("[aiProvider] selected model returned no usable answer; trying OpenRouter Auto once.");
@@ -824,7 +832,7 @@ export async function chatCompletion(
   if (r.rateLimited) return r;
   if (withTools && rejected(r) &&
       String(opts.model || "") !== autoFallbackModel &&
-      !opts.signal?.aborted) {
+      !requestSignal?.aborted) {
     console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
     const autoResult = await deepseekRequest({ ...base, model: autoFallbackModel, messages: msgs, tools: opts.tools }, reqOpts);
     if (autoResult.ok) return {
