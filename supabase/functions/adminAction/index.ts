@@ -818,7 +818,8 @@ async function getAIProviderConfig(base44) {
   const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
   const settings = page.items?.[0] || {};
   const provider = "openrouter";
-  const defaultModel = settings.openrouter_default_model || "openrouter/auto";
+  const storedDefaultModel = settings.openrouter_default_model || "openrouter/auto";
+  const defaultModel = ["openrouter/free", "hudby-free"].includes(String(storedDefaultModel).toLowerCase()) ? "openrouter/auto" : storedDefaultModel;
   const auto = {
     id: "openrouter/auto",
     name: "Hudby Auto",
@@ -844,14 +845,15 @@ async function getAIProviderConfig(base44) {
   const key = secrets.get("OPENROUTER_API_KEY");
   if (!key) return Response.json({ provider, default_model: defaultModel, models: [], error: "OpenRouter API key is not configured." }, { status: 503 });
   const orderedModels = (catalog) => {
-    const freeRouter = catalog.find((model) => model.id === "openrouter/free") || { id: "openrouter/free", name: "Hudby Free", description: "OpenRouter Free model router.", context_length: 0, pricing: { prompt: "0", completion: "0" }, architecture: {}, supported_parameters: ["tools", "response_format"], provider: "Hudby", featured: true };
-    const rest = catalog.filter((model) => !["openrouter/free", "openrouter/auto", "openrouter/auto-code"].includes(model.id));
-    return [
-      ...freeRouter ? [{ ...freeRouter, name: "Hudby Free", description: "OpenRouter Free model router. Requests use the existing shared queue.", featured: true, provider: "Hudby" }] : [],
-      auto,
-      autoCode,
-      ...rest
-    ];
+    const rest = catalog.filter((model) => {
+      const id = String(model?.id || "").toLowerCase();
+      const prompt = Number(model?.pricing?.prompt);
+      const completion = Number(model?.pricing?.completion);
+      const request = Number(model?.pricing?.request ?? 0);
+      const freeModel = ["openrouter/free", "hudby-free"].includes(id) || Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0 && Number.isFinite(request) && request === 0;
+      return !freeModel && !["openrouter/auto", "openrouter/auto-code"].includes(id);
+    });
+    return [auto, autoCode, ...rest];
   };
   if (!openRouterCatalogCache || Date.now() - openRouterCatalogCache.at > 15 * 60 * 1e3) {
     const response = await fetch("https://openrouter.ai/api/v1/models?endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&output_modalities=text", {
@@ -872,7 +874,10 @@ async function getAIProviderConfig(base44) {
     const payload = await response.json();
     const models = Array.isArray(payload?.data) ? payload.data.filter((model) => {
       const outputs = model?.architecture?.output_modalities;
-      return !Array.isArray(outputs) || outputs.includes("text");
+      if (Array.isArray(outputs) && !outputs.includes("text")) return false;
+      const promptRate = Number(model.pricing?.prompt);
+      const completionRate = Number(model.pricing?.completion);
+      return Number.isFinite(promptRate) && promptRate >= 0 && Number.isFinite(completionRate) && completionRate >= 0 && (promptRate > 0 || completionRate > 0);
     }).map((model) => {
       const provider2 = String(model.id || "").split("/")[0] || "OpenRouter";
       const logoAliases = {

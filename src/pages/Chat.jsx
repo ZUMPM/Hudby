@@ -20,7 +20,7 @@ import { useT } from "@/lib/i18n";
 import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
 import { readHudbyChatStream } from "@/lib/openRouterStream";
 
-const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro"]);
+const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro", "openrouter/free"]);
 
 function persistableMessages(messages = []) {
   return messages.map((message) => message.attachments ? {
@@ -229,7 +229,13 @@ export default function Chat() {
         if (!active) return;
         const config = res.data || {};
         const configuredModels = Array.isArray(config.models)
-          ? config.models.filter((model) => !RETIRED_CHAT_MODEL_IDS.has(String(model?.id || "").toLowerCase()))
+          ? config.models.filter((model) => {
+            const id = String(model?.id || "").toLowerCase();
+            const prompt = Number(model?.pricing?.prompt);
+            const completion = Number(model?.pricing?.completion);
+            const freePriced = Number.isFinite(prompt) && prompt === 0 && Number.isFinite(completion) && completion === 0;
+            return !RETIRED_CHAT_MODEL_IDS.has(id) && !freePriced;
+          })
           : [];
         if (Array.isArray(config.models)) setModelOptions(configuredModels);
         const configuredDefault = RETIRED_CHAT_MODEL_IDS.has(String(config.default_model || "").toLowerCase())

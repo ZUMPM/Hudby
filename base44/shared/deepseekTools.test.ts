@@ -86,9 +86,12 @@ Deno.test(
         "A fixed model must have one OpenRouter Auto Code fallback.",
       );
     }
-    if (getZeroUsageCodeFallbackModel("openrouter/free") !== null) {
+    if (
+      getZeroUsageCodeFallbackModel("openrouter/free") !== null ||
+      getZeroUsageCodeFallbackModel("hudby-free") !== null
+    ) {
       throw new Error(
-        "A user-selected free model must never silently fall back to a paid route.",
+        "A user-selected retired free model must never silently fall back to a paid route.",
       );
     }
   },

@@ -52,9 +52,9 @@ export function toPublicModel(internalId: string | undefined | null): string {
 export const PARETO_CODE_MODEL = 'openrouter/pareto-code';
 export function getZeroUsageCodeFallbackModel(model: string): string | null {
   const selected = String(model || '').trim();
-  // Preserve the no-cost route rather than silently switching a Free selection
-  // to a paid coding route. Every other Code model can recover through Auto Code.
-  if (selected === 'openrouter/free' || selected === 'openrouter/auto-code') return null;
+  // Auto Code is already the recovery route. A stale retired Free selection
+  // must be rejected at the provider boundary, never silently upgraded to paid.
+  if (selected === 'openrouter/free' || selected === 'hudby-free' || selected === 'openrouter/auto-code') return null;
   return 'openrouter/auto-code';
 }
 export type ParetoCodingTier = 'low' | 'medium' | 'high';

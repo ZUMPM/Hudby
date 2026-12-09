@@ -91,7 +91,6 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
     const providerSettings = await getAIProviderSettings(base44);
     const isOpenRouter = providerSettings.provider === 'openrouter';
-    const isFreeModel = modelKey === 'openrouter/free' && isOpenRouter;
 
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
@@ -103,8 +102,8 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     let apiModel = MODEL_API_MAP[modelKey] || modelKey;
 
     // --- Get user's wallet ---
-    const wallet = isFreeModel && body.web_tools_enabled !== true && body.image_generation_enabled !== true ? null : await getWallet(base44, user.id);
-    if (!isFreeModel && (!wallet || wallet.balance <= 0)) {
+    const wallet = await getWallet(base44, user.id);
+    if (!wallet || wallet.balance <= 0) {
       return Response.json({
         error: 'insufficient_credits',
         message: 'You need credits to chat. Visit the billing page to add credits.',
@@ -160,7 +159,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const serverTools = [];
     // All paid chat models can use the native questionnaire: the shared adapter
     // routes only tool-dependent turns through Auto when the selected model lacks tools.
-    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && !isFreeModel;
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter;
     if (canRenderClarificationUi) {
       serverTools.push({
         type: 'function',
@@ -423,22 +422,23 @@ Current date and time: ${new Date().toISOString()} (UTC).
       } catch { /* non-critical */ }
     }
 
-    // --- Calculate costs and charge (one deduction per successful request) ---
-    // Best-effort: a platform entity API error here must never block the response
-    // or surface as "Rate limit exceeded" to the user. The charge is skipped on
-    // failure (the user gets a free request, which is better than a crashed one).
+    // --- Calculate costs and confirm settlement before returning a generation ---
     let newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : (wallet?.balance ?? null);
     let deductAmount = Number(totalUsage.settled_customer_charge_cents || 0);
     let providerCostUsd = Number(totalUsage.settled_provider_cost_usd || 0);
-    if (!isFreeModel) {
-      try {
+    try {
         const charged = await chargeUsage(base44, user.id, wallet, modelKey, totalUsage, botId ? 'bot' : 'chat', {
           latencyMs: latencyMs, description: `${botId ? 'Bot' : 'Chat'} — ${toPublicModel(modelKey)}`,
         });
+        if (charged.settlement_pending) {
+          throw new Error("OpenRouter usage settlement is pending reconciliation.");
+        }
         newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
         deductAmount += charged.customer_charge_cents;
         providerCostUsd += charged.provider_cost_usd;
-      } catch (e) { console.warn('[deepseekChat] chargeUsage skipped:', e?.message); }
+      } catch (error) {
+        console.error("[deepseekChat] Usage settlement failed; withholding the unverified response:", error?.message || error);
+        throw new Error("HUDBY could not confirm billing for this generation. Check your wallet before retrying.");
     }
 
     // Image generation is a separate OpenRouter Images API request with its own

@@ -125,14 +125,15 @@ async function updateKeyUsage(base44: any, keyRecord: any, chargeCents: number):
 // OpenRouter settles its own request-scoped reservation inside deepseekRequest.
 // Never reserve or charge the same generation a second time in the public API layer.
 async function finalizeApiUsage(base44: any, userId: string, wallet: any, model: string, usage: any, source: string, opts: any) {
+  if (usage.billing_mode === 'free') {
+    throw new Error('HUDBY Free usage is no longer supported. Select a paid model and add credits to continue.');
+  }
   if (usage.provider === 'openrouter') {
     if (usage.billing_settlement_pending) {
       throw new Error('OpenRouter usage settlement is pending reconciliation; no second charge was attempted.');
     }
     const settledBalance = usage.settled_balance_cents == null ? Number.NaN : Number(usage.settled_balance_cents);
-    const latestWallet = Number.isFinite(settledBalance) || usage.billing_mode === 'free'
-      ? null
-      : await getWallet(base44, userId);
+    const latestWallet = Number.isFinite(settledBalance) ? null : await getWallet(base44, userId);
     return {
       balance_cents: Number.isFinite(settledBalance) ? settledBalance : Number(latestWallet?.balance ?? wallet?.balance ?? 0),
       customer_charge_cents: Number(usage.settled_customer_charge_cents ?? 0),
@@ -172,9 +173,14 @@ async function getOpenRouterApiModels(): Promise<any[]> {
     context_length: Number(model.context_length || 0),
     pricing: model.pricing || {},
     supported_parameters: Array.isArray(model.supported_parameters) ? model.supported_parameters : [],
-  })).filter((model: any) => model.id) : [];
+  })).filter((model: any) => {
+    const prompt = Number(model.pricing?.prompt);
+    const completion = Number(model.pricing?.completion);
+    const request = Number(model.pricing?.request ?? 0);
+    return model.id && Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0 &&
+      Number.isFinite(request) && request >= 0 && (prompt > 0 || completion > 0 || request > 0);
+  }) : [];
   const routerModels = [
-    { id: 'openrouter/free', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Free', description: 'OpenRouter Free model router.', context_length: 0, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools', 'response_format'] },
     { id: 'openrouter/auto', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Auto', description: 'OpenRouter Auto Router.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
     { id: 'openrouter/auto-code', object: 'model', created: 0, owned_by: 'hudby', name: 'Hudby Code', description: 'OpenRouter Auto Code router for coding agents and multi-step software development.', context_length: 0, pricing: {}, supported_parameters: ['tools', 'response_format'] },
   ];
@@ -277,9 +283,8 @@ export async function handleMessages(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
-    const isFreeRouter = isOpenRouter && modelKey === 'openrouter/free';
     const wallet = await getWallet(base44, userId);
-    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
+    if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'This API key has no credits remaining.' } }, { status: 402 });
     }
     if (!isOpenRouter) {
@@ -424,9 +429,8 @@ export async function handleChatCompletion(req: Request): Promise<Response> {
     // ── Wallet + reservation: OpenRouter owns its request-scoped hold and settlement.
     const aiSettings = await getAIProviderSettings(base44);
     const isOpenRouter = aiSettings.provider === 'openrouter';
-    const isFreeRouter = isOpenRouter && modelKey === 'openrouter/free';
     const wallet = await getWallet(base44, userId);
-    if (!isFreeRouter && (!wallet || Number(wallet.balance || 0) <= 0)) {
+    if (!wallet || Number(wallet.balance || 0) <= 0) {
       return Response.json({ error: 'insufficient_credits', message: 'This API key has no credits remaining.' }, { status: 402 });
     }
     if (!isOpenRouter) {
