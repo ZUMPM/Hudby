@@ -20,10 +20,19 @@ const invokeStudio = async (name, body) => {
   return data || {};
 };
 
-const formatDate = (value) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Saved";\nconst formatRemaining = (expiresAt, now) => {\n  if (!expiresAt) return "Temporary output";\n  const remaining = Date.parse(expiresAt) - now;\n  if (remaining <= 0) return "Expired";\n  const hours = Math.floor(remaining / 3_600_000);\n  const minutes = Math.floor((remaining % 3_600_000) / 60_000);\n  return hours > 0 ? `Expires in ${hours}h ${minutes}m` : `Expires in ${Math.max(1, minutes)}m`;\n};
+const formatDate = (value) => value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Saved";
+const formatRemaining = (expiresAt, now) => {
+  if (!expiresAt) return "Temporary output";
+  const remaining = Date.parse(expiresAt) - now;
+  if (remaining <= 0) return "Expired";
+  const hours = Math.floor(remaining / 3_600_000);
+  const minutes = Math.floor((remaining % 3_600_000) / 60_000);
+  return hours > 0 ? `Expires in ${hours}h ${minutes}m` : `Expires in ${Math.max(1, minutes)}m`;
+};
 
 export default function Library() {
-  const [filter, setFilter] = useState("all");\n  const [now, setNow] = useState(Date.now());
+  const [filter, setFilter] = useState("all");
+  const [now, setNow] = useState(Date.now());
   const [search, setSearch] = useState("");
   const [files, setFiles] = useState([]);
   const [images, setImages] = useState([]);
@@ -67,7 +76,12 @@ export default function Library() {
     setRefreshing(false);
   }, []);
 
-  useEffect(() => { loadLibrary(); }, [loadLibrary]);\n\n  useEffect(() => {\n    const interval = window.setInterval(() => setNow(Date.now()), 30_000);\n    return () => window.clearInterval(interval);\n  }, []);
+  useEffect(() => { loadLibrary(); }, [loadLibrary]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -132,10 +146,10 @@ export default function Library() {
     const imageItems = images.flatMap((generation) => (generation.images || []).map((image, index) => ({
       id: `image:${generation.id}:${index}`, kind: "image", title: generation.prompt || "Generated image",
       subtitle: generation.actual_model || generation.model || "HUDBY Image", date: generation.created_at,
-      url: image.url, mime_type: image.media_type || "image/*", expired: image.expires_at && Date.parse(image.expires_at) <= Date.now(),
+      url: image.url, mime_type: image.media_type || "image/*", expires_at: image.expires_at || generation.expires_at, expired: image.expires_at && Date.parse(image.expires_at) <= Date.now(),
       generation,
     })));
-    const videoItems = videos.filter((generation) => generation.mode !== "analysis").map((generation) => ({
+    const videoItems = videos.filter((generation) => generation.mode !== "analysis" && ["completed", "completed_settlement_pending"].includes(generation.status)).map((generation) => ({
       id: "video:" + generation.id, kind: "video", title: generation.prompt || generation.settings?.tool || "Generated video",
       subtitle: generation.actual_model || generation.model || "HUDBY Video", date: generation.created_at,
       status: generation.status, generation,
