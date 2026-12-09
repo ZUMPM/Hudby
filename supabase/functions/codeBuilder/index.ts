@@ -6282,6 +6282,24 @@ async function* readSseEvents(body) {
     reader.releaseLock?.();
   }
 }
+function appendAnnotations(message, ...candidates) {
+  const current = Array.isArray(message.annotations) ? message.annotations : [];
+  const seen = new Set(current.map((annotation) => {
+    const citation = annotation?.url_citation || annotation || {};
+    return [citation.url || "", citation.start_index ?? "", citation.end_index ?? ""].join("|");
+  }));
+  for (const candidate of candidates) {
+    const values = Array.isArray(candidate) ? candidate : candidate && typeof candidate === "object" ? [candidate] : [];
+    for (const annotation of values) {
+      const citation = annotation?.url_citation || annotation || {};
+      const key = [citation.url || "", citation.start_index ?? "", citation.end_index ?? ""].join("|");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      current.push(annotation);
+    }
+  }
+  if (current.length) message.annotations = current;
+}
 async function readOpenRouterStream(response, onDelta) {
   const completion = {
     id: "",
@@ -6321,12 +6339,7 @@ async function readOpenRouterStream(response, onDelta) {
         }
       }
       if (choice.finish_reason) target.finish_reason = choice.finish_reason;
-    }
-    if (Array.isArray(chunk.annotations)) {
-      completion.choices[0].message.annotations = [
-        ...completion.choices[0].message.annotations || [],
-        ...chunk.annotations
-      ];
+      appendAnnotations(target.message, choice.annotations, choice.delta?.annotations, choice.message?.annotations, chunk.annotations);
     }
   }
   if (toolCalls.size) {
