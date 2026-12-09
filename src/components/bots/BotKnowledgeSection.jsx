@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FileText, Trash2, Check, Plus, Upload } from "lucide-react";
 import LanguagePicker from "@/components/apikeys/LanguagePicker";
+import { supabase } from "@/lib/supabaseClient";
 import { ChatModelPicker } from "@/components/hudby/ChatComposer";
 
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `knowledge-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -27,6 +28,17 @@ export default function BotKnowledgeSection({ docs = [], onUpdate, language, onL
       try {
         const content = await file.text();
         if (!content.trim()) throw new Error("This file is empty or could not be read as text.");
+        const { data: authData } = await supabase.auth.getUser();
+        if (!authData?.user?.id) throw new Error("Please sign in to save uploaded files to your Library.");
+        const { error: libraryError } = await supabase.from("user_sources").insert({
+          user_id: authData.user.id,
+          title: file.name,
+          content,
+          source_type: "file",
+          mime_type: file.type || "text/plain",
+          enabled: true,
+        });
+        if (libraryError) throw libraryError;
         additions.push({
           id: makeId(),
           title: file.name,
