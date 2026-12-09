@@ -30,9 +30,9 @@ test("parses SSE frames split across arbitrary chunks and forwards only visible 
 
 test("collects URL citations from top-level, choice, delta and message annotation frames", async () => {
   const body = streamFrom([
-    'data: {"choices":[{"delta":{"content":"A cited answer.","annotations":[{"type":"url_citation","url_citation":{"url":"https://delta.example","title":"Delta","start_index":0,"end_index":6}}]}}]}\\n\\n',
-    'data: {"annotations":[{"type":"url_citation","url_citation":{"url":"https://top.example","title":"Top"}}],"choices":[{"message":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://message.example","title":"Message"}}]},"delta":{} }]}\\n\\n',
-    "data: [DONE]\\n\\n",
+    'data: {"choices":[{"delta":{"content":"A cited answer.","annotations":[{"type":"url_citation","url_citation":{"url":"https://delta.example","title":"Delta","start_index":0,"end_index":6}}]}}]}\n\n',
+    'data: {"annotations":[{"type":"url_citation","url_citation":{"url":"https://top.example","title":"Top"}}],"choices":[{"message":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://message.example","title":"Message"}}]},"delta":{} }]}\n\n',
+    "data: [DONE]\n\n",
   ]);
   const result = await readOpenRouterStream({ body });
   const urls = result.choices[0].message.annotations.map((item) => (item.url_citation || item).url);

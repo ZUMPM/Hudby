@@ -263,7 +263,7 @@ export default function Chat() {
 
   useEffect(() => {
     const element = scrollRef.current;
-    if (element) element.scrollTo({ top: element.scrollHeight, behavior: "auto" });
+    if (element) element.scrollTo({ top: element.scrollHeight, behavior: streaming ? "auto" : "smooth" });
   }, [activeMessages, streaming, busy]);
 
   useEffect(() => {
