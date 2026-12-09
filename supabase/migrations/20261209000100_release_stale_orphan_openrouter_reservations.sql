@@ -251,3 +251,7 @@ BEGIN
   );
 END;
 $function$;
+REVOKE ALL ON FUNCTION public.reconcile_stale_openrouter_reservations(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reconcile_stale_openrouter_reservations(text) TO service_role;
+REVOKE ALL ON FUNCTION public.reserve_openrouter_credits(text, text, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_openrouter_credits(text, text, numeric) TO service_role;
