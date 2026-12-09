@@ -109,6 +109,7 @@ export default function Chat() {
   const [streaming, setStreaming] = useState("");
   const [streamingStatus, setStreamingStatus] = useState("Preparing your response");
   const [streamingModelImage, setStreamingModelImage] = useState("");
+  const thinkingStartedAtRef = useRef(0);
   const [conversations, setConversations] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
   const [conversationLimit, setConversationLimit] = useState(50);
@@ -509,6 +510,7 @@ export default function Chat() {
     const responseModelImage = modelImage;
     setStreamingModelImage(responseModelImage);
     if (!wallet || (wallet.balance || 0) <= 0) return;
+    thinkingStartedAtRef.current = performance.now();
     setInput(""); setQuoteText(""); setBusy(true); setStreamingStatus("Preparing your response"); stopRef.current = false; clearStreamingBuffer();
     const requestController = new AbortController();
     const requestToken = crypto.randomUUID();
@@ -571,7 +573,7 @@ export default function Chat() {
       const finalText = stopRef.current ? "⏹ Response stopped." : reply;
       const actualModelId = data?.usage?.actual_model_id || responseModelId;
       const actualModelImage = actualModelId === responseModelId ? responseModelImage : providerLogo(String(actualModelId).split("/")[0]);
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: actualModelId, model_image: actualModelImage, requested_model_id: responseModelId, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, thinking_status: "done", thinking_elapsed: Math.max(0, (performance.now() - thinkingStartedAtRef.current) / 1000), ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: actualModelId, model_image: actualModelImage, requested_model_id: responseModelId, created_at: new Date().toISOString() };
       const allMessages = [...newMessages, assistantMsg];
       setActiveMessages(allMessages);
       clearStreamingBuffer();
@@ -601,7 +603,7 @@ export default function Chat() {
             base44.entities.Conversation.update(convId, { messages: persistableMessages(stoppedMessages), preview: "Response stopped.", message_count: stoppedMessages.length }).catch(() => {});
           }
         } else {
-          setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, created_at: new Date().toISOString() }]);
+          setActiveMessages((prev) => [...prev, { role: "error", code, text: msg, model_image: responseModelImage, thinking_status: "error", thinking_elapsed: Math.max(0, (performance.now() - thinkingStartedAtRef.current) / 1000), created_at: new Date().toISOString() }]);
         }
       }
     } finally {
@@ -617,6 +619,7 @@ export default function Chat() {
   const continueConversation = async (apiMessages, currentMessages) => {
     const requestController = new AbortController();
     const requestToken = crypto.randomUUID();
+    thinkingStartedAtRef.current = performance.now();
     activeRequestControllerRef.current = requestController;
     activeRequestTokenRef.current = requestToken;
     try {
@@ -652,7 +655,7 @@ export default function Chat() {
       const actualModelImage = actualModelId === (priorModel?.model_id || modelId)
         ? (priorModel?.model_image || modelImage)
         : providerLogo(String(actualModelId).split("/")[0]);
-      const assistantMsg = { role: "assistant", text: finalText, ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: actualModelId, model_image: actualModelImage, requested_model_id: priorModel?.model_id || modelId, created_at: new Date().toISOString() };
+      const assistantMsg = { role: "assistant", text: finalText, thinking_status: "done", thinking_elapsed: Math.max(0, (performance.now() - thinkingStartedAtRef.current) / 1000), ...(generatedAttachments.length ? { attachments: generatedAttachments } : {}), ...(Array.isArray(data?.tool_suggestions) && data.tool_suggestions.length ? { tool_suggestions: data.tool_suggestions } : {}), ...(Array.isArray(data?.sources) && data.sources.length ? { sources: data.sources } : {}), ...(Array.isArray(data?.structured_ui) && data.structured_ui.length ? { structured_blocks: data.structured_ui } : {}), model_id: actualModelId, model_image: actualModelImage, requested_model_id: priorModel?.model_id || modelId, created_at: new Date().toISOString() };
       const allMessages = [...currentMessages, assistantMsg];
       setActiveMessages(allMessages);
       clearStreamingBuffer();
@@ -679,7 +682,7 @@ export default function Chat() {
             base44.entities.Conversation.update(activeId, { messages: persistableMessages(stoppedMessages), preview: "Response stopped.", message_count: stoppedMessages.length }).catch(() => {});
           }
         } else {
-          setActiveMessages((prev) => [...prev, { role: "error", code: err?.response ? "ai_unavailable" : "network", text: err?.response?.data?.error || err?.message || "", created_at: new Date().toISOString() }]);
+          setActiveMessages((prev) => [...prev, { role: "error", code: err?.response ? "ai_unavailable" : "network", text: err?.response?.data?.error || err?.message || "", model_image: [...currentMessages].reverse().find((message) => message.model_image)?.model_image || modelImage, thinking_status: "error", thinking_elapsed: Math.max(0, (performance.now() - thinkingStartedAtRef.current) / 1000), created_at: new Date().toISOString() }]);
         }
       }
     } finally {
@@ -880,8 +883,11 @@ export default function Chat() {
                   const i = messageStartIndex + visibleIndex;
                   if (m.role === "error") {
                     return (
-                      <div key={i} className="ml-11 max-w-[80%]">
-                        <ErrorGuideCard code={m.code} message={m.text} onRetry={!busy && i === activeMessages.length - 1 ? retryLast : undefined} retryLabel={t("chat.tryAgain")} />
+                      <div key={i} className="max-w-[80%]">
+                        {m.thinking_status && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} status={m.thinking_status} elapsed={m.thinking_elapsed} />}
+                        <div className="ml-11">
+                          <ErrorGuideCard code={m.code} message={m.text} onRetry={!busy && i === activeMessages.length - 1 ? retryLast : undefined} retryLabel={t("chat.tryAgain")} />
+                        </div>
                       </div>
                     );
                   }
@@ -943,7 +949,7 @@ export default function Chat() {
                   }
                   return (
                     <div key={i} className="group relative">
-                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} structuredBlocks={m.structured_blocks} toolSuggestions={m.tool_suggestions} enabledTools={enabledTools} onEnableTool={handleEnableTool} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={handleAssistantAction} />
+                      <ChatMessage role={m.role} text={m.text} attachments={m.attachments} sources={m.sources} structuredBlocks={m.structured_blocks} toolSuggestions={m.tool_suggestions} enabledTools={enabledTools} onEnableTool={handleEnableTool} botImage={botContext?.image} botName={botContext?.name} modelImage={m.model_image || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={handleAssistantAction} thinkingStatus={m.thinking_status} thinkingElapsed={m.thinking_elapsed} />
                       {m.role === "assistant" && (
                         <div className="absolute -bottom-5 right-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                           <button onClick={() => copyMessage(m.text, i)} className="hudby-muted hover:hudby-text flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
@@ -955,7 +961,7 @@ export default function Chat() {
                   );
                 })}
                 {busy && streaming && <ChatMessage role="assistant" text={streaming} isStreaming status={streamingStatus} botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} userImage={profileAvatarUrl} onQuote={setQuoteText} onAction={handleAssistantAction} />}
-                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} status={streamingStatus} />}
+                {busy && !streaming && <ThinkingIndicator botImage={botContext?.image} botName={botContext?.name} modelImage={streamingModelImage || modelImage} label={streamingStatus || "Thinking"} />}
               </motion.div>
             )}
           </AnimatePresence>
