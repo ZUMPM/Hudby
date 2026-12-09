@@ -815,6 +815,21 @@ export async function chatCompletion(
   }
   if (r.ok) return { ...r, toolsUsed: withTools };
   if (r.rateLimited) return r;
+  if (withTools && rejected(r) &&
+      !["openrouter/auto", "openrouter/auto-beta", "openrouter/free", "openrouter/auto-code"].includes(String(opts.model || "")) &&
+      !opts.signal?.aborted) {
+    console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
+    const autoResult = await deepseekRequest({ ...base, model: "openrouter/auto", messages: msgs, tools: opts.tools }, reqOpts);
+    if (autoResult.ok) return {
+      ...autoResult,
+      data: { ...autoResult.data, hudby_model_fallback: { from: opts.model, to: "openrouter/auto", capability: "tool execution" } },
+      toolsUsed: true,
+    };
+    return {
+      ...autoResult,
+      error: `The selected model rejected the tool-enabled request, and the automatic compatibility route could not complete it: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
+    };
+  }
   // Tool definitions can exceed a model's context or capability limits. Retry without
   // tools so ordinary text generation remains available.
   if (withTools && rejected(r)) {
