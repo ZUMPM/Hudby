@@ -229,8 +229,8 @@ function ConvRow({ conv, active, onSelect, onDelete, onRename, onTogglePin, onAd
       {menuOpen && menuPos && (
         <div
           ref={menuRef}
-          style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: 180 }}
-          className="hudby-popover-panel hudby-border hudby-surface z-50 rounded-xl border p-1.5 shadow-2xl" style={{ boxShadow: "0 18px 48px -20px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.035)" }}
+          style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: 180, boxShadow: "0 18px 48px -20px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.035)" }}
+          className="hudby-popover-panel hudby-border hudby-surface z-50 rounded-xl border p-1.5 shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           {!picker ? (
