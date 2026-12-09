@@ -476,7 +476,7 @@ export async function deepseekRequest(payload, opts = {}) {
             reservedCents,
             requestId: settlementRequestId,
             generationId,
-            ...(Number.isFinite(settlementOptions.customerChargeCentsOverride) ? { customerChargeCentsOverride: settlementOptions.customerChargeCentsOverride } : {}),
+
             ...(settlementOptions.outcomeStatus ? { outcomeStatus: settlementOptions.outcomeStatus } : {}),
             ...(settlementOptions.errorType ? { errorType: settlementOptions.errorType } : {}),
           });
