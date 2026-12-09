@@ -84,6 +84,21 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
     cur.execute(Path("supabase/migrations/20261209000000_reject_zero_charge_openrouter_usage.sql").read_text())
     cur.execute(Path("supabase/migrations/20261209000100_release_stale_orphan_openrouter_reservations.sql").read_text())
 
+    for signature, security_definer in (
+        ("public.reconcile_stale_openrouter_reservations(text)", True),
+        ("public.reserve_openrouter_credits(text,text,numeric)", True),
+        ("public.settle_openrouter_usage(text,text,numeric,numeric,numeric,text,text,text,numeric,numeric,numeric,numeric,text,boolean,text,numeric,numeric,numeric)", False),
+    ):
+        cur.execute(
+            "SELECT has_function_privilege('anon', %s::regprocedure, 'EXECUTE'), "
+            "has_function_privilege('authenticated', %s::regprocedure, 'EXECUTE'), "
+            "has_function_privilege('service_role', %s::regprocedure, 'EXECUTE'), "
+            "(SELECT prosecdef FROM pg_proc WHERE oid = %s::regprocedure)",
+            (signature, signature, signature, signature),
+        )
+        privileges = tuple(cur.fetchone().values())
+        assert privileges == (False, False, True, security_definer), (signature, privileges)
+
     cur.execute("INSERT INTO public.wallets(user_id,balance,reserved) VALUES ('user-1',600,500),('user-2',100,50),('user-3',0,250)")
     cur.execute("""
       INSERT INTO public.openrouter_credit_reservations(request_id,user_id,reserved_cents,status,created_at)
