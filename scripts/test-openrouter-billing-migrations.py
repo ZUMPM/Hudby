@@ -75,7 +75,17 @@ with conn.cursor(cursor_factory=RealDictCursor) as cur:
     cur.execute(Path("supabase/migrations/20261209000000_reject_zero_charge_openrouter_usage.sql").read_text())
     cur.execute(Path("supabase/migrations/20261209000100_release_stale_orphan_openrouter_reservations.sql").read_text())
 
-    cur.execute("INSERT INTO public.wallets(user_id,balance,reserved) VALUES ('user-1',600,500),('user-2',100,50)")
+    cur.execute("INSERT INTO public.wallets(user_id,balance,reserved) VALUES ('user-1',600,500),('user-2',100,50),('user-3',0,250)")
+    cur.execute("""
+      INSERT INTO public.openrouter_credit_reservations(request_id,user_id,reserved_cents,status,created_at)
+      VALUES ('zero-balance-orphan','user-3',250,'reserved',now()-interval '1 hour')
+    """)
+    cur.execute("SELECT public.reconcile_stale_openrouter_reservations('user-3') AS result")
+    zero_balance_recovery = cur.fetchone()["result"]
+    assert zero_balance_recovery["released_count"] == 1, zero_balance_recovery
+    assert zero_balance_recovery["balance_cents"] == 250, zero_balance_recovery
+    cur.execute("SELECT balance,reserved FROM public.wallets WHERE user_id='user-3'")
+    assert tuple(cur.fetchone().values()) == (250, 0), "Zero-balance wallets must recover stale orphan holds"
     cur.execute("""
       INSERT INTO public.openrouter_credit_reservations(request_id,user_id,reserved_cents,status,created_at)
       VALUES
