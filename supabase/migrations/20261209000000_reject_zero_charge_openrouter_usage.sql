@@ -90,3 +90,9 @@ BEGIN
 END; $function$;
 REVOKE ALL ON FUNCTION public.settle_openrouter_usage(text, text, numeric, numeric, numeric, text, text, text, numeric, numeric, numeric, numeric, text, boolean, text, numeric, numeric, numeric) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.settle_openrouter_usage(text, text, numeric, numeric, numeric, text, text, text, numeric, numeric, numeric, numeric, text, boolean, text, numeric, numeric, numeric) TO service_role;
+REVOKE ALL ON FUNCTION public.settle_openrouter_image_usage(text, text, numeric, numeric, numeric, text, text, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_openrouter_image_usage(text, text, numeric, numeric, numeric, text, text, numeric) TO service_role;
+REVOKE ALL ON FUNCTION public.settle_openrouter_video_usage(text, text, numeric, numeric, numeric, text, text, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_openrouter_video_usage(text, text, numeric, numeric, numeric, text, text, numeric) TO service_role;
+REVOKE ALL ON FUNCTION public.settle_openrouter_audio_usage(text, text, numeric, numeric, numeric, text, text, numeric, numeric, numeric, numeric, text, boolean, text, numeric, numeric, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_openrouter_audio_usage(text, text, numeric, numeric, numeric, text, text, numeric, numeric, numeric, numeric, text, boolean, text, numeric, numeric, numeric) TO service_role;
