@@ -296,8 +296,10 @@ export async function deepseekRequest(payload, opts = {}) {
         modelInfo = await getOpenRouterModelInfo(apiKey, resolvedModel);
         const modelPromptPrice = Number(modelInfo?.pricing?.prompt);
         const modelCompletionPrice = Number(modelInfo?.pricing?.completion);
+        const modelRequestPrice = Number(modelInfo?.pricing?.request ?? 0);
         if (!isRouterModel && Number.isFinite(modelPromptPrice) && modelPromptPrice === 0 &&
-            Number.isFinite(modelCompletionPrice) && modelCompletionPrice === 0) {
+            Number.isFinite(modelCompletionPrice) && modelCompletionPrice === 0 &&
+            Number.isFinite(modelRequestPrice) && modelRequestPrice === 0) {
           return { ok: false, status: 400, code: "free_model_retired", error: "Zero-priced AI models are no longer available on HUDBY. Please select a paid model." };
         }
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
