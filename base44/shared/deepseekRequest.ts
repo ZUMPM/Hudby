@@ -10,6 +10,7 @@ import { extractUsage, hasTokens, hasBillableUsage, getMultiplier } from './bill
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
 import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
+import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
 
 export const AI_BUSY_MESSAGE = 'The AI service is busy right now. Please try again in a moment.';
@@ -116,13 +117,13 @@ function backoffDelay(attempt: number, retryAfterMs?: number): number {
 // the call still works but is not rate-limited (kept for any legacy caller).
 let openRouterModelInfoCache = new Map();
 async function getOpenRouterModelInfo(apiKey, modelId) {
-  if (!modelId || modelId.startsWith("openrouter/")) return null;
+  if (!modelId) return null;
   const cached = openRouterModelInfoCache.get(modelId);
   if (cached && Date.now() - cached.at < 6e5) return cached.value;
-  const [author, ...slugParts] = modelId.split("/");
-  if (!author || !slugParts.length) return null;
+  const url = buildOpenRouterModelInfoUrl(modelId);
+  if (!url) return null;
   try {
-    const response = await fetch(`https://openrouter.ai/api/v1/models/${encodeURIComponent(author)}/${encodeURIComponent(slugParts.join("/"))}`, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
     if (!response.ok) return null;
     const payload = await response.json(), value = payload?.data || null;
     if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
