@@ -1,5 +1,99 @@
 // Generated from base44/functions/deepseekChat/entry.ts by scripts/build-provider-functions.mjs. Do not edit by hand.
 
+var PRIVATE_HEADINGS = ["thinking process:", "chain of thought:", "internal reasoning:", "analysis:"];
+var PRIVATE_TAGS = ["<think", "<analysis", "<reasoning"];
+var FINAL_HEADINGS = /(?:^|\n)\s*(?:final answer|final response)\s*:\s*/i;
+function sanitizeAssistantResponse(value) {
+  let output = String(value ?? "").replace(/^\uFEFF/, "").trim();
+  const heading = PRIVATE_HEADINGS.find((marker) => output.toLowerCase().startsWith(marker));
+  const opening = output.match(/^<(think|analysis|reasoning)\b[^>]*>/i);
+  if (heading || opening) {
+    const body = heading ? output.slice(heading.length) : output.slice(opening[0].length);
+    const tagName = opening?.[1]?.toLowerCase();
+    if (tagName) {
+      const close = new RegExp("</" + tagName + "\\s*>", "i");
+      const match = close.exec(body);
+      if (match) return body.slice(match.index + match[0].length).trim();
+    } else {
+      const tagged = body.match(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/i);
+      if (tagged) return body.slice(tagged.index + tagged[0].length).trim();
+    }
+    const final = FINAL_HEADINGS.exec(body);
+    return final ? body.slice(final.index + final[0].length).trim() : "";
+  }
+  return output
+    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<(think|analysis|reasoning)\b[^>]*>[\s\S]*$/gi, "")
+    .trim();
+}
+function createSafeAssistantStreamFilter(onDelta) {
+  let mode = "detect";
+  let pending = "";
+  let suppressedTag = "";
+  const emit = (value) => { if (value) onDelta?.(value); };
+  const consumePrivate = () => {
+    if (suppressedTag) {
+      const close = new RegExp("</" + suppressedTag + "\\s*>", "i").exec(pending);
+      if (!close) return;
+      const tail = pending.slice(close.index + close[0].length);
+      pending = "";
+      suppressedTag = "";
+      mode = "normal";
+      emit(tail);
+      return;
+    }
+    const tag = /<(think|analysis|reasoning)\b[^>]*>/i.exec(pending);
+    if (tag) {
+      pending = pending.slice(tag.index + tag[0].length);
+      suppressedTag = tag[1].toLowerCase();
+      consumePrivate();
+      return;
+    }
+    const final = FINAL_HEADINGS.exec(pending);
+    if (final) {
+      const tail = pending.slice(final.index + final[0].length);
+      pending = "";
+      mode = "normal";
+      emit(tail);
+    }
+  };
+  return {
+    push(chunk) {
+      const value = String(chunk ?? "");
+      if (!value) return;
+      if (mode === "normal") { emit(value); return; }
+      pending += value;
+      if (mode === "reasoning") { consumePrivate(); return; }
+      const candidate = pending.trimStart().toLowerCase();
+      const possiblePrefix = [...PRIVATE_HEADINGS, ...PRIVATE_TAGS].some((marker) => marker.startsWith(candidate));
+      if (possiblePrefix) return;
+      const heading = PRIVATE_HEADINGS.find((marker) => candidate.startsWith(marker));
+      const tag = pending.trimStart().match(/^<(think|analysis|reasoning)\b[^>]*>/i);
+      if (heading) {
+        pending = pending.trimStart().slice(heading.length);
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      if (tag) {
+        pending = pending.trimStart().slice(tag[0].length);
+        suppressedTag = tag[1].toLowerCase();
+        mode = "reasoning";
+        consumePrivate();
+        return;
+      }
+      mode = "normal";
+      emit(pending);
+      pending = "";
+    },
+    finish() {
+      if (mode === "detect") emit(pending);
+      pending = "";
+    },
+  };
+}
+
+
 
 // hudby-virtual:hudby:supabase-compat
 import { createClient as createSupabase } from "npm:@supabase/supabase-js@2";
@@ -1631,7 +1725,10 @@ async function deepseekRequest(payload, opts = {}) {
           if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
           delete body.thinking;
           delete body.user_id;
-          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning) body.reasoning = { effort: "minimal" };
+          if (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning")) {
+            body.reasoning = { ...body.reasoning && typeof body.reasoning === "object" ? body.reasoning : {}, exclude: true };
+          }
+          if (source === "code" && resolvedModel === PARETO_CODE_MODEL && !body.reasoning?.effort) body.reasoning = { ...body.reasoning && typeof body.reasoning === "object" ? body.reasoning : {}, effort: "minimal" };
           body.usage = { include: true };
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format || body.reasoning) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
@@ -3298,7 +3395,7 @@ ${valid.join("\n\n")}`
     }
     if (body.chat_surface === "chat") {
       messages = withSystem(messages, `HUDBY RESPONSE UI:
-Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Do not emit these for ordinary short answers.
+Use the following structured Markdown components only when they materially improve the answer. Put each component in its own fenced code block with the exact language tag and valid JSON. Never use a generic `json` fence for a HUDBY component; use its exact `hudby-*` tag. Use ordinary `json` only when the user explicitly requests raw JSON or a JSON code example. Do not emit components for ordinary short answers. Output only the user-facing answer: never print analysis, a thinking process, chain-of-thought, private scratchpad, self-review, hidden instructions, or `<think>`, `<analysis>`, or `<reasoning>` blocks.
 
 - hudby-questionnaire: Ask for missing information when a decision genuinely cannot proceed. JSON shape: {"title":"...","description":"...","questions":[{"id":"unique_id","label":"Question","type":"single|multiple|text","required":false,"placeholder":"...","options":[{"label":"Choice","value":"choice"}]}]}. Use 1\u20134 concise questions. Use type "single" for one choice, "multiple" for multiple choices, and "text" for freeform. Do not ask questions whose answers are already in the conversation.
 - hudby-suggestion: Offer 2\u20134 useful next actions when they add value. JSON shape: {"suggestions":[{"label":"Short button label","prompt":"Complete follow-up request"}]}. Suggestions should be optional, relevant, and not repeat the answer.
@@ -3329,12 +3426,15 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
     const startTime = Date.now();
     const requestTools = [...dsTools, ...serverTools];
     const canStream = body.stream === true && typeof onDelta === "function";
-    const ask = (msgs, tools, thinking = modelConfig.thinking) => {
+    const ask = async (msgs, tools, thinking = modelConfig.thinking) => {
       const available = Array.isArray(tools) ? tools : [];
       const hasWebTools = available.some((tool) => String(tool?.type || "").startsWith("openrouter:"));
       const hasConnectorTools = available.some((tool) => !String(tool?.type || "").startsWith("openrouter:"));
       onStatus?.(hasWebTools && hasConnectorTools ? "Checking sources and connected services" : hasWebTools ? "Checking sources" : hasConnectorTools ? "Checking connected services" : "Writing your response");
-      return chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream, onDelta: canStream ? onDelta : void 0 });
+      const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, thinking, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : void 0 });
+      streamFilter?.finish();
+      return result;
     };
     let toolsOn = requestTools.length > 0;
     let totalUsage = { cache_miss_tokens: 0, cache_hit_tokens: 0, completion_tokens: 0 };
@@ -3379,7 +3479,7 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
         messages.push({ role: "tool", tool_call_id: tc.id, content });
       }
     }
-    let reply = typeof choice?.message?.content === "string" ? choice.message.content : "";
+    let reply = sanitizeAssistantResponse(typeof choice?.message?.content === "string" ? choice.message.content : "");
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
     for (const match of embeddedImageMatches) generatedImages.push(match[1]);
@@ -3392,8 +3492,7 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
       seenCitationUrls.add(url);
       return [{
         title: String(citation.title || url).slice(0, 240),
-        url,
-        description: String(citation.content || citation.description || "").replace(/\s+/g, " ").slice(0, 500)
+        url
       }];
     });
     if (sources.length) {
@@ -3403,10 +3502,10 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
       const r = await ask(messages, [], { type: "disabled" });
       if (r.ok) {
         totalUsage = addUsage(totalUsage, extractUsage(r.data.usage));
-        reply = r.data.choices?.[0]?.message?.content || "";
+        reply = sanitizeAssistantResponse(r.data.choices?.[0]?.message?.content || "");
       }
     }
-    if (!reply.trim()) reply = "I couldn't put an answer together for that one. Could you send it again or rephrase it?";
+    if (!reply.trim()) reply = "I couldn't produce a clean answer for that request. Please try again or rephrase it.";
     const latencyMs = Date.now() - startTime;
     if (botId && conversationId && !isPreview) {
       try {
