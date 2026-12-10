@@ -3786,7 +3786,10 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     }
     const effectiveBot = botRecord || botConfig;
     const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
-    const providerSettings = await getAIProviderSettings(base44);
+    const [providerSettings, wallet] = await Promise.all([
+      getAIProviderSettings(base44),
+      getWallet(base44, user.id)
+    ]);
     const isOpenRouter = providerSettings.provider === "openrouter";
     const requestText = latestUserText(messages);
     const imageReferences = latestUserImageReferences(messages);
@@ -3795,7 +3798,6 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const toolSuggestions = [];
     if (body.image_generation_enabled !== true && imageRequest) toolSuggestions.push({ id: "image_generation", label: "Image generation" });
     let apiModel = MODEL_API_MAP[modelKey] || modelKey;
-    const wallet = await getWallet(base44, user.id);
     if (!wallet || wallet.balance <= 0) {
       return Response.json({
         error: "insufficient_credits",
