@@ -375,7 +375,7 @@ function ToolSwitch({ icon, label, description, checked, onChange, disabled = fa
 function ToolMenuRow({ icon, label, detail, onClick, disabled = false, C }) {
   return (
     <button type="button" disabled={disabled} aria-disabled={disabled} onClick={() => { if (!disabled) onClick?.(); }}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors ${disabled ? "cursor-not-allowed opacity-55" : "hover:bg-[rgba(139,92,246,0.11)]"} hover:bg-[rgba(139,92,246,0.11)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.42)]">
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.42)] ${disabled ? "cursor-not-allowed opacity-55" : "hover:bg-[rgba(139,92,246,0.11)]"}`}>
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ color: C.icon, background: "rgba(127,127,127,0.08)" }}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] font-medium" style={{ color: C.text }}>{label}</span>
