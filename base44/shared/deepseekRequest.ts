@@ -140,19 +140,30 @@ function backoffDelay(attempt: number, retryAfterMs?: number): number {
 // opts.base44 + opts.userId enable shared concurrency/queue limiting; without them
 // the call still works but is not rate-limited (kept for any legacy caller).
 let openRouterModelInfoCache = new Map();
+const openRouterModelInfoInFlight = new Map();
 async function getOpenRouterModelInfo(apiKey, modelId) {
   if (!modelId) return null;
   const cached = openRouterModelInfoCache.get(modelId);
   if (cached && Date.now() - cached.at < 6e5) return cached.value;
+  // Coalesce simultaneous cold lookups for the same model within a warm Edge
+  // isolate. This avoids duplicate metadata requests when users start chats
+  // against the same model at the same time.
+  const pending = openRouterModelInfoInFlight.get(modelId);
+  if (pending) return await pending;
   const url = buildOpenRouterModelInfoUrl(modelId);
   if (!url) return null;
-  try {
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
-    if (!response.ok) return null;
-    const payload = await response.json(), value = payload?.data || null;
-    if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
-    return value;
-  } catch { return null; }
+  const request = (async () => {
+    try {
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}`, "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, signal: AbortSignal.timeout(6e3) });
+      if (!response.ok) return null;
+      const payload = await response.json(), value = payload?.data || null;
+      if (value) openRouterModelInfoCache.set(modelId, { value, at: Date.now() });
+      return value;
+    } catch { return null; }
+    finally { openRouterModelInfoInFlight.delete(modelId); }
+  })();
+  openRouterModelInfoInFlight.set(modelId, request);
+  return await request;
 }
 export async function supportsOpenRouterTools(modelId: string) {
   const normalized = String(modelId || "").toLowerCase();
