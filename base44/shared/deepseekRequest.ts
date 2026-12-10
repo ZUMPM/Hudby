@@ -613,8 +613,9 @@ export async function deepseekRequest(payload, opts = {}) {
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
+          const isEventStreamResponse = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream");
           let streamModelMismatch = false;
-          let streamModelUnverified = streamResponse && source !== "code" && !isRouterModel;
+          let streamModelUnverified = isEventStreamResponse && source !== "code" && !isRouterModel;
           let bufferedStreamDeltas: string[] = [];
           const onStreamModel = (actualModel: string) => {
             if (source === "code" || isRouterModel) {
@@ -638,7 +639,7 @@ export async function deepseekRequest(payload, opts = {}) {
             }
             opts.onDelta?.(delta);
           };
-          const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream")
+          const data = isEventStreamResponse
             ? await readOpenRouterStream(res, onStreamDelta, onStreamModel)
             : await res.json().catch(() => null);
           {

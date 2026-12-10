@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getChatModelCapabilities } from "./chatModelCapabilities.js";
+import { getChatModelCapabilities, shouldAllowCrossModelFallback, selectedModelMatchesResponse } from "./chatModelCapabilities.js";
 
 test("uses explicit OpenRouter tool and image capabilities", () => {
   assert.deepEqual(getChatModelCapabilities({
@@ -29,7 +29,6 @@ test("supports synthetic Auto model metadata", () => {
 });
 
 test("only code routing and explicit Auto beta may cross model routes", async () => {
-  const { shouldAllowCrossModelFallback } = await import("./chatModelCapabilities.js");
   assert.equal(shouldAllowCrossModelFallback("chat", "anthropic/claude-sonnet"), false);
   assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto"), false);
   assert.equal(shouldAllowCrossModelFallback("chat", "openrouter/auto-beta"), true);
@@ -37,7 +36,6 @@ test("only code routing and explicit Auto beta may cross model routes", async ()
 });
 
 test("verifies the actual model returned by OpenRouter", async () => {
-  const { selectedModelMatchesResponse } = await import("./chatModelCapabilities.js");
   assert.equal(selectedModelMatchesResponse("anthropic/claude-sonnet:thinking", "anthropic/claude-sonnet"), true);
   assert.equal(selectedModelMatchesResponse("anthropic/claude-sonnet", "openai/gpt-5"), false);
   assert.equal(selectedModelMatchesResponse("anthropic/claude-sonnet", ""), false);
