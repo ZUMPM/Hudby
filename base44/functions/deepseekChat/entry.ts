@@ -150,7 +150,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     const serverTools = [];
     // All paid chat models can use the native questionnaire: the shared adapter
     // routes only tool-dependent turns through Auto when the selected model lacks tools.
-    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter;
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && body.model_supports_tools !== false;
     if (canRenderClarificationUi) {
       serverTools.push({
         type: 'function',

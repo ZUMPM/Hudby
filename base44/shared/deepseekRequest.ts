@@ -311,7 +311,7 @@ export async function deepseekRequest(payload, opts = {}) {
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
     let providerRequestStartedAt = Date.now();
-    const fallbackModels = isRouterModel ? [] : source === "code" ? (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]) : (Array.isArray(payload?.models) ? payload.models : []);
+    const fallbackModels = isRouterModel || source !== "code" ? [] : (Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"]);
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
       try {
@@ -329,10 +329,10 @@ export async function deepseekRequest(payload, opts = {}) {
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const inputModalities = modelInfo?.architecture?.input_modalities;
         if (requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes('image')) {
-          return { ok: false, status: 422, code: "unsupported_image_input", error: "This OpenRouter model does not accept image inputs. Hudby can route this image request through Auto without changing your selected model." };
+          return { ok: false, status: 422, code: "unsupported_image_input", error: "This model does not support image input. Choose a vision-capable model or HUDBY Auto to analyse images." };
         }
         if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
-          return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
+          return { ok: false, status: 422, code: "unsupported_tools", error: "This model does not support tool calling. Turn off Web search/connected services or choose HUDBY Auto." };
         }
         // Router models do not expose a single underlying model context window.
         // Use the shared conservative unknown-model budget rather than inventing
@@ -569,9 +569,10 @@ export async function deepseekRequest(payload, opts = {}) {
             // request's tool/JSON response parameters instead of accepting empty output.
             body.provider = { ...(body.provider && typeof body.provider === 'object' ? body.provider : {}), require_parameters: true };
           }
-          if (isRouterModel) {
+          if (isRouterModel || source !== "code") {
+            // Fixed-model Chat requests must never inherit OpenRouter's cross-model fallback list.
             delete body.models;
-            if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
+            if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           } else if (fallbackModels.length) body.models = fallbackModels;
           const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
@@ -791,9 +792,33 @@ export async function chatCompletion(
   const requestSignal = combineAbortSignals([opts.signal, requestTimeout]);
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || 'chat', costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: requestSignal };
   const autoFallbackModel = reqOpts.source === "code" ? "openrouter/auto-code" : "openrouter/auto";
+  const selectedModel = String(opts.model || "");
+  const selectedModelIsRouter = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(selectedModel);
+  // Only Code Builder and an explicitly selected Auto beta router may cross model routes.
+  // Ordinary manually selected Chat models remain locked to their exact OpenRouter model ID.
+  const allowCrossModelFallback = reqOpts.source === "code" || selectedModel === "openrouter/auto-beta";
+  const clarificationOnly = withTools && opts.tools.every((tool) => tool?.function?.name === "hudby_ask_clarification");
 
   let r = await deepseekRequest({ ...base, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
+  const toolCapabilityFailure = !r.ok && withTools && (
+    r.code === "unsupported_tools" ||
+    ([400, 404, 422].includes(Number(r.status)) && /no endpoints found|tool compatibility|function calling|function calls? (?:are )?not supported|does not support (?:tools|function)/i.test(String(r.error || "")))
+  );
+  if (toolCapabilityFailure && clarificationOnly && !requestSignal?.aborted) {
+    // The native questionnaire is optional UI, not a reason to fail an otherwise valid chat.
+    const withoutClarification = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
+    if (withoutClarification.ok) return { ...withoutClarification, toolsUsed: false };
+    r = withoutClarification;
+  } else if (toolCapabilityFailure && !allowCrossModelFallback) {
+    return {
+      ...r,
+      status: 422,
+      code: "model_tool_compatibility",
+      error: "This selected model cannot currently run the requested tools. Turn off Web search/connected services or choose HUDBY Auto.",
+    };
+  }
   if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) &&
+      allowCrossModelFallback &&
       String(opts.model || "") !== autoFallbackModel &&
       !requestSignal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
@@ -813,6 +838,7 @@ export async function chatCompletion(
   const modelUnavailable = [404, 429].includes(Number(r.status)) ||
     (Number(r.status) === 503 && Number(r.retryAfterMs) > 0);
   if (!r.ok && modelUnavailable && !r.rateLimited &&
+      allowCrossModelFallback &&
       String(opts.model || "") !== autoFallbackModel &&
       !requestSignal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
@@ -836,6 +862,7 @@ export async function chatCompletion(
   const emptyResponseNeedsAuto = !r.ok &&
     (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
   if (emptyResponseNeedsAuto &&
+      allowCrossModelFallback &&
       String(opts.model || "") !== autoFallbackModel &&
       !requestSignal?.aborted) {
     // Preserve the previous bounded fallback behavior: a fixed model may fall back
@@ -859,9 +886,29 @@ export async function chatCompletion(
     const fallbackOpts = { ...reqOpts, stream: false, onDelta: undefined };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, fallbackOpts);
   }
-  if (r.ok) return { ...r, toolsUsed: withTools };
+  if (r.ok) {
+    if (reqOpts.source !== "code" && !selectedModelIsRouter) {
+      const normalizeModelId = (value) => String(value || "").toLowerCase().split(":")[0];
+      const actualModel = String(r.data?.model || "");
+      if (actualModel && normalizeModelId(actualModel) !== normalizeModelId(selectedModel)) {
+        console.error("[aiProvider] selected model routing mismatch; withholding response:", {
+          requestedModel: selectedModel,
+          actualModel,
+        });
+        return {
+          ...r,
+          ok: false,
+          status: 409,
+          code: "model_mismatch",
+          error: "OpenRouter returned a response from a different model than the one selected. HUDBY withheld the response to respect your model selection.",
+        };
+      }
+    }
+    return { ...r, toolsUsed: withTools };
+  }
   if (r.rateLimited) return r;
   if (withTools && rejected(r) &&
+      allowCrossModelFallback &&
       String(opts.model || "") !== autoFallbackModel &&
       !requestSignal?.aborted) {
     console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
@@ -876,13 +923,22 @@ export async function chatCompletion(
       error: `The selected model rejected the tool-enabled request, and the automatic compatibility route could not complete it: ${String(autoResult.error || "OpenRouter Auto was unavailable.")}`,
     };
   }
-  // Tool definitions can exceed a model's context or capability limits. Retry without
-  // tools so ordinary text generation remains available.
+  // For fixed-model Chat, only the optional questionnaire may be dropped. Never
+  // silently discard requested search/connector tools and then imply they ran.
   if (withTools && rejected(r)) {
-    console.warn('[aiProvider] tools rejected or rate-limited; retrying without tools:', r.error);
-    r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
-    if (r.ok) return { ...r, toolsUsed: false };
-    if (r.rateLimited) return r;
+    if (clarificationOnly) {
+      console.warn('[aiProvider] selected model rejected the optional questionnaire; retrying the same model without it.');
+      r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
+      if (r.ok) return { ...r, toolsUsed: false };
+      if (r.rateLimited) return r;
+    } else if (!allowCrossModelFallback) {
+      return {
+        ...r,
+        status: 422,
+        code: "model_tool_compatibility",
+        error: "This selected model rejected the requested tools. Turn off Web search/connected services or choose HUDBY Auto.",
+      };
+    }
   }
   // OpenRouter models differ in support for structured-output parameters. JSON-only
   // instructions remain in the caller's prompt, so retry without response_format.
