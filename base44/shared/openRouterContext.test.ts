@@ -189,6 +189,7 @@ Deno.test("context fitting removes only complete oldest turns and preserves syst
   assert(result.messages.some((message: any) => message.role === "system" && String(message.content).includes("Keep this later system instruction too.")), "System instructions inside removed ranges must remain");
   assert(result.messages.some((message: any) => message.role === "user" && message.content === "Please answer this latest request."), "Latest user request must remain");
   assert(!result.messages.some((message: any) => message.role === "tool" && message.tool_call_id === "call-old"), "Tool results from a removed turn must not be orphaned");
+  assert(!result.messages.some((message: any) => message.role === "assistant" && message.tool_calls?.some((call: any) => call.id === "call-old")), "Tool-call requests from a removed turn must be removed with their results");
   assert(result.messages.some((message: any) => message.role === "system" && String(message.content).includes("earlier conversation turn(s) were omitted")), "The model must be told that older context was omitted");
 });
 
