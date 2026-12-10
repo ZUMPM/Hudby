@@ -1061,11 +1061,31 @@ function estimateOpenRouterInputTokens(payload) {
     return Number.POSITIVE_INFINITY;
   }
   const attachmentTokens = imageCount * 2048 + pdfCount * 24576;
-  return Math.ceil(serialized.length / 2.2) + messages.length * 8 + tools.length * 24 + attachmentTokens;
+  const serverToolTokens = tools.reduce((total, rawTool) => {
+    const tool = rawTool;
+    const parameters = tool?.parameters || {};
+    if (tool?.type === "openrouter:web_fetch") {
+      const usesValue = Number(parameters.max_uses ?? 1);
+      const contentValue = Number(parameters.max_content_tokens ?? 1e4);
+      const uses = Number.isFinite(usesValue) ? Math.max(1, Math.min(10, Math.floor(usesValue))) : 1;
+      const contentTokens = Number.isFinite(contentValue) ? Math.max(256, Math.min(1e5, Math.floor(contentValue))) : 1e4;
+      return total + uses * contentTokens;
+    }
+    if (tool?.type === "openrouter:web_search") {
+      const resultsValue = Number(parameters.max_total_results ?? parameters.max_results ?? 5);
+      const results = Number.isFinite(resultsValue) ? Math.max(1, Math.min(100, Math.floor(resultsValue))) : 5;
+      return total + results * 512;
+    }
+    return total;
+  }, 0);
+  return Math.ceil(serialized.length / 2.2) + messages.length * 8 + tools.length * 24 + attachmentTokens + serverToolTokens;
 }
 function getReasoningRetryMaxTokens(value = 4096) {
   const requested = Number(value);
-  return Math.max(16384, Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 0);
+  return Math.max(
+    UNKNOWN_CONTEXT_OUTPUT_LIMIT,
+    Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 0
+  );
 }
 function getOpenRouterOutputBudget(payload, modelInfo) {
   const requested = Number(payload?.max_tokens ?? payload?.max_completion_tokens);
@@ -1255,7 +1275,7 @@ function appendAnnotations(message, ...candidates) {
   }
   if (current.length) message.annotations = current;
 }
-async function readOpenRouterStream(response, onDelta) {
+async function readOpenRouterStream(response, onDelta, onModel) {
   const completion = {
     id: "",
     model: "",
@@ -1291,7 +1311,10 @@ async function readOpenRouterStream(response, onDelta) {
       continue;
     }
     if (chunk.id) completion.id = chunk.id;
-    if (chunk.model) completion.model = chunk.model;
+    if (chunk.model) {
+      completion.model = chunk.model;
+      onModel?.(chunk.model);
+    }
     if (chunk.usage && typeof chunk.usage === "object") completion.usage = chunk.usage;
     for (const choice of Array.isArray(chunk.choices) ? chunk.choices : []) {
       const target = completion.choices[0];
@@ -1329,6 +1352,16 @@ async function readOpenRouterStream(response, onDelta) {
   completion.stream_complete = receivedDone && hasTerminalReason && !streamError;
   if (streamError) completion.error = { message: streamError };
   return completion;
+}
+
+// src/lib/chatModelCapabilities.js
+function shouldAllowCrossModelFallback(source, selectedModel) {
+  return source === "code" || String(selectedModel || "") === "openrouter/auto-beta";
+}
+function selectedModelMatchesResponse(selectedModel, actualModel) {
+  if (!actualModel) return false;
+  const normalize = (value) => String(value || "").toLowerCase().split(":")[0];
+  return normalize(selectedModel) === normalize(actualModel);
 }
 
 // base44/shared/deepseekRequest.ts
@@ -1415,7 +1448,7 @@ function normalizeMessages(messages) {
   return out;
 }
 function backoffDelay(attempt, retryAfterMs) {
-  if (retryAfterMs && retryAfterMs > 0) return Math.min(retryAfterMs, 8e3);
+  if (retryAfterMs && retryAfterMs > 0) return retryAfterMs;
   const base = Math.min(8e3, 400 * 2 ** attempt);
   return Math.floor(base * (0.5 + Math.random() * 0.5));
 }
@@ -1553,7 +1586,7 @@ async function generateOpenRouterImage(prompt, opts) {
 async function deepseekRequest(payload, opts = {}) {
   const base44 = typeof opts === "number" ? void 0 : opts.base44, userId = typeof opts === "number" ? void 0 : opts.userId;
   const source = typeof opts === "number" ? "chat" : String(opts.source || "chat");
-  const maxBudgetMs = source === "code" ? 95e3 : 45e3;
+  const maxBudgetMs = source === "code" ? 95e3 : 1e5;
   const requestedBudgetMs = typeof opts === "number" ? opts : opts.budgetMs ?? 17e4;
   const budgetMs = Math.max(0, Math.min(maxBudgetMs, Number.isFinite(Number(requestedBudgetMs)) ? Number(requestedBudgetMs) : maxBudgetMs));
   const costTier = typeof opts === "object" && ["low", "medium", "high"].includes(opts.costTier) ? opts.costTier : source === "code" ? "high" : null;
@@ -1573,7 +1606,8 @@ async function deepseekRequest(payload, opts = {}) {
     if (!apiKey) return { ok: false, status: 0, error: "OpenRouter API key not configured" };
     const endpoint = "https://openrouter.ai/api/v1/chat/completions", deadline = Date.now() + budgetMs;
     let wallet = null, modelInfo = null, reservedCents = 0, zeroUsageReservationReleased = false;
-    const fallbackModels = isRouterModel ? [] : source === "code" ? Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"] : Array.isArray(payload?.models) ? payload.models : [];
+    let providerRequestStartedAt = Date.now();
+    const fallbackModels = isRouterModel || source !== "code" ? [] : Array.isArray(payload?.models) ? payload.models : ["openrouter/auto-code"];
     const settlementRequestId = base44 && userId ? `${source === "code" ? "code-" : ""}${crypto.randomUUID()}` : "";
     if (base44 && userId) {
       try {
@@ -1589,10 +1623,10 @@ async function deepseekRequest(payload, opts = {}) {
         const requestsTools = Array.isArray(payload?.tools) && payload.tools.length > 0;
         const inputModalities = modelInfo?.architecture?.input_modalities;
         if (requestHasImageInput && Array.isArray(inputModalities) && !inputModalities.includes("image")) {
-          return { ok: false, status: 422, code: "unsupported_image_input", error: "This OpenRouter model does not accept image inputs. Hudby can route this image request through Auto without changing your selected model." };
+          return { ok: false, status: 422, code: "unsupported_image_input", error: "This model does not support image input. Choose a vision-capable model or HUDBY Auto to analyse images." };
         }
         if (requestsTools && Array.isArray(modelInfo?.supported_parameters) && !modelInfo.supported_parameters.includes("tools")) {
-          return { ok: false, status: 422, code: "unsupported_tools", error: "This OpenRouter model does not support connector tools. Hudby can route this tool-enabled request through Auto without changing your selected model." };
+          return { ok: false, status: 422, code: "unsupported_tools", error: "This model does not support tool calling. Turn off Web search/connected services or choose HUDBY Auto." };
         }
         const budget = getOpenRouterOutputBudget(payload, modelInfo);
         if (!budget.ok) {
@@ -1709,6 +1743,7 @@ async function deepseekRequest(payload, opts = {}) {
             reservedCents,
             requestId: settlementRequestId,
             generationId,
+            latencyMs: Math.max(0, Date.now() - providerRequestStartedAt),
             ...settlementOptions.outcomeStatus ? { outcomeStatus: settlementOptions.outcomeStatus } : {},
             ...settlementOptions.errorType ? { errorType: settlementOptions.errorType } : {}
           });
@@ -1745,7 +1780,11 @@ async function deepseekRequest(payload, opts = {}) {
     let last = { ok: false, status: 0, error: "No response" };
     let observedGenerationId = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt - 1, last.retryAfterMs)));
+      if (attempt > 0) {
+        const delayMs = backoffDelay(attempt - 1, last.retryAfterMs);
+        if (delayMs >= deadline - Date.now()) break;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
       if (opts.signal?.aborted) {
         if (reservedCents > 0) {
           try {
@@ -1763,7 +1802,7 @@ async function deepseekRequest(payload, opts = {}) {
         const body = { ...payload, model: resolvedModel, ...userId ? { user_id: safeUserId(userId) } : {} };
         {
           const hasServerTools = (Array.isArray(body.tools) ? body.tools : []).some((tool) => String(tool?.type || "").startsWith("openrouter:"));
-          if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 7 }];
+          if (hasServerTools) body.stop_server_tools_when = [{ type: "step_count_is", step_count: 10 }];
           delete body.thinking;
           delete body.user_id;
           if (Array.isArray(modelInfo?.supported_parameters) && modelInfo.supported_parameters.includes("reasoning")) {
@@ -1774,9 +1813,9 @@ async function deepseekRequest(payload, opts = {}) {
           if (Array.isArray(body.tools) && body.tools.length > 0 || body.response_format || body.reasoning) {
             body.provider = { ...body.provider && typeof body.provider === "object" ? body.provider : {}, require_parameters: true };
           }
-          if (isRouterModel) {
+          if (isRouterModel || source !== "code") {
             delete body.models;
-            if (Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
+            if (isRouterModel && Array.isArray(body.plugins)) body.plugins = body.plugins.filter((plugin) => !["auto-router", "jev-router", "decisions-router"].includes(plugin?.id));
           } else if (fallbackModels.length) body.models = fallbackModels;
           const routerPlugin = ["openrouter/auto", "openrouter/auto-beta"].includes(resolvedModel) ? "auto-router" : null;
           if (routerPlugin && costTier) {
@@ -1813,10 +1852,37 @@ async function deepseekRequest(payload, opts = {}) {
           AbortSignal.timeout(remaining),
           opts.signal
         ]) || AbortSignal.timeout(remaining);
+        providerRequestStartedAt = Date.now();
         const res = await fetch(endpoint, { method: "POST", headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", "HTTP-Referer": "https://hudby.io", "X-OpenRouter-Title": "Hudby" }, body: JSON.stringify(body), signal: requestSignal });
         observedGenerationId = res.headers.get("x-generation-id") || observedGenerationId;
         if (res.ok) {
-          const data = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream") ? await readOpenRouterStream(res, opts.onDelta) : await res.json().catch(() => null);
+          const isEventStreamResponse = streamResponse && (res.headers.get("content-type") || "").includes("text/event-stream");
+          let streamModelMismatch = false;
+          let streamModelUnverified = isEventStreamResponse && source !== "code" && !isRouterModel;
+          let bufferedStreamDeltas = [];
+          const onStreamModel = (actualModel) => {
+            if (source === "code" || isRouterModel) {
+              streamModelUnverified = false;
+              return;
+            }
+            if (!selectedModelMatchesResponse(resolvedModel, actualModel)) {
+              streamModelMismatch = true;
+              bufferedStreamDeltas = [];
+              return;
+            }
+            streamModelUnverified = false;
+            for (const delta of bufferedStreamDeltas) opts.onDelta?.(delta);
+            bufferedStreamDeltas = [];
+          };
+          const onStreamDelta = (delta) => {
+            if (streamModelMismatch) return;
+            if (streamModelUnverified) {
+              bufferedStreamDeltas.push(delta);
+              return;
+            }
+            opts.onDelta?.(delta);
+          };
+          const data = isEventStreamResponse ? await readOpenRouterStream(res, onStreamDelta, onStreamModel) : await res.json().catch(() => null);
           {
             const choice = data?.choices?.[0];
             const content = String(choice?.message?.content || "");
@@ -1834,6 +1900,19 @@ async function deepseekRequest(payload, opts = {}) {
             } catch (error) {
               console.error("[aiProvider] OpenRouter usage reconciliation failed:", { model: data?.model || resolvedModel, generationId: res.headers.get("x-generation-id") || data?.id || null, error: error?.message || error });
               return { ok: false, status: 502, error: "OpenRouter returned a response, but Hudby could not verify its provider usage. The generation was not repeated to avoid duplicate provider charges. Please retry only after checking OpenRouter activity." };
+            }
+            if (streamModelMismatch || streamModelUnverified) {
+              console.error("[aiProvider] OpenRouter stream model could not be verified against the selected model:", {
+                requestedModel: resolvedModel,
+                actualModel: String(data?.model || ""),
+                mismatch: streamModelMismatch
+              });
+              return {
+                ok: false,
+                status: 409,
+                code: streamModelMismatch ? "model_mismatch" : "model_unverified",
+                error: streamModelMismatch ? "OpenRouter returned a response from a different model than the one selected. HUDBY withheld the response to respect your model selection." : "OpenRouter did not identify the model used for this response. HUDBY withheld the response because it could not verify your model selection."
+              };
             }
             if (streamIncomplete) {
               const detail2 = safeProviderError(responseError?.message || responseError || "The stream ended before a confirmed completion.");
@@ -1981,8 +2060,25 @@ async function chatCompletion(messages, opts) {
   const requestSignal = combineAbortSignals([opts.signal, requestTimeout]);
   const reqOpts = { budgetMs: opts.budgetMs, base44: opts.base44, userId: opts.userId, source: opts.source || "chat", costTier: opts.costTier, stream: shouldStream, onDelta: opts.onDelta, signal: requestSignal };
   const autoFallbackModel = reqOpts.source === "code" ? "openrouter/auto-code" : "openrouter/auto";
+  const selectedModel = String(opts.model || "");
+  const selectedModelIsRouter = ["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code", PARETO_CODE_MODEL].includes(selectedModel);
+  const allowCrossModelFallback = shouldAllowCrossModelFallback(reqOpts.source, selectedModel);
+  const clarificationOnly = withTools && opts.tools.every((tool) => tool?.function?.name === "hudby_ask_clarification");
   let r = await deepseekRequest({ ...base, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
-  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
+  const toolCapabilityFailure = !r.ok && withTools && (r.code === "unsupported_tools" || [400, 404, 422].includes(Number(r.status)) && /no endpoints found|tool compatibility|function calling|function calls? (?:are )?not supported|does not support (?:tools|function)/i.test(String(r.error || "")));
+  if (toolCapabilityFailure && clarificationOnly && !requestSignal?.aborted) {
+    const withoutClarification = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
+    if (withoutClarification.ok) return { ...withoutClarification, toolsUsed: false };
+    r = withoutClarification;
+  } else if (toolCapabilityFailure && !allowCrossModelFallback) {
+    return {
+      ...r,
+      status: 422,
+      code: "model_tool_compatibility",
+      error: "This selected model cannot currently run the requested tools. Turn off Web search/connected services or choose HUDBY Auto."
+    };
+  }
+  if (!r.ok && ["unsupported_image_input", "unsupported_tools", "unsupported_pdf_input"].includes(String(r.code || "")) && allowCrossModelFallback && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
     const capability = r.code === "unsupported_image_input" ? "image understanding" : r.code === "unsupported_pdf_input" ? "PDF/file understanding" : "tool execution";
     console.info(`[aiProvider] selected model lacks ${capability}; using OpenRouter Auto for this request only.`);
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
@@ -1998,7 +2094,7 @@ async function chatCompletion(messages, opts) {
     };
   }
   const modelUnavailable = [404, 429].includes(Number(r.status)) || Number(r.status) === 503 && Number(r.retryAfterMs) > 0;
-  if (!r.ok && modelUnavailable && !r.rateLimited && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
+  if (!r.ok && modelUnavailable && !r.rateLimited && allowCrossModelFallback && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
     console.info("[aiProvider] selected model was unavailable before generation; trying OpenRouter Auto once.");
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
@@ -2018,7 +2114,22 @@ async function chatCompletion(messages, opts) {
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, reqOpts);
   }
   const emptyResponseNeedsAuto = !r.ok && (["empty_completion", "empty_reasoning_completion"].includes(String(r.code || "")) || r.retryableAutoFallback === true);
-  if (emptyResponseNeedsAuto && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
+  if (emptyResponseNeedsAuto && !allowCrossModelFallback && !requestSignal?.aborted) {
+    return {
+      ...r,
+      status: 503,
+      code: "model_empty_response",
+      error: "The selected model did not return a usable answer after a same-model recovery attempt. HUDBY kept your model selection. Please retry or choose HUDBY Auto."
+    };
+  }
+  if (!r.ok && r.code === "unsupported_pdf_input" && !allowCrossModelFallback) {
+    return {
+      ...r,
+      status: 422,
+      error: "The selected model or provider cannot process this PDF. Choose a model with PDF/file support or HUDBY Auto; your model selection will not be changed."
+    };
+  }
+  if (emptyResponseNeedsAuto && allowCrossModelFallback && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
     console.warn("[aiProvider] selected model returned no usable answer; trying OpenRouter Auto once.");
     const autoPayload = { ...base, model: autoFallbackModel, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt };
     const autoResult = await deepseekRequest(autoPayload, reqOpts);
@@ -2038,9 +2149,27 @@ async function chatCompletion(messages, opts) {
     const fallbackOpts = { ...reqOpts, stream: false, onDelta: void 0 };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...withTools ? { tools: opts.tools } : jsonFmt }, fallbackOpts);
   }
-  if (r.ok) return { ...r, toolsUsed: withTools };
+  if (r.ok) {
+    if (reqOpts.source !== "code" && !selectedModelIsRouter) {
+      const actualModel = String(r.data?.model || "");
+      if (!selectedModelMatchesResponse(selectedModel, actualModel)) {
+        console.error("[aiProvider] selected model routing mismatch; withholding response:", {
+          requestedModel: selectedModel,
+          actualModel
+        });
+        return {
+          ...r,
+          ok: false,
+          status: 409,
+          code: actualModel ? "model_mismatch" : "model_unverified",
+          error: actualModel ? "OpenRouter returned a response from a different model than the one selected. HUDBY withheld the response to respect your selection." : "OpenRouter did not identify the model used for this response. HUDBY withheld it because it could not verify your selection."
+        };
+      }
+    }
+    return { ...r, toolsUsed: withTools };
+  }
   if (r.rateLimited) return r;
-  if (withTools && rejected(r) && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
+  if (withTools && rejected(r) && allowCrossModelFallback && String(opts.model || "") !== autoFallbackModel && !requestSignal?.aborted) {
     console.warn("[aiProvider] tool-enabled request was rejected by the selected model; routing the complete tool request through Auto.");
     const autoResult = await deepseekRequest({ ...base, model: autoFallbackModel, messages: msgs, tools: opts.tools }, reqOpts);
     if (autoResult.ok) return {
@@ -2054,10 +2183,19 @@ async function chatCompletion(messages, opts) {
     };
   }
   if (withTools && rejected(r)) {
-    console.warn("[aiProvider] tools rejected or rate-limited; retrying without tools:", r.error);
-    r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
-    if (r.ok) return { ...r, toolsUsed: false };
-    if (r.rateLimited) return r;
+    if (clarificationOnly) {
+      console.warn("[aiProvider] selected model rejected the optional questionnaire; retrying the same model without it.");
+      r = await deepseekRequest({ ...base, messages: msgs, ...jsonFmt }, reqOpts);
+      if (r.ok) return { ...r, toolsUsed: false };
+      if (r.rateLimited) return r;
+    } else if (!allowCrossModelFallback) {
+      return {
+        ...r,
+        status: 422,
+        code: "model_tool_compatibility",
+        error: "This selected model rejected the requested tools. Turn off Web search/connected services or choose HUDBY Auto."
+      };
+    }
   }
   if (rejected(r) && opts.json) {
     console.warn("[aiProvider] structured JSON response_format unsupported; retrying in prompt-only JSON mode:", r.error);
@@ -3378,6 +3516,16 @@ You have access to the following reference material. Use it to answer questions 
 ${parts.join("\n\n")}`;
 }
 
+// base44/shared/chatRequestPolicy.ts
+var EXTENDED_CHAT_TASK_PATTERN = /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast|research|retrieve|browse|web search|search (?:the )?(?:web|internet)|read (?:the )?(?:web|website|site|docs?|documentation|sources?)|analy[sz]e|investigate|compare|(?:build|write|generate|implement|debug|fix|refactor|review|create|modify|update).{0,80}(?:code|coding|script|software|app|application|website|web app|component|function|api|endpoint|typescript|javascript|python|react)|(?:code|coding|script|software|app|application|website|web app|component|function|api|endpoint|typescript|javascript|python|react).{0,80}(?:build|write|generate|implement|debug|fix|refactor|review|create|modify|update))\b/i;
+function getChatMaxTokens(value = "") {
+  return EXTENDED_CHAT_TASK_PATTERN.test(String(value).slice(0, 5e3)) ? 8192 : 4096;
+}
+function isWebResearchRequest(value = "") {
+  const text = String(value).slice(0, 4e3);
+  return /\b(?:research|retrieve|fetch|search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|read\s+(?:the\s+)?(?:web|website|site|url|link|page|article|docs?|documentation|sources?)|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
+}
+
 // src/lib/hudbyResponseFormat.js
 var isRecord = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
 var isString = (value) => typeof value === "string" && value.trim().length > 0;
@@ -3580,10 +3728,6 @@ function latestUserText(messages = []) {
   if (Array.isArray(lastUser?.content)) return lastUser.content.filter((part) => part?.type === "text").map((part) => String(part.text || "")).join("\n");
   return String(lastUser?.text || "");
 }
-function getChatMaxTokens(value = "") {
-  const text = String(value).slice(0, 5e3);
-  return /\b(?:deep dive|in[- ]depth|comprehensive|detailed|thorough|step[- ]by[- ]step|quarter[- ]by[- ]quarter|full (?:analysis|breakdown|report|model)|financial model|cash runway|scenario analysis|forecast)\b/i.test(text) ? 8192 : 4096;
-}
 function latestUserImageReferences(messages = []) {
   const lastUser = [...messages].reverse().find((message) => message?.role === "user");
   if (!Array.isArray(lastUser?.content)) return [];
@@ -3599,10 +3743,6 @@ function isImageGenerationRequest(value = "", hasImageReference = false) {
   const directRequest = new RegExp("\b" + action + "\b.{0,120}\b" + subject + "\b", "i").test(text) || new RegExp("\b" + subject + "\b.{0,120}\b" + action + "\b", "i").test(text) || /\b(?:image|picture|photo|illustration|artwork|logo|graphic|poster|wallpaper|banner|icon|avatar|character|cover|thumbnail|sticker|meme)\s+of\b/i.test(text);
   const referenceEdit = hasImageReference && /\b(?:edit|modify|change|transform|turn|convert|restyle|redraw|reimagine|improve|enhance|retouch|remove|replace|add|make|create|design|paint|sketch|stylize|cartoonify)\b/i.test(text) && /\b(?:it|this|that|these|those|one|image|photo|picture|version|style|background|color|colours|colors)\b/i.test(text);
   return directRequest || referenceEdit;
-}
-function isWebResearchRequest(value = "") {
-  const text = String(value).slice(0, 4e3);
-  return /\b(?:search\s+(?:the\s+)?(?:web|internet|online)|web\s+search|browse\s+(?:the\s+)?(?:web|internet)|look\s+up|find\s+.{0,60}\bonline|look\s+at\s+(?:this\s+)?(?:website|site|url|link)|check\s+(?:this\s+)?(?:website|site|url|link)|latest|current|today|recent|breaking\s+news|news|stock\s+price|price\s+today|weather\s+today)\b/i.test(text);
 }
 var CONNECTORS_DOWN_NOTE = 'Connected services could not be loaded for this message. If the user asks for a connector action, tell them to open the Connectors page, check the connector shows "Connected" (reconnect it if not), and then ask again.';
 async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
@@ -3660,7 +3800,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
         messages = [{ role: "system", content: systemContent }, ...messages];
       }
     }
-    if (body.web_tools_enabled !== true && webResearchRequest) toolSuggestions.push({ id: "web_search", label: "Web search" });
+    if (body.web_tools_enabled !== true && body.model_supports_tools !== false && webResearchRequest) toolSuggestions.push({ id: "web_search", label: "Web search" });
     const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 6e4) : "";
     if (sourceContext.trim()) {
       messages = withSystem(messages, "The user attached files with the following extracted text. Use it as context when relevant, and do not invent unsupported facts:\n\n" + sourceContext);
@@ -3670,22 +3810,26 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     }
     let dsTools = [];
     let toolMap = {};
-    try {
-      let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-      const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
-      if (mentionedIds.length) {
-        activeIds = activeIds ? [.../* @__PURE__ */ new Set([...activeIds, ...mentionedIds])] : mentionedIds;
+    if (body.model_supports_tools !== false) {
+      try {
+        let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
+        if (mentionedIds.length) {
+          activeIds = activeIds ? [.../* @__PURE__ */ new Set([...activeIds, ...mentionedIds])] : mentionedIds;
+        }
+        const built = await buildConnectorTools(base44, user.id, activeIds);
+        dsTools = built.dsTools;
+        toolMap = built.toolMap;
+        if (built.context) messages = withSystem(messages, built.context);
+      } catch (e) {
+        console.warn("[deepseekChat] connectors unavailable:", e?.message);
+        messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
       }
-      const built = await buildConnectorTools(base44, user.id, activeIds);
-      dsTools = built.dsTools;
-      toolMap = built.toolMap;
-      if (built.context) messages = withSystem(messages, built.context);
-    } catch (e) {
-      console.warn("[deepseekChat] connectors unavailable:", e?.message);
-      messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
+    } else {
+      messages = withSystem(messages, "The selected model does not support tool calling. Do not claim to search the web, use connected services, or perform external actions. If the request requires those capabilities, explain that the user can select HUDBY Auto or a model that supports tools.");
     }
     const serverTools = [];
-    const canRenderClarificationUi = body.chat_surface === "chat" && isOpenRouter;
+    const canRenderClarificationUi = body.chat_surface === "chat" && isOpenRouter && body.model_supports_tools !== false;
     if (canRenderClarificationUi) {
       serverTools.push({
         type: "function",
@@ -3734,11 +3878,11 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
         }
       });
     }
-    const shouldUseWebTools = body.web_tools_enabled === true;
+    const shouldUseWebTools = body.web_tools_enabled === true && body.model_supports_tools !== false;
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
-        { type: "openrouter:web_search", parameters: { engine: "parallel", mode: "turbo", max_results: 5, max_total_results: 10, max_uses: 2 } },
-        { type: "openrouter:web_fetch", parameters: { engine: "openrouter", max_uses: 2, max_content_tokens: 1e4 } }
+        { type: "openrouter:web_search", parameters: { engine: "parallel", mode: "turbo", max_results: 5, max_total_results: 15, max_uses: 3 } },
+        { type: "openrouter:web_fetch", parameters: { engine: "openrouter", max_uses: 4, max_content_tokens: 8e3 } }
       );
     }
     if (isOpenRouter && shouldUseWebTools) {
@@ -3791,13 +3935,13 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
     const startTime = Date.now();
     const requestTools = [...dsTools, ...serverTools];
     const canStream = body.stream === true && typeof onDelta === "function";
-    const ask = async (msgs, tools, reasoningOverride) => {
+    const ask = async (msgs, tools, reasoningOverride, maxTokensOverride) => {
       const available = Array.isArray(tools) ? tools : [];
       const hasWebTools = available.some((tool) => String(tool?.type || "").startsWith("openrouter:"));
       const hasConnectorTools = available.some((tool) => !String(tool?.type || "").startsWith("openrouter:") && tool?.function?.name !== "hudby_ask_clarification");
       onStatus?.(hasWebTools && hasConnectorTools ? "Checking sources and connected services" : hasWebTools ? "Checking sources" : hasConnectorTools ? "Checking connected services" : "Writing your response");
       const streamFilter = canStream ? createSafeAssistantStreamFilter(onDelta) : null;
-      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: canStream ? getChatMaxTokens(requestText) : 8192, reasoning: reasoningOverride, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : void 0, signal });
+      const result = await chatCompletion(msgs, { model: apiModel, tools, maxTokens: maxTokensOverride || (canStream ? getChatMaxTokens(requestText) : 8192), reasoning: reasoningOverride, budgetMs: 12e4, base44, userId: user.id, sessionId: conversationId || void 0, costTier: body.cost_tier, stream: canStream, onDelta: streamFilter ? (delta) => streamFilter.push(delta) : void 0, signal });
       if (result.data?.hudby_model_fallback?.to) apiModel = result.data.hudby_model_fallback.to;
       streamFilter?.finish();
       return result;
@@ -3807,6 +3951,7 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
     let choice = null;
     let structuredUi = null;
     let modelFallbackNotice = null;
+    let continuationIncomplete = false;
     for (let depth = 0; depth <= 3; depth++) {
       const availableTools = depth === 0 ? requestTools : dsTools;
       const r = await ask(messages, toolsOn && depth < 3 ? availableTools : []);
@@ -3823,6 +3968,14 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
       choice = r.data.choices?.[0];
       if (r.data.hudby_model_fallback) modelFallbackNotice = r.data.hudby_model_fallback;
       const calls = choice?.message?.tool_calls || [];
+      console.info("[deepseekChat] model turn completed:", {
+        depth,
+        requestedModel: String(apiModel).slice(0, 120),
+        actualModel: String(r.data.model || apiModel).slice(0, 120),
+        costTier: ["openrouter/auto", "openrouter/auto-beta"].includes(String(apiModel)) ? body.cost_tier || "low" : null,
+        finishReason: choice?.finish_reason || null,
+        toolNames: calls.map((call) => String(call?.function?.name || "unknown").slice(0, 80)).slice(0, 8)
+      });
       if (!calls.length) break;
       const clarificationCall = calls.find((call) => call?.function?.name === "hudby_ask_clarification");
       if (clarificationCall) {
@@ -3870,6 +4023,49 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
         messages.push({ role: "tool", tool_call_id: tc.id, content });
       }
     }
+    if (!structuredUi && choice?.finish_reason === "length" && typeof choice?.message?.content === "string" && choice.message.content.trim()) {
+      let accumulatedContent = choice.message.content;
+      let latestChoice = choice;
+      for (let continuationIndex = 0; continuationIndex < 2 && latestChoice?.finish_reason === "length"; continuationIndex++) {
+        onStatus?.("Finishing your response");
+        const continuationMessages = [
+          ...messages,
+          { role: "assistant", content: accumulatedContent },
+          { role: "user", content: "Continue exactly where the previous assistant message stopped. Do not repeat, summarize, or restate any text already provided. Complete the remaining answer." }
+        ];
+        const continued = await ask(continuationMessages, [], void 0, 4096);
+        if (!continued.ok) {
+          continuationIncomplete = true;
+          console.warn("[deepseekChat] response continuation could not be completed:", { status: continued.status, code: continued.code || null });
+          break;
+        }
+        totalUsage = addUsage(totalUsage, extractUsage(continued.data.usage));
+        const nextChoice = continued.data.choices?.[0];
+        const nextContent = typeof nextChoice?.message?.content === "string" ? nextChoice.message.content : "";
+        if (!nextContent.trim() || (nextChoice?.message?.tool_calls?.length || 0) > 0) {
+          continuationIncomplete = true;
+          break;
+        }
+        accumulatedContent += nextContent;
+        const previousAnnotations = Array.isArray(choice?.message?.annotations) ? choice.message.annotations : [];
+        const nextAnnotations = Array.isArray(nextChoice?.message?.annotations) ? nextChoice.message.annotations : [];
+        latestChoice = nextChoice;
+        choice = {
+          ...choice,
+          ...nextChoice,
+          message: {
+            ...choice?.message || {},
+            ...nextChoice?.message || {},
+            content: accumulatedContent,
+            annotations: [...previousAnnotations, ...nextAnnotations]
+          }
+        };
+        continuationIncomplete = latestChoice.finish_reason === "length";
+      }
+      if (continuationIncomplete) {
+        choice.message.content = accumulatedContent;
+      }
+    }
     let reply = sanitizeAssistantResponse(typeof choice?.message?.content === "string" ? choice.message.content : "");
     const generatedImages = Array.isArray(choice?.message?.images) ? [...choice.message.images] : [];
     const embeddedImageMatches = [...reply.matchAll(/!\[[^\]]*\]\((data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\)/g)];
@@ -3898,6 +4094,9 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
       const fallbackReason = modelFallbackNotice.capability === "availability" ? "your selected model was temporarily unavailable" : modelFallbackNotice.capability === "empty_response" ? "your selected model did not return a usable answer" : `your selected model does not support ${modelFallbackNotice.capability}`;
       const fallbackRoute = modelFallbackNotice.to === "openrouter/auto-code" ? "OpenRouter Auto Code" : modelFallbackNotice.to === "openrouter/auto-beta" ? "OpenRouter Auto Beta" : "OpenRouter Auto";
       reply = `Compatibility note: ${fallbackReason}, so this turn was handled by ${fallbackRoute}. Your selected model has not been changed.\\n\\n${reply}`;
+    }
+    if (continuationIncomplete && reply.trim()) {
+      reply += "\n\n*The response was cut short before I could finish everything. Ask me to continue from where I stopped.*";
     }
     const latencyMs = Date.now() - startTime;
     if (botId && conversationId && !isPreview) {
@@ -3931,6 +4130,14 @@ Current date and time: ${(/* @__PURE__ */ new Date()).toISOString()} (UTC).
       newBalance = Number.isFinite(totalUsage.settled_balance_cents) ? totalUsage.settled_balance_cents : charged.balance_cents;
       deductAmount += charged.customer_charge_cents;
       providerCostUsd += charged.provider_cost_usd;
+      if (continuationIncomplete) {
+        try {
+          const latestWallet = await getWallet(base44, user.id);
+          if (latestWallet) newBalance = Number(latestWallet.balance);
+        } catch (walletError) {
+          console.warn("[deepseekChat] wallet refresh after incomplete continuation failed:", walletError?.message || walletError);
+        }
+      }
     } catch (error) {
       console.error("[deepseekChat] Usage settlement failed; withholding the unverified response:", error?.message || error);
       throw new Error("HUDBY could not confirm billing for this generation. Check your wallet before retrying.");
