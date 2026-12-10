@@ -205,3 +205,17 @@ Deno.test("context fitting leaves a conversation unchanged when it already fits"
   assertEquals(result.messages.length, messages.length, "Message history should remain unchanged");
   assertEquals(result.budget.ok, true, "Conversation should remain within budget");
 });
+
+
+Deno.test("context fitting does not discard history when system instructions and latest turn still cannot fit", () => {
+  const messages = [
+    { role: "system", content: "s".repeat(30_000) },
+    { role: "user", content: "Earlier question." },
+    { role: "assistant", content: "Earlier answer." },
+    { role: "user", content: "Latest request." },
+  ];
+  const result = fitOpenRouterMessagesToContext({ messages, max_tokens: 4_096 }, { context_length: 8_192 });
+  assertEquals(result.droppedTurns, 0, "History must not be discarded when trimming cannot make the request fit");
+  assertEquals(result.messages.length, messages.length, "Original history must be restored");
+  assertEquals(result.budget.ok, false, "The oversized system prompt should remain a safe preflight rejection");
+});
