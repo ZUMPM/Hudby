@@ -74,7 +74,7 @@ export function estimateOpenRouterInputTokens(
   // A fetch can return up to max_content_tokens per use; search results receive
   // a conservative 512-token allowance each. This avoids sending a request that
   // only fits before OpenRouter adds retrieved pages to the conversation.
-  const serverToolTokens = tools.reduce((total, rawTool) => {
+  const serverToolTokens = tools.reduce<number>((total, rawTool) => {
     const tool = rawTool as { type?: string; parameters?: Record<string, unknown> };
     const parameters = tool?.parameters || {};
     if (tool?.type === "openrouter:web_fetch") {
