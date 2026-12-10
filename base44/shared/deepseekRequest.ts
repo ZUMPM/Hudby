@@ -54,24 +54,36 @@ function combineAbortSignals(signals: Array<AbortSignal | null | undefined>): Ab
 }
 
 let providerSettingsCache: { value: { provider: string; openrouterDefaultModel: string }; at: number } | null = null;
+let providerSettingsInFlight: Promise<{ provider: string; openrouterDefaultModel: string }> | null = null;
 export async function getAIProviderSettings(base44: any): Promise<{ provider: string; openrouterDefaultModel: string }> {
   if (providerSettingsCache && Date.now() - providerSettingsCache.at < 15000) return providerSettingsCache.value;
-  let value = { provider: 'openrouter', openrouterDefaultModel: 'openrouter/auto' };
-  if (base44) {
-    try {
-      const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
-      const settings = page.items?.[0] || {};
-      value = {
-        provider: 'openrouter',
-        openrouterDefaultModel: typeof settings.openrouter_default_model === 'string' && settings.openrouter_default_model.trim()
-          ? settings.openrouter_default_model.trim() : 'openrouter/auto',
-      };
-    } catch (error: any) {
-      console.warn('[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:', error?.message || error);
+  // Coalesce cold-start reads of the same global setting across concurrent chat
+  // requests in a warm Edge isolate. This is read-only and never caches user data.
+  if (providerSettingsInFlight) return await providerSettingsInFlight;
+  const request = (async () => {
+    let value = { provider: 'openrouter', openrouterDefaultModel: 'openrouter/auto' };
+    if (base44) {
+      try {
+        const page = await base44.asServiceRole.entities.PlatformSettings.filter({}, { limit: 1 });
+        const settings = page.items?.[0] || {};
+        value = {
+          provider: 'openrouter',
+          openrouterDefaultModel: typeof settings.openrouter_default_model === 'string' && settings.openrouter_default_model.trim()
+            ? settings.openrouter_default_model.trim() : 'openrouter/auto',
+        };
+      } catch (error: any) {
+        console.warn('[aiProvider] settings read failed; retaining OpenRouter as the only configured provider:', error?.message || error);
+      }
     }
+    providerSettingsCache = { value, at: Date.now() };
+    return value;
+  })();
+  providerSettingsInFlight = request;
+  try {
+    return await request;
+  } finally {
+    if (providerSettingsInFlight === request) providerSettingsInFlight = null;
   }
-  providerSettingsCache = { value, at: Date.now() };
-  return value;
 }
 function isLegacyDeepSeekModel(model: string): boolean {
   return ['hudby-flash', 'hudby-pro', 'deepseek-flash', 'deepseek-v4-pro'].includes(model);
