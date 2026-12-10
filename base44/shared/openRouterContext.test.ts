@@ -1,5 +1,6 @@
 import {
   estimateOpenRouterInputTokens,
+  fitOpenRouterMessagesToContext,
   getOpenRouterOutputBudget,
   getReasoningRetryMaxTokens,
 } from "./openRouterContext.ts";
@@ -159,4 +160,68 @@ Deno.test("reasoning retries expand output capacity while preserving larger call
   assertEquals(getReasoningRetryMaxTokens(8_192), 16_384, "An 8192-token exhausted response should retry with 16384 tokens");
   assertEquals(getReasoningRetryMaxTokens(32_768), 32_768, "A larger caller budget must not be reduced");
   assertEquals(getReasoningRetryMaxTokens(Number.NaN), 16_384, "Invalid budgets should use the safe retry maximum");
+});
+
+
+Deno.test("context fitting removes only complete oldest turns and preserves system instructions and the latest request", () => {
+  const oldToolCall = {
+    role: "assistant",
+    content: null,
+    tool_calls: [{ id: "call-old", type: "function", function: { name: "lookup", arguments: "{}" } }],
+  };
+  const payload = {
+    max_tokens: 4_096,
+    tools: [],
+    messages: [
+      { role: "system", content: "Keep this system instruction." },
+      { role: "user", content: "x".repeat(40_000) },
+      oldToolCall,
+      { role: "tool", tool_call_id: "call-old", content: "old tool result" },
+      { role: "assistant", content: "Old answer." },
+      { role: "system", content: "Keep this later system instruction too." },
+      { role: "user", content: "Please answer this latest request." },
+    ],
+  };
+  const result = fitOpenRouterMessagesToContext(payload, { context_length: 20_000 });
+  const fittedMessages = result.messages as Array<{
+    role?: string;
+    content?: unknown;
+    tool_call_id?: string;
+    tool_calls?: Array<{ id?: string }>;
+  }>;
+  assertEquals(result.droppedTurns, 1, "One complete old user turn should be removed");
+  assertEquals(result.budget.ok, true, "The remaining request should fit");
+  assert(fittedMessages.some((message) => message.role === "system" && String(message.content).includes("Keep this system instruction.")), "Leading system instruction must remain");
+  assert(fittedMessages.some((message) => message.role === "system" && String(message.content).includes("Keep this later system instruction too.")), "System instructions inside removed ranges must remain");
+  assert(fittedMessages.some((message) => message.role === "user" && message.content === "Please answer this latest request."), "Latest user request must remain");
+  assert(!fittedMessages.some((message) => message.role === "tool" && message.tool_call_id === "call-old"), "Tool results from a removed turn must not be orphaned");
+  assert(!fittedMessages.some((message) => message.role === "assistant" && message.tool_calls?.some((call: { id?: string }) => call.id === "call-old")), "Tool-call requests from a removed turn must be removed with their results");
+  assert(fittedMessages.some((message) => message.role === "system" && String(message.content).includes("earlier conversation turn(s) were omitted")), "The model must be told that older context was omitted");
+});
+
+Deno.test("context fitting leaves a conversation unchanged when it already fits", () => {
+  const messages = [
+    { role: "system", content: "System instruction." },
+    { role: "user", content: "Hello." },
+    { role: "assistant", content: "Hi." },
+    { role: "user", content: "One more question." },
+  ];
+  const result = fitOpenRouterMessagesToContext({ messages, max_tokens: 1_000 }, { context_length: 16_000 });
+  assertEquals(result.droppedTurns, 0, "No turns should be removed from a fitting conversation");
+  assertEquals(result.messages.length, messages.length, "Message history should remain unchanged");
+  assertEquals(result.budget.ok, true, "Conversation should remain within budget");
+});
+
+
+Deno.test("context fitting does not discard history when system instructions and latest turn still cannot fit", () => {
+  const messages = [
+    { role: "system", content: "s".repeat(30_000) },
+    { role: "user", content: "Earlier question." },
+    { role: "assistant", content: "Earlier answer." },
+    { role: "user", content: "Latest request." },
+  ];
+  const result = fitOpenRouterMessagesToContext({ messages, max_tokens: 4_096 }, { context_length: 8_192 });
+  assertEquals(result.droppedTurns, 0, "History must not be discarded when trimming cannot make the request fit");
+  assertEquals(result.messages.length, messages.length, "Original history must be restored");
+  assertEquals(result.budget.ok, false, "The oversized system prompt should remain a safe preflight rejection");
 });

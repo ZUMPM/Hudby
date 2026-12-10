@@ -83,7 +83,7 @@ function appendAnnotations(message, ...candidates) {
   if (current.length) message.annotations = current;
 }
 
-export async function readOpenRouterStream(response, onDelta) {
+export async function readOpenRouterStream(response, onDelta, onModel) {
   const completion = {
     id: "",
     model: "",
@@ -120,7 +120,10 @@ export async function readOpenRouterStream(response, onDelta) {
       continue;
     }
     if (chunk.id) completion.id = chunk.id;
-    if (chunk.model) completion.model = chunk.model;
+    if (chunk.model) {
+      completion.model = chunk.model;
+      onModel?.(chunk.model);
+    }
     if (chunk.usage && typeof chunk.usage === "object") completion.usage = chunk.usage;
 
     for (const choice of Array.isArray(chunk.choices) ? chunk.choices : []) {

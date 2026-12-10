@@ -80,7 +80,12 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     }
     const effectiveBot = botRecord || botConfig;
     const modelKey = toInternalModel(effectiveBot?.model_id || body.model || DEFAULT_PUBLIC_MODEL);
-    const providerSettings = await getAIProviderSettings(base44);
+    // Provider configuration and the initial wallet guard are independent reads.
+    // Fetch them together to reduce cold-start latency before prompt preparation.
+    const [providerSettings, wallet] = await Promise.all([
+      getAIProviderSettings(base44),
+      getWallet(base44, user.id),
+    ]);
     const isOpenRouter = providerSettings.provider === 'openrouter';
 
     const requestText = latestUserText(messages);
@@ -93,7 +98,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     let apiModel = MODEL_API_MAP[modelKey] || modelKey;
 
     // --- Get user's wallet ---
-    const wallet = await getWallet(base44, user.id);
+
     if (!wallet || wallet.balance <= 0) {
       return Response.json({
         error: 'insufficient_credits',
@@ -117,7 +122,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
       }
     }
 
-    if (body.web_tools_enabled !== true && webResearchRequest) toolSuggestions.push({ id: 'web_search', label: 'Web search' });
+    if (body.web_tools_enabled !== true && body.model_supports_tools !== false && webResearchRequest) toolSuggestions.push({ id: 'web_search', label: 'Web search' });
 
     // --- Attached file text: pass extracted contents as context ---
     const sourceContext = typeof body.source_context === "string" ? body.source_context.slice(0, 60000) : "";
@@ -131,26 +136,29 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
     // --- Connectors: a connector problem never blocks the chat ---
     let dsTools = [];
     let toolMap = {};
-    try {
-      let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
-      const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
-      if (mentionedIds.length) {
-        activeIds = activeIds ? [...new Set([...activeIds, ...mentionedIds])] : mentionedIds;
+    if (body.model_supports_tools !== false) {
+      try {
+        let activeIds = Array.isArray(body.active_connectors) ? body.active_connectors : null;
+        const mentionedIds = await resolveMentionedConnectors(base44, user.id, messages);
+        if (mentionedIds.length) {
+          activeIds = activeIds ? [...new Set([...activeIds, ...mentionedIds])] : mentionedIds;
+        }
+        const built = await buildConnectorTools(base44, user.id, activeIds);
+        dsTools = built.dsTools;
+        toolMap = built.toolMap;
+        if (built.context) messages = withSystem(messages, built.context);
+      } catch (e) {
+        console.warn('[deepseekChat] connectors unavailable:', e?.message);
+        messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
       }
-      const built = await buildConnectorTools(base44, user.id, activeIds);
-      dsTools = built.dsTools;
-      toolMap = built.toolMap;
-      if (built.context) messages = withSystem(messages, built.context);
-    } catch (e) {
-      console.warn('[deepseekChat] connectors unavailable:', e?.message);
-      messages = withSystem(messages, CONNECTORS_DOWN_NOTE);
+    } else {
+      messages = withSystem(messages, "The selected model does not support tool calling. Do not claim to search the web, use connected services, or perform external actions. If the request requires those capabilities, explain that the user can select HUDBY Auto or a model that supports tools.");
     }
 
     // --- Optional OpenRouter server tools (kept separate from user-approved MCP tools) ---
     const serverTools = [];
-    // All paid chat models can use the native questionnaire: the shared adapter
-    // routes only tool-dependent turns through Auto when the selected model lacks tools.
-    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter;
+    // The native questionnaire is optional UI and is only sent to models that advertise tool support.
+    const canRenderClarificationUi = body.chat_surface === 'chat' && isOpenRouter && body.model_supports_tools !== false;
     if (canRenderClarificationUi) {
       serverTools.push({
         type: 'function',
@@ -196,7 +204,7 @@ async function handleChatRequest(req, onDelta, onStatus, signal = req.signal) {
         },
       });
     }
-    const shouldUseWebTools = body.web_tools_enabled === true;
+    const shouldUseWebTools = body.web_tools_enabled === true && body.model_supports_tools !== false;
     if (isOpenRouter && shouldUseWebTools) {
       serverTools.push(
         { type: 'openrouter:web_search', parameters: { engine: 'parallel', mode: 'turbo', max_results: 5, max_total_results: 15, max_uses: 3 } },
@@ -308,7 +316,9 @@ Current date and time: ${new Date().toISOString()} (UTC).
       const calls = choice?.message?.tool_calls || [];
       console.info('[deepseekChat] model turn completed:', {
         depth,
-        model: String(r.data.model || apiModel).slice(0, 120),
+        requestedModel: String(apiModel).slice(0, 120),
+        actualModel: String(r.data.model || apiModel).slice(0, 120),
+        costTier: ["openrouter/auto", "openrouter/auto-beta"].includes(String(apiModel)) ? (body.cost_tier || "low") : null,
         finishReason: choice?.finish_reason || null,
         toolNames: calls.map((call) => String(call?.function?.name || 'unknown').slice(0, 80)).slice(0, 8),
       });

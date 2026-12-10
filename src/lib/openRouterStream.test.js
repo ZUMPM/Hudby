@@ -21,7 +21,15 @@ test("parses SSE frames split across arbitrary chunks and forwards only visible 
   ].join("");
   const chunks = [frames.slice(0, 19), frames.slice(19, 91), frames.slice(91)];
   const deltas = [];
-  const result = await readOpenRouterStream({ body: streamFrom(chunks) }, (delta) => deltas.push(delta));
+  const modelEvents = [];
+  const eventOrder = [];
+  const result = await readOpenRouterStream(
+    { body: streamFrom(chunks) },
+    (delta) => { deltas.push(delta); eventOrder.push("delta"); },
+    (model) => { modelEvents.push(model); eventOrder.push("model"); },
+  );
+  assert.deepEqual(modelEvents, ["openrouter/test"]);
+  assert.equal(eventOrder[0], "model");
   assert.equal(result.choices[0].message.content, "Hello");
   assert.deepEqual(deltas, ["Hel", "lo"]);
   assert.equal(result.usage.completion_tokens, 2);

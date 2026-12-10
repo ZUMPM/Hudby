@@ -74,7 +74,7 @@ export function estimateOpenRouterInputTokens(
   // A fetch can return up to max_content_tokens per use; search results receive
   // a conservative 512-token allowance each. This avoids sending a request that
   // only fits before OpenRouter adds retrieved pages to the conversation.
-  const serverToolTokens = tools.reduce((total, rawTool) => {
+  const serverToolTokens = tools.reduce<number>((total, rawTool) => {
     const tool = rawTool as { type?: string; parameters?: Record<string, unknown> };
     const parameters = tool?.parameters || {};
     if (tool?.type === "openrouter:web_fetch") {
@@ -183,4 +183,69 @@ export function getOpenRouterOutputBudget(
     estimatedInputTokens,
     contextLength,
   };
+}
+
+
+export function fitOpenRouterMessagesToContext(
+  payload: OpenRouterPayload,
+  modelInfo: OpenRouterModelInfo | null,
+): { messages: unknown[]; droppedTurns: number; budget: ReturnType<typeof getOpenRouterOutputBudget> } {
+  let messages = Array.isArray(payload?.messages) ? [...payload.messages] : [];
+  const originalMessages = [...messages];
+  let droppedTurns = 0;
+  let budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  const originalBudget = budget;
+  if (budget.ok) return { messages, droppedTurns, budget };
+
+  // Only remove complete, oldest user turns. Keep every system instruction and
+  // the newest user turn (including its assistant/tool-call/tool-result exchange).
+  // This is a last-resort context fit, not a summary: no surviving message is
+  // rewritten and the model is explicitly told that older turns were omitted.
+  while (!budget.ok) {
+    const groups: Array<{ start: number; end: number }> = [];
+    let current: { start: number; end: number } | null = null;
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index] as { role?: string } | null;
+      if (message?.role === "system") continue;
+      if (message?.role === "user") {
+        if (current) groups.push(current);
+        current = { start: index, end: index + 1 };
+      } else if (current) {
+        current.end = index + 1;
+      }
+    }
+    if (current) groups.push(current);
+    // Never discard the latest user turn or non-user preamble.
+    if (groups.length <= 1) break;
+
+    const oldest = groups[0];
+    messages = messages.filter((message, index) =>
+      index < oldest.start || index >= oldest.end ||
+      (message as { role?: string } | null)?.role === "system"
+    );
+    droppedTurns += 1;
+
+    const notice = `CONTEXT WINDOW NOTE: ${droppedTurns} earlier conversation turn(s) were omitted to fit the selected model's context window. Use the remaining conversation and the current request; do not imply you can see omitted messages.`;
+    const systemIndex = messages.findIndex((message) => (message as { role?: string } | null)?.role === "system");
+    if (systemIndex >= 0) {
+      const systemMessage = messages[systemIndex] as { [key: string]: unknown; content?: unknown };
+      messages[systemIndex] = {
+        ...systemMessage,
+        content: typeof systemMessage.content === "string"
+          ? `${systemMessage.content}\n\n${notice}`
+          : notice,
+      };
+    } else {
+      messages.unshift({ role: "system", content: notice });
+    }
+    budget = getOpenRouterOutputBudget({ ...payload, messages }, modelInfo);
+  }
+
+  // If even the latest turn plus all system instructions cannot fit, restore
+  // the original history. Do not discard context when doing so cannot make the
+  // request safe to send.
+  if (!budget.ok && droppedTurns > 0) {
+    return { messages: originalMessages, droppedTurns: 0, budget: originalBudget };
+  }
+  return { messages, droppedTurns, budget };
 }

@@ -356,10 +356,10 @@ export function ChatModelPicker({ value = "", options = [], onChange, required =
  {query?(filtered.length?filtered.map(item=>row(item,getProviderKey(item))):<div className="px-3 py-8 text-center text-xs" style={{color:C.placeholder}}>No models match “{search}”.</div>):providerGroups.map(group=>{const expanded=expandedProviders.has(group.key),visible=expanded?group.items:group.items.slice(0,3);return <section key={group.key} className="py-1"><div className="flex items-center gap-2 px-2.5 pb-1 pt-2"><img src={group.key==="hudby"?"https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png":providerLogo(group.key)} data-fallback={group.key==="hudby"?"":providerLogoFallback(group.key)} data-domain-fallback={group.key==="hudby"?"":providerDomainLogo(group.key)} data-provider={group.key} onError={e=>handleModelLogoError(e,theme)} alt="" className="h-4 w-4 rounded-sm object-contain" style={{filter:group.key!=="hudby"&&theme!=="light"&&isMonochromeLogo(providerLogo(group.key))?"brightness(0) invert(1)":undefined}} loading="lazy"/><span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.08em]" style={{color:C.placeholder}}>{group.info.name}</span><span className="text-[10px] tabular-nums" style={{color:C.placeholder}}>{group.items.length}</span>{group.items.length>3&&<button type="button" onClick={()=>setExpandedProviders(curr=>{const next=new Set(curr);next.has(group.key)?next.delete(group.key):next.add(group.key);return next;})} className="min-h-[25px] rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-[rgba(139,92,246,0.14)]" style={{color:C.sparkle,borderColor:"rgba(139,92,246,0.28)",background:"rgba(139,92,246,0.07)"}}>{expanded?"Show less":"View all"}</button>}</div>{visible.map(item=>row(item,group.key))}</section>;})}</div></motion.div></>}</AnimatePresence>}</div>;
 }
 
-function ToolSwitch({ icon, label, description, checked, onChange, C }) {
+function ToolSwitch({ icon, label, description, checked, onChange, disabled = false, C }) {
   return (
-    <button type="button" role="switch" aria-checked={!!checked} onClick={() => onChange?.(!checked)}
-      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(139,92,246,0.11)]">
+    <button type="button" role="switch" aria-checked={!!checked} aria-disabled={disabled} disabled={disabled} title={disabled ? description : undefined} onClick={() => { if (!disabled) onChange?.(!checked); }}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[rgba(139,92,246,0.11)] ${disabled ? "cursor-not-allowed opacity-55" : ""}`}>
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ color: checked ? C.sparkle : C.icon, background: checked ? "rgba(139,92,246,0.13)" : "rgba(127,127,127,0.08)" }}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] font-medium" style={{ color: C.text }}>{label}</span>
@@ -372,10 +372,10 @@ function ToolSwitch({ icon, label, description, checked, onChange, C }) {
   );
 }
 
-function ToolMenuRow({ icon, label, detail, onClick, C }) {
+function ToolMenuRow({ icon, label, detail, onClick, disabled = false, C }) {
   return (
-    <button type="button" onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors hover:bg-[rgba(139,92,246,0.11)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.42)]">
+    <button type="button" disabled={disabled} aria-disabled={disabled} onClick={() => { if (!disabled) onClick?.(); }}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[rgba(139,92,246,0.42)] ${disabled ? "cursor-not-allowed opacity-55" : "hover:bg-[rgba(139,92,246,0.11)]"}`}>
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ color: C.icon, background: "rgba(127,127,127,0.08)" }}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] font-medium" style={{ color: C.text }}>{label}</span>
@@ -392,6 +392,7 @@ export default function ChatComposer({
   attachments = [], attachmentUploading = false, onAddAttachments, onRemoveAttachment, quoteText = "", onClearQuote,
   modelOptions = MODELS, costTier = "low", onCostTierChange, modelLocked = false,
   webToolsEnabled = false, onWebToolsEnabledChange, imageGenerationEnabled = false, onImageGenerationEnabledChange,
+  modelSupportsTools = true, modelSupportsImages = true,
 }) {
   const ref = useRef(null);
   const [focused, setFocused] = useState(false);
@@ -637,13 +638,17 @@ export default function ChatComposer({
                       <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: C.placeholder }}>Tools & attachments</div>
                       <button type="button" onClick={() => { setToolsOpen(false); setToolsView("main"); fileInputRef.current?.click(); }}
                         className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors hover:bg-[rgba(139,92,246,0.11)]" style={{ color: C.text }}>
-                        <Paperclip size={15} style={{ color: C.icon }} /><span className="min-w-0 flex-1">Attach files</span>
+                        <Paperclip size={15} style={{ color: C.icon }} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block">Attach files</span>
+                          {!modelSupportsImages && <span className="mt-0.5 block text-[10px]" style={{ color: C.muted }}>Image input not supported by selected model</span>}
+                        </span>
                       </button>
                       <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
-                      <ToolSwitch icon={<Globe size={15} />} label="Web search" description="Search the web and read pages" checked={webToolsEnabled} onChange={onWebToolsEnabledChange} C={C} />
-                      <ToolSwitch icon={<ImagePlus size={15} />} label="Image generation" description="Create images from your prompt" checked={imageGenerationEnabled} onChange={onImageGenerationEnabledChange} C={C} />
+                      <ToolSwitch icon={<Globe size={15} />} label="Web search" description={modelSupportsTools ? "Search the web and read pages" : "Not supported by selected model"} checked={modelSupportsTools && webToolsEnabled} disabled={!modelSupportsTools} onChange={onWebToolsEnabledChange} C={C} />
+                      <ToolSwitch icon={<ImagePlus size={15} />} label="Image generation" description="Uses HUDBY's dedicated image model" checked={imageGenerationEnabled} onChange={onImageGenerationEnabledChange} C={C} />
                       <div className="my-1.5 -mx-1.5 border-t" style={{ borderColor: C.border }} />
-                      <ToolMenuRow icon={<Plug size={15} />} label="Connected services" detail={activeConnectors?.size ? `${activeConnectors.size} enabled` : "Choose services"} onClick={() => setToolsView("connectors")} C={C} />
+                      <ToolMenuRow icon={<Plug size={15} />} label="Connected services" detail={!modelSupportsTools ? "Not supported by selected model" : activeConnectors?.size ? `${activeConnectors.size} enabled` : "Choose services"} disabled={!modelSupportsTools} onClick={() => setToolsView("connectors")} C={C} />
                       <ToolMenuRow icon={<Bot size={15} />} label="Bots" detail={botContext?.name || "Choose a bot"} onClick={() => setToolsView("bots")} C={C} />
                     </>
                   ) : toolsView === "connectors" ? (

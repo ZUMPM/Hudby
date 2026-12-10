@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { getLanguage, subscribeLanguage, loadLanguage } from "@/lib/languageStore";
 import { useT } from "@/lib/i18n";
 import { buildAttachmentContext } from "@/lib/chatAttachmentContext";
+import { getChatModelCapabilities } from "@/lib/chatModelCapabilities";
 import { readHudbyChatStream } from "@/lib/openRouterStream";
 
 const RETIRED_CHAT_MODEL_IDS = new Set(["hudby-flash", "hudby-pro", "deepseek-flash", "deepseek-v4-pro", "openrouter/free"]);
@@ -178,6 +179,7 @@ export default function Chat() {
   }, []);
 
   const selectedModel = modelOptions.find((model) => model.id === modelId) || modelOptions[0];
+  const { supportsTools: modelSupportsTools, supportsImages: modelSupportsImages } = getChatModelCapabilities(selectedModel);
   const isHudbyModel = String(selectedModel?.id || "").startsWith("hudby-") || String(selectedModel?.provider || "").toLowerCase() === "hudby";
   const modelImage = isHudbyModel ? "https://i.ibb.co/whhGzrpD/d42930093297dfd7fe069b87de7e9dbbd3c5fb6947f615d192ad33656f61ec0c.png" : providerLogo(selectedModel?.provider || String(selectedModel?.id || "").split("/")[0]);
   const hasChat = activeMessages.length > 0 || streaming;
@@ -479,6 +481,15 @@ export default function Chat() {
     const typedContent = (text ?? input).trim();
     if ((!typedContent && !attachmentsToSend.length) || busy) return;
     const content = typedContent || "Please review the attached file(s).";
+    if (!modelSupportsImages && attachmentsToSend.some((attachment) => String(attachment?.type || "").toLowerCase().startsWith("image/"))) {
+      setActiveMessages((current) => [...current, {
+        role: "error",
+        code: "unsupported_model_capability",
+        text: `${selectedModel?.name || "The selected model"} does not support image input. Choose a vision-capable model or HUDBY Auto to analyse images.`,
+        created_at: new Date().toISOString(),
+      }]);
+      return;
+    }
     const responseModelId = modelId;
     const responseModelImage = modelImage;
     setStreamingModelImage(responseModelImage);
@@ -514,7 +525,7 @@ export default function Chat() {
       }
 
       const apiMessages = await buildApiMessages(newMessages, attachmentsToSend);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), source_context: attachmentContext, language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, conversation_id: convId, ...(botContext ? { bot_id: botContext.id } : {}) };
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: modelSupportsTools ? Array.from(activeConnectors) : [], source_context: attachmentContext, language, web_tools_enabled: modelSupportsTools && webToolsEnabled, model_supports_tools: modelSupportsTools, image_generation_enabled: imageGenerationEnabled, conversation_id: convId, ...(botContext ? { bot_id: botContext.id } : {}) };
       const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
@@ -593,7 +604,7 @@ export default function Chat() {
     activeRequestTokenRef.current = requestToken;
     try {
       const attachmentContext = buildAttachmentContext(currentMessages);
-      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: Array.from(activeConnectors), source_context: attachmentContext, language, web_tools_enabled: webToolsEnabled, image_generation_enabled: imageGenerationEnabled, ...(activeId ? { conversation_id: activeId } : {}), ...(botContext ? { bot_id: botContext.id } : {}) };
+      const chatBody = { chat_surface: "chat", messages: apiMessages, model: modelId, cost_tier: costTier, active_connectors: modelSupportsTools ? Array.from(activeConnectors) : [], source_context: attachmentContext, language, web_tools_enabled: modelSupportsTools && webToolsEnabled, model_supports_tools: modelSupportsTools, image_generation_enabled: imageGenerationEnabled, ...(activeId ? { conversation_id: activeId } : {}), ...(botContext ? { bot_id: botContext.id } : {}) };
       const res = await invokeChatStream(chatBody, queueStreamingDelta, (status) => setStreamingStatus(status), requestController.signal);
       flushStreaming();
       const data = res.data;
@@ -964,6 +975,8 @@ export default function Chat() {
             onWebToolsEnabledChange={setWebToolsEnabled}
             imageGenerationEnabled={imageGenerationEnabled}
             onImageGenerationEnabledChange={setImageGenerationEnabled}
+            modelSupportsTools={modelSupportsTools}
+            modelSupportsImages={modelSupportsImages}
           />
         </div>
       </div>
