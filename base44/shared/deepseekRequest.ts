@@ -8,7 +8,7 @@ import { secrets } from './runtime.ts';
 import { withConcurrency, checkRpm } from './rateLimiter.ts';
 import { extractUsage, hasTokens, hasBillableUsage, getMultiplier, hasVerifiedPaidPricing } from './billing.ts';
 import { getWallet, settleOpenRouterUsage, reserveCredits, refundReservation } from './usageBilling.ts';
-import { getOpenRouterOutputBudget } from "./openRouterContext.ts";
+import { getOpenRouterOutputBudget, getReasoningRetryMaxTokens } from "./openRouterContext.ts";
 import { PARETO_CODE_MODEL, getParetoCodingScore, getParetoCodePricingCeiling } from "./modelMapping.ts";
 import { buildOpenRouterModelInfoUrl } from "./openRouterModelInfo.ts";
 import { readOpenRouterStream } from "../../src/lib/openRouterStream.js";
@@ -830,7 +830,7 @@ export async function chatCompletion(
   }
   if (!r.ok && r.retryableReasoningFallback && !requestSignal?.aborted) {
     console.warn('[aiProvider] reasoning consumed the full visible output budget; retrying once with low reasoning effort.');
-    const fallbackBase = { ...base, reasoning: { ...(base.reasoning || {}), effort: 'low' } };
+    const fallbackBase = { ...base, max_tokens: getReasoningRetryMaxTokens(base.max_tokens), reasoning: { ...(base.reasoning || {}), effort: 'low' } };
     r = await deepseekRequest({ ...fallbackBase, messages: msgs, ...(withTools ? { tools: opts.tools } : jsonFmt) }, reqOpts);
   }
   const emptyResponseNeedsAuto = !r.ok &&

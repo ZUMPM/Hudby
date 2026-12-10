@@ -1,6 +1,7 @@
 import {
   estimateOpenRouterInputTokens,
   getOpenRouterOutputBudget,
+  getReasoningRetryMaxTokens,
 } from "./openRouterContext.ts";
 
 function assert(condition: boolean, message: string): void {
@@ -150,4 +151,12 @@ Deno.test("Pareto Code tiers map to OpenRouter coding-score thresholds", () => {
   assertEquals(getParetoCodingScore("low"), 0, "Low tier score");
   assertEquals(getParetoCodingScore("medium"), 0.33, "Medium tier score");
   assertEquals(getParetoCodingScore("high"), 0.66, "High tier score");
+});
+
+
+Deno.test("reasoning retries expand output capacity while preserving larger caller budgets", () => {
+  assertEquals(getReasoningRetryMaxTokens(4_096), 16_384, "A 4096-token exhausted response should retry with 16384 tokens");
+  assertEquals(getReasoningRetryMaxTokens(8_192), 16_384, "An 8192-token exhausted response should retry with 16384 tokens");
+  assertEquals(getReasoningRetryMaxTokens(32_768), 32_768, "A larger caller budget must not be reduced");
+  assertEquals(getReasoningRetryMaxTokens(Number.NaN), 16_384, "Invalid budgets should use the safe retry maximum");
 });

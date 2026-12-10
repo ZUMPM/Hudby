@@ -96,6 +96,14 @@ export function estimateOpenRouterInputTokens(
     tools.length * 24 + attachmentTokens + serverToolTokens;
 }
 
+export function getReasoningRetryMaxTokens(value: unknown = 4_096): number {
+  const requested = Number(value);
+  return Math.max(
+    UNKNOWN_CONTEXT_OUTPUT_LIMIT,
+    Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 0,
+  );
+}
+
 export function getOpenRouterOutputBudget(
   payload: OpenRouterPayload,
   modelInfo: OpenRouterModelInfo | null,
